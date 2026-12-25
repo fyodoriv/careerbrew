@@ -328,9 +328,48 @@ fn machine_role(root: &Path) -> Option<O> {
     }
 }
 
-/// `mode.decide` with `plugins` installed company plugins and no job search
-/// (no goals and no search start).
-fn mode(role: &O, argument: &str, plugins: usize) -> O {
+/// `mode.job_search_active`: a job-search or interview goal ahead or
+/// undated, or `jobs search-start` set. None refuses a date Python may read
+/// another way.
+fn job_search(root: &Path, today: &str) -> Option<bool> {
+    let search =
+        careerbrew_workday::read_json(root, "jobs/search.json", Value::Object(Map::new())).ok()?;
+    match search.get("started") {
+        Some(Value::String(day)) if !day.is_empty() => {
+            // `date.fromisoformat` takes more forms than `YYYY-MM-DD`.
+            let parsed = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
+            return (parsed.to_string() == *day).then_some(true);
+        }
+        _ => {}
+    }
+    let goals =
+        careerbrew_workday::read_yaml(root, "goals.yaml", Value::Object(Map::new())).ok()?;
+    let queue = match goals.get("queue") {
+        Some(Value::Array(items)) => items.iter().collect(),
+        None | Some(Value::Null) => goals
+            .get("upcoming")
+            .filter(|goal| truthy(goal))
+            .into_iter()
+            .collect::<Vec<_>>(),
+        Some(_) => return None,
+    };
+    for goal in queue {
+        if !matches!(text_of(goal.get("kind")), "interview" | "job-search") {
+            continue;
+        }
+        match goal.get("date") {
+            Some(Value::String(date)) if date.as_str() >= today => return Some(true),
+            Some(Value::String(date)) if !date.is_empty() => {}
+            Some(other) if truthy(other) => return None,
+            _ => return Some(true),
+        }
+    }
+    Some(false)
+}
+
+/// `mode.decide` with `plugins` installed company plugins; `searching` is an
+/// active job search.
+fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
     let corporate = matches!(role, O::S(r) if r == "corporate");
     let mut chosen: Vec<(&str, String)> = Vec::new();
     let mut skipped: Vec<(&str, &str)> = Vec::new();
@@ -350,10 +389,17 @@ fn mode(role: &O, argument: &str, plugins: usize) -> O {
     } else {
         skipped.push(("corporate-setup", "personal machine"));
         skipped.push(("work-day", "personal machine: no company steps"));
-        skipped.push((
-            "job-switch",
-            "no active job search (no job-search or interview goal ahead, no `jobs search-start`)",
-        ));
+        if searching {
+            chosen.push((
+                "job-switch",
+                "a job search is active: study comes first".to_owned(),
+            ));
+        } else {
+            skipped.push((
+                "job-switch",
+                "no active job search (no job-search or interview goal ahead, no `jobs search-start`)",
+            ));
+        }
         chosen.push((
             "indie",
             "personal machine: personal repos are income bets".to_owned(),
@@ -674,6 +720,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             extra_rows: true,
             team: true,
             used: true,
+            records: true,
             ended: true,
             stamped: true,
             pages_off: true,
@@ -748,6 +795,8 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     machine_ok(root)?;
     let role = machine_role(root)?;
     let day = careerbrew_workday::today();
+    let searching =
+        !matches!(&role, O::S(r) if r == "corporate") && job_search(root, &day.to_string())?;
     let at = careerbrew_workday::now();
     let rel = format!("day/work-{day}.json");
     let data = if root.join(&rel).exists() {
@@ -1042,7 +1091,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 &agents,
                 &plan.installed,
             )?);
-            checks.push(cron_row(&goal));
+            checks.push(cron_row(&goal, root)?);
             O::L(checks.iter().map(from_j).collect())
         }
     };
@@ -1295,7 +1344,10 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("day", st(day.to_string())),
         ("machine", role.clone()),
         ("rule", st(rule)),
-        ("mode", mode(&role, &argument, plan.installed.len())),
+        (
+            "mode",
+            mode(&role, &argument, plan.installed.len(), searching),
+        ),
         ("steps", O::L(steps)),
         (
             "about_missing",

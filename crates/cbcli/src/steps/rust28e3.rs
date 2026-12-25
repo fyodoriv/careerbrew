@@ -391,11 +391,9 @@ fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> i
     Ok(())
 }
 
-fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let vault = vault_context()?;
-    let repo = repo_root()?;
-    // `metrics_share.allowed`: a plugin policy can forbid sharing.
-    let forbidden = careerbrew_setup::plugins::installed()
+/// `metrics_share.allowed`: a plugin policy can forbid sharing.
+fn forbidden() -> Option<bool> {
+    let found = careerbrew_setup::plugins::installed()
         .ok()?
         .iter()
         .any(|plugin| {
@@ -406,6 +404,11 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .and_then(|value| value.as_bool())
                 == Some(false)
         });
+    Some(found)
+}
+
+/// Whether `settings.yaml` opts in. None for a value Python reads another way.
+fn opted_in(vault: &Context, ctx: &Ctx) -> Option<bool> {
     let settings = or_empty_map(
         vault
             .store()
@@ -416,15 +419,94 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             )
             .ok()?,
     )?;
-    let on = match get(&settings, "metrics_share") {
-        None => false,
-        Some(Canon::Bool(b)) => *b,
-        Some(_) => return None,
+    match get(&settings, "metrics_share") {
+        None => Some(false),
+        Some(Canon::Bool(b)) => Some(*b),
+        Some(_) => None,
+    }
+}
+
+/// `metrics_share.week_of`.
+fn week_of(day: NaiveDate) -> String {
+    format!("{}-W{:02}", day.iso_week().year(), day.iso_week().week())
+}
+
+/// The week's file a watch turn owes: its folder, name and week.
+struct Owed {
+    dir: String,
+    name: String,
+    week: String,
+}
+
+/// `metrics_share.maybe_write` up to the write. `Some(None)`: off, forbidden
+/// or already written. None: a setting, folder or record Python handles.
+fn owed(ctx: &Ctx, vault: &Context) -> Option<Option<Owed>> {
+    if !opted_in(vault, ctx)? || forbidden()? {
+        return Some(None);
+    }
+    let week = week_of(Clock::now(&ctx.root)?.date());
+    let name = format!("weekly-{week}.json");
+    let dir = out_dir()?;
+    if Path::new(&dir).join(&name).exists() {
+        return Some(None);
+    }
+    safe_destination(Path::new(&dir), &name, &ctx.root).then_some(Some(Owed { dir, name, week }))
+}
+
+/// Read before a watch turn writes: whether it can write the week's file.
+pub(super) fn watch_weekly_readable(ctx: &Ctx) -> bool {
+    let check = || {
+        let vault = vault_context()?;
+        if owed(ctx, &vault)?.is_some() {
+            let reader = Reader {
+                store: vault.store(),
+                root: ctx.root.clone(),
+            };
+            let clock = Clock::now(&ctx.root)?;
+            collect(&reader, &vault, &clock, &repo_root()?, ctx, false)?;
+        }
+        Some(())
     };
-    let on = on && !forbidden;
+    check().is_some()
+}
+
+/// The watcher's `metrics` rebuild step. None: the step failed.
+pub(super) fn watch_weekly(ctx: &Ctx) -> Option<()> {
+    let vault = vault_context()?;
+    let Some(owed) = owed(ctx, &vault)? else {
+        return Some(());
+    };
+    let reader = Reader {
+        store: vault.store(),
+        root: ctx.root.clone(),
+    };
     let clock = Clock::now(&ctx.root)?;
-    let day = clock.date();
-    let week = format!("{}-W{:02}", day.iso_week().year(), day.iso_week().week());
+    let (id, metrics) = collect(&reader, &vault, &clock, &repo_root()?, ctx, true)?;
+    let text = payload_text(&id, &owed.week, &metrics);
+    let parent = export_parent(Path::new(&owed.dir), &owed.name, &ctx.root).ok()?;
+    write_private_export(&parent, &owed.name, &ctx.root, &text).ok()?;
+    wrote(ctx, metrics.len())
+}
+
+fn wrote(ctx: &Ctx, items: usize) -> Option<()> {
+    careerbrew_tutor::emit(
+        &ctx.root,
+        "metrics.weekly",
+        vec![
+            ("status", Canon::Str("ok".into())),
+            ("items", Canon::Int((items as i64).into())),
+        ],
+    )
+    .ok()
+}
+
+fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let vault = vault_context()?;
+    let repo = repo_root()?;
+    let forbidden = forbidden()?;
+    let on = opted_in(&vault, ctx)? && !forbidden;
+    let clock = Clock::now(&ctx.root)?;
+    let week = week_of(clock.date());
     let dry = args.flag("dry_run");
     let name = format!("weekly-{week}.json");
     let target = if dry || !on {
@@ -470,15 +552,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     emit_event: true,
                 });
             }
-            careerbrew_tutor::emit(
-                &ctx.root,
-                "metrics.weekly",
-                vec![
-                    ("status", Canon::Str("ok".into())),
-                    ("items", Canon::Int((metrics.len() as i64).into())),
-                ],
-            )
-            .ok()?;
+            wrote(ctx, metrics.len())?;
             note
         }
     };

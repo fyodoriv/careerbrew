@@ -1335,7 +1335,9 @@ fn workflow_rows_with_report(
 }
 
 /// `cron_check.check(env)` with no saved loop (the plan home has none).
-fn cron_row(goal: &str) -> J {
+/// `cron_check.check`: the goal hook beside the session crons still running.
+/// None refuses a loop record Python stops on.
+fn cron_row(goal: &str, root: &Path) -> Option<J> {
     let active = goal.to_lowercase();
     let known = matches!(active.as_str(), "0" | "1" | "true" | "false");
     let on = matches!(active.as_str(), "1" | "true");
@@ -1346,12 +1348,24 @@ fn cron_row(goal: &str) -> J {
     } else {
         "unknown"
     };
-    J::M(vec![
+    // The loader makes `day/`, so a home with no loop record skips it.
+    let loops = if root.join("day/loops.json").exists() {
+        careerbrew_workexec::watch::load(root).ok()?
+    } else {
+        Value::Null
+    };
+    let crons = loops["loops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["kind"] == "cron" && !truthy(&row["stopped"]))
+        .count();
+    Some(J::M(vec![
         ("check", s("goal and cron")),
-        ("ok", J::B(true)),
-        ("value", s(format!("goal hook {state}; 0 active session cron(s)"))),
+        ("ok", J::B(crons == 0 || (known && !on))),
+        ("value", s(format!("goal hook {state}; {crons} active session cron(s)"))),
         ("safe", s("session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active")),
-    ])
+    ]))
 }
 
 // ---------- the home beyond the plan ----------
@@ -1738,20 +1752,20 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let json = args.flag("json");
     let root = ctx.root.as_path();
     let growth = careerbrew_projects::growth::grow_goal(root).ok()?.is_some();
-    let plan = plan_with(
-        ctx,
-        Opts {
-            started: true,
-            growth,
-            sessions: true,
-            team: true,
-            used: true,
-            ended: true,
-            stamped: true,
-            pages_off: true,
-            ..Opts::default()
-        },
-    )?;
+    // A home in daily use also holds the records of other features (#1995).
+    let opts = Opts {
+        started: true,
+        growth,
+        sessions: true,
+        team: true,
+        used: true,
+        records: true,
+        ended: true,
+        stamped: true,
+        pages_off: true,
+        ..Opts::default()
+    };
+    let plan = plan_with(ctx, opts)?;
     let repo = crate::steps::unowned::repo_root()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     if !home.is_absolute() {
@@ -1946,6 +1960,8 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         .read_jsonl(&root.join("work/agents/events.jsonl"), false)
         .ok()?;
 
+    let cron = cron_row(&goal, root)?;
+
     // Open the plan's sent-day and feed lock files before reconciling promises.
     // Once reconciliation starts, Python must not repeat the command.
     plan_locks_ready(root, &plan)?;
@@ -1981,23 +1997,10 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     // Python's preflight builds the plan again: a refresh may bring a step's
     // file. A checkout has moved, so nothing refuses from here on.
-    let fresh = plan_with(
-        ctx,
-        Opts {
-            started: true,
-            growth,
-            sessions: true,
-            team: true,
-            used: true,
-            ended: true,
-            stamped: true,
-            pages_off: true,
-            ..Opts::default()
-        },
-    );
+    let fresh = plan_with(ctx, opts);
     let steps = fresh.as_ref().map_or(&plan.steps, |p| &p.steps);
     checks.extend(workflow_rows(&repo, &home, steps, &agents, &plan.installed).unwrap_or(folders));
-    checks.push(cron_row(&goal));
+    checks.push(cron);
     let (status, why) = if need_signin.is_empty() {
         ("none needed", String::new())
     } else if probe.is_empty() {

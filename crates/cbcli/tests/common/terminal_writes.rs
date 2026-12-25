@@ -37,10 +37,9 @@ pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
             }
             assert_eq!(got.code, Some(64), "{args:?} {file}");
             assert!(got.events.is_empty(), "{args:?} {file}");
-            assert!(got
-                .stdout
-                .lines()
-                .all(|line| line.starts_with("native: unsupported")));
+            assert!(got.stdout.lines().all(
+                |line| line.starts_with("native: unsupported") || line.starts_with("refused: ")
+            ));
             assert_eq!(got.files, before, "{args:?} {file}");
             assert!(!home.home.join(".config/careerbrew/pair.key").exists());
         }

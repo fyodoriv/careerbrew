@@ -97,6 +97,97 @@ fn a_start_in_a_used_home_is_like_python() {
     same(&again, ARGS, false, "used again");
 }
 
+/// Only the watcher checks the kept work records. A start with a refresh
+/// goes to Python with any of them, so no configured source is skipped.
+#[test]
+fn a_start_with_a_kept_work_record_goes_to_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-used-connector",
+            &[
+                PLAIN,
+                USED_TASKS,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-used-evidence",
+            &[
+                PLAIN,
+                USED_TASKS,
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"e1\", \"kind\": \"note\", \"title\": \"Synthetic note\", \"at\": \"2026-11-20T09:00:00+00:00\"}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-used-events",
+            &[
+                PLAIN,
+                USED_TASKS,
+                ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n"),
+            ][..],
+        ),
+        (
+            "rust29f-used-rules",
+            &[PLAIN, USED_TASKS, ("work/feed-rules.yaml", "rules: []\n")][..],
+        ),
+        (
+            "rust29f-used-notices",
+            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        assert_refused_unwritten(&h, ARGS, id);
+    }
+}
+
+/// With no tasks the first start of a day refuses these files in the inbox
+/// rebuild. Today's log is there on a later start, so it has no rebuild.
+#[test]
+fn a_later_start_with_a_kept_work_record_goes_to_python() {
+    strict(NOW);
+    const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
+    // Without a record the same home is served.
+    let plain = used("rust29f-later-plain", &[&["init"]], &[PLAIN, LOG]);
+    restore(&plain);
+    let served = observe(&plain, ARGS, &Side::Native);
+    assert_eq!(served.code, Some(0), "a later plain start");
+    for (id, files) in [
+        (
+            "rust29f-later-connector",
+            &[
+                PLAIN,
+                LOG,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-later-events",
+            &[PLAIN, LOG, ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n")][..],
+        ),
+        (
+            "rust29f-later-project",
+            &[PLAIN, LOG, ("work/projects.yaml", "projects: {}\n")][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        assert_refused_unwritten(&h, ARGS, id);
+        // The watcher reads a kept event itself.
+        if id != "rust29f-later-events" {
+            assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+        }
+    }
+}
+
 /// Without the refresh the page lists the same items, with no Python.
 #[test]
 fn a_start_in_a_used_home_with_no_refresh_is_like_python() {

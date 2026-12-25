@@ -82,6 +82,11 @@ pub(super) fn start(
         if ready.watch_plan.is_some() && paused(&store, root)? {
             return None;
         }
+        // The watcher checks the kept work records before its turn; this
+        // start does not, so a configured connector would be skipped.
+        if refresh::keeps_work_records(root) {
+            return None;
+        }
         Some(refresh::plan_work(ctx, &store, vault, &extra)?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;

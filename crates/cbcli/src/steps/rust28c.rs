@@ -1396,15 +1396,45 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     if root.join(careerbrew_projects::checks::FILE).exists() {
         careerbrew_projects::checks::list(root, day.parse().ok()?).ok()?;
     }
+    Some(())
+}
+
+/// `day log` hands over a level that the ladder lacks, before its first write.
+fn log_level_ok(root: &Path) -> Option<()> {
     let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
-    settings
-        .get("target_level")
-        .is_none_or(|level| {
-            level
-                .as_str()
-                .is_some_and(|level| !level.is_empty() && !level.contains('\n'))
-        })
-        .then_some(())
+    // Python's log has no quarter line for a level that the ladder lacks.
+    // A home that names neither has the default or its team's own values.
+    if settings.get("ladder").is_none() && settings.get("target_level").is_none() {
+        return Some(());
+    }
+    let text = |key: &str, default: &'static str| match settings.get(key) {
+        None => Some(default.to_owned()),
+        Some(value) => value.as_str().map(str::to_owned),
+    };
+    careerbrew_career::ladder_grade::levels(
+        &text("ladder", "generic-swe")?,
+        &text("target_level", "senior")?,
+    )
+    .ok()?;
+    Some(())
+}
+
+/// `day end` takes these locks after its first writes. A lock that cannot be
+/// opened stops Python earlier, so such a home stays with it.
+pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
+    [
+        format!("day/.work-{day}.json.lock"),
+        format!("day/.handoff-{day}.json.lock"),
+        "work/.sessions.json.lock".to_owned(),
+        "day/.loops.json.lock".to_owned(),
+    ]
+    .iter()
+    .map(|rel| root.join(rel))
+    .all(|path| {
+        std::fs::symlink_metadata(&path).is_err()
+            || std::fs::OpenOptions::new().append(true).open(&path).is_ok()
+    })
+    .then_some(())
 }
 
 /// Checks that the data folder holds no career data other than
@@ -2238,7 +2268,10 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    let Some((saved, ())) = daylog::save_log(ctx, wall, requested)? else {
+    day_inputs_ok(&ctx.root, &day)?;
+    log_level_ok(&ctx.root)?;
+    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
     };
     if saved.kept {

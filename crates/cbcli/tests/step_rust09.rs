@@ -1185,7 +1185,7 @@ fn removed_plugin_terms_do_not_appear_in_a_refusal() {
         .unwrap();
     assert_eq!(out.status.code(), Some(64));
     assert!(out.stdout.is_empty());
-    assert_eq!(out.stderr, b"native: unsupported work.linkedin\n");
+    assert!(out.stderr.ends_with(b"native: unsupported work.linkedin\n"));
     assert!(!h.data.join("plugins").exists());
 }
 

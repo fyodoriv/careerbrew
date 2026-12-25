@@ -110,6 +110,8 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
+/// `open_hosts`: no plugin is installed, so no policy limits the hosts a `url`
+/// source may name.
 fn stale_sources(
     file: &Canon,
     now: DateTime<FixedOffset>,
@@ -360,8 +362,9 @@ pub(super) fn save_log(
     ctx: &Ctx,
     wall: i64,
     day: Option<NaiveDate>,
+    also: &dyn Fn(&str) -> bool,
 ) -> Option<Option<(Saved, ())>> {
-    save(ctx, wall, View::Log(day), &|_| false, |_| Some(()))
+    save(ctx, wall, View::Log(day), also, |_| Some(()))
 }
 
 enum View {
