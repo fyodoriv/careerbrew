@@ -77,6 +77,102 @@ fn saved_bets_with_missing_checkouts_match_python() {
         assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), text);
     }
     active_checkout_matches_python(&state, &request, &root);
+    saved_inputs_match_python(&request);
+}
+
+/// Cent sums, an ISO week deadline and a checkout under a relative
+/// `indie_roots` folder, each in Python's recorded words. It moves the working
+/// folder, so it runs last in the only test of this file.
+fn saved_inputs_match_python(request: &Request) {
+    use serde_json::Value;
+    use std::{fs, process::Command};
+
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/web_indie_saved_inputs.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    fs::create_dir_all(root.join("indie")).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nindie_roots: synthetic-projects\n",
+    )
+    .unwrap();
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    let state = State::new(
+        Context::from_env().unwrap(),
+        4173,
+        Some("synthetic".into()),
+        home.path().join("dist"),
+    );
+
+    let repo = home.path().join("synthetic-projects/sample-near");
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(
+        repo.join("TASKS.md"),
+        "## P1\n- [ ] Change A\n  - **ID**: a\n",
+    )
+    .unwrap();
+    for args in [
+        &["init", "--initial-branch=main"][..],
+        &["add", "TASKS.md"],
+        &["commit", "-m", "feat: add a synthetic feature"],
+    ] {
+        let output = Command::new("git")
+            .current_dir(&repo)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", &root)
+            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
+            .args([
+                "-c",
+                "user.name=Synthetic",
+                "-c",
+                "user.email=synthetic@example.com",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {:?}", output.stderr);
+    }
+    std::env::set_current_dir(home.path()).unwrap();
+
+    for case in ["sums", "week", "relative"] {
+        let expected = &fixture[case];
+        let records = ["bets", "facts", "days"].map(|name| {
+            let file = match name {
+                "bets" => "indie/bets.yaml".to_owned(),
+                name => format!("indie/{name}.jsonl"),
+            };
+            let text = expected[name].as_str().unwrap();
+            fs::write(root.join(&file), text).unwrap();
+            (file, text)
+        });
+        let Outcome::Answer(answer) = state.handle(request, b"") else {
+            panic!("the {case} board handed over");
+        };
+        assert_eq!(answer.status, 200, "{case}");
+        assert_eq!(
+            std::str::from_utf8(&answer.body).unwrap(),
+            expected["answer"].as_str().unwrap(),
+            "{case}"
+        );
+        for (file, text) in records {
+            assert_eq!(fs::read_to_string(root.join(file)).unwrap(), text, "{case}");
+        }
+    }
+    // Only the checkout that exists is cached, as Python caches it.
+    let caches: Vec<Value> = fs::read_dir(root.join("cache"))
+        .unwrap()
+        .map(|file| {
+            serde_json::from_str(&fs::read_to_string(file.unwrap().path()).unwrap()).unwrap()
+        })
+        .collect();
+    assert_eq!(caches.len(), 1);
+    assert_eq!(caches[0]["value"], fixture["relative"]["cache"]);
 }
 
 fn active_checkout_matches_python(state: &State, request: &Request, root: &std::path::Path) {
