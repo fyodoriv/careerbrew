@@ -31,6 +31,17 @@ const USED_GOALS: (&str, &str) = (
     "goals:\n- id: g1\n  title: Synthetic goal\n  status: active\n",
 );
 
+/// The pinned Python runs from another checkout than the built program.
+fn used(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    let mut h = home(Setup { id, cli, files }, false);
+    native_checkout(&mut h);
+    h
+}
+
 /// A home in daily use: the refresh is the watcher's work turn and the page
 /// lists the overdue task and the open inbox items.
 #[test]
@@ -44,24 +55,14 @@ fn a_start_in_a_used_home_is_like_python() {
         ),
         ("rust29f-used-goals", &[PLAIN, USED_GOALS][..]),
     ] {
-        let h = home(
-            Setup {
-                id,
-                cli: &[&["init"]],
-                files,
-            },
-            false,
-        );
+        let h = used(id, &[&["init"]], files);
         same(&h, ARGS, false, id);
     }
     // The second start of the day: the log and the cursors are there.
-    let again = home(
-        Setup {
-            id: "rust29f-used-again",
-            cli: &[&["init"], ARGS],
-            files: &[PLAIN, USED_TASKS],
-        },
-        false,
+    let again = used(
+        "rust29f-used-again",
+        &[&["init"], ARGS],
+        &[PLAIN, USED_TASKS],
     );
     same(&again, ARGS, false, "used again");
 }
@@ -70,13 +71,10 @@ fn a_start_in_a_used_home_is_like_python() {
 #[test]
 fn a_start_in_a_used_home_with_no_refresh_is_like_python() {
     strict(NOW);
-    let h = home(
-        Setup {
-            id: "rust29f-used-no-refresh",
-            cli: &[&["init"]],
-            files: &[PLAIN, USED_TASKS, USED_QUESTION],
-        },
-        false,
+    let h = used(
+        "rust29f-used-no-refresh",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, USED_QUESTION],
     );
     let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
     oracle::assert_same(&h, args, true, "used no refresh");
