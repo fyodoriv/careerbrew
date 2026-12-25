@@ -321,7 +321,15 @@ fn dashboard(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let body = match board {
         Some(Ok(board)) => board.body,
         Some(Err((_, why))) => return stopped(&why),
-        None => return stopped(BAD_INDIE),
+        None => {
+            use careerbrew_web::work_rest::{take_proxy_stop, ProxyStop};
+            return match take_proxy_stop() {
+                // Python reads GitHub through the proxy.
+                Some(ProxyStop::RedPullRequest) => None,
+                Some(ProxyStop::Stripe) => stopped(PROXY),
+                None => stopped(BAD_INDIE),
+            };
+        }
     };
     if args.flag("json") {
         let mut body = body;
@@ -662,12 +670,17 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .filter(kept)
         .filter(|g| since.is_none_or(|s| g.day.as_str() >= s))
         .collect();
+    // A saved day is parsed only for `--since`, as in Python.
     let mut n = 0;
     for g in all.iter().filter(kept) {
+        let Some(from) = from else {
+            n += 1;
+            continue;
+        };
         let Some(day) = super::rust28g_gains::day(&g.day) else {
             return stopped(BAD_GAINS);
         };
-        n += usize::from(from.is_none_or(|from| day >= from));
+        n += usize::from(day >= from);
     }
     if args.flag("json") {
         let items: Vec<String> = rows.iter().map(|g| public_json(g)).collect();

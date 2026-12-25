@@ -10,6 +10,25 @@ use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeDelta};
 use std::path::Path;
 use std::sync::OnceLock;
 
+/// Why a board gave no answer, when the proxy settings are the reason and no
+/// saved file is damaged.
+#[derive(Clone, Copy)]
+pub enum ProxyStop {
+    /// The red pull request read needs a proxy this client refuses.
+    RedPullRequest,
+    /// The Stripe read cannot use the proxy settings.
+    Stripe,
+}
+
+thread_local! {
+    static PROXY_STOP: std::cell::Cell<Option<ProxyStop>> = const { std::cell::Cell::new(None) };
+}
+
+/// The reason the last board on this thread stopped, read once.
+pub fn take_proxy_stop() -> Option<ProxyStop> {
+    PROXY_STOP.take()
+}
+
 const WINDOW_DAYS: i64 = 28;
 
 fn fields(value: &Canon) -> Option<&Pairs> {

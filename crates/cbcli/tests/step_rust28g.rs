@@ -583,6 +583,18 @@ fn career_gains_match_python() {
     ] {
         same(&h, args, "gains list");
     }
+    let edited = home(
+        "rust28g-gains-edited",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "career/gains.jsonl",
+                "{\"id\": \"g001\", \"stage\": \"reply\", \"tool\": \"careerbrew\", \"day\": \"nov\", \"state\": \"confirmed\", \"rounds\": []}\n",
+            ),
+        ],
+    );
+    same(&edited, &["career", "gains"], "gains with an edited day");
     let empty = home("rust28g-gains-empty", &[ZONE, PLAIN]);
     same(&empty, &["career", "gains"], "gains empty");
     same(&empty, &["career", "gains", "--json"], "gains empty json");
@@ -596,6 +608,180 @@ fn career_gains_match_python() {
         "career/gains.jsonl holds a row",
         "gains damaged",
     );
+}
+
+/// Building a home empties its event log, so a test that needs a saved row
+/// writes it afterwards, into the home and into the copy each run restores.
+fn keep_log(home: &Home, log: &str) {
+    let live = home.home.parent().unwrap();
+    let data = home.data.strip_prefix(live).unwrap();
+    for root in [live.to_path_buf(), live.with_file_name("snap")] {
+        let logs = root.join(data).join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("events.jsonl"), log).unwrap();
+    }
+}
+
+const LOG: &str = "{\"event\": \"cli.run\", \"ts\": \"2026-11-02T10:00:00Z\", \"v\": \"0.2.0\", \"command\": \"work\", \"ms\": 12, \"ok\": true, \"other\": \"left out\"}\n";
+const ATTEMPTS: (&str, &str) = (
+    "tutor/attempts.jsonl",
+    "{\"item\": \"graph-1\", \"at\": \"2026-11-02T10:00:00+00:00\", \"round\": 1, \"score\": 3}\n",
+);
+
+/// The model gets exactly Python's text, which holds neither `how` nor the
+/// spend, for a URL, an event and a drill gain.
+#[test]
+fn career_gain_judges_receive_pythons_prompt() {
+    strict(NOW);
+    let ledger: String = [
+        ("g001", "https://github.com/example/tool/pull/1", "url"),
+        ("g002", "event:cli.run@2026-11-02T10:00:00Z", "event"),
+        ("g003", "drill:graph-1@2026-11-02T10:00:00+00:00", "drill"),
+    ]
+    .iter()
+    .map(|(id, evidence, kind)| {
+        format!(
+            "{}\n",
+            serde_json::json!({
+                "id": id, "stage": "offer", "tool": "dotfiles", "how": "SECRET-HOW synthetic",
+                "evidence": evidence, "evidence_kind": kind, "day": "2026-11-30",
+                "spend_usd": 77.25, "added_at": "2026-11-30T10:00:00+00:00",
+                "state": "pending", "rounds": [],
+            })
+        )
+    })
+    .collect();
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        ZONE,
+        PLAIN,
+        ATTEMPTS,
+        ("career/gains.jsonl", Box::leak(ledger.into_boxed_str())),
+    ]));
+    let answers = tempfile::tempdir().unwrap();
+    let mut h = home("rust28g-prompt", files);
+    judges(&mut h, answers.path(), "VERDICT: no\n");
+    keep_log(&h, LOG);
+
+    let mut reference = std::process::Command::new(repo().join(".venv/bin/python"));
+    reference.args([
+        "-P",
+        "-s",
+        "-B",
+        "-c",
+        "import json\nfrom careerbrew import career_gains as cg\nprint(json.dumps([cg.prompt(g, lens) for g in cg.gains() for lens in cg.LENSES[:cg.JUDGES]]))",
+    ]);
+    base(&mut reference, &h);
+    let reference = reference.output().unwrap();
+    assert!(reference.status.success(), "{reference:?}");
+    let want: Vec<String> = serde_json::from_slice(&reference.stdout).unwrap();
+
+    let requests = answers.path().join("requests.jsonl");
+    std::fs::write(&requests, "").unwrap();
+    let mut direct = std::process::Command::new(BIN);
+    direct.args(["career", "gain", "judge"]);
+    base(&mut direct, &h);
+    let done = direct.output().unwrap();
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let got: Vec<String> = std::fs::read_to_string(requests)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let sent: serde_json::Value = serde_json::from_str(line).unwrap();
+            let messages = sent["messages"].as_array().unwrap();
+            messages.last().unwrap()["content"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(got.len(), 9);
+    assert_eq!(got, want);
+    for prompt in &got {
+        for private in ["SECRET-HOW", "77.25", "spend", "left out"] {
+            assert!(!prompt.contains(private), "{private}: {prompt}");
+        }
+    }
+}
+
+/// A proxy is no damaged record: the red pull request read goes to Python, and
+/// a Stripe read that cannot use the proxy says so.
+#[test]
+fn indie_dashboard_with_a_proxy() {
+    strict(NOW);
+    for (id, settings, bet, proxy, code, said) in [
+        (
+            "rust28g-proxy-red",
+            "timezone: Etc/UTC\nindie_red_first: true\n",
+            "users_command: echo 12",
+            "http://127.0.0.1:9",
+            64,
+            "",
+        ),
+        (
+            "rust28g-proxy-stripe",
+            "timezone: Etc/UTC\n",
+            "mrr_stripe: env:SYNTHETIC_STRIPE",
+            "socks5://127.0.0.1:9",
+            1,
+            "the proxy settings cannot be used",
+        ),
+    ] {
+        let setup = Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN],
+        };
+        let mut h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+            let repo = h.home.join("work");
+            std::fs::create_dir_all(&repo).unwrap();
+            std::fs::write(repo.join("TASKS.md"), "## P1\n- [ ] Change A\n").unwrap();
+            for args in [
+                &["init", "-q", "--initial-branch=main"][..],
+                &[
+                    "remote",
+                    "add",
+                    "origin",
+                    "https://github.com/example/work.git",
+                ],
+            ] {
+                let done = std::process::Command::new("git")
+                    .current_dir(&repo)
+                    .env("HOME", &h.home)
+                    .args(args)
+                    .status()
+                    .unwrap();
+                assert!(done.success(), "{args:?}");
+            }
+            for (name, text) in [
+                ("settings.yaml", settings.to_owned()),
+                (
+                    "work/sources.yaml",
+                    "sources:\n- kind: github\n  token: env:SYNTHETIC_GITHUB\n".to_owned(),
+                ),
+                (
+                    "indie/bets.yaml",
+                    format!(
+                        "bets:\n  sample-live:\n    path: {}\n    state: active\n    {bet}\n",
+                        repo.display()
+                    ),
+                ),
+            ] {
+                let path = h.data.join(name);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            }
+        });
+        with_env(&mut h, "HTTPS_PROXY", proxy);
+        let mut direct = std::process::Command::new(BIN);
+        direct.args(["indie", "dashboard", "--refresh"]);
+        base(&mut direct, &h);
+        let got = direct.output().unwrap();
+        assert_eq!(got.status.code(), Some(code), "{id}: {got:?}");
+        assert!(got.stdout.is_empty(), "{id}");
+        let error = String::from_utf8_lossy(&got.stderr);
+        assert!(error.contains(said), "{id}: {error}");
+        assert!(!error.contains("saved Indie record"), "{id}: {error}");
+    }
 }
 
 /// Records one reply for the local judge route.
@@ -687,15 +873,10 @@ fn career_gain_judge_matches_python() {
 #[test]
 fn career_gain_add_matches_python() {
     strict(NOW);
-    let log = "{\"event\": \"cli.run\", \"ts\": \"2026-11-02T10:00:00Z\", \"v\": \"0.2.0\", \"command\": \"work\", \"ms\": 12, \"ok\": true, \"other\": \"left out\"}\n";
     let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
         ZONE,
         PLAIN,
-        ("logs/events.jsonl", log),
-        (
-            "tutor/attempts.jsonl",
-            "{\"item\": \"graph-1\", \"at\": \"2026-11-02T10:00:00+00:00\", \"round\": 1, \"score\": 3}\n",
-        ),
+        ATTEMPTS,
         ("profile.yaml", "sensitive: [secretrepo]\n"),
     ]));
     let h = home("rust28g-add", files);
@@ -727,7 +908,13 @@ fn career_gain_add_matches_python() {
         &add("help", "https://github.com/secretrepo/tool/pull/1"),
         "add a private URL",
     );
-    // The event log is emptied when a home is built, so both sides say so.
+    keep_log(&h, LOG);
+    restore(&h);
+    let mut direct = std::process::Command::new(BIN);
+    direct.args(add("help", "event:cli.run@2026-11-02T10:00:00Z"));
+    base(&mut direct, &h);
+    let done = direct.output().unwrap();
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
     same(
         &h,
         &add("help", "event:cli.run@2026-11-02T10:00:00Z"),

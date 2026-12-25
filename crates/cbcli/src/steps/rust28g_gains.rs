@@ -486,8 +486,19 @@ fn parse(reply: &str) -> Option<Opinion> {
 struct Fixtures(PathBuf);
 
 impl Transport for Fixtures {
-    fn call(&mut self, _payload: &Json, url: &str) -> std::result::Result<Json, TransportError> {
+    fn call(&mut self, payload: &Json, url: &str) -> std::result::Result<Json, TransportError> {
         let bad = |why: &str| TransportError::Os(why.to_owned());
+        // A test that made this file reads what each judge was sent.
+        let requests = self.0.join("requests.jsonl");
+        if requests.is_file() {
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(requests)
+                .and_then(|mut file| {
+                    std::io::Write::write_all(&mut file, format!("{payload}\n").as_bytes())
+                })
+                .map_err(|_| bad("request log"))?;
+        }
         let (_, rest) = url.split_once("://").ok_or_else(|| bad("address"))?;
         let (netloc, path) = rest.split_once('/').unwrap_or((rest, ""));
         let path = path.split(['?', '#']).next().unwrap_or_default();
