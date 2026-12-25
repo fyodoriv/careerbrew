@@ -782,7 +782,7 @@ Resource measurements wait for the hosted migration batch.
 
 ### The ready program
 
-After a release, the `program` job builds the native program for Linux x86-64 (`ubuntu-22.04`) and macOS Apple silicon (`macos-15`), on the free runners.
+After a release, the `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
 It adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The archive holds the programs and `LICENCES.txt`.
 `scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
 A failed build leaves a release without files; installs then take the newest of the last three releases that has them.

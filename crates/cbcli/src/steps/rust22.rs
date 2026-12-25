@@ -21,7 +21,7 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in

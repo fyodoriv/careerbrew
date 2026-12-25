@@ -381,7 +381,7 @@ mod used;
 
 const NO_WEB_PAGES: &str = "web app: not started, because it is not built (fix: cd web && npm ci && npm run build, then careerbrew start)\n";
 
-const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `scripts/install.sh` in this checkout and run `careerbrew start` again.";
+const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.";
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

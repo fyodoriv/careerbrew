@@ -11,7 +11,7 @@ use crate::{args::Parsed, Outcome};
 use careerbrew_career::profession::{self, Loaded, Marked, Printed, Sampled};
 use careerbrew_vault::{canon::Canon, json_yaml::json_compact_python, transfer::Context};
 use careerbrew_web::profession_cli::{self, Question, Stop};
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 const NAME: &str = "jobs.profession";
 
