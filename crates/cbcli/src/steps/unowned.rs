@@ -701,44 +701,6 @@ pub(super) fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// `Path.resolve()`: each link is followed as it is met, so a later `..`
-/// leaves the link's target. None after a link loop.
-fn realpath(path: &Path) -> Option<PathBuf> {
-    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
-        path.components()
-            .map(|part| part.as_os_str().to_owned())
-            .collect()
-    };
-    let mut done = std::env::current_dir().ok()?;
-    let mut todo: std::collections::VecDeque<_> = parts(path).into();
-    let mut links = 0;
-    while let Some(part) = todo.pop_front() {
-        match part.to_str() {
-            Some("/") => done = PathBuf::from("/"),
-            Some(".") => {}
-            Some("..") => {
-                done.pop();
-            }
-            _ => {
-                let next = done.join(&part);
-                match std::fs::read_link(&next) {
-                    Ok(target) => {
-                        links += 1;
-                        if links > 40 {
-                            return None;
-                        }
-                        for part in parts(&target).into_iter().rev() {
-                            todo.push_front(part);
-                        }
-                    }
-                    Err(_) => done = next,
-                }
-            }
-        }
-    }
-    Some(done)
-}
-
 /// True when a `.metrics` file reads the same in Python's `json.loads`
 /// (with `str.splitlines` for the event log) and in the native reader: UTF-8,
 /// no NaN or Infinity, no lone surrogate escape, no digit run Python's int
@@ -909,10 +871,10 @@ fn out_plan(out: &str, ctx: &Ctx, repo_root: &Path, repo: &Path) -> Option<OutPl
         .ok()
         .filter(|home| home.starts_with('/'));
     let expanded = crate::events::expand_user(out, home)?;
-    let target = realpath(Path::new(&expanded))?;
+    let target = careerbrew_live::resolve(Path::new(&expanded))?;
     target.to_str()?;
     for private in [&ctx.root, &repo_root.join("private"), &repo.join("private")] {
-        let private = realpath(private)?;
+        let private = careerbrew_live::resolve(private)?;
         if target.starts_with(&private) {
             return Some(OutPlan::Inside(private.to_str()?.to_owned()));
         }

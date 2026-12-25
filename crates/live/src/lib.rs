@@ -166,6 +166,46 @@ pub fn chars(value: &str, limit: usize) -> String {
     value.chars().take(limit).collect()
 }
 
+/// Python's `Path.resolve()`: a relative path starts at the working folder and
+/// each link is followed as it is met, so a later `..` leaves the link's
+/// target. A missing part stays as written. None after a loop of links.
+pub fn resolve(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
+        path.components()
+            .map(|part| part.as_os_str().to_owned())
+            .collect()
+    };
+    let mut done = std::env::current_dir().ok()?;
+    let mut todo: std::collections::VecDeque<_> = parts(path).into();
+    let mut links = 0;
+    while let Some(part) = todo.pop_front() {
+        match part.to_str() {
+            Some("/") => done = PathBuf::from("/"),
+            Some(".") => {}
+            Some("..") => {
+                done.pop();
+            }
+            _ => {
+                let next = done.join(&part);
+                match std::fs::read_link(&next) {
+                    Ok(target) => {
+                        links += 1;
+                        if links > 40 {
+                            return None;
+                        }
+                        for part in parts(&target).into_iter().rev() {
+                            todo.push_front(part);
+                        }
+                    }
+                    Err(_) => done = next,
+                }
+            }
+        }
+    }
+    Some(done)
+}
+
 pub fn json_string(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
