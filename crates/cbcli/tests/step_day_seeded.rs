@@ -37,6 +37,8 @@ const HOME: Setup = Setup {
 
 fn home() -> Home {
     let mut home = prepare_setup(&HOME);
+    // `day log` serves only the checkout the program was built from.
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
     home
 }
