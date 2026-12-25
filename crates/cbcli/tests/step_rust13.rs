@@ -988,7 +988,7 @@ const GOOD_SHAPES: &[(&str, &str)] = &[
     ),
     (
         "work/tasks.yaml",
-        "tasks:\n- {id: t1, title: Synthetic done task, status: done, measured_impact: {result: one hour, evidence: [synthetic]}}\n",
+        "tasks:\n- id: t1\n  title: Synthetic done task\n  status: done\n  measured_impact:\n    result: one hour\n    evidence:\n    - synthetic\n",
     ),
     (
         "work/evidence.jsonl",
@@ -1081,17 +1081,17 @@ fn day_inbox_hands_over_each_shape_python_stops_on() {
         (
             "record-text",
             "work/tasks.yaml",
-            "tasks:\n- {id: t1, title: T, status: done, measured_impact: x}\n",
+            "tasks:\n- id: t1\n  title: T\n  status: done\n  measured_impact: x\n",
         ),
         (
             "record-title",
             "work/tasks.yaml",
-            "tasks:\n- {id: t1, status: done, measured_impact: {result: r}}\n",
+            "tasks:\n- id: t1\n  status: done\n  measured_impact:\n    result: r\n",
         ),
         (
             "record-evidence",
             "work/tasks.yaml",
-            "tasks:\n- {id: t1, title: T, status: done, measured_impact: {result: r, evidence: 5}}\n",
+            "tasks:\n- id: t1\n  title: T\n  status: done\n  measured_impact:\n    result: r\n    evidence: 5\n",
         ),
     ];
     for (id, path, text) in cases {
