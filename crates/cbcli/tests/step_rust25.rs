@@ -1862,13 +1862,6 @@ fn changes_refuses_what_python_must_run() {
     assert_same(&fetch, &["changes", "--fetch"], true, "changes --fetch");
     let cases: &[Case] = &[
         (
-            "changes-stale",
-            &[],
-            &[PLAIN, STALE],
-            &["changes"],
-            "changes found a change",
-        ),
-        (
             "changes-bad-ladder",
             &[],
             &[PLAIN, BAD_LADDER],
@@ -1886,6 +1879,13 @@ fn changes_refuses_what_python_must_run() {
     for (id, cli, files, args, label) in cases {
         refuses(&Setup { id, cli, files }, args, label);
     }
+    // Every ladder and company counts as added: one replan each.
+    let stale = prepare_setup(&Setup {
+        id: "changes-stale",
+        cli: &[],
+        files: &[PLAIN, STALE],
+    });
+    assert_same(&stale, &["changes"], true, "changes found a change");
 }
 
 /// A sealed goal written first: the key exists before `changes` runs.
@@ -1959,8 +1959,7 @@ fn changes_sealed_baseline_refuses_without_the_key() {
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the
-/// native side must not answer "no changes". Python can assess the default
-/// case (`generic-swe`, `senior`), so it re-plans.
+/// native side must not answer "no changes".
 #[test]
 fn changes_negative_control_new_ladder_is_a_change() {
     strict(NOW);
@@ -1978,8 +1977,8 @@ fn changes_negative_control_new_ladder_is_a_change() {
         .join("data");
     std::fs::create_dir_all(snap.join("ladders")).unwrap();
     std::fs::write(snap.join(LADDER.0), LADDER.1).unwrap();
-    let native = observe(&home, &["changes"], &Side::Native);
-    assert_eq!(native.code, Some(64), "a new ladder must refuse natively");
+    let (python, _) = common::compare_live(&home, &["changes"], true, "a new ladder");
+    assert!(python.stdout.starts_with("added: ladder synthetic-ladder"));
 }
 
 /// Rewrites the stored snapshot of a prepared home (sealed when the home is).
@@ -2444,22 +2443,12 @@ fn changes_ladder_attention_joins_company_and_page_pivots() {
     }
 }
 
-/// A ladder change with a case Python can assess, or with settings read
-/// another way, refuses before any write: Python re-plans.
+/// Settings Python reads another way refuse before any write.
 #[test]
-fn changes_ladder_pivot_refuses_what_python_assesses() {
+fn changes_ladder_pivot_refuses_odd_settings() {
     strict(NOW);
     for files in [
-        &[PLAIN, LADDER] as &[(&str, &str)],
-        &[
-            PLAIN,
-            LADDER,
-            (
-                "settings.yaml",
-                "ladder: synthetic-ladder\ntarget_level: two\n",
-            ),
-        ],
-        &[PLAIN, LADDER, ("settings.yaml", "ladder: 7\n")],
+        &[PLAIN, LADDER, ("settings.yaml", "ladder: 7\n")] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,
@@ -2541,24 +2530,7 @@ fn changes_ladder_replan_matches_python() {
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
     for files in [
-        // A promotion plan still needs the machine's own time zone.
-        &[
-            PLAIN,
-            LADDER,
-            (
-                "settings.yaml",
-                "ladder: synthetic-ladder\ntarget_level: two\ntimezone: Europe/Paris\n",
-            ),
-        ] as &[(&str, &str)],
-        &[PLAIN, LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
-        &[
-            PLAIN,
-            LADDER,
-            (
-                "metrics.jsonl",
-                "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
-            ),
-        ],
+        &[PLAIN, LADDER, ("metrics.jsonl", "[1]\n")] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,
@@ -2578,6 +2550,8 @@ fn changes_ladder_replan_refuses_before_writing() {
         assert_eq!(native.files, before);
     }
 }
+
+// ---------- changes: a plugin change ----------
 
 // ---------- changes: ladder replanning in a sealed home ----------
 
@@ -2731,32 +2705,16 @@ fn changes_ladder_replan_sealed_with_terms_matches_python() {
 #[test]
 fn changes_ladder_replan_sealed_refuses_before_writing() {
     strict(NOW);
-    for (files, seal) in [
-        (
-            &[LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
-            &["ladders/synthetic.yaml", "work/tasks.yaml"] as &[&str],
-        ),
-        (
-            &[
-                LADDER,
-                (
-                    "metrics.jsonl",
-                    "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
-                ),
-            ],
-            &["ladders/synthetic.yaml", "metrics.jsonl"],
-        ),
-    ] {
-        let home = sealed_replan_home(files, seal);
-        let data = home._dir.path().join("snap/data");
-        let mut before = Vec::new();
-        common::walk(&data, &data, &mut before);
-        before.sort();
-        let native = observe(&home, &["changes"], &Side::Native);
-        assert_eq!(native.code, Some(64), "{seal:?}");
-        assert!(native.stdout.is_empty() && native.events.is_empty());
-        assert_eq!(native.files, before);
-    }
+    const FILES: &[(&str, &str)] = &[LADDER, ("metrics.jsonl", "[1]\n")];
+    let home = sealed_replan_home(FILES, &["ladders/synthetic.yaml", "metrics.jsonl"]);
+    let data = home._dir.path().join("snap/data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.files, before);
 }
 
 /// A lost key with sealed data refuses before any write and before any read
@@ -2779,7 +2737,7 @@ fn changes_ladder_replan_sealed_refuses_without_the_key() {
 }
 
 #[test]
-fn plugin_reads_match_and_a_changed_plugin_defers() {
+fn plugin_reads_and_a_changed_plugin_match() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "indie-changes-plugin",
@@ -2816,7 +2774,8 @@ fn plugin_reads_match_and_a_changed_plugin_defers() {
         files: &[PLAIN],
     });
     assert_same(&changed, &["changes"], true, "unchanged plugin snapshot");
-    // Another stored hash for the plugin's ladder: a change, so Python pivots.
+    // Another stored hash for the plugin's ladder: a change. No model is
+    // reachable, so both sides write the fixed summary.
     let path = changed._dir.path().join("snap/data/changes/snapshot.json");
     let mut snapshot: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -2824,7 +2783,7 @@ fn plugin_reads_match_and_a_changed_plugin_defers() {
         *hash = "0000000000000000".into();
     }
     std::fs::write(&path, snapshot.to_string()).unwrap();
-    common::assert_refused(&changed, &["changes"], "change with a plugin");
+    assert_same(&changed, &["changes"], true, "change with a plugin");
 }
 
 /// A hand-written plugin: company files under both names Python reads, and
@@ -2873,7 +2832,7 @@ fn plugin_company_files_and_printed_terms_match_python() {
 }
 
 #[test]
-fn changes_defers_a_changed_or_linked_plugin_folder_before_writing() {
+fn changes_serves_a_changed_plugin_and_defers_a_linked_one() {
     strict(NOW);
     let changed = prepare_setup(&Setup {
         id: "plugin-demo-changed",
@@ -2882,7 +2841,7 @@ fn changes_defers_a_changed_or_linked_plugin_folder_before_writing() {
     });
     let plugin = changed._dir.path().join("snap/data/plugins/demo");
     std::fs::write(plugin.join("note.txt"), "synthetic change\n").unwrap();
-    common::assert_refused_unwritten(&changed, &["changes"], "a changed plugin folder");
+    assert_same(&changed, &["changes"], true, "a changed plugin folder");
 
     let linked = prepare_setup(&Setup {
         id: "plugin-demo-linked",
