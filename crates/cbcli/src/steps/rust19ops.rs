@@ -17,9 +17,13 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
     env, fs,
+    io::{Read, Seek, SeekFrom, Write},
+    os::unix::process::{CommandExt, ExitStatusExt},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, ExitStatus, Stdio},
+    time::Duration,
 };
+use wait_timeout::ChildExt;
 
 pub const STEP: super::Step = super::Step {
     id: "rust-19ops",
@@ -33,6 +37,11 @@ pub const STEP: super::Step = super::Step {
     ],
     run,
 };
+
+/// career-ops scripts that serve a page until stopped: a web run refuses them.
+const WEB_REFUSED: [&str; 3] = ["serve:dashboard", "ui", "capture:server"];
+/// The longest a script runs from the web (`career_ops.WEB_SECONDS`).
+const WEB_LIMIT: Duration = Duration::from_secs(900);
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // cmd_ops guards the jobs group but logs the actual ops command.
@@ -273,7 +282,6 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
 /// `career_ops.run` in a terminal or a pipe: `npm run` on the careerbrew
 /// data root, sharing this process's streams.
 fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option<Outcome> {
-    use std::os::unix::process::ExitStatusExt;
     let args = match args.first() {
         Some(first) if first == "--" => &args[1..],
         _ => args,
@@ -292,10 +300,24 @@ fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option
     for name in ["HANDOFF", "PYTHON", "REASON", "REPO", "STDOUT_TTY"] {
         command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
     }
-    let status = command.status().ok()?;
-    let code = status
-        .code()
-        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    let code = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+        if WEB_REFUSED.contains(&script) {
+            return error(&format!("`{script}` serves a page until you stop it, so the web app does not run it; run `careerbrew ops run {script}` in a terminal"));
+        }
+        let (output, status) = run_captured(command, WEB_LIMIT)?;
+        let mut text = String::from_utf8_lossy(&output)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if status.is_none() {
+            let seconds = WEB_LIMIT.as_secs();
+            text.push_str(&format!("\nstopped `{script}` after {seconds} s; run `careerbrew ops run {script}` in a terminal for a longer run\n"));
+        }
+        // The script has run: a failed write must not send it to Python.
+        let _ = std::io::stdout().write_all(text.as_bytes());
+        status.map_or(124, exit_code)
+    } else {
+        exit_code(command.status().ok()?)
+    };
     Some(Outcome {
         stdout: String::new(),
         stderr: String::new(),
@@ -303,6 +325,38 @@ fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option
         code: if code == crate::UNSUPPORTED { 1 } else { code },
         emit_event: true,
     })
+}
+
+fn exit_code(status: ExitStatus) -> i32 {
+    status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0))
+}
+
+/// `career_ops._run_in_group`: both streams in one file, in the order they were
+/// written. At the limit the whole process group stops and there is no status.
+fn run_captured(mut command: Command, limit: Duration) -> Option<(Vec<u8>, Option<ExitStatus>)> {
+    let mut sink = tempfile::tempfile().ok()?;
+    command
+        // The web server writes its token to our stdin: not the script's to read.
+        .stdin(Stdio::null())
+        .stdout(sink.try_clone().ok()?)
+        .stderr(sink.try_clone().ok()?)
+        .process_group(0);
+    let mut child = command.spawn().ok()?;
+    let status = child.wait_timeout(limit).ok().flatten();
+    if status.is_none() {
+        if let Ok(group) = i32::try_from(child.id()) {
+            // SAFETY: kill reads no memory; the group is the child's own.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
+        let _ = child.wait();
+    }
+    let mut output = Vec::new();
+    let _ = sink
+        .seek(SeekFrom::Start(0))
+        .and_then(|_| sink.read_to_end(&mut output));
+    Some((output, status))
 }
 
 /// `--file` paths stay relative to the caller's folder, not the checkout's.
@@ -502,7 +556,6 @@ fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
 }
 
 fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
-    use std::os::unix::process::ExitStatusExt;
     let exit = Command::new("npm")
         .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
         .env("CAREER_OPS_ROOT", data)
@@ -527,7 +580,6 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
 
 /// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
 fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
-    use std::os::unix::process::ExitStatusExt;
     let step = |what: &str, args: &[&str]| {
         let exit = Command::new("git")
             .arg("-C")
@@ -745,4 +797,36 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     Some(out(text, 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_captured_run_stops_the_whole_group_at_its_limit() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("grandchild.pid");
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg("sleep 600 & echo $! > \"$0\"; echo scan started; wait")
+            .arg(&file);
+        let (output, status) = run_captured(command, Duration::from_secs(2)).unwrap();
+        assert!(status.is_none());
+        assert_eq!(output, b"scan started\n");
+        let pid: i32 = std::fs::read_to_string(&file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // init reaps the grandchild once its parent is gone.
+        let gone = (0..300).any(|_| {
+            // SAFETY: signal 0 only asks whether the process exists.
+            let alive = unsafe { libc::kill(pid, 0) } == 0;
+            std::thread::sleep(Duration::from_millis(100));
+            !alive
+        });
+        assert!(gone, "the script's own child outlived the stopped run");
+    }
 }
