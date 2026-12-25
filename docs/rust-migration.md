@@ -7111,6 +7111,7 @@ the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
+The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
 
 #### Developer tool parity
 

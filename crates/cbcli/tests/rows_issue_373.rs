@@ -44,6 +44,7 @@ fn world() -> World {
     env::set_var("CAREERBREW_HOME", &root);
     env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
+    env::set_var("CAREERBREW_LLM", "off");
     env::set_var("CAREERBREW_ENCRYPT", "off");
     env::set_var("CAREERBREW_NOW", NOW);
     env::set_var("DO_NOT_TRACK", "1");
