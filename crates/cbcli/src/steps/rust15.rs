@@ -272,6 +272,20 @@ pub(super) fn claim_ok(claim: &Canon) -> bool {
             .is_some()
 }
 
+/// The session store as Python's `_load` accepts it: the same row checks
+/// each command that reads it uses.
+pub(super) fn sessions_ok(root: &Path) -> bool {
+    careerbrew_sessions::sessions::load(root).is_ok()
+        && read_json(root, "work/sessions.json").is_some_and(|store| {
+            let rows = |key: &str| match get(&store, key) {
+                None => Some(&[][..]),
+                value => list(value),
+            };
+            rows("sessions").is_some_and(|rows| rows.iter().all(session_ok))
+                && rows("claims").is_some_and(|rows| rows.iter().all(claim_ok))
+        })
+}
+
 /// Python's `find`: the newest open session with this id, else the newest
 /// open session of this project.
 fn find<'a>(sessions: &'a [Canon], target: &str) -> Option<&'a Canon> {
@@ -1920,6 +1934,21 @@ pub(super) fn step_source(
     Some(super::rust28b::start::toplevel(&real))
 }
 
+/// `machine.role()` is `personal`: no file, no `role` key, or that word.
+fn personal_role(root: &Path) -> Option<()> {
+    if !root.join("machine.yaml").exists() {
+        return Some(());
+    }
+    let machine =
+        careerbrew_workday::read_yaml(root, "machine.yaml", Value::Object(Default::default()))
+            .ok()?;
+    machine
+        .as_object()?
+        .get("role")
+        .is_none_or(|role| role == "personal")
+        .then_some(())
+}
+
 /// `day run` (text) for the plan home `plan` accepts, with business text
 /// hidden: `cmd_day_run`'s lines. `--json` (its `start_of_day` runs the
 /// shell and MCP preflight) stays with Python.
@@ -1929,6 +1958,9 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let root = ctx.root.as_path();
+    // The lines below name a personal machine and its rules. Any other role,
+    // the corporate one with its never-push rule, is not this function's.
+    personal_role(root)?;
     let plan = plan(ctx)?;
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();

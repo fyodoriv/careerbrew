@@ -1126,7 +1126,7 @@ day.log,used,python,exit-64
 day.loop,used,native,handled
 day.next,used,python,exit-64
 day.plan,used,python,exit-64
-day.pm-grade,used,python,exit-64
+day.pm-grade,used,native,handled
 day.pm-sent,used,native,handled
 day.question.add,used,python,exit-64
 day.question.check-text,used,python,exit-64
@@ -1138,7 +1138,7 @@ day.render,used,python,exit-64
 day.reopen,used,native,handled
 day.results,used,native,handled
 day.run,used,python,exit-64
-day.send,used,python,exit-64
+day.send,used,native,handled
 day.sessions-page,used,native,handled
 day.start,used,python,exit-64
 day.suggest,used,native,handled
@@ -1296,7 +1296,7 @@ work.feed.retriage,used,native,handled
 work.feed.rules,used,native,handled
 work.feed.show,used,native,handled
 work.feed.transcript,used,native,handled
-work.focus,used,python,exit-64
+work.focus,used,native,handled
 work.gaps,used,native,handled
 work.growth,used,native,handled
 work.impact,used,native,handled
