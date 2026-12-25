@@ -3039,3 +3039,56 @@ pub fn inbox_decide_ui(root: &Path, item_id: &str) -> Result<()> {
 pub fn inbox_dismiss(root: &Path, item_id: &str) -> Result<()> {
     inbox_decide(root, item_id, "dismiss", false)
 }
+
+#[cfg(test)]
+mod snooze_tests {
+    use super::*;
+
+    #[test]
+    fn three_snoozes_of_one_kind_lower_its_priority() {
+        let root = std::env::temp_dir().join(format!("cb-snooze-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("work/feed")).unwrap();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        // The crate's only unit test: the store reads its home from here.
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_EVENTS", "off");
+        let ask = json!({
+            "id": "slack:D1:1", "thread": "slack:D1", "at": "2026-10-21T13:00:00Z",
+            "source": "slack", "kind": "dm", "title": "DM from sam", "to_me": true,
+            "triage": "act",
+        });
+        std::fs::write(root.join("work/feed/events.jsonl"), format!("{ask}\n")).unwrap();
+        let now_ = parse_time("2026-10-21T10:00:00+00:00").unwrap();
+        // Two snoozes and one older than the window do not count as three.
+        for (days, lowered) in [
+            (["2026-10-19", "2026-10-20", "2026-09-01"], false),
+            (["2026-10-18", "2026-10-19", "2026-10-20"], true),
+        ] {
+            let items: Vec<Value> = days
+                .iter()
+                .map(|day| json!({"sub": "dm", "snoozes": [format!("{day}T09:00:00+00:00")]}))
+                .collect();
+            let state = json!({"items": items, "popups": []});
+            std::fs::write(root.join("day/notifications.json"), state.to_string()).unwrap();
+            let found = candidates(&root, Some(now_)).unwrap();
+            let [dm] = found.as_slice() else {
+                panic!("one candidate: {found:?}");
+            };
+            let why = text(field(dm, "priority_why"));
+            let note = "-1: you snoozed 3 like it in 14 days";
+            assert_eq!(why.contains(note), lowered, "{why}");
+        }
+        // The snooze itself is counted on the notification.
+        let new = json!({"id": "n-1", "kind": "dm", "sub": "dm", "status": "new",
+                         "at": "2026-10-21T13:00:00Z"});
+        let state = json!({"items": [new], "popups": []});
+        std::fs::write(root.join("day/notifications.json"), state.to_string()).unwrap();
+        act(&root, "n-1", "snooze", "cli", None).unwrap();
+        let saved = std::fs::read_to_string(root.join("day/notifications.json")).unwrap();
+        let saved: Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(saved["items"][0]["snoozes"].as_array().unwrap().len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

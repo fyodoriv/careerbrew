@@ -124,16 +124,6 @@ def write_state(**fields: Any) -> dict[str, Any]:
     return update_state(lambda _cur: fields)
 
 
-def pid_alive(pid: int | None) -> bool:
-    if not pid:
-        return False
-    try:
-        os.kill(pid, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
-
-
 PROBE_WAIT_S = 2.0  # a starting watcher waits this long for status probes, which hold the lock for microseconds
 
 
