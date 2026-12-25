@@ -645,6 +645,11 @@ mod tests {
                 json!({"script": "scan", "args": "--dry-run 'two words'"}),
                 &["ops", "run", "--", "scan", "--dry-run", "two words"],
             ),
+            (
+                "ops.run",
+                json!({"script": "liveness", "args": "--file u.txt"}),
+                &["ops", "run", "--", "liveness", "--file", "u.txt"],
+            ),
         ] {
             let got = built(name, values).unwrap_or_else(|_| panic!("{name}"));
             assert_eq!(got, argv, "{name}");
@@ -674,6 +679,12 @@ mod tests {
                 "ops.run",
                 json!({"script": "scan", "args": "'open"}),
                 "args: No closing quotation",
+            ),
+            // Only the pass-through argument takes flags.
+            (
+                "ops.run",
+                json!({"script": "--help"}),
+                "script cannot start with '-'",
             ),
         ] {
             assert_eq!(

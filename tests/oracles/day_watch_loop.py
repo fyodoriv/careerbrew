@@ -1,7 +1,8 @@
 """Record the Python watcher loop's answers for `crates/cbcli/tests/watch_loop.rs` (#1421).
 
 Run: `uv run python tests/oracles/day_watch_loop.py`. It writes synthetic data only: the work-hours answers
-(`watch._in_work_hours`), the waits of `watch.loop` for a series of turns, and two turns in a fresh home.
+(`watch._in_work_hours`), the waits of `watch.loop` for a series of turns, two turns in a fresh home, and two turns
+in a home with planned tasks, a goal, results of today, both tasks and results, and an empty goal (#1665).
 """
 
 from __future__ import annotations
@@ -73,7 +74,37 @@ def waits(base: int, added: list[int]) -> list[int]:
     return [int(s) for s in seen]
 
 
-def quiet_turns() -> dict[str, object]:
+# What makes a home a work home: each line runs in Python, which writes the input as careerbrew does.
+TASKS = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('work', 'tasks.yaml'), {'tasks': ["
+    "{'id': 't1', 'title': 'Ship the parser cleanup', 'status': 'open', 'impact': 4, 'est': 2, 'source': 'user'}, "
+    "{'id': 't2', 'title': 'Write the rollout notes', 'status': 'open', 'impact': 2, 'est': 1, 'competencies': ['execution'], 'source': 'user'}]})"
+)
+GOALS = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'queue': ["
+    "{'id': 'graphs', 'kind': 'learn', 'title': 'Learn graph search', 'date': '2027-03-01', 'topics': ['graphs'], "
+    "'minutes_per_day': 30, 'set_at': '2026-12-01T09:00:00+00:00'}], 'history': []})"
+)
+RESULTS = (
+    "from careerbrew.day import results; results.append(["
+    "{'id': 'pr:example/app#7', 'at': '2026-12-03T09:10:00', 'kind': 'pr', 'title': 'Ship the parser cleanup', 'source': 'evidence', 'origin': 'user'}, "
+    "{'id': 'commit:abc123', 'at': '2026-12-03T09:20:00', 'kind': 'commit', 'title': 'Tidy the build script', 'source': 'evidence', 'origin': 'user'}])"
+)
+# A file from before the goal queue, whose `upcoming` goal is empty: Python reads no goal.
+EMPTY_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'upcoming': {}})"
+WORK = {
+    "tasks": (("work/tasks.yaml",), TASKS),
+    "goals": (("goals.yaml",), GOALS),
+    "results": (("day/2026-12-03.jsonl",), RESULTS),
+    # Planned tasks and a result that matches one: Python proposes it as done.
+    "shipped": (("work/tasks.yaml", "day/2026-12-03.jsonl"), f"{TASKS}; {RESULTS}"),
+    "empty_goal": (("goals.yaml",), EMPTY_GOAL),
+}
+# The files a turn writes whose content the Rust turn must repeat.
+SAVED = ("day/inbox.json", "day/log-2026-12-03.md", "day/plan-2026-12-03.json", "day/suggestions.jsonl")
+
+
+def scripted_turns(rels: tuple[str, ...] = (), setup: str = "") -> dict[str, object]:
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "data"
         data.mkdir()
@@ -84,6 +115,9 @@ def quiet_turns() -> dict[str, object]:
             subprocess.run([sys.executable, *args], env=env, cwd=ROOT, check=True, capture_output=True)
 
         py("-m", "careerbrew", "init")
+        if setup:
+            py("-c", setup)
+        given = [{"path": rel, "text": (data / rel).read_text()} for rel in rels]
         (data / "day" / "watch.lock").touch()
         py("-c", "from careerbrew.day import watch; watch.write_state(state='on')")
         log = data / "logs" / "events.jsonl"
@@ -93,15 +127,21 @@ def quiet_turns() -> dict[str, object]:
         events = [{k: v for k, v in json.loads(line).items() if k not in ("ts", "v", "cpu_ms", "rss_mb", "ms", "via")} for line in log.read_text().splitlines()]
         state = json.loads((data / "day" / "watch.json").read_text())
         files = sorted(re.sub(r"\d{8}-\d{6}", "STAMP", str(p.relative_to(data))) for p in data.rglob("*") if p.is_file())
-        return {
+        out: dict[str, object] = {
             "events": events,
             "state": {"last_plan_day": state.get("last_plan_day"), "last_inbox": state.get("last_inbox"), "added": state["last_cycle"]["added"]},
             "files": files,
         }
+        if rels:
+            out["state"] = {**out["state"], "last_suggestion": state.get("last_suggestion")}  # type: ignore[dict-item]
+            out["inputs"] = given
+            out["saved"] = {name: (data / name).read_text() for name in SAVED if (data / name).exists()}
+        return out
 
 
 def main() -> None:
-    turns = quiet_turns()
+    turns = scripted_turns()
+    work = {name: scripted_turns(rels, setup) for name, (rels, setup) in WORK.items()}
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.update({"CAREERBREW_HOME": tmp, "CAREERBREW_NOTIFY": "off", "TZ": ZONE, "CAREERBREW_EVENTS": "off"})
         sys.path.insert(0, str(ROOT / "src"))
@@ -112,6 +152,7 @@ def main() -> None:
             "work_hours": work_hours(),
             "waits": {"base": 300, "added": added, "seconds": waits(300, added)},
             "quiet_turns": turns,
+            "work_turns": work,
         }
     OUT.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}: {len(record['work_hours'])} work-hours answers, {len(added)} waits")

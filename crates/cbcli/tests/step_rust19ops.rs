@@ -455,10 +455,14 @@ fn ops_run_from_the_web_refuses_a_page_server() {
         let result = observe(&h, &["ops", "run", script], &Side::Native);
         assert_eq!(result.code, Some(2), "{}", result.stdout);
         assert!(
-            result.stdout.contains("serves a page until you stop it"),
+            result.stdout.contains("serves a page until you stop it")
+                && result
+                    .stdout
+                    .contains(&format!("careerbrew ops run {script}` in a terminal")),
             "{}",
             result.stdout
         );
+        assert!(!result.stdout.contains("one"), "npm started");
     }
     let result = observe(&h, &["ops", "run", "scan"], &Side::Native);
     assert_eq!(result.code, Some(3), "{}", result.stdout);

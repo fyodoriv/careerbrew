@@ -1128,6 +1128,57 @@ fn open_stops_nothing_that_only_looks_half_like_careerbrew() {
     }
 }
 
+/// Another user's careerbrew server passes both checks above and is still left
+/// running (#1796). A second user needs root, so a stand-in `lsof` lists the
+/// holder for the port and not for this user.
+#[test]
+fn open_stops_no_server_of_another_user() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-other-user",
+        vec![("settings.yaml", &*setting), PLAIN],
+    );
+    let refusal = "401 Unauthorized|Connection: close||missing or wrong token";
+    let mut holder = Child(
+        Command::new("/usr/bin/perl")
+            .args(["-e", HOLDER, &port.to_string(), refusal])
+            .args(["careerbrew", "serve"])
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let lsof = h.home.join("lsof");
+    std::fs::write(
+        &lsof,
+        format!(
+            "#!/bin/sh\ncase \" $* \" in *\" -a -u \"*) exit 1 ;; esac\necho {}\n",
+            holder.0.id()
+        ),
+    )
+    .unwrap();
+    let done = Command::new("/bin/chmod")
+        .arg("+x")
+        .arg(&lsof)
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+    let path = format!("{}:/usr/bin:/bin:/usr/sbin", h.home.display());
+    with_env(&mut h, "PATH", &path);
+    let browser = fake_browser(&h.home);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    let said = format!("pid {} uses it", holder.0.id());
+    assert!(out.stdout.contains(&said), "{}", out.stdout);
+    assert!(holder.0.try_wait().unwrap().is_none(), "it was stopped");
+    assert!(!h.data.join("day/web-token.json").exists());
+}
+
 /// A careerbrew server that nothing tracks is stopped and replaced (#118).
 #[test]
 fn open_replaces_an_untracked_careerbrew_server() {
@@ -1544,7 +1595,8 @@ fn notify_open_redacts_the_id_it_prints() {
     );
 }
 
-/// `BROWSER` with arguments and `%s`, as Python's `webbrowser` reads it.
+/// `BROWSER` with arguments and `%s`, as Python's `webbrowser` reads it: a `#`
+/// is text, not a comment (#1796).
 #[test]
 fn open_runs_a_browser_command_with_arguments() {
     let port = free_port();
@@ -1564,13 +1616,16 @@ fn open_runs_a_browser_command_with_arguments() {
     cmd.arg("open");
     base(&mut cmd, &h);
     let out = cmd
-        .env("BROWSER", format!("{} --new-tab %s", bin.display()))
+        .env(
+            "BROWSER",
+            format!("{} -P #work --new-tab %s", bin.display()),
+        )
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
     let links = lines(&log);
     assert_eq!(links.len(), 1, "{links:?}");
-    let start = format!("--new-tab http://127.0.0.1:{port}/#/today&token=");
+    let start = format!("-P #work --new-tab http://127.0.0.1:{port}/#/today&token=");
     assert!(links[0].starts_with(&start), "{links:?}");
 }
 
