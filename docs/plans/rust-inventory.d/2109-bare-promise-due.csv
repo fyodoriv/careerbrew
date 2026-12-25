@@ -1,0 +1,1 @@
+crates/cbcli/tests/bare_promise_due.rs,keep-native,rust-00,A bare saved promise date is read natively and never written (#2109)

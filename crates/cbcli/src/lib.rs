@@ -10,6 +10,7 @@ mod handover;
 pub use careerbrew_reports::handovers;
 pub mod help;
 mod interrupt;
+pub mod linkedin_mcp;
 pub mod pyyaml;
 pub mod registry;
 pub mod render;
@@ -301,7 +302,7 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
 
 /// Resolve the launcher checkout, or a binary still in its Cargo target tree.
 /// A copied binary must never report the build machine's checkout or the cwd.
-fn checkout() -> Option<String> {
+pub(crate) fn checkout() -> Option<String> {
     let root = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
         Some(value) => {
             let path = std::path::PathBuf::from(value);
