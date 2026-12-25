@@ -4227,7 +4227,7 @@ cases.
 Any turn:
 
 - a project file (`work/projects.yaml`), or a configured connector;
-- a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
+- a broken PM record beside a sent update: a saved text, shown draft, edit history or reset date;
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
@@ -13937,3 +13937,34 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+## A watcher turn learns the sent updates (#1835)
+
+A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.
+A start in a home with a `day/pm-*` file still hands over: its day log check does not accept these files.
+The native cycle now learns too: from yesterday, today and the days of the own Slack messages the feed keeps.
+It serves the `pm_slack` setting, which says where to find the sent message.
+A promise in a message that the turn finds can make `work/projects.yaml`. The same turn then plans beside it.
+A record that Python cannot read still hands over before the first write.
+
+- Hypothesis: a home with a sent PM update needs no Python for a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 4 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A watcher turn keeps new evidence (#1835)
+
+A watcher turn with a marked feed event to keep, or with evidence of today that the results did not hold, handed over.
+The native cycle now runs the evidence source in a home with tasks, goals or results, as `watch._src_evidence` does.
+It adds the marked events to `work/evidence.jsonl` and today's evidence to today's results.
+The inbox is planned again after that, so it reads the new rows.
+The writes read the feed events and the evidence again, so a mark taken back while the turn plans is not saved.
+A note saved while the turn plans is found by that read, and the turn then rebuilds the day log and the inbox.
+A home with no work and saved evidence, a feed, or a marked event of today still hands over.
+
+- Hypothesis: new evidence needs no Python in a watcher turn of a home with work.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 3 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

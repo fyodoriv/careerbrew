@@ -825,7 +825,7 @@ fn jsonl_rows(
 /// `feed.evidence_items`: the feed's rows a rule marked evidence that are
 /// not personal, as `feed.as_evidence` turns them into evidence. None for a
 /// row Python would raise on or store another way.
-fn feed_evidence(rows: &[(String, Canon)]) -> Option<Vec<Canon>> {
+pub(super) fn feed_evidence(rows: &[(String, Canon)]) -> Option<Vec<Canon>> {
     let mut out = Vec::new();
     for (id, row) in rows {
         if !canon_truthy(get(row, "evidence")) || canon_truthy(get(row, "personal")) {
