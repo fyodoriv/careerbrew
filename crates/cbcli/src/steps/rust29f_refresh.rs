@@ -569,6 +569,17 @@ fn plan_as(
     } else if absent(&log) || added > 0 {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
+        // A model that fails leaves the stored goal and no rebuild, and the
+        // page is made before the call: both goals must read the same.
+        if pivots.as_ref().is_some_and(|p| p.calls_model()) && !absent(&log) {
+            let shown = |goal: &Option<Item>| {
+                goal.as_ref()
+                    .map(|item| (item.label.clone(), item.detail.clone()))
+            };
+            if shown(&stored_goal(store, root)?) != shown(&goal) {
+                return None;
+            }
+        }
         // A notice may pop up: `watch.notify` runs `osascript` from PATH.
         let (p, q) = open_counts(&items);
         if p + q > 0 && pops_up() && which("osascript").is_none() {
@@ -670,6 +681,8 @@ pub(super) fn pop_up(message: &str) -> Option<()> {
 }
 
 pub(super) struct CycleStats {
+    /// The result rows the cycle added: 0 when the changes source failed.
+    pub(super) added: usize,
     pub(super) cpu_ms: i64,
     pub(super) rss_mb: f64,
 }
@@ -678,11 +691,6 @@ impl Refresh {
     /// The day the plan was made for.
     pub(super) fn day(&self) -> &str {
         &self.day
-    }
-
-    /// The result rows the cycle adds.
-    pub(super) fn added(&self) -> usize {
-        self.added
     }
 
     /// `watch._src_changes`: the pivots, the pop-up, and the day's result
@@ -836,7 +844,10 @@ impl Refresh {
             );
             Ok::<(), &'static str>(())
         };
-        if let Some(work) = &self.work {
+        // `_rebuild` runs for an added row or a missing log. A failed source
+        // adds none, so a saved log stays as it is.
+        let rebuilds = added > 0 || absent(&root.join(format!("day/log-{}.md", self.day)));
+        if let Some(work) = self.work.as_ref().filter(|_| rebuilds) {
             refreshed()?;
             let (p, q) = work.inbox.write(ctx, store).ok_or("inbox")?;
             if crate::steps::rust28c::daylog::save_for_watch(ctx, work.wall, extra, true)
@@ -846,7 +857,7 @@ impl Refresh {
             }
             sent_locks()?;
             notice(p, q)?;
-        } else if let Some(inbox) = &self.rebuild {
+        } else if let Some(inbox) = self.rebuild.as_ref().filter(|_| rebuilds) {
             refreshed()?;
             // `_merge` under the lock reads the items stored now.
             let created_at = crate::steps::rust18::py_now(ctx)
@@ -934,7 +945,11 @@ impl Refresh {
             ])
         })
         .ok_or("refresh")?;
-        Ok(CycleStats { cpu_ms, rss_mb })
+        Ok(CycleStats {
+            added,
+            cpu_ms,
+            rss_mb,
+        })
     }
 }
 

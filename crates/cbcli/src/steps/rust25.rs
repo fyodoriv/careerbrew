@@ -3977,6 +3977,11 @@ impl Prepared {
         Ok(())
     }
 
+    /// The writes ask a model for the re-plan's summary, which can fail.
+    pub(crate) fn calls_model(&self) -> bool {
+        self.ladder.is_some()
+    }
+
     /// How many changes there are.
     pub(crate) fn len(&self) -> usize {
         self.found.len()

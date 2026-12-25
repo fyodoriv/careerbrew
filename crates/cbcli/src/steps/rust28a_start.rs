@@ -492,14 +492,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         item.evidence = format!("http://127.0.0.1:{port}/ (local only, token-guarded)");
         done.push(item);
     }
-    if let Some(cycle) = &cycle {
-        let mut item = Item::new(
+    if cycle.is_some() {
+        // The count is known after the cycle's writes.
+        done.push(Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
-        );
-        item.evidence = format!("{} new item(s)", cycle.added());
-        done.push(item);
+        ));
     }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
     log_item.evidence = format!(
@@ -645,8 +644,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if let Some(plan) = &cycle {
-        if let Err(step) = plan.run(ctx, &store, &extra) {
-            return crash(ctx, step);
+        let stats = match plan.run(ctx, &store, &extra) {
+            Ok(stats) => stats,
+            Err(step) => return crash(ctx, step),
+        };
+        for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
+            item.evidence = format!("{} new item(s)", stats.added);
         }
     }
     let html = page(&run, &when);

@@ -3,6 +3,9 @@
 mod common;
 // Refresh supplies its own comparison for clock and usage fields.
 #[allow(dead_code)]
+#[path = "common/model.rs"]
+mod model;
+#[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
 #[allow(dead_code)]
@@ -306,8 +309,13 @@ fn a_replan_change_is_served_like_python() {
     let plugin: Edit = |snapshot| {
         snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
     };
+    let both: Edit = |snapshot| {
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+        snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
+    };
     strict(NOW);
     for (id, files, edit) in [
+        ("rust29f-both", &[PLAIN][..], both),
         ("rust29f-ladder-plain", &[PLAIN][..], ladder),
         ("rust29f-ladder-sealed", &[][..], ladder),
         ("rust29f-plugin-gone", &[PLAIN][..], plugin),
@@ -331,6 +339,91 @@ fn a_replan_change_is_served_like_python() {
         age_cursors(&h);
         same(&h, ARGS, false, &format!("{id}-again"));
     }
+}
+
+/// A home whose only model route answers with an error.
+fn failing_model(id: &'static str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let (port, _) = model::fake_status("500 Internal Server Error", serde_json::json!({}));
+    model::model_repo(&mut h, port, true);
+    h
+}
+
+fn ladder_changed(snapshot: &mut serde_json::Value) {
+    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+}
+
+/// A model that fails marks the source and adds no result row: the start
+/// counts 0 and keeps the saved log.
+#[test]
+fn a_failed_replan_counts_nothing_like_python() {
+    strict(NOW);
+    let h = failing_model("rust29f-model-fails");
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let want = run(&h, ARGS, &Side::Native, false);
+    assert!(
+        want.events.iter().any(|e| e.contains("day.source.error")),
+        "{:?}",
+        want.events
+    );
+    assert!(
+        !h.data.join("day/2026-11-30.jsonl").exists(),
+        "a failed re-plan adds no result"
+    );
+    same(&h, ARGS, false, "rust29f-model-fails");
+}
+
+/// The same in the watcher's turn of a home with tasks.
+#[test]
+fn a_work_turn_with_a_failed_replan_is_like_python() {
+    strict(NOW);
+    let h = failing_model("rust29f-work-model-fails");
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("day.source.error")),
+        "{:?}",
+        turn.events
+    );
+    same_turn(&h, "rust29f-work-model-fails");
+}
+
+/// A re-plan the refresh cannot serve: an estimate ratio would calibrate the
+/// empty plan. The start hands over before any write.
+#[test]
+fn a_replan_beside_an_estimate_ratio_goes_to_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-ratio",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    std::fs::write(
+        h.data.join("metrics.jsonl"),
+        "{\"metric\": \"estimate_ratio\", \"value\": 1.5}\n",
+    )
+    .unwrap();
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&h.data, &h.data, &mut rows);
+        rows
+    };
+    let before = tree();
+    assert_refused(&h, ARGS, "an estimate ratio");
+    assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 
 /// A stored row with no id stops the results append, so that home is handed
