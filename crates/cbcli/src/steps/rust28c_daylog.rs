@@ -307,6 +307,26 @@ pub(super) fn save_for_sending<T>(
     save(ctx, wall, View::Sending(Box::new(cfg)), also, check)
 }
 
+/// `daylog.save()` for the watcher's turn, which checks the files `also`
+/// accepts itself. With `write` off it only runs every refusal. None
+/// refuses before any write; Some(false) is a failed save.
+pub(in crate::steps) fn save_for_watch(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+    write: bool,
+) -> Option<bool> {
+    let mut checked = false;
+    let saved = save(ctx, wall, View::Log(None), also, |_| {
+        checked = true;
+        write.then_some(())
+    });
+    match saved {
+        Some(saved) => Some(saved.is_some()),
+        None => (checked && !write).then_some(true),
+    }
+}
+
 pub(super) fn save_log(
     ctx: &Ctx,
     wall: i64,

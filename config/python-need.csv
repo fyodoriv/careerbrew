@@ -716,7 +716,7 @@ POST /api/jobs/profession,plugin,native,ported
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,native,ported
 POST /api/explanations/*,plugin,native,ported
-watcher,plugin,native,python-with-saved-goals
+watcher,plugin,native,handled
 actions,tty,native,handled
 approvals.decide,tty,native,handled
 approvals.guidance,tty,native,handled
@@ -1076,3 +1076,361 @@ POST /api/approvals/*,tty,native,ported
 POST /api/cards/*,tty,native,ported
 POST /api/explanations/*,tty,native,ported
 watcher,tty,native,handled
+actions,used,native,handled
+approvals.decide,used,native,handled
+approvals.guidance,used,native,handled
+approvals.list,used,native,handled
+approvals.request,used,native,handled
+approvals.show,used,native,handled
+backup.create,used,native,handled
+backup.restore,used,native,handled
+backup.verify,used,native,handled
+cards.add,used,native,handled
+cards.explain-queue,used,native,handled
+cards.grade,used,python,exit-64
+cards.next,used,native,handled
+cards.public-check,used,native,handled
+cards.publish,used,native,handled
+cards.review,used,python,exit-64
+cards.stats,used,native,handled
+cards.unsuspend,used,native,handled
+career.gain.add,used,native,handled
+career.gain.judge,used,native,handled
+career.gains,used,native,handled
+changes,used,native,handled
+checklist,used,native,handled
+checkup,used,python,python-exec
+config.set,used,native,handled
+config.show,used,native,handled
+config.unset,used,native,handled
+connect,used,native,handled
+connectors.list,used,native,handled
+data.decrypt,used,native,handled
+data.edit,used,native,handled
+data.encrypt,used,native,handled
+data.set,used,native,handled
+data.show,used,native,handled
+data.status,used,native,handled
+day.accept,used,native,handled
+day.accept-all,used,native,handled
+day.active,used,native,handled
+day.answer,used,native,handled
+day.check,used,python,exit-64
+day.dismiss,used,native,handled
+day.dismiss-all,used,native,handled
+day.end,used,python,exit-64
+day.handoff,used,native,handled
+day.history,used,python,exit-64
+day.inbox,used,python,exit-64
+day.log,used,python,exit-64
+day.loop,used,native,handled
+day.next,used,python,exit-64
+day.plan,used,python,exit-64
+day.pm-grade,used,python,exit-64
+day.pm-sent,used,native,handled
+day.question.add,used,python,exit-64
+day.question.check-text,used,python,exit-64
+day.question.close,used,native,handled
+day.question.list,used,native,handled
+day.question.recheck,used,python,exit-64
+day.question.stamp,used,python,exit-64
+day.render,used,python,exit-64
+day.reopen,used,native,handled
+day.results,used,native,handled
+day.run,used,python,exit-64
+day.send,used,python,exit-64
+day.sessions-page,used,native,handled
+day.start,used,python,exit-64
+day.suggest,used,native,handled
+day.suggestions,used,native,handled
+day.update,used,python,exit-64
+day.watch,used,native,handled
+day.wrap,used,native,handled
+draft.check,used,native,handled
+draft.fit,used,python,exit-64
+draft.judge,used,native,handled
+draft.replace,used,native,handled
+draft.route,used,native,handled
+draft.show,used,native,handled
+drill.answer,used,native,handled
+drill.list,used,native,handled
+drill.next,used,native,handled
+drill.progress,used,native,handled
+drill.session,used,native,handled
+drill.speak,used,native,handled
+exercises.check,used,native,handled
+exercises.list,used,native,handled
+exercises.submit,used,native,handled
+exercises.sync,used,native,handled
+goals.add-long-term,used,native,handled
+goals.remove,used,native,handled
+goals.set,used,native,handled
+goals.show,used,native,handled
+import.notion,used,native,handled
+indie.bet,used,native,handled
+indie.bets,used,native,handled
+indie.dashboard,used,native,handled
+indie.decide,used,native,handled
+indie.end,used,native,handled
+indie.goal,used,native,handled
+indie.income,used,native,handled
+indie.measure,used,native,handled
+indie.review,used,native,handled
+indie.run,used,python,exit-64
+indie.scan,used,native,handled
+init,used,native,handled
+interview,used,native,handled
+interview-patterns,used,native,handled
+jobs.choose,used,native,handled
+jobs.hours,used,native,handled
+jobs.interview-gaps,used,native,handled
+jobs.levels,used,native,handled
+jobs.log,used,native,handled
+jobs.metric,used,native,handled
+jobs.plan,used,native,handled
+jobs.search-start,used,native,handled
+jobs.strategy,used,native,handled
+jobs.unchoose,used,native,handled
+jobs.week,used,native,handled
+ladder.import,used,native,handled
+ladder.levels,used,native,handled
+ladder.list,used,native,handled
+learn.answer,used,native,handled
+learn.concepts,used,native,handled
+learn.list,used,python,exit-64
+learn.next,used,native,handled
+learn.note,used,native,handled
+learn.replay.check,used,native,handled
+learn.replay.list,used,native,handled
+learn.replay.measure,used,native,handled
+learn.replay.start,used,native,handled
+learn.start,used,native,handled
+learn.status,used,native,handled
+learn.tour.add,used,native,handled
+learn.tour.approve,used,native,handled
+learn.tour.export,used,native,handled
+library.list,used,native,handled
+library.show,used,native,handled
+machine.new-user,used,native,handled
+machine.ready,used,native,handled
+machine.set,used,native,handled
+machine.show,used,native,handled
+machine.split-plugin-evidence,used,native,handled
+mail.scan,used,native,handled
+metrics.field,used,native,handled
+metrics.time-saved,used,native,handled
+metrics.weekly,used,native,handled
+notify.act,used,native,handled
+notify.check,used,native,handled
+notify.list,used,native,handled
+notify.open,used,python,python-exec
+notify.status,used,native,handled
+open,used,python,python-exec
+ops.coverage,used,native,handled
+ops.install,used,native,handled
+ops.mode,used,native,handled
+ops.run,used,native,handled
+ops.status,used,native,handled
+pair.init,used,native,handled
+pair.join,used,native,handled
+peer.experiment,used,native,handled
+peer.export,used,native,handled
+peer.import,used,native,handled
+peer.status,used,native,handled
+plugin.add,used,native,handled
+plugin.list,used,native,handled
+plugin.new,used,native,handled
+plugin.refresh,used,native,handled
+plugin.remove,used,native,handled
+plugin.update,used,native,handled
+plugin.verify,used,native,handled
+prep.check,used,native,handled
+prep.story,used,native,handled
+privacy.scan,used,native,handled
+report.latest,used,native,handled
+report.list,used,native,handled
+report.public,used,native,handled
+research.page,used,native,handled
+research.stale,used,native,handled
+review,used,native,handled
+secret.set,used,native,handled
+serve,used,python,python-exec
+settings.team,used,native,handled
+signals,used,python,exit-64
+start,used,python,python-exec
+sync.export,used,native,handled
+sync.import,used,native,handled
+teach.complete,used,native,handled
+teach.feedback,used,native,handled
+teach.improvements,used,native,handled
+teach.next,used,native,handled
+telemetry.off,used,native,handled
+telemetry.on,used,native,handled
+telemetry.record-install,used,native,handled
+telemetry.send,used,native,handled
+telemetry.status,used,native,handled
+telemetry.users,used,native,handled
+time.baseline,used,native,handled
+web.rotate-token,used,native,handled
+work.agent.event,used,native,handled
+work.agent.show,used,native,handled
+work.check.add,used,native,handled
+work.check.done,used,native,handled
+work.check.list,used,native,handled
+work.claim.list,used,native,handled
+work.claim.release,used,native,handled
+work.claim.take,used,native,handled
+work.collect,used,native,handled
+work.done,used,native,handled
+work.feed.add,used,native,handled
+work.feed.analyze,used,native,handled
+work.feed.cycle,used,native,handled
+work.feed.links,used,native,handled
+work.feed.mark,used,native,handled
+work.feed.open,used,native,handled
+work.feed.pending,used,native,handled
+work.feed.pull,used,python,exit-64
+work.feed.research,used,native,handled
+work.feed.retriage,used,native,handled
+work.feed.rules,used,native,handled
+work.feed.show,used,native,handled
+work.feed.transcript,used,python,exit-64
+work.focus,used,python,exit-64
+work.gaps,used,native,handled
+work.growth,used,native,handled
+work.impact,used,native,handled
+work.linkedin,used,native,handled
+work.live.cycle,used,native,handled
+work.live.start,used,native,handled
+work.live.status,used,python,exit-64
+work.live.stop,used,native,handled
+work.note,used,native,handled
+work.plan,used,native,handled
+work.priority.remove,used,native,handled
+work.priority.set,used,native,handled
+work.priority.show,used,native,handled
+work.project.absorb,used,native,handled
+work.project.activate,used,native,handled
+work.project.add,used,native,handled
+work.project.archive,used,native,handled
+work.project.check,used,native,handled
+work.project.deactivate,used,native,handled
+work.project.explain,used,native,handled
+work.project.gate,used,native,handled
+work.project.import,used,native,handled
+work.project.list,used,native,handled
+work.project.memory,used,native,handled
+work.project.next,used,native,handled
+work.project.prd,used,native,handled
+work.project.quiz,used,native,handled
+work.project.reference,used,native,handled
+work.project.remove,used,native,handled
+work.project.rules,used,native,handled
+work.project.rules-set,used,native,handled
+work.project.set,used,native,handled
+work.project.show,used,native,handled
+work.project.source,used,native,handled
+work.project.sync,used,native,handled
+work.project.unarchive,used,native,handled
+work.project.update,used,native,handled
+work.promise.accept,used,native,handled
+work.promise.add,used,native,handled
+work.promise.done,used,native,handled
+work.promise.dropped,used,native,handled
+work.promise.list,used,native,handled
+work.promise.outcomes,used,native,handled
+work.promise.scan,used,native,handled
+work.promise.stats,used,native,handled
+work.promise.step,used,native,handled
+work.promo,used,native,handled
+work.proofs.correct,used,native,handled
+work.proofs.import,used,native,handled
+work.proofs.list,used,native,handled
+work.proofs.retire,used,native,handled
+work.proofs.save,used,python,exit-64
+work.proofs.view,used,native,handled
+work.review-ask,used,native,handled
+work.session.ask,used,native,handled
+work.session.end,used,native,handled
+work.session.handoff,used,native,handled
+work.session.list,used,native,handled
+work.session.open,used,native,handled
+work.session.pr-state,used,native,handled
+work.standup,used,native,handled
+work.task,used,native,handled
+work.task-set,used,native,handled
+work.team.add,used,native,handled
+work.team.feed,used,native,handled
+work.team.list,used,native,handled
+work.team.remove,used,native,handled
+work.tokens,used,native,handled
+GET /api/changes,used,native,native-route
+GET /api/tab-key,used,native,native-route
+GET /api/ping,used,native,native-route
+GET /api/handovers,used,native,native-route
+GET /api/checks,used,native,ported
+GET /api/overview,used,native,ported
+GET /api/today,used,native,ported
+GET /api/week,used,native,ported
+GET /api/daylog,used,native,ported
+GET /api/daylog/*,used,native,ported
+GET /api/inbox,used,native,ported
+GET /api/jobs,used,native,ported
+GET /api/jobs/search,used,native,ported
+GET /api/jobs/profession,used,native,ported
+GET /api/interviews,used,native,ported
+GET /api/interviews/*,used,native,ported
+GET /api/work,used,native,ported
+GET /api/work/projects,used,native,ported
+GET /api/standup,used,native,ported
+GET /api/priority,used,native,ported
+GET /api/focus,used,native,ported
+GET /api/focus/*,used,native,ported
+GET /api/promises,used,native,ported
+GET /api/agents,used,native,ported
+GET /api/feed/asks,used,native,ported
+GET /api/feed/health,used,native,ported
+GET /api/notifications,used,native,ported
+GET /api/checklist,used,native,ported
+GET /api/review,used,native,ported
+GET /api/reports,used,native,ported
+GET /api/reports/*,used,native,ported
+GET /api/time-saved,used,native,ported
+GET /api/config,used,native,ported
+GET /api/actions,used,native,ported
+GET /api/setup,used,native,ported
+GET /api/cards,used,native,ported
+GET /api/library,used,native,ported
+GET /api/library/*,used,native,ported
+GET /api/teach,used,native,ported
+GET /api/teach/improvements,used,native,ported
+GET /api/drill,used,native,ported
+GET /api/goals,used,native,ported
+GET /api/growth,used,native,ported
+GET /api/mistakes,used,native,ported
+GET /api/exercises,used,native,ported
+GET /api/indie,used,native,ported
+POST /api/inbox/*,used,native,ported
+POST /api/inbox-group/*,used,native,ported
+POST /api/pm/draft,used,native,ported
+POST /api/pm/send,used,native,ported
+POST /api/watch/*,used,native,ported
+POST /api/notifications/*,used,native,ported
+POST /api/promises/*,used,native,ported
+POST /api/tasks,used,native,ported
+POST /api/tasks/*,used,native,ported
+POST /api/actions/*,used,native,ported
+POST /api/timing,used,native,ported
+POST /api/config,used,native,ported
+POST /api/drill/voice,used,native,ported
+POST /api/teach/complete,used,native,ported
+POST /api/teach/draft,used,native,ported
+POST /api/teach/feedback,used,native,ported
+POST /api/goals,used,native,ported
+POST /api/jobs/choose,used,native,ported
+POST /api/jobs/unchoose,used,native,ported
+POST /api/jobs/profession,used,native,ported
+POST /api/approvals/*,used,native,ported
+POST /api/cards/*,used,native,ported
+POST /api/explanations/*,used,native,ported
+watcher,used,python,python-exec

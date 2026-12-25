@@ -40,6 +40,27 @@ pub fn acquire_parent(path: &Path) -> std::io::Result<File> {
     Ok(directory)
 }
 
+/// [`acquire_parent`] that asks `stop` while it waits. A blocking wait
+/// starts again after a handled signal, so it cannot be interrupted.
+pub fn acquire_parent_unless(
+    path: &Path,
+    stop: impl Fn() -> std::io::Result<()>,
+) -> std::io::Result<File> {
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    std::fs::create_dir_all(parent)?;
+    let directory = File::open(parent)?;
+    loop {
+        stop()?;
+        match directory.try_lock() {
+            Ok(()) => return Ok(directory),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                std::thread::sleep(std::time::Duration::from_millis(25))
+            }
+            Err(std::fs::TryLockError::Error(error)) => return Err(error),
+        }
+    }
+}
+
 /// Hold an exclusive lock until the returned file drops.
 pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
     if let Some(parent) = path.parent() {

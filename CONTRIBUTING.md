@@ -183,7 +183,7 @@ the installed files. These hashes describe the observed checkout only.
 - **Pivot**: Keep Python for 1 boundary mismatch, incorrect readiness announcement, missing record or failed cleanup.
 - **Anchor**: [PEP 615, Support for the IANA Time Zone Database in the Standard Library](https://peps.python.org/pep-0615/) (2020).
 
-Playwright builds `live-health-fixture` offline from the repository root.
+A story builds `live-health-fixture` before it starts Playwright (`browser_story`); a direct `npx playwright test` builds it offline from the repository root.
 Each invocation owns a temporary client home, vault and application server.
 The fixture calls the application CLI for initialization, settings and serving.
 It stores an encrypted standup row from 61 minutes ago and writes two synthetic

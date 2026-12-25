@@ -1,8 +1,8 @@
 {
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d",
+  "revision": "052adb15d37989595a497aee50b01e8b91de3679",
   "steps": {
     "rust-07": {
-      "start": "1ab35c95528928ed25b653725ef625ed48fc96867d6a6c304b0bd4d1021226b4",
+      "start": "5f6eff1021d6bb1e8db9d9eb31be7ccff03ada2bde163b8ab63f1c84e29f7011",
       "cases": [
         {
           "id": "manifest-policy",
@@ -565,7 +565,7 @@
       ]
     },
     "rust-08": {
-      "start": "37735a13df7b684b26561fa8b32e9b71d6d8984857034d6f2a005efc08888f9a",
+      "start": "f4cf20e5277e9257c7b5fdb3f68b446aa0f676e8b3afb3f941367b56a32786c4",
       "cases": [
         {
           "id": "http-policy",
@@ -781,7 +781,7 @@
       ]
     },
     "rust-09": {
-      "start": "bd6be87e50acea92ec482276d60e6cda1005f7b6cf71f8a3d87516622991c09a",
+      "start": "86f1e1bd9522f25d60f773860ba707ea5a5dd0ea3b06b49e08c2f1cef1ee384a",
       "cases": [
         {
           "id": "project-lifecycle",
@@ -987,7 +987,7 @@
       ]
     },
     "rust-10": {
-      "start": "e9dafcf6cf58c5f6dfa0b4453c3eebad98a669907ea590e89c98fed988c756b2",
+      "start": "bba6af7a0c80c938b7b0ac621a2b1bf326c98f3ee5cfafb486e8af01c52fb25e",
       "cases": [
         {
           "id": "session-lifecycle",
@@ -1315,7 +1315,7 @@
       ]
     },
     "rust-14": {
-      "start": "e0b00fa9590466aac8ccd8a3fe2f99a2fe46bd8b3ff6dbd1e73a1adf73bc7e88",
+      "start": "2a1257ef8e3ddac0649d932f3b2a449f5471ac5e1bf79227b5f7711e69b50957",
       "cases": [
         {
           "id": "source-roster",
@@ -2886,7 +2886,7 @@
       ]
     },
     "rust-15": {
-      "start": "6cec7b932d29be888964c62f892c181aec038870023e90492ca673b751375a5b",
+      "start": "6dc5cbde577bc561b52a2ca04c6bd4cb826b33f330fed72409ef79d0726c64bc",
       "cases": [
         {
           "id": "status-schema",
@@ -3348,7 +3348,7 @@
       ]
     },
     "rust-16": {
-      "start": "543c2a9b5dc8c1518e60dbd71c1f2e2da146499b9b07fb8044571b4ee7975501",
+      "start": "9ba20b242bb8cb37de0dd5d8f2dafb8deae5b548223c84ebb54f184841084d21",
       "cases": [
         {
           "id": "gate-check",
@@ -3791,7 +3791,7 @@
       ]
     },
     "rust-17": {
-      "start": "862d3e7caa7c7bada5638cda87e846bda3ecfbaa0be321fab13be9a64b77978e",
+      "start": "e704f1847eb848bd0c870ef79aad83964056aa78435ed266b5e94e8e3f10d4ea",
       "cases": [
         {
           "id": "difflib-vectors",

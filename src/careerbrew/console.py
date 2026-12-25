@@ -14,6 +14,10 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import subprocess
 
 
 def main() -> int:
@@ -42,6 +46,27 @@ AGENT_ENV = ("CLAUDECODE", "CODEX_SANDBOX")
 def _ran_via() -> str:
     """`cli.ran_via` outside a web run: `agent` in an agent's shell, else `cli`."""
     return "agent" if any(os.environ.get(k) for k in AGENT_ENV) else "cli"
+
+
+def run_backup(command: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[bytes]:
+    """Run a native backup and wait for it. Pass Ctrl-C and SIGTERM on, so it removes its private stage.
+
+    `subprocess.run` would kill the binary 0.25 s after Ctrl-C, before restic releases its lock.
+    """
+    import signal
+    import subprocess
+    import threading
+
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)  # noqa: S603 (configured native binary)
+    previous = {}
+    if threading.current_thread() is threading.main_thread():  # only that thread may set a handler
+        previous = {number: signal.signal(number, lambda received, _frame: child.send_signal(received)) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        out, err = child.communicate()
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    return subprocess.CompletedProcess(command, child.returncode, out, err)
 
 
 # rust-03 per-action native route (docs/rust-migration.md, rust-03). The console script, `python -m careerbrew` and
@@ -219,7 +244,9 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
         piped = sys.stdin.buffer.read()
         child_env["CAREERBREW_NATIVE_STDIN_BUFFERED"] = "1"
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
-        if piped is None:
+        if name.startswith("backup."):
+            done = run_backup([str(binary), *argv], child_env)
+        elif piped is None:
             done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
         else:
             done = subprocess.run([str(binary), *argv], input=piped, capture_output=True, check=False, env=child_env)
