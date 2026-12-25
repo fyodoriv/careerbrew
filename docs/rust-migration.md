@@ -4399,6 +4399,19 @@ between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
 
+#### `day inbox` with `inbox_expire_done` set (#2181)
+
+A `settings.yaml` that sets `inbox_expire_done` to `true` or `false` no longer hands over.
+With it on, the check of what is done elsewhere now also covers plugin suggestions and assigned tickets.
+Before, the native inbox kept a done plugin suggestion open while Python hid it.
+A value that is not `true` or `false` still uses Python.
+
+- Hypothesis: the setting needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust13`.
+- Success: 0 differences from Python with the setting absent, `true` and `false`.
+- Pivot: 1 difference that 2 fix rounds do not remove; then a home with the setting keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 #### Populated inbox and task writes (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.
@@ -13226,8 +13239,8 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
 `day inbox` in normal use is native since #1835: results of today, a home Jira source, three dismissed feed asks from one place, proposed project sources and muted questions.
-It hands a home to Python when a saved value has another type, when a Jira summary is null, and when evidence or the feed names an assigned ticket of a home or plugin Jira source.
-The ticket key is matched as it is, so a project such as `SHA` is not read as a standard.
+It hands a home to Python when a saved value has another type, and when a Jira summary is null.
+A done assigned ticket leaves the list, and its key is matched as it is, so a project such as `SHA` is not read as a standard (#2181).
 The inbox reads and checks its files before the Jira request.
 A feed event with a stored agent review is native too (#2154).
 The reasons are the `day.inbox` rows of `config/handover-ledger.csv`.
@@ -13728,7 +13741,9 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
-A plugin home with such pages, and an address that needs a proxy, still run in Python.
+The pages go through the proxy that Python's `urllib` picks; a proxy the Rust client cannot use, such as SOCKS, still runs in Python (#1835).
+A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
+It runs in Python only when a page change would rebuild the job strategy from scored reports, because that rebuild reads plugin files.
 The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.

@@ -658,7 +658,7 @@ day.start;day.run,"A search start that is not a YYYY-MM-DD date (such as soon), 
 day.inbox,"A project in work/projects.yaml holds a number or a list where a name, ref, parent, memory or source kind belongs, so write that value as text and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
 day.inbox,"A row of the day log of today in day/ holds an id, title, kind or link that is not text, so fix that row with careerbrew data edit and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
 day.inbox,"day/notifications.json has a dismissed key that is not text, or work/sources.yaml has a host that is a list or a Jira source with no base_url or token, so write those values as text and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
-day.inbox,"The work evidence or the work feed shows an assigned Jira ticket as done, which Python saves as expired.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
+day.inbox,"The work evidence or the work feed shows an assigned Jira ticket as done, which Python saves as expired.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
 day.inbox,List the inbox in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2059
 day.inbox,"List the inbox with results of today, a home Jira source, a dismissed feed ask, a proposed project source or three skipped questions with one to ask; a shape Python reads but Rust does not (a number as a project name, ref, parent, memory, source kind or dismissed notification key, or a list as a source host)",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
 day.next;day.plan,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
@@ -708,8 +708,10 @@ open;notify.open,"The web app cannot open because a saved setting, term list, no
 open;notify.open,"day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
-changes,"A source page to fetch needs a proxy",crates/cbcli/src/steps/rust25.rs::fetch_pages,normal,port,#1835
-changes,"A plugin is installed and the job strategy has a source page to fetch, or lost one",crates/cbcli/src/steps/rust25.rs::changes,normal,port,#1835
+changes,"A source page to fetch needs a proxy",crates/cbcli/src/steps/rust25.rs::fetch_pages,normal,done,#1835
+changes,"A plugin is installed and the job strategy has a source page to fetch, or lost one",crates/cbcli/src/steps/rust25.rs::changes,normal,done,#1835
+changes,"A source page to fetch needs a proxy that the Rust client cannot use, such as a SOCKS proxy",crates/cbcli/src/steps/rust25.rs::fetch_pages,state,port,#1835
+changes,"A page change rebuilds the job strategy in a home with a plugin, whose company files the Rust strategy does not read",crates/cbcli/src/steps/rust25.rs::ready_to_fetch,state,port,#1835
 changes,"A promotion replan in a home the native planner cannot read, such as an unknown file or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
 changes,"A promotion replan with a linked output file or a saved day file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
 changes,"A promotion replan reads an evidence time without a time zone or a metrics row that is not a map, so repair that row with careerbrew data edit and run the command again.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
@@ -757,3 +759,5 @@ work.project.absorb;work.project.source,"The plugin policy does not allow the to
 checkup,"The refresh meets a web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an api with a query",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,normal,port,#2194
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
+day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208
+day.inbox,"List the inbox with a plugin suggestion that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
