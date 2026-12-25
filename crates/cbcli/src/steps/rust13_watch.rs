@@ -8,7 +8,7 @@
 //! lock, as `_merge` does.
 use super::{
     competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
-    signal_resets, task_list, top_gap, unmapped_task, Field,
+    task_list, top_gap, unmapped_task, Field,
 };
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
@@ -16,7 +16,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// `inbox.SHIPPED`.
 const SHIPPED: [&str; 4] = ["commit", "pr", "github", "jira"];
@@ -39,15 +39,32 @@ struct Merged {
 /// `done_elsewhere.signals`: from the kept evidence and the work feed.
 fn signals(ctx: &Ctx, store: &Store<'_>) -> Option<careerbrew_day::done_elsewhere::Signals> {
     let root = ctx.root.as_path();
-    let rows = |path: PathBuf| {
-        let rows = store.read_jsonl(&path, false).ok()?;
-        let rows = rows.iter().map(careerbrew_setup::value::from_canon);
-        Some(rows.collect::<Vec<_>>())
-    };
     careerbrew_day::done_elsewhere::Signals::load(
-        &rows(root.join("work/evidence.jsonl"))?,
-        &rows(careerbrew_feed::feed::events_path(root))?,
+        &rows_of(store, &root.join("work/evidence.jsonl"))?,
+        &rows_of(store, &careerbrew_feed::feed::events_path(root))?,
     )
+}
+
+fn rows_of(store: &Store<'_>, path: &Path) -> Option<Vec<Value>> {
+    let rows = store.read_jsonl(path, false).ok()?;
+    let rows = rows.iter().map(careerbrew_setup::value::from_canon);
+    Some(rows.collect())
+}
+
+/// The feed-rule proposals: from the marks, the dismissed ask notices and
+/// the rules the owner has.
+fn feed_rules(store: &Store<'_>, root: &Path, events: &[Value]) -> Option<Vec<(String, Pairs)>> {
+    let notices = store
+        .read_json(&root.join("day/notifications.json"), Canon::Null, false)
+        .ok()?;
+    let notices = careerbrew_setup::value::from_canon(&notices);
+    let notices = notices["items"].as_array().cloned().unwrap_or_default();
+    let mut rules = careerbrew_feed::feed::rules(root).ok()?;
+    rules.retain(|rule| rule["builtin"] == Value::Bool(false));
+    careerbrew_feed::feed::rule_proposals(events, &notices, &rules)
+        .iter()
+        .map(|found| inbox::feed_rule_item(found).ok())
+        .collect()
 }
 
 /// The titles and impacts of the noted results: `inbox.candidates` asks no
@@ -334,8 +351,16 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             unmapped.push((tid.to_owned(), title.to_owned(), source.to_owned()));
         }
     }
-    // `inbox.candidates` asks to plan these after the task-done rows.
+    // `inbox.candidates`: the feed's tasks, the plan proposals, then the
+    // feed rules, all after the task-done rows.
+    let events = rows_of(store, &careerbrew_feed::feed::events_path(root))?;
+    for ask in careerbrew_feed::feed::open_asks_in(root, &events, false).ok()? {
+        if ask.get("agent_analysis").is_some() {
+            fresh.push(inbox::feed_task_item(&ask).ok()?);
+        }
+    }
     fresh.extend(planned);
+    fresh.extend(feed_rules(store, root, &events)?);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
             let mut when = day;
@@ -390,7 +415,7 @@ impl Inbox {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        let resets = signal_resets(store, ctx.root.as_path())?;
+        let resets = inbox::signal_resets(store, ctx.root.as_path()).ok()?;
         let resets = resets.as_ref();
         let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc())?;
         // Only a plan proposal is an ask here, so no other item is checked.

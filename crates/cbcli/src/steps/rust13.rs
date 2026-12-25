@@ -3141,23 +3141,6 @@ struct Refresh {
     maybe: usize,
 }
 
-/// `signals._resets`: the decisions the owner had forgotten, by signal. None
-/// refuses a file Python stops on.
-pub(super) fn signal_resets(store: &Store, root: &Path) -> Option<Option<Canon>> {
-    let data = store
-        .read_json(&root.join("day/signal-resets.json"), Canon::Null, false)
-        .ok()?;
-    match &data {
-        empty if !inbox::truthy(empty) => Some(None),
-        Canon::Map(_) => match super::rust14::get(&data, "resets") {
-            None => Some(None),
-            Some(map @ Canon::Map(_)) => Some(Some(map.clone())),
-            Some(_) => None,
-        },
-        _ => None,
-    }
-}
-
 /// `inbox._merge` of `stored` with the `fresh` candidates, less the check
 /// of what is done elsewhere. None refuses what Python could order or
 /// update another way.

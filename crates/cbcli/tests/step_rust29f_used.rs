@@ -58,6 +58,18 @@ const DONE_RESULTS: (&str, &str) = (
     "day/2026-11-30.jsonl",
     "{\"id\": \"r1\", \"kind\": \"note\", \"title\": \"Synthetic shipped thing\", \"at\": \"2026-11-30T08:00:00\"}\n",
 );
+const SHIPPED_TODAY: (&str, &str) = (
+    "day/2026-11-30.jsonl",
+    "{\"id\": \"pr:sample/demo#1\", \"kind\": \"pr\", \"title\": \"A sample change\", \"at\": \"2026-11-30T08:00:00\"}\n",
+);
+const DISMISSED_GOALS: (&str, &str) = (
+    "day/inbox.json",
+    "{\"items\": [{\"id\": \"a\", \"type\": \"proposal\", \"kind\": \"goal\", \"status\": \"dismissed\", \"data\": {}, \"decided_at\": \"2026-11-18T10:00:00+00:00\"}, {\"id\": \"b\", \"type\": \"proposal\", \"kind\": \"goal\", \"status\": \"dismissed\", \"data\": {}, \"decided_at\": \"2026-11-18T10:00:00+00:00\"}, {\"id\": \"c\", \"type\": \"proposal\", \"kind\": \"goal\", \"status\": \"dismissed\", \"data\": {}, \"decided_at\": \"2026-11-18T10:00:00+00:00\"}]}",
+);
+const RESET_GOALS: (&str, &str) = (
+    "day/signal-resets.json",
+    "{\"resets\": {\"goal|careerbrew\": \"2026-11-20T10:00:00+00:00\"}}",
+);
 const PAUSED: (&str, &str) = ("day/watch.json", "{\"state\": \"paused\"}");
 
 /// The pinned Python runs from another checkout than the built program.
@@ -95,6 +107,29 @@ fn a_start_in_a_used_home_is_like_python() {
         &[PLAIN, USED_TASKS],
     );
     same(&again, ARGS, false, "used again");
+}
+
+/// The reset forgets three dismissed goals, so the start's inbox puts the new
+/// goal before the impact question.
+#[test]
+fn a_start_in_a_used_home_weighs_signal_resets_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-resets",
+        &[&["init"]],
+        &[
+            PLAIN,
+            DONE_TODAY,
+            SHIPPED_TODAY,
+            DISMISSED_GOALS,
+            RESET_GOALS,
+        ],
+    );
+    same(&h, ARGS, false, "used resets");
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    let goal = inbox.find("\"goal-").expect(&inbox);
+    let impact = inbox.find("\"impact-").expect(&inbox);
+    assert!(goal < impact, "{inbox}");
 }
 
 /// Only the watcher checks the kept work records. A start with a refresh

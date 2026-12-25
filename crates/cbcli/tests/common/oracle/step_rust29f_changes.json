@@ -735,6 +735,60 @@
       },
       "start": "e8a62b16e905acb601445268561fd32a087ef5b985b7a21f543d2fd6971fe6f2"
     },
+    "refresh/rust29f-once-resets": {
+      "answer": {
+        "args": [
+          "day",
+          "watch",
+          "once"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 c6991b4de1cf264a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/signal-resets.json 60 5f9cc8611e434c23",
+            "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5207 8afcf6231519d883",
+            "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+            "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+            "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "cycle: 0 new result(s), <usage>\n"
+        }
+      },
+      "start": "7f508bd10ffde2fcfb972f6934474952ad66c30f920ccfd2ea2d523ddf67dec5"
+    },
     "refresh/rust29f-plugin-gone": {
       "answer": {
         "args": [
@@ -1185,6 +1239,106 @@
         "stdout": ""
       },
       "start": "743a32d9596e61c2306188beb8862dd8683ffe6c8df84d5c5cc8f0889ba4eeaa"
+    },
+    "turn/rust29f-feed-rules": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 2761 7f20a246464c1be9",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 535 7aba6e8516ce72ef",
+          "day/notifications.json 209 a79d3ec76289b1b2",
+          "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+          "day/suggestions.jsonl 47 e2fe445daea4dc85",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"4:1\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 68 3c820e2c145dd772",
+          "work/feed/events.jsonl 1848 7f6027f27da90769",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 100 5f8d48743a080e08"
+        ],
+        "stdout": ""
+      },
+      "start": "0dd35efa7e9413336e467d3a9480d158c5c73ad34fcc1154762bba170f417a8e"
+    },
+    "turn/rust29f-feed-task": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 1886 3ad320369c0837b7",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 535 7aba6e8516ce72ef",
+          "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+          "day/suggestions.jsonl 47 e2fe445daea4dc85",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"3:1\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1242 8e2cf75c6bfcec70",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 195 3d682664bade4ce8"
+        ],
+        "stdout": ""
+      },
+      "start": "4844d5ab88fc189f15b17cdac07c6ef2633a0029aea821f0d845502c432f18a8"
     },
     "turn/rust29f-kept-all": {
       "answer": {
