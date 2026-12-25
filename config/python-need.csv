@@ -1099,7 +1099,7 @@ career.gain.judge,used,native,handled
 career.gains,used,native,handled
 changes,used,native,handled
 checklist,used,native,handled
-checkup,used,python,python-exec
+checkup,used,native,handled
 config.set,used,native,handled
 config.show,used,native,handled
 config.unset,used,native,handled
@@ -1176,7 +1176,7 @@ indie.goal,used,native,handled
 indie.income,used,native,handled
 indie.measure,used,native,handled
 indie.review,used,native,handled
-indie.run,used,python,exit-64
+indie.run,used,native,handled
 indie.scan,used,native,handled
 init,used,native,handled
 interview,used,native,handled

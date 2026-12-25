@@ -217,6 +217,17 @@ does: in the `timezone` setting, or else in the machine's zone.
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
+**Checkup with a stale source.** The online `checkup` refreshes stale project
+sources first. In a terminal, or with any plugin, that reads each source
+and stays in Python. In any other run Python reads nothing: it marks each
+source as not read. Rust does the same, after every other input is checked. A
+ref that the refresh would repair still hands over. So does a home with
+encryption on and a plaintext `work/projects.yaml`, which Python seals first.
+
+**Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
+path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
+folder has that literal name. Other odd paths still go to Python.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
@@ -4102,6 +4113,10 @@ the day log, the day's plan and the next step. `tests/oracles/day_watch_loop.py`
 records Python's answers for tasks, a goal, results, tasks with a matching
 result, and an empty goal.
 
+A results file of an earlier day (`day/<date>.jsonl`) does not stop a native
+turn (#1835). No turn reads it. The oracle records such a home with and without
+tasks.
+
 One Python process still runs the whole turn, before the first write, in these
 cases.
 
@@ -4119,11 +4134,22 @@ Any turn:
 
 Only the turn that builds today's log (the log is missing):
 
-- a proposed task, or a task with a recorded impact;
-- a goal list with only passed dates;
-- an accepted, dismissed or answered inbox item while the turn has a question
-  to ask;
+- a proposed task that no agent added, or whose id is not `t` and digits, or
+  with no text title or `why`;
+- a passed goal with an unquoted date;
+- a recorded impact that is not a mapping, which Python cannot read;
+- a recorded impact with a result, when its `evidence` is not a list of text or
+  its task has no text title;
+- three or more skipped inbox questions while the turn has a question to ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
+
+A task an agent added gets its plan proposal, a recorded impact answers the
+impact question of the row it names, and a goal list with only passed, quoted
+dates gets a new goal proposal (#1835).
+Accepted, dismissed and answered inbox items stay as they are beside all of
+these, so a turn after one accepted proposal is still native (#1835).
+`jobs_scan_daily: true` still runs in Python, because the scan reads job
+boards. The ledger keeps one open row, for the daily job scan.
 
 One difference from Python remains. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
@@ -10044,7 +10070,7 @@ in 12 cases. Unsupported candidate sources and grouping still use Python.
 
 A competing dismissal now survives the refresh. Rust bases the output
 and event counts on the saved decision. An agent proposal alongside an
-accepted, dismissed or answered item still needs Python for ordering.
+accepted, dismissed or answered item needed Python for ordering until #1835.
 The sealed proposal and the already dismissed goal both matched the
 pinned answers. A malformed inbox, truncated ciphertext and a symlink to
 a sealed task without a key all left the home unchanged. The task reader
