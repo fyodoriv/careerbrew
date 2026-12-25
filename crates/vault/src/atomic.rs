@@ -238,6 +238,19 @@ pub fn write_text_with(
     Ok(())
 }
 
+/// `write_text` for a record that only the owner's account may read.
+pub(crate) fn write_private_text(
+    path: &Path,
+    key: Option<&str>,
+    seal: bool,
+    text: &str,
+) -> Result<(), StoreError> {
+    let bytes = encode(key, seal, text)?;
+    crate::write_mark::mark();
+    write_private_bytes(path, &bytes)?;
+    Ok(())
+}
+
 /// `store.write_text_if_changed`: true when it wrote.
 pub fn write_text_if_changed(
     path: &Path,
