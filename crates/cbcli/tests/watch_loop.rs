@@ -346,7 +346,34 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     };
     let open = tasks("  status: open\n");
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
+    // Two fresh candidates of different kinds beside three dismissed goals:
+    // a reset changes their order, so the turn must not weigh them itself.
+    let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let dismissed: Vec<Value> = ["a", "b", "c"]
+        .iter()
+        .map(|id| {
+            serde_json::json!({"id": id, "type": "proposal", "kind": "goal", "status": "dismissed",
+                "data": {}, "decided_at": "2026-11-18T10:00:00-05:00"})
+        })
+        .collect();
+    let decided_goals = serde_json::json!({ "items": dismissed }).to_string();
+    let reset = |resets: &str| {
+        vec![
+            ("work/tasks.yaml", tasks("  status: done\n")),
+            ("day/2026-12-03.jsonl", shipped_log.clone()),
+            ("day/inbox.json", decided_goals.clone()),
+            ("day/signal-resets.json", resets.to_owned()),
+        ]
+    };
     let homes = [
+        (
+            "a signal reset",
+            reset(r#"{"resets": {"goal": "2026-11-20T10:00:00-05:00"}}"#),
+        ),
+        ("damaged signal resets", reset("{\"resets\": ")),
         (
             "impact saved as text",
             vec![(
