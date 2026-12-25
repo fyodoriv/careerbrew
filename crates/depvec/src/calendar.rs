@@ -27,8 +27,7 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         ),
         "local-day" => {
             let tz = zone(field(input, "tz")?)?;
-            let at =
-                DateTime::parse_from_rfc3339(field(input, "at")?).map_err(|_| "bad instant")?;
+            let at = careerbrew_vault::clock::aware_at(field(input, "at")?).ok_or("bad instant")?;
             Ok(Value::String(
                 at.with_timezone(&tz)
                     .date_naive()

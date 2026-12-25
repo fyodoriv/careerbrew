@@ -1214,7 +1214,7 @@ fn utc(raw: &str) -> Option<String> {
     {
         return None;
     }
-    let naive = chrono::NaiveDateTime::parse_from_str(second, "%Y-%m-%dT%H:%M:%S").ok()?;
+    let (naive, _) = careerbrew_vault::clock::parse(second).ok()?;
     let shifted = naive - chrono::Duration::minutes(sign * (hours * 60 + minutes));
     if !(1..=9999).contains(&chrono::Datelike::year(&shifted)) {
         return None;

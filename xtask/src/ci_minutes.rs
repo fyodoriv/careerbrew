@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: these stamps are not saved career data (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Group PR workflow runs by branch and SHA, including cancelled jobs with steps.
 use chrono::DateTime;
 use serde::Deserialize;

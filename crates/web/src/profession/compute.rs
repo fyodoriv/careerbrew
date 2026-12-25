@@ -792,8 +792,8 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
     let screen = Rate::new(owner.funnel.screen, owner.funnel.applied, (0.02, 0.10));
     let p = (screen.low * SWITCH.0 + screen.high * SWITCH.1) / 2.0;
     let stop = (0.0 < p && p < 1.0).then(|| (0.1_f64.ln() / (1.0 - p).ln()).ceil() as u64);
-    let at_ms = chrono::DateTime::parse_from_rfc3339(&report.at)
-        .map_err(|_| "invalid profession report date".to_owned())?
+    let at_ms = careerbrew_vault::clock::aware_at(&report.at)
+        .ok_or_else(|| "invalid profession report date".to_owned())?
         .timestamp_millis() as f64;
     let wrong_openings = wrong(report, "openings");
     let wrong_ask = wrong(report, "ask-first");

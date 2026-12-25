@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! rust-28b native handlers: parity with the Python CLI in synthetic homes
 //! for "day.start" (the `--fix --update-only` refusal and the
 //! `--update-only` refresh with a fake git, uv and bash, and the plain day

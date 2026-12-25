@@ -190,7 +190,8 @@ pub fn now() -> DateTime<FixedOffset> {
 }
 
 pub fn parse_at(value: &str) -> Result<DateTime<FixedOffset>> {
-    DateTime::parse_from_rfc3339(value).map_err(|_| TutorError::value("invalid tutor timestamp"))
+    careerbrew_vault::clock::aware_at(value)
+        .ok_or_else(|| TutorError::value("invalid tutor timestamp"))
 }
 
 pub fn stamp_at(at: DateTime<FixedOffset>) -> String {

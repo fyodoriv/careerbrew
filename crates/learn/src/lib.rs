@@ -44,8 +44,8 @@ pub fn stamp() -> String {
 }
 
 pub fn parse_at(value: &str) -> Result<DateTime<FixedOffset>> {
-    DateTime::parse_from_rfc3339(value)
-        .map_err(|_| ProjectError::value("invalid learning timestamp"))
+    careerbrew_vault::clock::aware_at(value)
+        .ok_or_else(|| ProjectError::value("invalid learning timestamp"))
 }
 
 pub fn read_json(root: &Path, relative: &str, default: Value) -> Result<Value> {

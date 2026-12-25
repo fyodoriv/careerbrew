@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Ratings, schedule order, mastery and refusals through the tutor engine.
 //! One test owns this process's environment and synthetic home.
 

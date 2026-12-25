@@ -158,7 +158,7 @@ fn stale_sources(
                 }
             }
             let age = if careerbrew_day::truthy(source.get("checked_at")) {
-                let checked = DateTime::parse_from_rfc3339(source["checked_at"].as_str()?).ok()?;
+                let checked = careerbrew_vault::clock::aware_at(source["checked_at"].as_str()?)?;
                 let elapsed = (now - checked).num_microseconds()? as f64 / 1_000_000.0 / 86_400.0;
                 if elapsed <= limit as f64 {
                     continue;

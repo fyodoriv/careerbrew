@@ -322,6 +322,64 @@ fn expand(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
+/// The saved-output file a short reply points to: `Some(None)` when it is
+/// outside the transcript's folder or is no file.
+fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
+    if value.len() >= 2000 {
+        return None;
+    }
+    let pointer = Regex::new(r#"(?i)saved to:?\s+([^\s<>\"'`]+)"#)
+        .expect("pointer regex")
+        .captures(value)?
+        .get(1)?
+        .as_str()
+        .trim_end_matches(['.', ',', ';', ':', ')'])
+        .to_owned();
+    Some(
+        folder
+            .join(pointer)
+            .canonicalize()
+            .ok()
+            .filter(|target| target.starts_with(folder) && target.is_file()),
+    )
+}
+
+/// The texts `store` parses from the replies of mapped tools: each reply,
+/// or the saved-output file it points to. A caller checks them before the
+/// first write.
+pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
+    let path = expand(path);
+    let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
+    let bytes = std::fs::read(&path)?;
+    let mut tools = BTreeSet::new();
+    let mut texts = Vec::new();
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        let Some(raw) = read_row(line) else {
+            continue;
+        };
+        let row = normalized(&raw);
+        for block in blocks(&row, "tool_use") {
+            let id = text(field(&block, "id"));
+            if !source(&text(field(&block, "name")), pairs).is_empty() && !id.is_empty() {
+                tools.insert(id);
+            }
+        }
+        for block in blocks(&row, "tool_result") {
+            if !tools.contains(&text(field(&block, "tool_use_id")))
+                || truthy(field(&block, "is_error"))
+            {
+                continue;
+            }
+            let value = content_text(field(&block, "content").unwrap_or(&Value::Null));
+            texts.push(match saved_output(&value, &folder) {
+                Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
+                _ => value,
+            });
+        }
+    }
+    Ok(texts)
+}
+
 pub fn store(
     root: &Path,
     path: &Path,
@@ -360,7 +418,6 @@ pub fn store(
     let mut failed_sources = BTreeSet::new();
     let mut recognized = false;
     let bytes = std::fs::read(&path)?;
-    let pointer_pattern = Regex::new(r#"(?i)saved to:?\s+([^\s<>\"'`]+)"#).expect("pointer regex");
     for line in String::from_utf8_lossy(&bytes).lines() {
         let Some(raw) = read_row(line) else {
             continue;
@@ -391,24 +448,8 @@ pub fn store(
                 continue;
             }
             let mut value = content_text(field(&block, "content").unwrap_or(&Value::Null));
-            let pointer = if value.len() < 2000 {
-                pointer_pattern.captures(&value).and_then(|capture| {
-                    capture.get(1).map(|value| {
-                        value
-                            .as_str()
-                            .trim_end_matches(['.', ',', ';', ':', ')'])
-                            .to_owned()
-                    })
-                })
-            } else {
-                None
-            };
-            if let Some(pointer) = pointer {
-                let target = folder.join(pointer);
-                let target = target.canonicalize().ok();
-                if let Some(target) =
-                    target.filter(|target| target.starts_with(&folder) && target.is_file())
-                {
+            if let Some(target) = saved_output(&value, &folder) {
+                if let Some(target) = target {
                     followed += 1;
                     value = String::from_utf8_lossy(&std::fs::read(target)?).into_owned();
                 } else {
