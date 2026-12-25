@@ -366,7 +366,8 @@ fn meanings(query: &Query, table: &BTreeMap<String, Occupation>) -> ApiResult<Ve
     Ok(out)
 }
 
-fn checkout(ctx: &Context, repo: &Path) -> Option<ApiResult<(PathBuf, String)>> {
+/// The pinned checkout the reader runs from, and whether it is installed.
+fn pinned(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
     let raw = fs::read_to_string(repo.join("config/career-ops.yaml")).ok()?;
     let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
     let manifest = careerbrew_setup::value::from_canon(&value);
@@ -388,13 +389,16 @@ fn checkout(ctx: &Context, repo: &Path) -> Option<ApiResult<(PathBuf, String)>> 
         base.join("careerbrew/career-ops")
             .join(format!("{tag}-{}", commit.get(..12)?))
     };
-    Some(if path.join("package.json").is_file() {
-        Ok((path, commit.to_owned()))
-    } else {
-        Err(refuse(
-            "career-ops is not installed; run `careerbrew ops install`",
-        ))
-    })
+    Some((path, commit.to_owned()))
+}
+
+fn installed(path: &Path) -> bool {
+    path.join("package.json").is_file()
+}
+
+/// The pin is readable and nothing is installed at it.
+pub(super) fn reader_missing(ctx: &Context, repo: &Path) -> bool {
+    pinned(ctx, repo).is_some_and(|(path, _)| !installed(&path))
 }
 
 fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<Value> {
@@ -458,10 +462,7 @@ fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
 /// Prepare the report and its cache writes. A handover cannot commit a cache.
 pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<ApiResult<Read>> {
     let query: Query = serde_json::from_value(request.clone()).ok()?;
-    let (home, commit) = match checkout(ctx, repo)? {
-        Ok(found) => found,
-        Err(error) => return Some(Err(error)),
-    };
+    let (home, commit) = pinned(ctx, repo).filter(|(path, _)| installed(path))?;
     let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
     let clean = std::iter::once(query.0.as_str())
         .chain(std::iter::once(query.1.as_str()))

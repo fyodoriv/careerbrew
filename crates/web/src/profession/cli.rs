@@ -142,6 +142,10 @@ pub fn check(ctx: &Context, repo: &Path, question: &Question<'_>) -> Result<Stri
     )
     .map_err(|error| Stop::Said("privacyerror", error.message))?;
     match check_saved(ctx, repo, &body) {
+        None if public::reader_missing(ctx, repo) => Err(Stop::Said(
+            "careeropserror",
+            "career-ops is not installed; run `careerbrew ops install`".to_owned(),
+        )),
         None => Err(Stop::Refuse),
         Some(Err(error)) => Err(failed(error)),
         Some(Ok((id, _))) => Ok(id),
