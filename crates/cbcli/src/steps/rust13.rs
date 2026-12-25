@@ -2409,7 +2409,7 @@ const INBOX_ABSENT: [&str; 3] = [
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 15] = [
+const INBOX_SETTINGS: [&str; 16] = [
     "inbox_expire_done",
     "backup_targets",
     "feed_tool_sources",
@@ -2417,6 +2417,7 @@ const INBOX_SETTINGS: [&str; 15] = [
     "pm_email",
     "pm_send_via",
     "project_priority",
+    "questions_per_day",
     "run_pages",
     "selected_team",
     "target_level",
@@ -2426,6 +2427,7 @@ const INBOX_SETTINGS: [&str; 15] = [
     "work_start",
     "work_steps",
 ];
+const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
 
 /// The first Jira source of `work/sources.yaml`, which `evidence.sources_list`
 /// gives before any plugin source. None refuses a shape Python may read.
@@ -3033,11 +3035,17 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .collect::<Vec<_>>();
     // `config.get("inbox_expire_done")`, on by default. Python takes any
     // truthy value, so only a plain true or false is read here.
-    let expire =
-        match super::rust18::read_map_yaml(&root.join("settings.yaml"))?.get("inbox_expire_done") {
-            None => true,
-            Some(value) => value.as_bool()?,
-        };
+    let settings = super::rust18::read_map_yaml(&root.join("settings.yaml"))?;
+    let expire = match settings.get("inbox_expire_done") {
+        None => true,
+        Some(value) => value.as_bool()?,
+    };
+    // The config writer saves an integer. A negative saved value fills no
+    // slots, just as Python's comparison against the open count does.
+    let question_limit = match settings.get("questions_per_day") {
+        None => DEFAULT_QUESTIONS_PER_DAY,
+        Some(value) => usize::try_from(value.as_i64()?.max(0)).ok()?,
+    };
     // Every file is read and checked before the Jira request, so a refusal
     // here does not make Python ask Jira a second time. Only an agent task,
     // a plugin suggestion or an assigned ticket is checked.
@@ -3112,7 +3120,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             signals.as_ref(),
             &created,
             args,
-            (terms, show, &view, at.to_utc()),
+            (terms, show, &view, at.to_utc(), question_limit),
         )
     };
     let checked = merge(stored)?;
@@ -3192,6 +3200,7 @@ fn merge_fresh(
     resets: Option<&Canon>,
     created: &str,
     utc: chrono::DateTime<chrono::Utc>,
+    question_limit: usize,
 ) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
     let counts = signals::inbox_counts(&stored, resets, utc).ok()?;
@@ -3227,7 +3236,7 @@ fn merge_fresh(
     for (_, id, fields, muted) in ordered {
         let new = !items.iter().any(|i| cstr(i, "id") == Some(id));
         if new && cstr(&Canon::Map(fields.clone()), "type") == Some("question") {
-            if asked >= QUESTIONS_PER_DAY || muted {
+            if asked >= question_limit || muted {
                 continue;
             }
             asked += 1;
@@ -3244,9 +3253,15 @@ fn merge_inbox(
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
     args: &Parsed,
-    (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
+    (terms, show, view, utc, question_limit): (
+        &[String],
+        bool,
+        OpenView,
+        chrono::DateTime<chrono::Utc>,
+        usize,
+    ),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, None, created, utc)?;
+    let mut items = merge_fresh(stored, fresh, None, created, utc, question_limit)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
@@ -3280,9 +3295,6 @@ fn merge_inbox(
         maybe,
     })
 }
-
-/// `questions_per_day` at its default: `INBOX_SETTINGS` refuses a set one.
-const QUESTIONS_PER_DAY: usize = 5;
 
 /// `not t.get("competencies")`. None refuses a value of another type.
 fn unmapped_task(task: &Canon) -> Option<bool> {

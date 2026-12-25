@@ -4,6 +4,8 @@ careerbrew stores what you decide, and reads it back so a later decision changes
 
 The native reset accepts labels such as `Café` on UTF-8 output. It records the current UTC time, so a decision saved after the reset can count again that same day.
 
+The native `day inbox` uses the saved whole-number question budget in `settings.yaml`. New questions fill the available slots in feedback-weight order.
+
 Only decisions from the last 90 days count, so an old run of dismissals fades. One Accept all or Dismiss all counts as one decision, however many rows it decided.
 
 | Your input | Where it is stored | What it changes |

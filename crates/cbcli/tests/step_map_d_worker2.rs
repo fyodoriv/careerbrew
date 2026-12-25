@@ -15,7 +15,7 @@ const CENTER: &str = "/api/jobs/search";
 
 #[test]
 fn switch_checks_keep_bad_rows_and_name_each_problem() {
-    common::strict(NOW);
+    common::strict_here(NOW);
     let fit = json!({"pay": 2, "ai": 2, "dev": 1, "world": 1, "remote": 2});
     let clean = json!({
         "version": 1,
@@ -99,10 +99,13 @@ fn switch_checks_keep_bad_rows_and_name_each_problem() {
 
 #[test]
 fn a_saved_impact_answers_the_question_about_shipped_work() {
-    common::strict(NOW);
+    common::strict_here(NOW);
     let result = (
         "day/2026-12-07.jsonl",
-        r#"{"id":"pr:1","at":"2026-12-07T09:00:00","kind":"pr","title":"Retry failed synthetic exports","url":"https://example.com/pr/1"}"#,
+        concat!(
+            r#"{"id":"pr:1","at":"2026-12-07T09:00:00","kind":"pr","title":"Retry failed synthetic exports","url":"https://example.com/pr/1"}"#,
+            "\n"
+        ),
     );
     let task = ("work/tasks.yaml", "tasks:\n- id: t001\n  title: Retry failed synthetic exports\n  status: open\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  measured_impact: {result: failed exports 40 to 3 per day, evidence: ['https://example.com/pr/1']}\n");
     for (id, answered) in [("impact-asked", false), ("impact-answered", true)] {
@@ -117,13 +120,67 @@ fn a_saved_impact_answers_the_question_about_shipped_work() {
         if answered {
             files.push(task);
         }
-        let home = oracle::prepare_setup(&Setup {
+        let mut home = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files: files.leak(),
         });
+        common::native_checkout(&mut home);
         let (got, _) = oracle::compare_live(&home, &["day", "inbox"], true, id);
         assert_eq!(got.code, Some(0), "{id}: {got:?}");
         assert_eq!(got.stdout.contains("impact-"), !answered, "{id}: {got:?}");
+    }
+}
+
+#[test]
+fn a_saved_question_limit_fills_by_feedback_weight() {
+    common::strict_here(NOW);
+    let results = concat!(
+        "{\"id\":\"r1\",\"kind\":\"pr\",\"title\":\"Unanswered synthetic change\"}\n",
+        "{\"id\":\"r2\",\"kind\":\"jira\",\"title\":\"Answered synthetic change\"}\n",
+    );
+    let decisions = r#"{"items":[
+        {"id":"dismissed-1","type":"question","kind":"impact","status":"dismissed","decided_at":"2026-12-04T10:00:00Z","data":{"source":"github"}},
+        {"id":"dismissed-2","type":"question","kind":"impact","status":"dismissed","decided_at":"2026-12-05T10:00:00Z","data":{"source":"github"}},
+        {"id":"answered-1","type":"question","kind":"impact","status":"answered","decided_at":"2026-12-05T11:00:00Z","data":{"source":"jira"}}
+    ]}"#;
+    let wanted = careerbrew_vault::helpers::digest(&[
+        careerbrew_vault::canon::Canon::Str("impact".into()),
+        careerbrew_vault::canon::Canon::Str("r2".into()),
+    ])
+    .unwrap();
+    for (id, count, settings) in [
+        (
+            "questions-zero",
+            0,
+            "timezone: Etc/UTC\nquestions_per_day: 0\n",
+        ),
+        (
+            "questions-one",
+            1,
+            "timezone: Etc/UTC\nquestions_per_day: 1\n",
+        ),
+    ] {
+        let mut home = oracle::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: vec![
+                (".plaintext", ""),
+                ("settings.yaml", settings),
+                ("day/2026-12-07.jsonl", results),
+                ("day/inbox.json", decisions),
+            ]
+            .leak(),
+        });
+        common::native_checkout(&mut home);
+        let (got, _) = oracle::compare_live(&home, &["day", "inbox"], true, id);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(got.stdout.matches("impact-").count(), count, "{got:?}");
+        if count == 1 {
+            assert!(
+                got.stdout.contains(&format!("impact-{}", &wanted[..8])),
+                "{got:?}"
+            );
+        }
     }
 }
