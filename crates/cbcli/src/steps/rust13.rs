@@ -2047,7 +2047,7 @@ fn read_feed_input(name: &str) -> Option<String> {
 
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. None where Python stops or reads another way.
-fn transcript_inputs(root: &Path, transcript: &Path) -> Option<()> {
+fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
     let team = vault_context()?;
     team_rows(&team.store(), root)?;
     // `_locked` opens the lock to append.
@@ -2059,29 +2059,67 @@ fn transcript_inputs(root: &Path, transcript: &Path) -> Option<()> {
             .open(&lock)
             .ok()?;
     }
-    python_reads_transcript(&std::fs::read(transcript).ok()?).then_some(())
+    python_reads_transcript(&std::fs::read(session).ok()?).then_some(())?;
+    use careerbrew_feed::transcript;
+    let pairs = transcript::tool_map(root).ok()?;
+    transcript::reply_texts(session, &pairs)
+        .ok()?
+        .iter()
+        .all(|text| python_reads_reply(text))
+        .then_some(())
 }
 
 /// False for a transcript that Python splits into other lines, parses
 /// with other rules, or stops on.
 fn python_reads_transcript(bytes: &[u8]) -> bool {
     let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
-    // `str.splitlines` also splits on these.
-    if text.chars().any(|c| {
+    python_splits_alike(&text) && text.lines().all(python_reads_value)
+}
+
+/// False for a text `str.splitlines` splits at more places than `lines`.
+fn python_splits_alike(text: &str) -> bool {
+    !text.chars().any(|c| {
         matches!(
             c,
             '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
         )
-    }) {
-        return false;
+    })
+}
+
+/// One JSON value: a transcript line, or a whole reply. Python reads some
+/// texts serde rejects (`NaN`, `1e400`, a lone surrogate); those hand over.
+fn python_reads_value(text: &str) -> bool {
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(value) => python_reads_row(&value),
+        Err(_) => matches!(python_json(text), PyJson::Rejects),
     }
-    text.lines().all(
-        |line| match serde_json::from_str::<serde_json::Value>(line) {
-            Ok(row) => python_reads_row(&row),
-            // `json.loads` accepts these two words, and serde does not.
-            Err(_) => !line.contains("NaN") && !line.contains("Infinity"),
-        },
-    )
+}
+
+/// `transcript._parse` and `_unwrap` of a reply or a saved-output file: one
+/// value, else one value for each line. A list of text blocks holds another
+/// such text.
+fn python_reads_reply(text: &str) -> bool {
+    use serde_json::Value;
+    let text = text.replace("\r\n", "\n");
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        return matches!(python_json(&text), PyJson::Rejects)
+            && python_splits_alike(&text)
+            && text.lines().all(python_reads_value);
+    };
+    let blocks = value.as_array().filter(|blocks| {
+        !blocks.is_empty()
+            && blocks
+                .iter()
+                .all(|block| matches!(block["type"].as_str(), Some("text" | "input_text")))
+    });
+    python_reads_row(&value)
+        && blocks.is_none_or(|blocks| {
+            let joined: Vec<&str> = blocks
+                .iter()
+                .map(|block| block["text"].as_str().unwrap_or_default())
+                .collect();
+            python_reads_reply(&joined.join("\n"))
+        })
 }
 
 /// Python tests a `type` value for set membership, which stops on a list or
@@ -2094,6 +2132,8 @@ fn python_reads_row(row: &serde_json::Value) -> bool {
                 !(key == "type" && (item.is_array() || item.is_object())) && types_hash(item)
             }),
             Value::Array(items) => items.iter().all(types_hash),
+            // `datetime.fromtimestamp` stops on a time past `time_t`.
+            Value::Number(number) => number.as_f64().is_some_and(|n| n.abs() < 9.2e18),
             _ => true,
         }
     }

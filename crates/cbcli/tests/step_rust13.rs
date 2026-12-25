@@ -2426,6 +2426,61 @@ fn feed_transcript_hands_over_damaged_files() {
     }
 }
 
+/// A reply, and the saved-output file it names, are read by the same rule
+/// as a transcript line.
+#[test]
+fn feed_transcript_hands_over_damaged_replies() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-replies");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let saved = file.parent().unwrap().join("saved.txt");
+    let call = CALL.lines().next().unwrap();
+    let reply = |content: &str| {
+        let row = serde_json::json!({"message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": content},
+        ]}});
+        format!("{call}\n{row}\n")
+    };
+    for (label, content) in [
+        ("type is a list", "[{\"type\":[1]}]"),
+        (
+            "a time past a float",
+            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
+        ),
+        (
+            "a time past time_t",
+            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
+        ),
+        ("NaN on one of two lines", "{\"n\":1}\n{\"n\":NaN}"),
+        ("a lone surrogate", "{\"id\":\"\\ud800\"}"),
+    ] {
+        assert_hands_over_damaged(&home, &args, label, || {
+            std::fs::write(file, reply(content)).unwrap();
+        });
+        assert_hands_over_damaged(&home, &args, &format!("saved: {label}"), || {
+            std::fs::write(&saved, content).unwrap();
+            let pointer = format!("Full output saved to: {}", saved.display());
+            std::fs::write(file, reply(&pointer)).unwrap();
+        });
+    }
+    // Plain text, and a good saved-output file, stay native.
+    for content in ["no events: NaN", "Full output saved to: saved.txt"] {
+        restore(&home);
+        std::fs::write(
+            &saved,
+            "{\"id\":\"a\",\"title\":\"b\",\"at\":1.7e9}\nplain\n",
+        )
+        .unwrap();
+        std::fs::write(file, reply(content)).unwrap();
+        let got = observe_current(&home, &args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{content}: {got:?}");
+    }
+    assert_hands_over_damaged(&home, &args, "a lone surrogate on a line", || {
+        std::fs::write(file, format!("{CALL}{{\"note\":\"\\ud800\"}}\n")).unwrap();
+    });
+}
+
 /// The control: good files are served with the same answer.
 #[test]
 fn feed_transcript_reads_good_files_as_python_does() {
