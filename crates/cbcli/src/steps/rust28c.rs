@@ -1189,6 +1189,12 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
     let store = vault.store();
     let falsy =
         |value: &Canon| !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)));
+    // A goal makes Python read the exercise records, and a job-search goal
+    // with a saved job-switch plan the search settings.
+    let goal = files.iter().any(|rel| rel == GOALS);
+    let switch = files
+        .iter()
+        .any(|rel| rel.starts_with("out/reports/job-switch-"));
     for rel in files {
         let path = root.join(rel);
         let ok = match rel.as_str() {
@@ -1202,6 +1208,16 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
                 .ok()?
                 .iter()
                 .all(|row| matches!(row, Canon::Map(_))),
+            "tutor/synced-solved.json" if goal => {
+                let data = store.read_json(&path, Canon::Null, false).ok()?;
+                falsy(&data) || synced_ok(&data)
+            }
+            "tutor/exercise-attempts.jsonl" if goal => {
+                store.read_jsonl(&path, false).ok()?.iter().all(attempt_ok)
+            }
+            "jobs/search.json" if goal && switch => {
+                store.read_json(&path, Canon::Null, false).is_ok()
+            }
             _ => true,
         };
         if !ok {
@@ -1211,27 +1227,51 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
     Some(())
 }
 
+/// A field of a map record.
+fn entry<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
+    match map {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(k) if k == name))
+            .map(|(_, value)| value),
+        _ => None,
+    }
+}
+
+/// `tutor/synced-solved.json` as `exercises.status` reads it: a map whose
+/// `exercises` list, when it has one, holds ids.
+fn synced_ok(data: &Canon) -> bool {
+    matches!(data, Canon::Map(_))
+        && match entry(data, "exercises") {
+            None => true,
+            Some(Canon::List(ids)) => ids.iter().all(|id| matches!(id, Canon::Str(_))),
+            Some(_) => false,
+        }
+}
+
+/// One attempt row with the fields `exercises.status` indexes and compares.
+fn attempt_ok(row: &Canon) -> bool {
+    let number = |value: &Canon| careerbrew_setup::value::from_canon(value).is_number();
+    matches!(entry(row, "exercise"), Some(Canon::Str(_)))
+        && entry(row, "score").is_some_and(number)
+        && entry(row, "correct").is_some()
+        && entry(row, "seconds").is_none_or(|value| matches!(value, Canon::Null) || number(value))
+}
+
 /// A goal file `goals.load` and its readers accept: a map, or nothing, whose
 /// queue (or the older `upcoming` goal) holds maps with a text date or none.
 /// The check reads the YAML itself: in JSON a date looks like text.
 fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
-    let get = |map: &Canon, name: &str| match map {
-        Canon::Map(pairs) => pairs
-            .iter()
-            .find(|(key, _)| matches!(key, Canon::Str(k) if k == name))
-            .map(|(_, value)| value.clone()),
-        _ => None,
-    };
     let goal_ok = |goal: &Canon| {
         matches!(goal, Canon::Map(_))
-            && get(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || falsy(&date))
+            && entry(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || falsy(date))
     };
     match goals {
         Canon::Null => true,
-        Canon::Map(_) => match get(goals, "queue") {
+        Canon::Map(_) => match entry(goals, "queue") {
             Some(Canon::List(queue)) => queue.iter().all(goal_ok),
             None | Some(Canon::Null) => {
-                get(goals, "upcoming").is_none_or(|goal| falsy(&goal) || goal_ok(&goal))
+                entry(goals, "upcoming").is_none_or(|goal| falsy(goal) || goal_ok(goal))
             }
             Some(_) => false,
         },
@@ -1600,9 +1640,11 @@ fn dated(rel: &str, prefix: &str) -> bool {
         .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
-/// Stores `work.focus`, `day.pm-grade` and `day.send` never open. A trace of
-/// Python's file reads over the `used` home names none of them, for each goal
-/// kind, with and without a kept plan (#1995).
+/// Stores whose content does not change what `work.focus`, `day.pm-grade`
+/// and `day.send` answer. Python never opens most of them. A goal makes it
+/// read the exercise records under `tutor/`, and a job-search goal with a
+/// saved job-switch plan reads `jobs/search.json`: `python_reads` hands over
+/// when one of these is damaged (#1995).
 fn unread_record(rel: &str) -> bool {
     matches!(
         rel,
@@ -1633,8 +1675,7 @@ fn personal_machine(rel: &str) -> bool {
 /// they are. A record it cannot read stops it, so that one is Python's.
 fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
     if rel == "work/sessions.json" {
-        return careerbrew_sessions::sessions::load(&ctx.root)
-            .is_ok_and(|state| state["sessions"].is_array() && state["claims"].is_array());
+        return super::rust15::sessions_ok(&ctx.root);
     }
     dated(rel, "day/work-")
         && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
