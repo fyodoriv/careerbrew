@@ -41,9 +41,11 @@
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; `day inbox` redacts inside, because it writes the inbox
 //! after it builds its lines. Python renders a grant to read business text.
+use super::rust12::{damaged, filled, load, rows, say_stop, Stop};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
+use careerbrew_feed::transcript::python_lines;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
@@ -2002,31 +2004,97 @@ const NO_REQUIRED: &str =
     "no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)";
 const LINE_FIX: &str = "(fix: one JSON object per line with id, at, and title)";
 
-/// How many entries `config.get("feed_tool_sources")` has: 0 for no
-/// setting (the default `[]`) or an empty list, the count for a list of
-/// strings, None for any other value or a read error.
-fn tool_source_count(root: &Path) -> Option<usize> {
-    let path = root.join("settings.yaml");
-    if absent(&path) {
-        return Some(0);
+/// How many entries `config.get("feed_tool_sources")` has. Python reads a
+/// list of `glob=source` texts, and takes no setting or an empty value.
+fn tool_sources(store: &Store, root: &Path) -> Result<usize, Stop> {
+    let file = "settings.yaml";
+    let data = load(store, root, file)?.unwrap_or_default();
+    if filled(&data) && !data.is_object() {
+        return damaged(file, "does not hold a mapping");
     }
-    let context = vault_context()?;
-    let data = context
-        .store()
-        .read_yaml(&path, Canon::Map(Vec::new()), false)
-        .ok()?;
-    let pairs = match &data {
-        Canon::Map(pairs) => pairs.as_slice(),
-        other if !truthy(other) => &[],
-        _ => return None,
+    let Some(value) = data.get("feed_tool_sources") else {
+        return Ok(0);
     };
-    match map_get(pairs, "feed_tool_sources").ok()? {
-        None => Some(0),
-        Some(Canon::List(items)) if items.iter().all(|i| matches!(i, Canon::Str(_))) => {
-            Some(items.len())
+    match value.as_array() {
+        Some(items)
+            if items
+                .iter()
+                .all(|item| item.as_str().is_some_and(|item| item.contains('='))) =>
+        {
+            Ok(items.len())
         }
-        Some(_) => None,
+        // Python iterates an empty text into no pairs.
+        _ if value.as_str() == Some("") => Ok(0),
+        _ => damaged(
+            file,
+            "key feed_tool_sources is not a list of glob=source texts",
+        ),
     }
+}
+
+fn tool_source_count(root: &Path) -> Option<usize> {
+    let context = vault_context()?;
+    tool_sources(&context.store(), root).ok()
+}
+
+/// The roster. Python takes each value as `str(value or "")`.
+fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
+    let file = "work/team.yaml";
+    let data = load(store, root, file)?.unwrap_or_default();
+    if filled(&data) && !data.is_object() {
+        return damaged(file, "does not hold a mapping");
+    }
+    let team = data.get("team").filter(|team| filled(team));
+    let Some(team) = team else {
+        return Ok(());
+    };
+    let Some(team) = team.as_array() else {
+        return damaged(file, "key team is not a list");
+    };
+    for (n, row) in team.iter().enumerate() {
+        for key in TEAM_KEYS {
+            let value = &row[key];
+            let number = value.as_i64().is_some_and(|number| number != 0);
+            if !(value.is_null() || value.is_string() || number) {
+                return damaged(file, format!("key team[{n}].{key} is not a text"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The saved feed files `ready` will not take. It also refuses for other
+/// reasons: then nothing is found here and the command is handed over.
+fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
+    let settings = load(store, root, "settings.yaml")?.unwrap_or_default();
+    let days = settings.get("feed_keep_days");
+    if days.is_some_and(|days| !matches!(days.as_i64(), Some(1..=365))) {
+        let problem = "key feed_keep_days is not a whole number from 1 to 365";
+        return damaged("settings.yaml", problem);
+    }
+    let relative = |path: std::path::PathBuf| {
+        let path = path.strip_prefix(root).map_err(|_| Stop::HandOver)?;
+        Ok::<_, Stop>(path.to_string_lossy().into_owned())
+    };
+    let cycle = relative(careerbrew_feed::feed::cycle_path(root))?;
+    for file in [cycle.as_str(), "work/memory-sync.json"] {
+        if load(store, root, file)?.is_some_and(|value| !value.is_object()) {
+            return damaged(file, "does not hold a JSON object");
+        }
+    }
+    for file in ["live-sources", "feed-rules", "projects"] {
+        load(store, root, &format!("work/{file}.yaml"))?;
+    }
+    use careerbrew_feed::feed::{events_path, originals_path};
+    for file in [events_path(root), originals_path(root)] {
+        let file = relative(file)?;
+        for (line, row) in rows(store, root, &file)? {
+            if !(row["id"].is_string() && row["at"].is_string()) {
+                return damaged(&file, format!("line {line} needs a text id and at"));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn feed_file(name: &str) -> Option<std::path::PathBuf> {
@@ -2045,20 +2113,10 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-/// Whether Python surely keeps an item of this session, and so reads the
-/// team roster.
-fn holds_items(root: &Path, session: &Path) -> bool {
-    use careerbrew_feed::transcript;
-    transcript::tool_map(root)
-        .and_then(|pairs| transcript::keeps_an_item(session, &pairs))
-        .unwrap_or(false)
-}
-
 /// The files `transcript.store` reads or locks, checked before the first
-/// write. None where Python stops or reads another way.
-fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
-    let team = vault_context()?;
-    team_rows(&team.store(), root)?;
+/// write. `name` is the transcript as the person gave it.
+fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Result<(), Stop> {
+    team_stop(store, root)?;
     // `_locked` opens the lock to append.
     let lock = root.join("work/feed/.lock");
     if !absent(&lock) {
@@ -2066,23 +2124,26 @@ fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
             .read(true)
             .append(true)
             .open(&lock)
-            .ok()?;
+            .map_err(|_| Stop::HandOver)?;
     }
-    python_reads_transcript(&std::fs::read(session).ok()?).then_some(())?;
+    let bytes = std::fs::read(session).map_err(|_| Stop::HandOver)?;
+    let text = String::from_utf8_lossy(&bytes);
+    for (number, line) in text.split('\n').enumerate() {
+        if !python_lines(line).all(python_reads_value) {
+            let problem = format!("line {} holds a value the app cannot read", number + 1);
+            return damaged(name, problem);
+        }
+    }
     use careerbrew_feed::transcript;
-    let pairs = transcript::tool_map(root).ok()?;
-    transcript::reply_texts(session, &pairs)
-        .ok()?
-        .iter()
-        .all(|text| python_reads_reply(text))
-        .then_some(())
-}
-
-/// False for a transcript that Python splits into other lines, parses
-/// with other rules, or stops on.
-fn python_reads_transcript(bytes: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
-    python_splits_alike(&text) && text.lines().all(python_reads_value)
+    let pairs = transcript::tool_map(root).map_err(|_| Stop::HandOver)?;
+    let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
+    match replies.iter().find(|(_, text)| !python_reads_reply(text)) {
+        Some((line, _)) => {
+            let problem = format!("line {line} holds a tool reply the app cannot read");
+            damaged(name, problem)
+        }
+        None => Ok(()),
+    }
 }
 
 /// False for a text `str.splitlines` splits at more places than `lines`.
@@ -2096,7 +2157,7 @@ pub(super) fn python_splits_alike(text: &str) -> bool {
 }
 
 /// One JSON value: a transcript line, or a whole reply. Python reads some
-/// texts serde rejects (`NaN`, `1e400`, a lone surrogate); those hand over.
+/// texts serde rejects (`NaN`, `1e400`, a lone surrogate).
 fn python_reads_value(text: &str) -> bool {
     match serde_json::from_str::<serde_json::Value>(text) {
         Ok(value) => python_reads_row(&value),
@@ -2112,8 +2173,7 @@ fn python_reads_reply(text: &str) -> bool {
     let text = text.replace("\r\n", "\n");
     let Ok(value) = serde_json::from_str::<Value>(&text) else {
         return matches!(python_json(&text), PyJson::Rejects)
-            && python_splits_alike(&text)
-            && text.lines().all(python_reads_value);
+            && python_lines(&text).all(python_reads_value);
     };
     let blocks = value.as_array().filter(|blocks| {
         !blocks.is_empty()
@@ -2176,10 +2236,12 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let file = args.text("file")?;
     let root = &ctx.root;
-    let Some(tools) = tool_source_count(root) else {
-        use super::rust12::{refuse_damaged, Kind};
-        let settings = [("settings.yaml", Kind::Mapping)];
-        return refuse_damaged(ctx, "work.feed", &settings, "restore it from a good backup");
+    let context = vault_context()?;
+    let store = context.store();
+    let fix = "correct it, or restore it from a good backup";
+    let tools = match tool_sources(&store, root) {
+        Ok(tools) => tools,
+        Err(stop) => return say_stop(ctx, "work.feed", stop, fix),
     };
     if tools == 0 {
         make_dirs(root, &[])?;
@@ -2190,22 +2252,13 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
-    // Python reads the roster only to store an item, after the feed rules:
-    // with a rules file it may stop there first.
-    if args.text("since").unwrap_or("").is_empty()
-        && !root.join("work/feed-rules.yaml").exists()
-        && holds_items(root, &path)
-    {
-        use super::rust12::{refuse_damaged, Kind};
-        let team = [("work/team.yaml", Kind::Mapping)];
-        let fix = "restore it from a good backup";
-        if let Some(refused) = refuse_damaged(ctx, "work.feed", &team, fix) {
-            return Some(refused);
-        }
+    if let Err(stop) = transcript_stop(&store, root, &path, file) {
+        return say_stop(ctx, "work.feed", stop, fix);
     }
-    transcript_inputs(root, &path)?;
 
-    let allowed = ready(ctx)?;
+    let Some(allowed) = ready(ctx) else {
+        return say_stop(ctx, "work.feed", saved_stop(&store, root).err()?, fix);
+    };
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
     let result =
         match transcript::store(root, &path, args.text("since").unwrap_or(""), &Ingest(root)) {

@@ -23,6 +23,8 @@ use crate::registry::Json;
 use crate::{events, Outcome};
 use careerbrew_learn::project as lp;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -148,11 +150,215 @@ fn clock_ok() -> bool {
     base && zone && careerbrew_learn::parse_at(&value).is_ok()
 }
 
-/// True when every record `learn list` reads in this project has the shape
-/// the Python `status` reads without an error, and the learn crate reads
-/// the same way (one `concepts` deck, string ids, known levels).
-fn project_ok(root: &Path, name: &str) -> bool {
-    project_shape(root, name).is_some()
+/// Why `learn list` or `work feed transcript` cannot go on (#2275).
+pub(super) enum Stop {
+    /// A key or an I/O error. Python says it.
+    HandOver,
+    /// The file, and what is wrong in it.
+    Damaged(String, String),
+}
+
+pub(super) fn damaged<T>(file: &str, problem: impl Into<String>) -> Result<T, Stop> {
+    Err(Stop::Damaged(file.to_owned(), problem.into()))
+}
+
+pub(super) fn filled(value: &serde_json::Value) -> bool {
+    careerbrew_setup::value::bool_value(Some(value))
+}
+
+/// The text of a file under the root, or None when there is no file.
+fn file_text(store: &Store, root: &Path, file: &str) -> Result<Option<String>, Stop> {
+    let path = root.join(file);
+    if path.is_dir() {
+        return damaged(file, "is a folder, not a file");
+    }
+    match store.read_bytes(&path, false) {
+        Err(_) => Err(Stop::HandOver),
+        Ok(None) => Ok(None),
+        Ok(Some(bytes)) => match String::from_utf8(bytes) {
+            Ok(text) => Ok(Some(text)),
+            Err(_) => damaged(file, "is not UTF-8 text"),
+        },
+    }
+}
+
+/// One YAML or JSON file, by its extension. A missing file is None.
+pub(super) fn load(
+    store: &Store,
+    root: &Path,
+    file: &str,
+) -> Result<Option<serde_json::Value>, Stop> {
+    let Some(text) = file_text(store, root, file)? else {
+        return Ok(None);
+    };
+    let value = if file.ends_with(".yaml") {
+        careerbrew_vault::json_yaml::yaml_read(&text)
+            .map(|value| careerbrew_setup::value::from_canon(&value))
+            .map_err(|_| {
+                let line = careerbrew_vault::json_yaml::yaml_error_line(&text)
+                    .map_or(String::new(), |line| format!(" (line {line})"));
+                format!("is not YAML the app can read{line}")
+            })
+    } else {
+        serde_json::from_str(&text)
+            .map_err(|error| format!("is not valid JSON (line {})", error.line()))
+    };
+    value.map(Some).or_else(|problem| damaged(file, problem))
+}
+
+/// A JSON object on each line. Python skips blank lines and no other.
+pub(super) fn rows(
+    store: &Store,
+    root: &Path,
+    file: &str,
+) -> Result<Vec<(usize, serde_json::Value)>, Stop> {
+    let text = file_text(store, root, file)?.unwrap_or_default();
+    let mut out = Vec::new();
+    for (number, line) in text.split('\n').enumerate() {
+        for piece in careerbrew_feed::transcript::python_lines(line) {
+            if piece.trim().is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<serde_json::Value>(piece) {
+                Ok(row) if row.is_object() => out.push((number + 1, row)),
+                _ => return damaged(file, format!("line {} is not a JSON object", number + 1)),
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The sentence for a damaged file, exit 1, or the hand-over.
+pub(super) fn say_stop(ctx: &Ctx, command: &str, stop: Stop, fix: &str) -> Option<Outcome> {
+    match stop {
+        Stop::HandOver => None,
+        Stop::Damaged(file, problem) => {
+            say_damaged(ctx, command, "valueerror", &file, &problem, fix)
+        }
+    }
+}
+
+/// Everything `learn list` reads in one project. Python's `status` and card
+/// `stats` read each key that is required here.
+fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
+    let dir = format!("learn/{name}");
+    let at = |file: &str| format!("{dir}/{file}");
+    let object = |file: &str| -> Result<serde_json::Value, Stop> {
+        let value = load(store, root, &at(file))?.unwrap_or_default();
+        if filled(&value) && !value.is_object() {
+            return damaged(&at(file), "does not hold a mapping");
+        }
+        Ok(value)
+    };
+    let mut ids = BTreeSet::new();
+    let file = at("concepts.yaml");
+    if let Some(list) = object("concepts.yaml")?.get("concepts") {
+        let Some(list) = list.as_array() else {
+            return damaged(&file, "key concepts is not a list");
+        };
+        for (n, concept) in list.iter().enumerate() {
+            for key in ["id", "section"] {
+                if !concept[key].is_string() {
+                    return damaged(&file, format!("key concepts[{n}].{key} is not a text"));
+                }
+            }
+            ids.insert(concept["id"].as_str().unwrap_or_default().to_owned());
+        }
+    }
+    let file = at("model.json");
+    let model = object("model.json")?;
+    let kind = |row: &serde_json::Value| row["kind"].is_string();
+    if let Some(retests) = model.get("retests") {
+        let Some(retests) = retests.as_object() else {
+            return damaged(&file, "key retests is not a mapping");
+        };
+        for (id, list) in retests.iter().filter(|(id, _)| ids.contains(*id)) {
+            let good = list.as_array().is_some_and(|list| {
+                list.iter()
+                    .all(|row| kind(row) && (row.get("result").is_some() || row["due"].is_string()))
+            });
+            if !good {
+                let problem =
+                    format!("key retests.{id} is not a list of retests with kind and due");
+                return damaged(&file, problem);
+            }
+        }
+    }
+    if let Some(log) = model.get("retest_log") {
+        if !log.as_array().is_some_and(|list| list.iter().all(kind)) {
+            return damaged(&file, "key retest_log is not a list of rows with kind");
+        }
+    }
+    let file = at("log.jsonl");
+    let mut good = BTreeMap::<String, Vec<(usize, serde_json::Value)>>::new();
+    for (line, row) in rows(store, root, &file)? {
+        let text = |key: &str| row[key].as_str();
+        let (Some(concept), Some(mode), Some(result)) =
+            (text("concept"), text("mode"), text("result"))
+        else {
+            return damaged(&file, format!("line {line} needs concept, mode and result"));
+        };
+        if mode == "pretest" || result == "partial" {
+            continue;
+        }
+        let Some(sure) = text("confidence").filter(|value| CONFIDENCE.contains(value)) else {
+            let problem = format!("line {line} needs confidence low, medium or high");
+            return damaged(&file, problem);
+        };
+        if result == "correct" && sure != "low" {
+            let rows = good.entry(concept.to_owned()).or_default();
+            rows.push((line, row["level"].clone()));
+        }
+    }
+    // Python reads `level` only for a concept with two good answers.
+    for (line, level) in good.values().filter(|rows| rows.len() > 1).flatten() {
+        if !level.as_str().is_some_and(|level| BLOOM.contains(&level)) {
+            return damaged(&file, format!("line {line} needs a known level"));
+        }
+    }
+    let file = at("manifest.json");
+    let manifest = load(store, root, &file)?.unwrap_or_default();
+    if !manifest
+        .as_object()
+        .is_some_and(|fields| !fields.is_empty())
+    {
+        return damaged(&file, "does not describe a project");
+    }
+    if manifest
+        .get("sources")
+        .is_some_and(|value| !value.is_array())
+    {
+        return damaged(&file, "key sources is not a list");
+    }
+    if let Ok(decks) = std::fs::read_dir(root.join(at("srs/decks"))) {
+        for entry in decks {
+            let other = entry.map_err(|_| Stop::HandOver)?.file_name();
+            let other = other.to_string_lossy();
+            if other.ends_with(".yaml") && other != "concepts.yaml" {
+                let problem = "is a second deck, and only concepts.yaml is read";
+                return damaged(&at(&format!("srs/decks/{other}")), problem);
+            }
+        }
+    }
+    let file = at("srs/decks/concepts.yaml");
+    if let Some(cards) = object("srs/decks/concepts.yaml")?.get("cards") {
+        let Some(cards) = cards.as_array() else {
+            return damaged(&file, "key cards is not a list");
+        };
+        for (n, card) in cards.iter().enumerate() {
+            if !(card["id"].is_string() || card["id"].is_i64()) {
+                return damaged(&file, format!("key cards[{n}].id is missing"));
+            }
+            let topic = card.get("topic");
+            if !topic.is_some_and(|topic| !topic.is_array() && !topic.is_object()) {
+                return damaged(&file, format!("key cards[{n}].topic is missing"));
+            }
+        }
+    }
+    object("srs/card-state.json")?;
+    object("srs/card-meta.json")?;
+    rows(store, root, &at("srs/card-reviews.jsonl"))?;
+    Ok(())
 }
 
 fn project_shape(root: &Path, name: &str) -> Option<()> {
@@ -395,6 +601,17 @@ pub(super) fn refuse_damaged(
         }
     }
     let (_, file, class, problem) = found?;
+    say_damaged(ctx, command, class, file, problem, fix)
+}
+
+fn say_damaged(
+    ctx: &Ctx,
+    command: &str,
+    class: &str,
+    file: &str,
+    problem: &str,
+    fix: &str,
+) -> Option<Outcome> {
     let line = format!("error: {file} {problem} (fix: {fix})");
     let line = super::say_text(&line, &ctx.say_terms()?);
     super::rust04::error_row(ctx, command, class);
@@ -409,19 +626,25 @@ pub(super) fn refuse_damaged(
 fn list(ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let base = root.join("learn");
+    let refuse = |file: &str, problem: &str, fix: &str| {
+        say_damaged(ctx, "learn.list", "valueerror", file, problem, fix)
+    };
     if base.exists() && !base.is_dir() {
-        return None;
+        return refuse("learn", "is a file, not a folder", "move the file aside");
     }
     let mut names = Vec::new();
     if base.is_dir() {
         for entry in std::fs::read_dir(&base).ok()? {
             let entry = entry.ok()?;
             if entry.path().join("manifest.json").exists() {
-                let name = entry.file_name().into_string().ok()?;
+                let name = entry.file_name().to_string_lossy().into_owned();
                 // Python reads `learn/<slug(name)>`: a folder whose name is
                 // not its own slug is another project's folder.
-                if lp::slug(&name) != name {
-                    return None;
+                let slug = lp::slug(&name);
+                if slug != name {
+                    let fix = format!("rename it to learn/{slug}");
+                    let problem = "is not a project folder name";
+                    return refuse(&format!("learn/{name}"), problem, &fix);
                 }
                 names.push(name);
             }
@@ -434,8 +657,20 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     names.sort();
-    if let Some(bad) = names.iter().position(|name| !project_ok(root, name)) {
-        let name = &names[bad];
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != *root {
+        return None;
+    }
+    let store = vault.store();
+    let bad = names.iter().enumerate().find_map(|(at, name)| {
+        list_stop(&store, root, name)
+            .err()
+            .map(|stop| (at, name, stop))
+    });
+    if let Some((bad, name, stop)) = bad {
+        if matches!(stop, Stop::HandOver) {
+            return None;
+        }
         // The order `status` reads them in.
         let files = [
             ("concepts.yaml", Kind::Mapping),
@@ -452,7 +687,8 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
             let line = careerbrew_learn::cli::learn_line(root, name).ok()?;
             lines.push_str(&super::say_text(&line, &ctx.say_terms()?));
         }
-        let refused = refuse_damaged(ctx, "learn.list", &files, &fix)?;
+        let refused = refuse_damaged(ctx, "learn.list", &files, &fix)
+            .or_else(|| say_stop(ctx, "learn.list", stop, &fix))?;
         return Some(Outcome {
             stdout: lines,
             ..refused

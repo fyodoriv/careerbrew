@@ -598,6 +598,32 @@ pub fn restore(home: &Home) {
     copy_tree(&live.with_file_name("snap"), live);
 }
 
+/// Damages the home, then requires exit 1, a stderr line that starts with
+/// `want`, and every data file as it was (#2275).
+#[allow(dead_code)]
+pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let data = || {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs"));
+        rows.sort();
+        rows
+    };
+    let before = data();
+    let mut cmd = Command::new(BIN);
+    cmd.args(args);
+    base(&mut cmd, home);
+    cmd.current_dir(&home.data);
+    let got = cmd.output().unwrap();
+    let line = String::from_utf8_lossy(&got.stderr);
+    assert!(line.starts_with(want), "{want}: {line}");
+    assert_eq!(got.status.code(), Some(1), "{want}");
+    assert_eq!(line.trim_end().lines().count(), 1, "{line}");
+    assert_eq!(data(), before, "{want}: wrote");
+}
+
 /// Damages one file of the home (a folder or a mode the snapshot cannot
 /// hold), then requires a hand-over that leaves every data file as it was.
 #[allow(dead_code)]

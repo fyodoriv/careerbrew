@@ -2942,24 +2942,58 @@ fn transcript_home(id: &'static str) -> (Home, String) {
     (home, session)
 }
 
-/// Each file the command reads or locks, in a shape Python stops on or
-/// reads another way (#2086). Nothing is stored before the hand-over.
+const BACKUP: &str = "(fix: correct it, or restore it from a good backup)";
+
+/// Each saved file the command reads, in a shape it cannot serve, gets one
+/// sentence (#2275). Python stops on `team: 5` (`team.load`, work/team.py),
+/// on a `feed_tool_sources` entry with no `=` (`tool_map`,
+/// work/transcript.py) and on the listed transcript lines (`_normalized`,
+/// `_blocks`); it reads `NaN` and a lone surrogate, which this app does not.
+/// A lock or a file it cannot open is still Python's.
 #[test]
-fn feed_transcript_hands_over_damaged_files() {
+fn feed_transcript_names_what_is_wrong() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-damaged");
     let args = ["work", "feed", "transcript", session.as_str()];
-    let team = home.data.join("work/team.yaml");
-    for (label, text) in [
-        ("team number", "team: 5\n"),
-        ("team true", "team: true\n"),
-        ("name number", "team: [{name: 5}]\n"),
-        ("broken YAML", "team: [\n"),
+    let put = |file: &str, text: &str| {
+        let path = home.data.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let team = "work/team.yaml";
+    let sources = "key feed_tool_sources is not a list of glob=source texts";
+    for (file, text, problem) in [
+        (team, "team: 5\n", "key team is not a list"),
+        (team, "team: true\n", "key team is not a list"),
+        (
+            team,
+            "team: [{name: [a]}]\n",
+            "key team[0].name is not a text",
+        ),
+        (team, "team: [\n", "is not YAML the app can read"),
+        (team, "5\n", "does not hold a mapping"),
+        (team, "- one\n", "does not hold a mapping"),
+        ("settings.yaml", "feed_tool_sources: null\n", sources),
+        ("settings.yaml", "feed_tool_sources: a=b\n", sources),
+        ("settings.yaml", "feed_tool_sources: [chat]\n", sources),
+        (
+            "settings.yaml",
+            "feed_tool_sources: ['mcp__chat__*=chat']\nfeed_keep_days: '30'\n",
+            "key feed_keep_days is not a whole number from 1 to 365",
+        ),
+        (
+            "work/feed-rules.yaml",
+            "a: [\n",
+            "is not YAML the app can read",
+        ),
+        (
+            "work/memory-sync.json",
+            "[1]",
+            "does not hold a JSON object",
+        ),
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
-            std::fs::create_dir_all(team.parent().unwrap()).unwrap();
-            std::fs::write(&team, text).unwrap();
-        });
+        let want = format!("error: {file} {problem}");
+        assert_one_sentence(&home, &args, &want, || put(file, text));
     }
     let lock = home.data.join("work/feed/.lock");
     assert_hands_over_damaged(&home, &args, "lock folder", || {
@@ -2975,33 +3009,23 @@ fn feed_transcript_hands_over_damaged_files() {
     assert_hands_over_damaged(&home, &args, "transcript not readable", || {
         std::fs::set_permissions(file, closed.clone()).unwrap();
     });
-    for (label, line) in [
-        ("line separator", "{\"note\":\"a\u{2028}b\"}\n"),
-        ("type is a list", "{\"type\":[1]}\n"),
-        ("NaN", "{\"n\":NaN}\n"),
-        (
-            "invocation is a text",
-            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
-        ),
+    for line in [
+        "{\"type\":[1]}\n",
+        "{\"n\":NaN}\n",
+        "{\"note\":\"\\ud800\"}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
+        let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
+        assert_one_sentence(&home, &args, &want, || {
             std::fs::write(file, format!("{CALL}{line}")).unwrap();
         });
-    }
-    // Python stops on a file that is no mapping: it is named (#1995).
-    for (label, text) in [("file number", "5\n"), ("file list", "- one\n")] {
-        std::fs::create_dir_all(team.parent().unwrap()).unwrap();
-        std::fs::write(&team, text).unwrap();
-        let got = observe_current(&home, &args, &Side::Native);
-        assert_eq!(got.code, Some(1), "{label}");
-        assert!(got.stdout.is_empty(), "{label}");
     }
 }
 
 /// A reply, and the saved-output file it names, are read by the same rule
-/// as a transcript line.
+/// as a transcript line: the sentence names the line of the reply.
 #[test]
-fn feed_transcript_hands_over_damaged_replies() {
+fn feed_transcript_names_a_damaged_reply() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-replies");
     let args = ["work", "feed", "transcript", session.as_str()];
@@ -3014,23 +3038,18 @@ fn feed_transcript_hands_over_damaged_replies() {
         ]}});
         format!("{call}\n{row}\n")
     };
-    for (label, content) in [
-        ("type is a list", "[{\"type\":[1]}]"),
-        (
-            "a time past a float",
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
-        ),
-        (
-            "a time past time_t",
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
-        ),
-        ("NaN on one of two lines", "{\"n\":1}\n{\"n\":NaN}"),
-        ("a lone surrogate", "{\"id\":\"\\ud800\"}"),
+    let want = format!("error: {session} line 2 holds a tool reply the app cannot read {BACKUP}");
+    for content in [
+        "[{\"type\":[1]}]",
+        "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
+        "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
+        "{\"n\":1}\n{\"n\":NaN}",
+        "{\"id\":\"\\ud800\"}",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
+        assert_one_sentence(&home, &args, &want, || {
             std::fs::write(file, reply(content)).unwrap();
         });
-        assert_hands_over_damaged(&home, &args, &format!("saved: {label}"), || {
+        assert_one_sentence(&home, &args, &want, || {
             std::fs::write(&saved, content).unwrap();
             let pointer = format!("Full output saved to: {}", saved.display());
             std::fs::write(file, reply(&pointer)).unwrap();
@@ -3058,9 +3077,60 @@ fn feed_transcript_hands_over_damaged_replies() {
         );
         assert_eq!(run(&Side::Native), want, "{content}");
     }
-    assert_hands_over_damaged(&home, &args, "a lone surrogate on a line", || {
-        std::fs::write(file, format!("{CALL}{{\"note\":\"\\ud800\"}}\n")).unwrap();
-    });
+}
+
+/// Forms a person or another tool can sensibly leave, served as Python does
+/// (#2275): `splitlines` pieces that are no JSON are skipped (`_read`, `_parse`,
+/// work/transcript.py), a roster value is `str(value or "")` (`team.load`,
+/// work/team.py), extra keys are never read, and an empty
+/// `feed_tool_sources` text maps no tool (`tool_map`).
+#[test]
+fn feed_transcript_serves_what_python_skips_or_takes() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-sensible");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let team = home.data.join("work/team.yaml");
+    let settings = home.data.join("settings.yaml");
+    let lines = "\nnot json\n[1]\n{\"note\":\"a\u{2028}b\"}\n{\"note\":\"a\"}\u{c}x\n";
+    let title = CALL.replace("Synthetic", "Syn\\\\u2028thetic");
+    let roster = "extra: 1\nteam:\n- {name: 5, chat: null, extra: x}\n- {name: José}\n- words\n";
+    for (key, session_text, team_text, sources) in [
+        ("sensible-lines", format!("{CALL}{lines}"), None, None),
+        ("sensible-title", title, None, None),
+        ("sensible-team", CALL.to_owned(), Some(roster), None),
+        (
+            "sensible-team-null",
+            CALL.to_owned(),
+            Some("team: null\n"),
+            None,
+        ),
+        (
+            "sensible-no-map",
+            CALL.to_owned(),
+            None,
+            Some("feed_tool_sources: ''\n"),
+        ),
+    ] {
+        let run = |side: &Side| {
+            restore(&home);
+            std::fs::write(file, &session_text).unwrap();
+            if let Some(text) = team_text {
+                std::fs::create_dir_all(team.parent().unwrap()).unwrap();
+                std::fs::write(&team, text).unwrap();
+            }
+            if let Some(text) = sources {
+                std::fs::write(&settings, text).unwrap();
+            }
+            oracle::result(&observe_current(&home, &args, side))
+        };
+        let want = oracle::answer(
+            key,
+            serde_json::json!([NOW, session_text, team_text, sources]),
+            || run(&Side::Python),
+        );
+        assert_eq!(run(&Side::Native), want, "{key}");
+    }
 }
 
 /// The control: good files are served with the same answer.

@@ -13842,14 +13842,38 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
 
-### Damaged learn and feed files (#1995)
+### Damaged learn and feed files (#1995, #2275)
 
-`learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
-`work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply holds an item that Python keeps: it needs an id, a time and a title, and no `--since` is given.
-With a `work/feed-rules.yaml` the command is handed over, because Python reads the rules first.
-A file that Python may read, such as YAML with a merge key, is still handed over, so both ledger rows stay `port`.
-The file named follows Python's order for read and type errors.
-One difference stays: a `concepts.yaml` mapping with odd content beside a second damaged file can name the second one.
+`learn list` and `work feed transcript` answer a damaged file with one sentence on stderr, exit 1, before any write.
+It names the file, the key or line number, what is wrong and the fix.
+`learn list` prints the healthy projects before the damaged one, as Python does.
+
+They serve what Python takes and a person or another tool can sensibly leave:
+
+- an extra key, or a missing optional key;
+- an empty file or `null` where Python reads `or {}`;
+- a number as a card id or a teammate name;
+- no `confidence` on a pretest or partial answer, and no `level` on a single good answer;
+- a transcript line that is not JSON, also after a U+2028 or form feed break, which is skipped;
+- an empty `feed_tool_sources` text, which maps no tool.
+
+Python read these forms; careerbrew now names them and does not read them:
+
+| Form | Example |
+|---|---|
+| A concept id or section that is a number | `concepts: [{id: 1, section: a}]` |
+| A second card deck | `learn/x/srs/decks/more.yaml` |
+| `sources` that is not a list | `{"sources": "readme"}` |
+| A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
+| YAML that only PyYAML reads | `deck: {<<: *base}` |
+| `NaN`, `1e400` or a lone surrogate on a log or transcript line or in a reply | `{"n": NaN}` |
+| A transcript number of 9.2e18 or more | `{"n": 1e20}` |
+| A teammate value that is a bool or a decimal | `- name: 1.5` |
+| `team` that is a mapping | `team: {sam: 1}` |
+| `feed_keep_days` outside 1 to 365 | `feed_keep_days: 400` |
+
+A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
+So do a plugin roster or plugin policy of an odd shape.
 
 ### A task with a text `impact`
 

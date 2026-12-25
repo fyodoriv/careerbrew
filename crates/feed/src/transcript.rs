@@ -103,13 +103,23 @@ fn content_text(content: &Value) -> String {
     }
 }
 
+/// The lines of `str.splitlines`; a `\r\n` only adds an empty one.
+pub fn python_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c| {
+        matches!(
+            c,
+            '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'
+                ..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    })
+}
+
 fn parse(value: &str) -> Value {
     if let Ok(data) = serde_json::from_str(value) {
         return data;
     }
     Value::Array(
-        value
-            .lines()
+        python_lines(value)
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
             .collect(),
     )
@@ -224,7 +234,7 @@ pub fn event(object: &Value, source: &str) -> Result<Option<Value>> {
     item.insert("at".into(), at(&timestamp)?);
     item.insert(
         "title".into(),
-        json!(text(Some(&title)).lines().next().unwrap_or_default()),
+        json!(python_lines(&text(Some(&title))).next().unwrap_or_default()),
     );
     item.insert("text".into(), body);
     item.insert("original".into(), object.clone());
@@ -347,36 +357,30 @@ fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
 /// The texts `store` parses from the replies of mapped tools: each reply,
 /// or the saved-output file it points to. A caller checks them before the
 /// first write.
-pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
+pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(usize, String)>> {
     let found = replies_by_source(path, pairs)?;
-    Ok(found.into_iter().map(|(_, text)| text).collect())
+    Ok(found
+        .into_iter()
+        .map(|(_, text, line)| (line, text))
+        .collect())
 }
 
-/// Whether `store` would keep at least one event of this transcript, so that
-/// it reads the rules and the team roster. A reply with no items does not count.
-pub fn keeps_an_item(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
-    for (source, text) in replies_by_source(path, pairs)? {
-        let data = unwrap(&parse(&text));
-        let keeps = match feed::raw_events(&data, &source)? {
-            Some((events, _, _)) => !events.is_empty(),
-            None => candidates(&data)
-                .iter()
-                .any(|object| matches!(event(object, &source), Ok(Some(_)))),
-        };
-        if keeps {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(String, String)>> {
+fn replies_by_source(
+    path: &Path,
+    pairs: &[(String, String)],
+) -> Result<Vec<(String, String, usize)>> {
     let path = expand(path);
     let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
     let bytes = std::fs::read(&path)?;
     let mut tools = BTreeMap::new();
     let mut texts = Vec::new();
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    let content = String::from_utf8_lossy(&bytes);
+    // The line number an editor shows, with each piece Python splits it into.
+    let lines = content
+        .split('\n')
+        .enumerate()
+        .flat_map(|(number, line)| python_lines(line).map(move |piece| (number + 1, piece)));
+    for (number, line) in lines {
         let Some(raw) = read_row(line) else {
             continue;
         };
@@ -400,7 +404,7 @@ fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(Str
                 Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
                 _ => value,
             };
-            texts.push((source.clone(), value));
+            texts.push((source.clone(), value, number));
         }
     }
     Ok(texts)
@@ -444,7 +448,7 @@ pub fn store(
     let mut failed_sources = BTreeSet::new();
     let mut recognized = false;
     let bytes = std::fs::read(&path)?;
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
         let Some(raw) = read_row(line) else {
             continue;
         };

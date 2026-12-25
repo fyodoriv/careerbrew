@@ -823,41 +823,130 @@ fn a_bad_concepts_file_gives_a_different_check() {
 
 const DECK: &str = "learn/alpha/srs/decks/concepts.yaml";
 
-/// Python stops on each of these card decks (#2086): one case per rule.
+/// Each shape `learn list` cannot serve gets one sentence with the file, the
+/// key or line, and the fix (#2275). Python stops on each of them: it reads
+/// `concepts` (learn/project.py `concepts`, `status`), `retests` and
+/// `retest_log` (`status`), each log row (`_counts`, `brier`), `sources`
+/// (`status`), and each card (tutor/cards.py `all_cards`, `stats`).
 #[test]
-fn learn_list_hands_over_a_deck_python_stops_on() {
+fn learn_list_names_what_is_wrong_in_a_project() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "deck-shapes",
         cli: &[START_ALPHA],
         files: &[],
     });
-    let deck = home.data.join(DECK);
-    for (label, bytes) in [
-        ("a number", &b"5\n"[..]),
-        ("a text", b"words\n"),
-        ("a list", b"- one\n"),
-        ("cards null", b"cards: null\n"),
-        ("cards number", b"cards: 0\n"),
-        ("cards text", b"cards: words\n"),
-        ("card text", b"cards: [words]\n"),
-        ("no id", b"cards: [{topic: core}]\n"),
-        ("no topic", b"cards: [{id: one}]\n"),
-        ("topic list", b"cards: [{id: one, topic: [a]}]\n"),
-        ("not UTF-8", b"cards: []\n# \xff\n"),
-    ] {
-        assert_hands_over_damaged(&home, &["learn", "list"], label, || {
-            std::fs::create_dir_all(deck.parent().unwrap()).unwrap();
-            std::fs::write(&deck, bytes).unwrap();
-        });
+    let project = home.data.join("learn/alpha");
+    let args = &["learn", "list"][..];
+    let fix = "(fix: restore it from a good backup, or move learn/alpha aside)";
+    let write = |file: &str, bytes: &[u8]| {
+        let path = project.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    let deck = "srs/decks/concepts.yaml";
+    let two_good = "{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n\
+                    {\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n";
+    let cases: &[(&str, &[u8], &str)] = &[
+        (deck, b"5\n", "does not hold a mapping"),
+        (deck, b"- one\n", "does not hold a mapping"),
+        (deck, b"cards: null\n", "key cards is not a list"),
+        (deck, b"cards: words\n", "key cards is not a list"),
+        (deck, b"cards: [words]\n", "key cards[0].id is missing"),
+        (
+            deck,
+            b"cards: [{topic: core}]\n",
+            "key cards[0].id is missing",
+        ),
+        (
+            deck,
+            b"cards: [{id: one}]\n",
+            "key cards[0].topic is missing",
+        ),
+        (
+            deck,
+            b"cards: [{id: one, topic: [a]}]\n",
+            "key cards[0].topic is missing",
+        ),
+        (deck, b"cards: []\n# \xff\n", "is not UTF-8 text"),
+        (deck, b"cards: [\n", "is not YAML the app can read"),
+        (
+            "srs/decks/more.yaml",
+            b"cards: []\n",
+            "is a second deck, and only concepts.yaml is read",
+        ),
+        (
+            "concepts.yaml",
+            b"concepts: null\n",
+            "key concepts is not a list",
+        ),
+        (
+            "concepts.yaml",
+            b"concepts: [{id: 1, section: a}]\n",
+            "key concepts[0].id is not a text",
+        ),
+        ("concepts.yaml", b"{", "is not YAML the app can read"),
+        ("model.json", b"", "is not valid JSON (line 1)"),
+        (
+            "model.json",
+            b"{\"retests\": null}",
+            "key retests is not a mapping",
+        ),
+        (
+            "model.json",
+            b"{\"retest_log\": [{}]}",
+            "key retest_log is not a list of rows with kind",
+        ),
+        (
+            "log.jsonl",
+            b"\n{\"mode\":\"quiz\"}\n",
+            "line 2 needs concept, mode and result",
+        ),
+        (
+            "log.jsonl",
+            b"{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"wrong\"}\n",
+            "line 1 needs confidence low, medium or high",
+        ),
+        (
+            "log.jsonl",
+            two_good.as_bytes(),
+            "line 1 needs a known level",
+        ),
+        (
+            "manifest.json",
+            b"{\"sources\": null}",
+            "key sources is not a list",
+        ),
+        ("srs/card-state.json", b"[1]", "does not hold a mapping"),
+        (
+            "srs/card-reviews.jsonl",
+            b"x\n",
+            "line 1 is not a JSON object",
+        ),
+    ];
+    for &(file, bytes, problem) in cases {
+        let want = format!("error: learn/alpha/{file} {problem} {fix}");
+        assert_one_sentence(&home, args, &want, || write(file, bytes));
     }
-    assert_hands_over_damaged(&home, &["learn", "list"], "a folder", || {
-        std::fs::create_dir_all(&deck).unwrap();
+    let want = format!("error: learn/alpha/{deck} is a folder, not a file {fix}");
+    assert_one_sentence(&home, args, &want, || {
+        std::fs::create_dir_all(project.join(deck)).unwrap();
     });
-    assert_hands_over_damaged(&home, &["learn", "list"], "no read permission", || {
-        std::fs::create_dir_all(deck.parent().unwrap()).unwrap();
-        std::fs::write(&deck, "cards: []\n").unwrap();
-        std::fs::set_permissions(&deck, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let want = "error: learn/Other is not a project folder name (fix: rename it to learn/other)";
+    assert_one_sentence(&home, args, want, || {
+        std::fs::create_dir_all(home.data.join("learn/Other")).unwrap();
+        std::fs::write(home.data.join("learn/Other/manifest.json"), "{}").unwrap();
+    });
+    let want = "error: learn is a file, not a folder (fix: move the file aside)";
+    assert_one_sentence(&home, args, want, || {
+        std::fs::remove_dir_all(home.data.join("learn")).unwrap();
+        std::fs::write(home.data.join("learn"), "").unwrap();
+    });
+    // A file the app cannot open is no damaged file: Python says it.
+    assert_hands_over_damaged(&home, args, "no read permission", || {
+        write(deck, b"cards: []\n");
+        let closed = std::fs::Permissions::from_mode(0o000);
+        std::fs::set_permissions(project.join(deck), closed).unwrap();
     });
 }
 
@@ -865,7 +954,7 @@ fn learn_list_hands_over_a_deck_python_stops_on() {
 #[test]
 fn learn_list_reads_a_good_deck_as_python_does() {
     strict(NOW);
-    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 4] = [
         (
             "deck-good",
             &[(
@@ -874,6 +963,40 @@ fn learn_list_reads_a_good_deck_as_python_does() {
             )],
         ),
         ("deck-empty", &[(DECK, "")]),
+        // Keys Python never asks for, a missing optional key and a number as
+        // an id (`str(c["id"])`, tutor/cards.py `all_cards`); `_counts` reads
+        // no confidence of a pretest or partial row and no level of one good
+        // answer (learn/project.py).
+        (
+            "learn-extra",
+            &[
+                (DECK, "extra: 1\ncards: [{id: 1, topic: 2}]\n"),
+                (
+                    "learn/alpha/concepts.yaml",
+                    "extra: true\nconcepts: [{id: a, section: s, extra: 1}]\n",
+                ),
+                (
+                    "learn/alpha/model.json",
+                    "{\"retests\": {\"gone\": 5}, \"extra\": null}",
+                ),
+                (
+                    "learn/alpha/log.jsonl",
+                    "{\"concept\":\"a\",\"mode\":\"pretest\",\"result\":\"wrong\"}\n\n\
+                     {\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"partial\"}\n\
+                     {\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n",
+                ),
+            ],
+        ),
+        // Empty values Python takes: `read_yaml(..) or {}`.
+        (
+            "learn-empty",
+            &[
+                ("learn/alpha/concepts.yaml", "{}\n"),
+                ("learn/alpha/model.json", "null"),
+                ("learn/alpha/log.jsonl", ""),
+                ("learn/alpha/srs/card-meta.json", "null"),
+            ],
+        ),
     ];
     for (id, files) in cases {
         let home = prepare_setup(&Setup {
@@ -886,7 +1009,7 @@ fn learn_list_reads_a_good_deck_as_python_does() {
 }
 
 /// A damaged file that Python stops on is named on stderr, exit 1, with no
-/// Python (#1995). A file Python may read is handed over.
+/// Python (#1995).
 #[test]
 fn a_damaged_learn_or_feed_file_is_named() {
     strict("2026-11-20T09:00:00");
@@ -894,13 +1017,6 @@ fn a_damaged_learn_or_feed_file_is_named() {
         r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
         "\n",
         r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"Synthetic\"}]"}]}}"#,
-        "\n",
-    );
-    // Python keeps no item without a time, so it never reads the roster.
-    const NO_TIME: &str = concat!(
-        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
-        "\n",
-        r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"title\":\"Synthetic\"}]"}]}}"#,
         "\n",
     );
     const SOURCES: &str = "feed_tool_sources: ['mcp__chat__*=chat']\n";
@@ -913,9 +1029,8 @@ fn a_damaged_learn_or_feed_file_is_named() {
         ("text-concepts", list, "learn/x/concepts.yaml", "\"x\"", 1),
         ("list-settings", transcript, "settings.yaml", "[1]\n", 1),
         ("list-team", transcript, "work/team.yaml", "[1]\n", 1),
-        ("no-time-team", transcript, "work/team.yaml", "[1]\n", 64),
         ("number-settings", transcript, "settings.yaml", "5\n", 1),
-        ("cut-concepts", list, "learn/x/concepts.yaml", "{", 64),
+        ("cut-concepts", list, "learn/x/concepts.yaml", "{", 1),
         ("number-concepts", list, "learn/x/concepts.yaml", "5", 1),
     ];
     for &(id, args, file, body, code) in cases {
@@ -925,12 +1040,7 @@ fn a_damaged_learn_or_feed_file_is_named() {
         }
         if file == "work/team.yaml" {
             files.push(("settings.yaml", SOURCES));
-            let session = if id == "no-time-team" {
-                NO_TIME
-            } else {
-                SESSION
-            };
-            files.push(("session.jsonl", session));
+            files.push(("session.jsonl", SESSION));
         } else if args == transcript {
             files.push(("session.jsonl", SESSION));
         }
