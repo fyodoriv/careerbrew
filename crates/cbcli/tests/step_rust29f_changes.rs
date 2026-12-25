@@ -197,6 +197,24 @@ fn turn_files(h: &Home) -> Vec<String> {
         }
         files.push(format!("weekly/{name} {text}"));
     }
+    // A new project holds a random id and its creation time: compare its
+    // text without those two values.
+    for line in &mut files {
+        if !line.starts_with("work/projects.yaml ") {
+            continue;
+        }
+        let text = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        let kept: Vec<&str> = text
+            .lines()
+            .map(|row| match row.split_once(": ") {
+                Some((name, _)) if matches!(name.trim_start(), "incarnation_id" | "created_at") => {
+                    name
+                }
+                _ => row,
+            })
+            .collect();
+        *line = format!("work/projects.yaml {}", kept.join("\n"));
+    }
     // A review row holds the watcher's measured CPU time: compare the rows
     // themselves, without that value.
     for line in &mut files {
