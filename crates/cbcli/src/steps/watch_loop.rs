@@ -61,10 +61,20 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
             "telemetry_consent" => matches!(value, Canon::Str(v) if v == "yes" || v == "no"),
+            "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
+            "pm_email" => matches!(value, Canon::Str(_)),
+            "run_pages" => matches!(value, Canon::Bool(_)),
+            "work_steps" | "feed_tool_sources" => text_list(value),
             _ => true,
         };
         typed && refresh::GAP_KEYS.contains(&name.as_str())
     }))
+}
+
+/// A list of texts, as `config set` writes a list setting. A list with
+/// mappings stays Python's.
+pub(super) fn text_list(value: &Canon) -> bool {
+    matches!(value, Canon::List(items) if items.iter().all(|i| matches!(i, Canon::Str(_))))
 }
 
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.

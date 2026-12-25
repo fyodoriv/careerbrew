@@ -309,6 +309,34 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+/// A turn reads no PM email, own `/work` step, transcript source or
+/// `run_pages`, so a home that saved them stays native.
+#[test]
+fn a_work_turn_with_daily_settings_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-settings",
+        cli: &[
+            &["init"],
+            &["config", "set", "pm_send_via", "email"],
+            &["config", "set", "pm_email", "pm@example.invalid"],
+            &["config", "set", "work_steps", "/sample-step"],
+            &["config", "set", "feed_tool_sources", "mcp__chat__*=chat"],
+            ARGS,
+            &["config", "set", "run_pages", "false"],
+        ],
+        files: &[PLAIN],
+    });
+    let tasks = h.data.join("work/tasks.yaml");
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(tasks, TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "daily settings");
+}
+
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
