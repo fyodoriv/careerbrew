@@ -8,6 +8,7 @@
 //! argparse's own errors and the help page still come first.
 
 use super::measurement::{ascii_digits, option_like, FLOAT, INT};
+use super::unread::Supplied;
 use super::{default_of, is_number, specs, Parsed, Registry, Spec, Value, UNRECOGNIZED};
 use crate::registry::Json;
 use careerbrew_career::py::repr;
@@ -77,6 +78,7 @@ struct Parser<'a> {
     values: BTreeMap<String, Value>,
     seen: BTreeSet<usize>,
     given: BTreeSet<usize>,
+    supplied: BTreeMap<String, Supplied>,
     positionals: Vec<usize>,
     extras: Vec<String>,
     refused: Option<String>,
@@ -107,6 +109,7 @@ fn full(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
         values,
         seen: BTreeSet::new(),
         given: BTreeSet::new(),
+        supplied: BTreeMap::new(),
         positionals,
         extras: Vec::new(),
         refused: None,
@@ -114,6 +117,8 @@ fn full(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
     Some(match parser.run(rest) {
         Ok(()) => Read::Parsed(Parsed {
             values: parser.values,
+            supplied: parser.supplied,
+            read: Default::default(),
         }),
         Err(Stop::Error(message) | Stop::Own(message)) => Read::Error(message),
         Err(Stop::Help) => Read::Help,
@@ -373,6 +378,11 @@ impl<'a> Parser<'a> {
         }
         if spec.flag.is_some() || !args.is_empty() {
             self.given.insert(at);
+            let typed = match spec.flag {
+                Some(flag) => Supplied::option(flag, spec.kind == "flag"),
+                None => Supplied::word(spec.name),
+            };
+            self.supplied.insert(spec.name.to_owned(), typed);
             for group in self.groups() {
                 if !group.0.contains(&spec.flag.unwrap_or(spec.name)) {
                     continue;
