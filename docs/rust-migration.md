@@ -263,11 +263,15 @@ Session and day-work files are not in `python_reads`: `session_record` checks
 them.
 Before you add a file there, trace the reads again.
 
-`day next` and `day plan` accept the records of other features too
+`day next`, `plan`, `log` and `end` accept the records of other features too
 (`used_home_record` in `crates/cbcli/src/steps/rust28c.rs`).
 They serve only the file shapes that the app writes (`day_inputs_ok`).
 Python stops, or answers in another way, on other shapes, so those homes stay
 with it.
+A damaged saved log or evidence log is still refused with a repair message
+(ledger rows for `day.log`).
+One difference stays: Python creates the empty folders `plugins/` and
+`work/agents/` on `day end`, and Rust does not.
 
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.

@@ -413,6 +413,18 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
+    if !by_clock {
+        // `local_now` cannot read the pin `day end` may have set; `wall` can.
+        let day = crate::steps::rust28c::wall_day(wall);
+        crate::steps::rust28c::day_inputs_ok(root, &day)?;
+        crate::steps::rust28c::day_locks_open(root, &day)?;
+        // `day log` words this refusal itself; the end hands it to Python.
+        let log = root.join(format!("day/log-{day}.md"));
+        if std::fs::symlink_metadata(&log).is_ok() {
+            let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+            vault.store().read_text(&log, None, false).ok()?;
+        }
+    }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
@@ -459,6 +471,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             used: true,
             growth: true,
             kept_plans: true,
+            records: !by_clock,
             ..Opts::default()
         },
     )?;
@@ -569,8 +582,12 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             crate::steps::Said::One,
         )
     };
-    let file_ok =
-        |rel: &str| end_file_ok(rel) || configured_file(rel) || (by_clock && clock_loop_file(rel));
+    let file_ok = |rel: &str| {
+        end_file_ok(rel)
+            || configured_file(rel)
+            || (by_clock && clock_loop_file(rel))
+            || (!by_clock && crate::steps::rust28c::used_home_record(root, rel))
+    };
     let saved = daylog::save_for_end(
         ctx,
         wall,
