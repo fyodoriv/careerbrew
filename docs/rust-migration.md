@@ -13657,6 +13657,8 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 `learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
 `work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply lists feed items.
 A file that Python may read, such as YAML with a merge key, is still handed over, so both ledger rows stay `port`.
+The file named follows Python's order for read and type errors.
+One difference stays: a `concepts.yaml` mapping with odd content beside a second damaged file can name the second one.
 
 ### `jobs levels`: where native differs from Python
 

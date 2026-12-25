@@ -875,7 +875,7 @@ fn vault_context() -> Option<Context> {
 }
 
 /// Python's truth value of a loaded value.
-fn truthy(value: &Canon) -> bool {
+pub(super) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,

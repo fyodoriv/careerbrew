@@ -907,6 +907,7 @@ fn a_damaged_learn_or_feed_file_is_named() {
         ("list-settings", transcript, "settings.yaml", "[1]\n", 1),
         ("list-team", transcript, "work/team.yaml", "[1]\n", 1),
         ("cut-concepts", list, "learn/x/concepts.yaml", "{", 64),
+        ("number-concepts", list, "learn/x/concepts.yaml", "5", 1),
     ];
     for &(id, args, file, body, code) in cases {
         let mut files = vec![(".plaintext", ""), (file, body)];
@@ -940,6 +941,46 @@ fn a_damaged_learn_or_feed_file_is_named() {
         let line = String::from_utf8_lossy(&got.stderr);
         if code == 1 {
             assert!(line.starts_with(&format!("error: {file} ")), "{id} {line}");
+            let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+            let command = if args == list {
+                "learn.list"
+            } else {
+                "work.feed"
+            };
+            let row = format!("\"command\": \"{command}\"");
+            assert!(events.contains(&row), "{id} {events}");
         }
     }
+}
+
+/// Two damaged files and a healthy project before them: the file Python stops
+/// on is named, after the healthy project's line.
+#[test]
+fn the_file_python_stops_on_is_named_after_the_healthy_projects() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "two-damaged",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("learn/a/manifest.json", r#"{"sources":[]}"#),
+            ("learn/b/manifest.json", r#"{"sources":[]}"#),
+            ("learn/b/model.json", "[1]"),
+            ("learn/b/log.jsonl", "{\"a\": "),
+        ],
+    });
+    if !std::path::Path::new(&home.key).exists() {
+        let key = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=";
+        std::fs::write(&home.key, key).unwrap();
+        std::fs::set_permissions(&home.key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let mut cmd = std::process::Command::new(common::BIN);
+    cmd.args(["learn", "list"]);
+    common::base(&mut cmd, &home);
+    let got = cmd.output().unwrap();
+    assert_eq!(got.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&got.stdout);
+    assert_eq!(stdout, "a: 0/0 mastered, 0 due\n");
+    let line = String::from_utf8_lossy(&got.stderr);
+    assert!(line.starts_with("error: learn/b/log.jsonl "), "{line}");
 }
