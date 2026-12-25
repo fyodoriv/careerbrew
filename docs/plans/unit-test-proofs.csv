@@ -922,3 +922,6 @@ tests/unit/test_web_blocks.py,test_the_inbox_answers_on_its_own,crates/cbcli/tes
 tests/unit/test_regrade.py,test_hours_must_be_finite_and_sane,"Ledger refusal: work.task;work.done | Out-of-range finite task estimates, so pass hours from 0.05 to 200."
 tests/unit/test_regrade.py,test_hostile_requests_get_a_status_not_a_dropped_connection,"Ledger refusal: POST /api/tasks;POST /api/tasks/*;POST /api/approvals/* | The task or receipt request contains invalid fields, so reload the form and correct them."
 tests/unit/test_web_blocks.py,test_an_unknown_block_answers_404,crates/cbcli/tests/port_map_2088_web.rs::an_unknown_focus_block_answers_with_a_dashboard_404
+tests/unit/test_pinned_clock.py,test_teach_me_counts_the_steps_and_minutes_of_the_pinned_day,crates/cbcli/tests/port_map_2088_web.rs::teaching_saves_pinned_stamps_but_counts_wall_seconds
+tests/unit/test_pinned_clock.py,test_the_step_timer_measures_real_seconds_under_a_pinned_clock,crates/cbcli/tests/port_map_2088_web.rs::teaching_saves_pinned_stamps_but_counts_wall_seconds
+tests/unit/test_pinned_clock.py,test_a_fetched_page_is_stamped_at_the_pinned_time,crates/cbcli/tests/step_rust10.rs::research_page_stamps_utc_in_another_zone

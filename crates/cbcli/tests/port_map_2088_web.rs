@@ -238,6 +238,39 @@ fn promotion_freshness_and_mistake_stamps_use_the_pinned_clock() {
 }
 
 #[test]
+fn teaching_saves_pinned_stamps_but_counts_wall_seconds() {
+    use careerbrew_teacher::{seams, teacher, Ctx};
+    use serde_json::json;
+
+    let (_env, _home, vault) = home();
+    std::env::set_var("TZ", "Pacific/Kiritimati");
+    let stamp = "2026-10-19T09:00:00+00:00";
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let ctx = Ctx::from_env(&repo, seams::Seams::synthetic(&repo).unwrap()).unwrap();
+    careerbrew_tutor::write_jsonl(
+        &vault.root,
+        "teach/steps.jsonl",
+        &[json!({
+            "kind": "card", "at": stamp, "outcome": "good", "seconds": 120, "ref": "c1", "rules": ""
+        })],
+    )
+    .unwrap();
+    let started = (chrono::Utc::now() - chrono::TimeDelta::seconds(90)).to_rfc3339();
+    let step = json!({"kind": "mistake", "mistake": {"at": stamp, "tip": "Trace the smallest input."}, "started": started});
+    teacher::complete(&ctx, &step, &json!({})).unwrap();
+    let row = teacher::log(&ctx).unwrap().pop().unwrap();
+    assert_eq!(row["at"], stamp);
+    assert!((85..120).contains(&row["seconds"].as_i64().unwrap()));
+    let summary = teacher::summary(&ctx).unwrap();
+    assert_eq!(summary["steps"], 2);
+    assert_eq!(summary["minutes"], 3);
+    assert_eq!(
+        teacher::feedback(&ctx, "The hint came too late.", "", None).unwrap()["at"],
+        stamp
+    );
+}
+
+#[test]
 fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
     let (_env, _home, ctx) = home();
     let listener = careerbrew_web::server::bind(0).unwrap();
