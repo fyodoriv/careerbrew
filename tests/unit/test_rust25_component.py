@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+import yaml
 
 from careerbrew import __version__
 
@@ -1936,7 +1937,27 @@ TEAM_GETS = (
 )
 
 
-def _team_home(root: Path) -> None:
+# Every value differs from the built-in one, so a reader that skips the team answers differently.
+TEAM_DEFAULTS = {
+    "work_start": "08:00",
+    "work_end": "11:30",
+    "work_wrap_minutes": 45,
+    "feed_ask_overdue_hours": 2,
+    "target_level": "staff",
+    "ladder": "demo-eng",
+    "pm_report_title": "Team update",
+    "notify_min_priority": 2,
+    "standup_time": "08:30",
+    "standup_days": [0, 2, 4],
+    "standup_minutes": 20,
+    "standup_proof_minutes": 5,
+    "standup_window": "since-last",
+    "standup_me": ["sam"],
+    "standup_tz": "Europe/Paris",
+}
+
+
+def _team_home(root: Path, extra: dict[str, str] | None = None) -> None:
     """A synthetic home whose plugin defaults and saved team change the views."""
     asks = [
         {"id": f"slack:{n}", "source": "slack", "kind": "dm", "at": "2026-11-19T09:00:00+00:00", "title": title, "actor": "sam", "to_me": True, "triage": "act", "personal": False}
@@ -1946,21 +1967,25 @@ def _team_home(root: Path) -> None:
         ".plaintext": "",
         "settings.yaml": "selected_team: team-a\n",
         "plugins.lock.json": json.dumps({"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": False}}}),
-        "plugins/demo/careerbrew-plugin.yaml": "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', work_end: '16:00', feed_ask_overdue_hours: 2, target_level: staff, pm_report_title: Team update, notify_min_priority: 2, standup_time: '08:30'}\n",
-        "plugins/demo/teams.yaml": "team-a: {project_priority: ['beta', 'alpha'], work_days: [0, 1, 2, 3, 4]}\n",
+        "plugins/demo/careerbrew-plugin.yaml": f"name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {json.dumps(TEAM_DEFAULTS)}\n",
+        "plugins/demo/teams.yaml": "team-a: {project_priority: ['beta', 'alpha'], work_days: [0, 1, 2, 3, 4, 5]}\n",
+        # The built-in ladder with one competency renamed: only the team `ladder` makes `shipping` known.
+        "ladders/demo-eng.yaml": (ROOT / "knowledge/ladders/generic-swe.yaml").read_text().replace("id: generic-swe", "id: demo-eng").replace("- id: delivery", "- id: shipping"),
         "work/tasks.yaml": "tasks:\n- id: t001\n  status: open\n  title: alpha task\n- id: t002\n  status: open\n  title: beta fix\n",
         "work/feed/events.jsonl": "".join(f"{json.dumps(row)}\n" for row in asks),
     }
-    for name, text in files.items():
+    for name, text in (files | (extra or {})).items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
 
 
-@pytest.fixture(scope="module")
-def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, tuple[int, Any]]]:
-    """Each route asked of a native front with no interpreter, then of Python, in one team home."""
+def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, str]], extra: dict[str, str] | None = None, read: tuple[str, ...] = ()) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
+    """Send each request to a native front with no interpreter, then to Python, in one team home.
+
+    Return the answers by path and side, and the `read` files each side left.
+    """
     oracle = _oracle_module()
-    env = synthetic_env(tmp_path_factory.mktemp("team"))
+    env = synthetic_env(base)
     token = "synthetic-team-token"
     env |= {"CAREERBREW_SERVE_TOKEN": token, "CAREERBREW_ENCRYPT": "off"}
     data = Path(env["CAREERBREW_HOME"])
@@ -1969,6 +1994,7 @@ def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> d
     dist.mkdir()
     (dist / "index.html").write_text("<!doctype html>")
     answers: dict[str, dict[str, tuple[int, Any]]] = {}
+    left: dict[str, dict[str, str]] = {}
     commands = {
         "native": lambda port: [str(candidate), "serve", "--port", str(port), "--python", "/nonexistent", "--dist", str(dist)],
         "python": lambda port: [sys.executable, "-I", "-B", str(ORACLE), "--serve-python", str(port)],
@@ -1976,15 +2002,15 @@ def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> d
     # One server at a time, each on the same new home at the same path.
     for side, command in commands.items():
         shutil.rmtree(data)
-        _team_home(data)
+        _team_home(data, extra)
         if side == "python":  # `--serve-python` serves the dist the oracle names, inside the home.
             shutil.copytree(dist, data / oracle.DIST)
         port = oracle._free_port()
         with subprocess.Popen(command(port), cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:  # noqa: S603
             try:
                 oracle._wait(port, token, proc)
-                for path in TEAM_GETS:
-                    case = {"method": "GET", "path": path, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+                for method, path, sent in requests:
+                    case = {"method": method, "path": path, "body": sent, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
                     head, _, body = oracle.send_raw(port, oracle.request_bytes(case, port, token)).partition(b"\r\n\r\n")
                     answer = json.loads(body)
                     if path == "/api/teach":  # the wall clock of the request, in both servers
@@ -1992,7 +2018,88 @@ def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> d
                     answers.setdefault(path, {})[side] = (int(head.split()[1]), answer)
             finally:
                 proc.terminate()
-    return answers
+        left[side] = {name: (data / name).read_text() if (data / name).exists() else "" for name in read}
+    return answers, left
+
+
+@pytest.fixture(scope="module")
+def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, tuple[int, Any]]]:
+    return _ask_team_home(candidate, tmp_path_factory.mktemp("team"), [("GET", path, "") for path in TEAM_GETS])[0]
+
+
+TEAM_POSTS = (
+    ("POST", "/api/drill/voice", json.dumps({"item": "arrays-two-pointers-1", "confirm": True, "met": ["clarify", "approach", "correct", "complexity"], "source": "typed", "seconds": 90})),
+    ("POST", "/api/inbox/competency-1/answer", json.dumps({"text": "shipping"})),
+    ("POST", "/api/notifications/n1/accept", "{}"),
+)
+TEAM_WRITES = ("tutor/readiness.jsonl", "work/tasks.yaml", "goals.yaml", "day/plan-2026-11-20.json")
+
+
+@pytest.fixture(scope="module")
+def team_writes(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
+    created = "2026-11-19T09:00:00+00:00"
+    proposals = [
+        {"id": "competency-1", "type": "question", "kind": "competency", "status": "open", "text": "Which competency?", "created_at": created, "data": {"source": "user", "task": "t001"}},
+        {
+            "id": "goal-1",
+            "type": "proposal",
+            "kind": "goal",
+            "status": "open",
+            "text": "synthetic goal",
+            "why": "synthetic why",
+            "created_at": created,
+            "data": {"kind": "promotion", "title": "Close the synthetic gap", "date": "2027-02-01", "minutes_per_day": 30},
+        },
+    ]
+    notice = {
+        "id": "n1",
+        "kind": "suggestion",
+        "sub": "goal",
+        "item": "goal-1",
+        "key": "inbox:goal-1",
+        "status": "new",
+        "priority": 3,
+        "priority_why": "synthetic",
+        "why": "synthetic why",
+        "headline": "synthetic goal",
+        "next": "synthetic next",
+        "source": "inbox",
+        "at": created,
+        "count": 1,
+        "refs": [],
+        "popup": "sent",
+        "popup_id": "p1",
+        "resolved": None,
+        "snooze_until": None,
+    }
+    extra = {"day/inbox.json": json.dumps({"items": proposals}), "day/notifications.json": json.dumps({"items": [notice], "popups": []})}
+    return _ask_team_home(candidate, tmp_path_factory.mktemp("team-writes"), list(TEAM_POSTS), extra, TEAM_WRITES)
+
+
+@pytest.mark.parametrize("path", [path for _, path, _ in TEAM_POSTS])
+def test_a_team_home_action_answers_like_python_with_no_interpreter(team_writes: tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]], path: str) -> None:
+    native = team_writes[0][path]["native"]
+    assert native[0] == 200, native
+    assert native == team_writes[0][path]["python"]
+
+
+@pytest.mark.parametrize("name", TEAM_WRITES)
+def test_a_team_home_action_saves_what_python_saves(team_writes: tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]], name: str) -> None:
+    def parsed(text: str) -> Any:
+        if name.endswith(".jsonl"):
+            return [json.loads(line) for line in text.splitlines()]
+        return yaml.safe_load(text)
+
+    native, python = team_writes[1]["native"][name], team_writes[1]["python"][name]
+    assert native
+    assert parsed(native) == parsed(python)
+
+
+def test_the_team_values_reach_the_saved_rows(team_writes: tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]) -> None:
+    """The team ladder and work hours decide what the actions save; the drill row is covered by the comparison."""
+    saved = team_writes[1]["native"]
+    assert yaml.safe_load(saved["work/tasks.yaml"])["tasks"][0]["competencies"] == ["shipping"]
+    assert all(entry["end"][11:16] <= "11:30" for entry in json.loads(saved["day/plan-2026-11-20.json"])["schedule"])
 
 
 @pytest.mark.parametrize("path", TEAM_GETS)
