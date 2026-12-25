@@ -354,13 +354,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     };
     let marked = "{\"id\": \"e1\", \"at\": \"2026-11-20T14:00:00Z\", \"evidence\": true, \"source\": \"github\", \"title\": \"New title\"}\n".to_owned();
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
-    let from_one_place = |more: &str| -> String {
-        (1..=3)
-            .map(|n| {
-                format!("{{\"id\": \"e{n}\", \"source\": \"slack\", \"channel\": \"c\", {more}}}\n")
-            })
-            .collect()
-    };
     // Two fresh candidates of different kinds beside three dismissed goals:
     // a reset changes their order, so the turn must not weigh them itself.
     let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
@@ -472,11 +465,11 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 ("day/plan-2026-12-03.json", r#"{"items": []}"#.to_owned()),
             ],
         ),
-        (
-            "a signal reset",
-            reset(r#"{"resets": {"goal": "2026-11-20T10:00:00-05:00"}}"#),
-        ),
         ("damaged signal resets", reset("{\"resets\": ")),
+        (
+            "an odd value inside the signal resets",
+            reset("{\"resets\": {\"goal|careerbrew\": 5}}"),
+        ),
         (
             "impact saved as text",
             vec![(
@@ -498,24 +491,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: 2026-01-05\n"
                     .to_owned(),
             )],
-        ),
-        (
-            "three skipped questions beside one to ask",
-            vec![
-                ("work/tasks.yaml", tasks("  status: done\n")),
-                (
-                    "day/2026-12-03.jsonl",
-                    record()["work_turns"]["shipped"]["inputs"][1]["text"]
-                        .as_str()
-                        .unwrap()
-                        .to_owned(),
-                ),
-                (
-                    "day/inbox.json",
-                    r#"{"items": [{"id": "a", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "b", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "c", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}]}"#
-                        .to_owned(),
-                ),
-            ],
         ),
         (
             "an evidence row with no time",
@@ -583,54 +558,26 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a reviewed event that needs the owner",
+            "a feed rule with a flag that is text",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("day/inbox.json", "{\"items\": []}".to_owned()),
-                (
-                    "work/feed/events.jsonl",
-                    "{\"id\": \"e1\", \"agent_analysis\": {\"needs_user\": true, \"summary\": \"s\", \"project\": \"\"}}\n"
-                        .to_owned(),
-                ),
+                ("work/feed-rules.yaml", "rules:\n- when: {kind: review}\n  personal: \"yes\"\n".to_owned()),
             ],
         ),
         (
-            "three not-ask marks from one channel",
+            "a feed event whose channel is a number",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("day/inbox.json", "{\"items\": []}".to_owned()),
-                ("work/feed/events.jsonl", from_one_place("\"ask_mark\": \"not-ask\"")),
+                ("work/feed/events.jsonl", "{\"id\": \"e1\", \"channel\": 5}\n".to_owned()),
             ],
         ),
         (
-            "three personal marks from one channel",
+            "a notice whose refs hold a number",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("day/inbox.json", "{\"items\": []}".to_owned()),
-                ("work/feed/events.jsonl", from_one_place("\"marked\": true")),
-            ],
-        ),
-        (
-            "a saved open feed task",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                (
-                    "day/inbox.json",
-                    "{\"items\": [{\"id\": \"feed-task-1\", \"type\": \"proposal\", \"kind\": \"feed-task\", \"status\": \"open\", \"data\": {}}]}"
-                        .to_owned(),
-                ),
-            ],
-        ),
-        (
-            "dismissed notices that make three marks",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("day/inbox.json", "{\"items\": []}".to_owned()),
-                ("work/feed/events.jsonl", from_one_place("\"triage\": \"act\"")),
                 (
                     "day/notifications.json",
-                    "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"status\": \"dismissed\", \"ref\": \"e1\"}, {\"id\": \"b\", \"key\": \"feed:e2\", \"status\": \"dismissed\", \"ref\": \"e2\"}, {\"id\": \"c\", \"key\": \"feed:e3\", \"status\": \"dismissed\", \"refs\": [\"e3\"]}]}"
-                        .to_owned(),
+                    "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"refs\": [5]}]}".to_owned(),
                 ),
             ],
         ),
@@ -701,6 +648,43 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 "{name}: {file}"
             );
         }
+    }
+}
+
+/// Three skipped questions of one kind and source mute it in a watcher turn,
+/// as `signals.is_muted` does. Two skipped ones do not.
+#[test]
+fn a_turn_mutes_a_question_skipped_three_times() {
+    let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (skipped, asked) in [(3, 0), (2, 1)] {
+        let dismissed: Vec<Value> = (0..skipped)
+            .map(|n| {
+                serde_json::json!({"id": format!("old-{n}"), "type": "question", "kind": "impact",
+                    "status": "dismissed", "data": {"source": "pr"},
+                    "decided_at": "2026-12-02T10:00:00-05:00"})
+            })
+            .collect();
+        let home = Home::new();
+        home.write("day/2026-12-03.jsonl", &shipped_log);
+        home.write(
+            "day/inbox.json",
+            &serde_json::json!({ "items": dismissed }).to_string(),
+        );
+        home.turn();
+        assert!(home.python_starts().is_empty(), "{skipped} skipped");
+        assert_eq!(home.cycles(), 1, "{skipped} skipped");
+        let saved = fs::read_to_string(home.data().join("day/inbox.json")).unwrap();
+        let inbox: Value = serde_json::from_str(&saved).unwrap();
+        let open = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "impact" && item["status"] == "open")
+            .count();
+        assert_eq!(open, asked, "{skipped} skipped");
     }
 }
 

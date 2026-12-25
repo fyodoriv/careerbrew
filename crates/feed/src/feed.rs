@@ -306,6 +306,112 @@ pub fn rules_from(own: &[Value]) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `signals.RULE_AFTER`.
+const RULE_AFTER: usize = 3;
+
+/// A feed rule the owner's marks suggest.
+pub struct RuleProposal {
+    pub kind: &'static str,
+    pub source: String,
+    /// `channel` or `from`.
+    pub field: &'static str,
+    pub value: String,
+    pub count: usize,
+}
+
+/// `signals.feed_rule_proposals`: `RULE_AFTER` not-ask marks (or dismissed
+/// ask notices) or personal marks from one channel or sender, less the places
+/// a rule of the owner covers.
+pub fn rule_proposals(rows: &[Value], notices: &[Value], rules: &[Value]) -> Vec<RuleProposal> {
+    let word = |row: &Value, name: &str| text(field(row, name));
+    let group = |row: &Value| {
+        let channel = word(row, "channel");
+        let (name, value) = if channel.is_empty() {
+            ("from", word(row, "from"))
+        } else {
+            ("channel", channel)
+        };
+        (word(row, "source"), name, value)
+    };
+    let not_marked = |row: &&Value| word(row, "ask_mark") != "not-ask";
+    let by_id = rows
+        .iter()
+        .map(|row| (word(row, "id"), row))
+        .collect::<BTreeMap<_, _>>();
+    let mut not_ask = BTreeMap::new();
+    let mut personal = BTreeMap::new();
+    for row in rows {
+        let place = group(row);
+        if place.2.is_empty() {
+            continue;
+        }
+        if !not_marked(&row) {
+            *not_ask.entry(place.clone()).or_insert(0) += 1;
+        }
+        if field(row, "marked") == Some(&Value::Bool(true)) {
+            *personal.entry(place).or_insert(0) += 1;
+        }
+    }
+    for notice in notices {
+        if word(notice, "status") != "dismissed" || !word(notice, "key").starts_with("feed:") {
+            continue;
+        }
+        let refs = match field(notice, "refs").and_then(Value::as_array) {
+            Some(refs) if !refs.is_empty() => refs.iter().collect(),
+            _ => field(notice, "ref").into_iter().collect::<Vec<_>>(),
+        };
+        // An event already marked not-ask counted above.
+        let event = refs
+            .into_iter()
+            .filter_map(|id| by_id.get(&text(Some(id))).copied())
+            .find(not_marked);
+        if let Some(place) = event.map(group).filter(|place| !place.2.is_empty()) {
+            *not_ask.entry(place).or_insert(0) += 1;
+        }
+    }
+    let covers = |want: &Value, have: &str, fold: bool| {
+        let patterns = match want.as_array() {
+            Some(list) => list.iter().collect(),
+            None => vec![want],
+        };
+        patterns.into_iter().any(|pattern| {
+            let pattern = text(Some(pattern));
+            let pattern = if fold {
+                pattern.to_lowercase()
+            } else {
+                pattern
+            };
+            glob_matches(have, &pattern)
+        })
+    };
+    let mut out = Vec::new();
+    for (kind, counts) in [("not-ask", not_ask), ("personal", personal)] {
+        for ((source, name, value), count) in counts {
+            let lower = value.to_lowercase();
+            let covered = rules.iter().any(|rule| {
+                let sets = if kind == "not-ask" {
+                    word(rule, "triage") == "fyi"
+                } else {
+                    field(rule, "personal") == Some(&Value::Bool(true))
+                };
+                let when = field(rule, "when").unwrap_or(&Value::Null);
+                sets && field(when, name).is_some_and(|want| covers(want, &lower, true))
+                    && field(when, "source").is_none_or(|want| covers(want, &source, false))
+            });
+            if count >= RULE_AFTER && !covered {
+                out.push(RuleProposal {
+                    kind,
+                    source,
+                    field: name,
+                    value,
+                    count,
+                });
+            }
+        }
+    }
+    out
+}
+
 fn glob_matches(value: &str, pattern: &str) -> bool {
     // fnmatchcase treats a run of stars as one wildcard. The glob
     // crate reserves two stars for a recursive path component.

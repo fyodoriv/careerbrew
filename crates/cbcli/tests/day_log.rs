@@ -399,8 +399,16 @@ fn prep_gates_stay_out_of_the_plan_for_tomorrow_and_the_pm_update() {
         "work/tasks.yaml": format!("tasks:\n{tasks}"),
         "work/projects.yaml": "projects:\n  demo: {kind: prep, event_on: '2026-11-03T16:00', sources: []}\n",
     });
-    let (root, _) = home_of(&json!({"files": files}), &base);
-    let out = native(&root, &base, "2026-11-02T09:00:00", &["__web-daylog"])
+    let (root, key) = home_of(&json!({"files": files}), &base);
+    let now = "2026-11-02T09:00:00";
+    // Tomorrow's plan holds the gates, so the log has rows to leave out.
+    let out = native(&root, &base, now, &["day", "plan", "--date", "2026-11-03"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let tomorrow = stored(&root, key.as_deref(), "day/plan-2026-11-03.json").unwrap();
+    assert!(tomorrow.contains("gate:demo:"), "{tomorrow}");
+    let out = native(&root, &base, now, &["__web-daylog"])
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -408,7 +416,13 @@ fn prep_gates_stay_out_of_the_plan_for_tomorrow_and_the_pm_update() {
     let planned = view["log"]["planned"].to_string();
     assert!(planned.contains("Ship part"), "{planned}");
     assert!(!planned.contains("Prep gate"), "{planned}");
-    assert!(!str_of(&view["pm"]["body"]).contains("Prep gate"));
+    let details = view["log"]["details"]["planned"].to_string();
+    assert!(details.contains("Ship part"), "{details}");
+    assert!(!details.contains("Prep gate"), "{details}");
+    let pm = view["pm"].to_string();
+    let pm = pm.to_lowercase();
+    assert!(pm.contains("ship part"), "{pm}");
+    assert!(!pm.contains("prep gate"), "{pm}");
 }
 
 #[test]

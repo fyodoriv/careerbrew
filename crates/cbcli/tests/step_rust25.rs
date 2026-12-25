@@ -2543,6 +2543,33 @@ fn changes_ladder_replan_ignores_unread_files_like_python() {
     assert_same(&home, &["changes"], true, "replan beside unread files");
 }
 
+/// A ladder or level name with spaces and marks names the document as in
+/// Python (#1835).
+#[test]
+fn changes_ladder_replan_takes_a_level_with_spaces_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/named.yaml",
+            "id: Synthetic (IC) ladder\nname: Synthetic ladder\nlevels: ['Staff Engineer, L6']\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {'Staff Engineer, L6': 3}\n",
+        ),
+        (
+            "settings.yaml",
+            "ladder: Synthetic (IC) ladder\ntarget_level: Staff Engineer, L6\n",
+        ),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "a level with spaces");
+    let seen = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(home
+        .data
+        .join("out/promo-Synthetic (IC) ladder-Staff Engineer, L6.md")
+        .is_file());
+}
+
 #[test]
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
