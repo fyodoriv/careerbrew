@@ -965,7 +965,37 @@ fn day_inbox_in_a_used_home_matches_python() {
         files: GOOD_SHAPES,
     });
     assert_same(&shapes, &["day", "inbox"], true, "day.inbox good shapes");
+    // A long-term goal ranks the gaps: design comes first, not delivery.
+    let ranked = prepare_setup(&Setup {
+        id: "inbox-long-term",
+        cli: &[],
+        files: LONG_TERM,
+    });
+    assert_same(&ranked, &["day", "inbox"], true, "day.inbox long term");
 }
+
+const LONG_TERM: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "goals.yaml",
+        "long_term: [{id: a, text: get better at design}]\nqueue: []\n",
+    ),
+    (
+        "work/evidence.jsonl",
+        concat!(
+            "{\"id\": \"n1\", \"at\": \"2026-11-01T09:00:00Z\", \"title\": \"One\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n2\", \"at\": \"2026-11-02T09:00:00+00:00\", \"title\": \"Two\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n3\", \"at\": \"2026-11-03T09:00:00Z\", \"title\": \"Three\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n4\", \"at\": \"2026-11-04T09:00:00+00:00\", \"title\": \"Four\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n5\", \"at\": \"2026-11-05T09:00:00Z\", \"title\": \"Five\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n6\", \"at\": \"2026-11-06T09:00:00+00:00\", \"title\": \"Six\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n7\", \"at\": \"2026-11-07T09:00:00Z\", \"title\": \"Seven\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n8\", \"at\": \"2026-11-08T09:00:00+00:00\", \"title\": \"Eight\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n9\", \"at\": \"2026-11-09T09:00:00Z\", \"title\": \"Nine\", \"tags\": [\"delivery\"]}\n",
+            "{\"id\": \"n10\", \"at\": \"2026-11-10T09:00:00+00:00\", \"title\": \"Ten\", \"tags\": [\"delivery\"]}\n",
+        ),
+    ),
+];
 
 const GOOD_SHAPES: &[(&str, &str)] = &[
     PLAIN,
@@ -1002,7 +1032,7 @@ const GOOD_SHAPES: &[(&str, &str)] = &[
 fn day_inbox_hands_over_each_shape_python_stops_on() {
     strict(NOW);
     const PROJECTS: &str = "work/projects.yaml";
-    let cases: [(&'static str, &'static str, &'static str); 22] = [
+    let cases: [(&'static str, &'static str, &'static str); 25] = [
         (
             "no-sources",
             PROJECTS,
@@ -1077,6 +1107,21 @@ fn day_inbox_hands_over_each_shape_python_stops_on() {
             "evidence-tags",
             "work/evidence.jsonl",
             "{\"kind\": \"note\", \"tags\": null}\n",
+        ),
+        (
+            "evidence-at-number",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"at\": 5}\n",
+        ),
+        (
+            "evidence-at-null",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"at\": null}\n",
+        ),
+        (
+            "evidence-at-no-zone",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"at\": \"2026-11-01\"}\n",
         ),
         (
             "record-text",
