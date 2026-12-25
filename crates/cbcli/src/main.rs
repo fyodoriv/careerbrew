@@ -87,6 +87,10 @@ fn main() {
     if args.first().map(String::as_str) == Some("__day-watch") {
         std::process::exit(careerbrew_cli::steps::rust28a::run_watcher(&args[1..]));
     }
+    // The read-only LinkedIn server `Agentfile.yaml` runs: stdio, no registry command.
+    if args.first().map(String::as_str) == Some("linkedin-mcp") {
+        std::process::exit(careerbrew_cli::linkedin_mcp::main(&args[1..]));
+    }
     // The message board as `/work` reads it (#1959): no command of its own.
     if args == ["__board"] {
         let board = careerbrew_day::board::text(

@@ -10,6 +10,7 @@ mod handover;
 pub use careerbrew_reports::handovers;
 pub mod help;
 mod interrupt;
+pub mod linkedin_mcp;
 pub mod pyyaml;
 pub mod registry;
 pub mod render;
