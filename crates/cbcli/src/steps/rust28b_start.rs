@@ -631,7 +631,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if declared.is_empty() {
-        if let Some(file) = &step_file {
+        // Python names no step source when the declaration is stale.
+        if let Some(file) = step_file.as_ref().filter(|_| discovery_ok) {
             let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
                 Ok(dir) if dir.starts_with('/') => PathBuf::from(dir),
                 Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
