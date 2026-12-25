@@ -1603,23 +1603,18 @@ fn direct_status_inputs(root: &Path) -> Option<()> {
     .then_some(())
 }
 
-/// The source identity is a digest of the saved values. Serve only values
-/// that the native reader keeps as saved, and an inbox that both readers
-/// resolve to the same path: an absolute path to a present file, with no link.
+/// The source identity is a digest of the saved values. Serve only a `pull`
+/// of lists of text, and an inbox that both readers resolve to the same path:
+/// an absolute path to a present file, with no link.
 fn saved_as_read(root: &Path, config: &Canon) -> Option<()> {
-    let sources = careerbrew_live::live::sources(root).ok()?;
-    for (row, source) in list(get(config, "sources"))?.iter().zip(&sources) {
-        for key in ["name", "kind", "adapter", "inbox", "connector"] {
-            if let Some(Canon::Str(saved)) = get(row, key) {
-                (source[key].as_str() == Some(saved)).then_some(())?;
-            }
-        }
+    for row in list(get(config, "sources"))? {
         optional(row, "pull", |pull| {
             matches!(pull, Canon::Null) || map_of(pull, texts)
         })
         .then_some(())?;
     }
-    sources
+    careerbrew_live::live::sources(root)
+        .ok()?
         .iter()
         .filter(|source| source["adapter"] == "file")
         .all(|source| {

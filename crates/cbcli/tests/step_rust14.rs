@@ -3096,7 +3096,6 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
         "null",
         "5",
         "0",
-        "1.5",
         "true",
         "false",
         "[1]",
@@ -3123,6 +3122,24 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
         });
         assert_same(&home, &["work", "live", "status"], true, checked);
     }
+    // A number with a point stays with Python.
+    let home = prepare_setup(&Setup {
+        id: "status-float-checked",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/live-sources.yaml", NULL_INBOX),
+            ("work/live/state.json", r#"{"checked_at": 1.5}"#),
+        ],
+    });
+    let direct = observe(&home, &["work", "live", "status"], &Side::Native);
+    assert_eq!(direct.code, Some(64), "{direct:?}");
+    // Spaces around a saved value are part of it for both readers.
+    let yaml: &'static str =
+        Box::leak(format!("{NULL_INBOX}  connector: ' slack '\n").into_boxed_str());
+    let home = direct_home("direct-spaced-value", &[("work/live-sources.yaml", yaml)]);
+    assert_same(&home, &["work", "live", "status"], true, "spaced connector");
 }
 
 /// A damaged file, a wrong type or a locked file: exit 64, nothing written.
@@ -3237,7 +3254,6 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
         );
     }
     for extra in [
-        "  connector: ' slack '\n",
         "  pull: {since: 2026-11-20}\n",
         "  pull: {limit: 1.5}\n",
         "  pull: 7\n",
