@@ -387,6 +387,16 @@ fn goal_saves_match_the_python_handler() {
     );
     same(&corporate, "UTC", false, &[UP_LEARN, LONG]);
 
+    // `0` turns the extra knowledge files off, and the front still plans.
+    // Any other value goes to Python.
+    restore(&filled);
+    std::env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "0");
+    let served = native_post(&filled, "UTC", GOALS, UP_KNOWN_COMPANY);
+    assert_eq!(served.expect("forwarded").0, 200);
+    std::env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "1");
+    forwards(&filled, &[UP_KNOWN_COMPANY]);
+    std::env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
+
     // Python must answer these, so the front writes nothing first.
     forwards(&corporate, &[UP_SEARCH, UP_INTERVIEW]);
     forwards(

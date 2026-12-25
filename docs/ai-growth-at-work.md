@@ -6,7 +6,7 @@ This works on a corporate machine.
 ## 1. Update
 
 ```
-cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/doctor.sh
+cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/install-launcher.sh && scripts/doctor.sh
 ```
 
 The first time on this machine? Follow [the corporate machine guide](corporate-machine.md) instead, then come back.
