@@ -63,6 +63,9 @@ fn a_feed_ledger_with_bare_dates_is_served_and_not_written() {
     // Each writer now saves PyYAML's text (#2006). The older native
     // writer put quotes around this id, and such files still exist.
     assert!(saved.contains("event: slack:D1:2\n"), "{saved}");
+    // The project gets a random id and may get the real time.
+    let fixed = regex::Regex::new(r"(?m)^( +(?:incarnation_id|created_at): ).*$").unwrap();
+    let saved = fixed.replace_all(&saved, "${1}'0'").into_owned();
     let older = saved.replace("event: slack:D1:2\n", "event: 'slack:D1:2'\n");
     let quoted = regex::Regex::new(r"'(\d{4}-\d{2}-\d{2})'").unwrap();
     let ledger = quoted.replace_all(&older, "$1").into_owned();

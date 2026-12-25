@@ -10,7 +10,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::prepare_setup;
+use oracle::{prepare_setup, sign_files};
 use terminal::assert_same_tty;
 
 const FORMS: [&[&str]; 2] = [&["day", "run", "--json"], &["day", "run"]];
@@ -72,6 +72,7 @@ fn day_run_serves_the_owner_terminal() {
             files: FILES,
         });
         day_home::day_tools(&mut h);
+        sign_files(&mut h, &["launcher-bin/careerbrew"]);
         for args in FORMS {
             assert_same_tty(&h, args, id);
         }

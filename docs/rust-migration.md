@@ -64,7 +64,8 @@ then the hosted `native-cli-replay` job.
 `step_day_plan_tasks`, `step_feed_handover` and `step_feed_mark` replay
 recorded answers. The recorder takes any test program that declares
 `mod oracle;`, not only `step_` names. The host-policy checkup case writes its
-synthetic plugin as installed files, so no Python command installs it.
+synthetic plugin as installed files, so replay runs no Python command to
+install it.
 
 **Hypothesis.** The recorder keeps the same proof for test programs outside
 `step_*.rs`.

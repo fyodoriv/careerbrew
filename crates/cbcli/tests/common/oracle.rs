@@ -246,6 +246,17 @@ fn lookup(key: &str, start: &str) -> Value {
     case.take()
 }
 
+/// A file that a test makes outside the data folder is an input too: this adds
+/// it to what `start` signs.
+#[allow(dead_code)]
+pub fn sign_files(home: &mut Home, files: &[&str]) {
+    for name in files {
+        let text = fs::read_to_string(home._dir.path().join(name)).unwrap();
+        let text = common::portable(text, &home.aliases);
+        home.fixture += &format!("\n{name} {}", digest(&json!(text)));
+    }
+}
+
 /// Auxiliary probes must supply their own inputs, including the command
 /// and its starting home if applicable. Never publish raw fixture data.
 pub fn answer(key: &str, inputs: impl Into<Value>, probe: impl FnOnce() -> Value) -> Value {
