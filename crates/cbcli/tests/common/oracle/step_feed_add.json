@@ -1,0 +1,125 @@
+{
+  "cases": {
+    "file_import_updates_marked_rows_and_keeps_new_originals#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "new and changed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 186 541b173f507fbed8",
+          "sensitive-terms.txt 10 30fec38d96551e5b",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 877 12a479b0b3c7bdec",
+          "work/feed/feed-cycle.json 232 9d2684e0c7a4a516",
+          "work/feed/originals.jsonl 391 f58c2211fc2e92db"
+        ],
+        "stdout": "added 1 event(s), updated 1; [REDACTED] kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "a438f260a36541bc9cbff0f9b0461a96c6ed070e3eb97491171751906cd0540c"
+    },
+    "plugin_ids_are_scoped_and_bad_lines_do_not_change_the_store#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--plugin",
+        "example-plugin"
+      ],
+      "label": "scoped ids",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"plugin\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 186 541b173f507fbed8",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 75 0de59f14a2a23fa5",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1052 3a19c2ca4cb19365",
+          "work/feed/feed-cycle.json 262 2a6dfc41079cbc74",
+          "work/feed/originals.jsonl 485 dc4aaefe1f175149"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "bb52f5c2bb7692bee7b16934be091a37806fe55f1ebbeafaddb5105f675a81bd"
+    },
+    "plugin_meeting_notes_have_no_launch_signal#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/notes.jsonl",
+        "--plugin",
+        "example-plugin"
+      ],
+      "label": "meeting notes",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"plugin\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/notes.jsonl 138 61f353586f04dfe9",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 75 0de59f14a2a23fa5",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 612 93c10179c349500e",
+          "work/feed/feed-cycle.json 246 9c5fca2be998cdd6",
+          "work/feed/originals.jsonl 300 028681dbdaddf207"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "1bdc37d5ebfb1f9a547eb6a17b48b3496bfe3488e99170e565bcccbd433cb6dd"
+    },
+    "reimport_keeps_the_project_name_and_large_original_values#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "project fallback",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 0;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 157 6cfa0619753238cc",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 434 307b3df978179c6b",
+          "work/feed/feed-cycle.json 223 48f70335c372abee",
+          "work/feed/originals.jsonl 119 bd4f818f553b95e0"
+        ],
+        "stdout": "added 0 event(s), updated 1; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "d9eb63112858a99e2877d712660e6afff9d80a6cee6f9fe01f4db3bf63cdf468"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
