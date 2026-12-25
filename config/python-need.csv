@@ -1121,11 +1121,11 @@ day.answer,used,native,handled
 day.check,used,native,handled
 day.dismiss,used,native,handled
 day.dismiss-all,used,native,handled
-day.end,used,native,handled
+day.end,used,python,exit-64
 day.handoff,used,native,handled
 day.history,used,native,handled
 day.inbox,used,python,exit-64
-day.log,used,native,handled
+day.log,used,python,exit-64
 day.loop,used,native,handled
 day.next,used,native,handled
 day.plan,used,native,handled
