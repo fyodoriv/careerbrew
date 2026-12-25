@@ -1,0 +1,2221 @@
+{
+  "cases": {
+    "flow/101-allowed": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://jira.example.com/wiki/spaces/BILL/overview\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://jira.example.com/wiki/spaces/BILL/overview\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  url      https://jira.example.com/wiki/spaces/BILL/overview  never checked  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "af43a38b026e021589e40ab03bc3b94b3d37bd54b0fc583103cb644d16c8b463"
+    },
+    "flow/101-mine": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://portal.sso.example.com/app/board/7\n      checked_at: null\n      status: ''\n      reference: false\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://portal.sso.example.com/app/board/7\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  ref    url      https://portal.sso.example.com/app/board/7  never checked  read by you\n         reference, never stale: careerbrew may not read portal.sso.example.com links (not in the plugin policy allowed_hosts; a plugin with agent_reads: [url] hands them to the agent) (track it: careerbrew work project reference billing https://portal.sso.example.com/app/board/7 --off)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: https://portal.sso.example.com/app/board/7 is tracked again: it goes stale after the project's limit (read it, then careerbrew work project check billing https://portal.sso.example.com/app/board/7)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  url      https://portal.sso.example.com/app/board/7  never checked  read by you\n"
+          }
+        ]
+      },
+      "start": "4430d31a256c3448fbef8163a78347980d2d98959816ebf82110b5be2b1d5e2f"
+    },
+    "flow/101-no-policy": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://portal.sso.example.com/app/board/7\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://portal.sso.example.com/app/board/7\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  url      https://portal.sso.example.com/app/board/7  never checked  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "864139f2809ec423a96c199ea2278c3ce054e9891bdc6d4f43a3e3bc940abf38"
+    },
+    "flow/269-check": {
+      "answer": {
+        "events": [
+          "command\": \"draft.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "draft check: the read-back matches (11 characters)\n"
+          },
+          {
+            "code": 1,
+            "out": "error: the read-back differs at line 1 (23 vs 11 characters): the chat tool kept other text (breaks US-98)\n"
+          }
+        ]
+      },
+      "start": "a664403664764e88257f75936184ab5859a34512b8396cf718769d54a9c7e09c"
+    },
+    "flow/269-order": {
+      "answer": {
+        "events": [
+          "deploy_started\": true;event\": \"draft.fit\";stale\": false;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "{\"kind\": \"ack\", \"emoji\": null, \"text\": \"Looks good, approved. Thanks for shipping this.\", \"keep_draft\": false, \"newest_ts\": \"1700000002.0\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge\"}\n"
+          },
+          {
+            "code": 2,
+            "out": "error: the thread has no messages: pass {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\": false}, ...]} (breaks US-98)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"none\", \"emoji\": null, \"text\": null, \"keep_draft\": false, \"newest_ts\": \"2\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your message is the newest; wait for a reply\"}\n"
+          }
+        ]
+      },
+      "start": "e79b27b41f9891837b637501babc02b22679102b297b04ca1bab455ff6d2ce5c"
+    },
+    "flow/269-planned": {
+      "answer": {
+        "events": [
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          }
+        ]
+      },
+      "start": "23f21f561da22802d00e377c3853e70655ffdc254f47ab16d5e8fdddd7c5c8b9"
+    },
+    "flow/269-private": {
+      "answer": {
+        "events": [
+          "deploy_started\": true;event\": \"draft.fit\";stale\": true;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": true;event\": \"draft.fit\";stale\": false;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "chars\": 34;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "drafts/<id0>.txt": "Could you change ZEBRATHREE first?"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "{\"kind\": \"ack\", \"emoji\": null, \"text\": \"Looks good, approved. Thanks for shipping this.\", \"keep_draft\": false, \"newest_ts\": \"2.0\", \"newer\": 1, \"stale\": true, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge; your draft asked for changes, so it was replaced\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "draft: ack (a release has started: approve or acknowledge; your draft asked for changes, so it was replaced)\ntext: Looks good, approved. Thanks for shipping this.\nsave it: careerbrew draft replace <target> --file <draft file>\n"
+          },
+          {
+            "code": 0,
+            "out": "draft saved and read back: 34 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C9/2.0`\n"
+          }
+        ]
+      },
+      "start": "aaa9e4d9708ae65000b4ed746c03a3b5f25a6a821193bfe16b6345cb45472d5f"
+    },
+    "flow/269-release": {
+      "answer": {
+        "events": [
+          "deploy_started\": true;event\": \"draft.fit\";stale\": false;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": true;event\": \"draft.fit\";stale\": false;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": true;event\": \"draft.fit\";stale\": false;status\": \"stop\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": true;event\": \"draft.fit\";stale\": false;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": true;event\": \"draft.fit\";stale\": true;status\": \"ack\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": true;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "{\"kind\": \"ack\", \"emoji\": null, \"text\": \"Looks good, approved. Thanks for shipping this.\", \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge; your draft asked for changes, so it was replaced\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"ack\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"stop\", \"emoji\": null, \"text\": \"Please hold the release: the migration drops the users table\", \"keep_draft\": false, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started and you named a major issue\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"ack\", \"emoji\": null, \"text\": \"Looks good, approved. Thanks for shipping this.\", \"keep_draft\": false, \"newest_ts\": \"1700000002.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge; your draft asked for changes, so it was replaced\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"ack\", \"emoji\": null, \"text\": \"Looks good, approved. Thanks for shipping this.\", \"keep_draft\": false, \"newest_ts\": \"1700000002.000100\", \"newer\": 2, \"stale\": true, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 1, \"stale\": true, \"deploy_started\": false, \"reason\": \"1 newer message(s) since your draft: re-read them and redraft\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"pray\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft is a small acknowledgement: react instead\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": true, \"newest_ts\": \"1700000000.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your draft fits; keep it\"}\n"
+          }
+        ]
+      },
+      "start": "baa445e171d906b51b05e4d09d9eb9a74b065da75e818e0eebfda1f6954130fe"
+    },
+    "flow/269-save": {
+      "answer": {
+        "events": [
+          "chars\": 8;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "chars\": 21;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "chars\": 8;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "drafts/<id0>.txt": "Looks good, approved.\n",
+          "drafts/<id1>.txt": "old text"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "draft saved and read back: 8 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C1/1.0`\n"
+          },
+          {
+            "code": 0,
+            "out": "draft saved and read back: 21 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C1/1.0`\n"
+          },
+          {
+            "code": 0,
+            "out": "draft saved and read back: 8 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C1/5.0`\n"
+          },
+          {
+            "code": 2,
+            "out": "error: draft target '../etc': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: draft target 'a b': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: draft target 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: draft target '': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: the draft is empty: write the reply first (an emoji suggestion is not saved as a draft) (breaks US-98)\n"
+          }
+        ]
+      },
+      "start": "b8645e3fc4a9f49137109bd9879e1f1ebc9a9e586dfa2674228e43d8156ad4fc"
+    },
+    "flow/269-sealed": {
+      "answer": {
+        "events": [
+          "chars\": 21;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "drafts/<id0>.txt": "<sealed>"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "draft saved and read back: 21 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C1/1.0`\n"
+          }
+        ]
+      },
+      "start": "f3f2bdf214c8e67d3e2c1ff2a809a55f21395ec0553f8d5398f50f5a7609e955"
+    },
+    "flow/269-thanks": {
+      "answer": {
+        "events": [
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"emoji\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"pray\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"pray\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"pray\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"+1\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"white_check_mark\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"raised_hands\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"+1\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"kind\": \"emoji\", \"emoji\": \"+1\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000001.000100\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
+          }
+        ]
+      },
+      "start": "07f026c496dc5b6fe499bd183851a320f42a14a5c65115ffc447f3e1357e0485"
+    },
+    "flow/270-check": {
+      "answer": {
+        "events": [
+          "event\": \"work.review_ask.check\";groups\": 2;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 2;needed\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 1;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 1;named\": 2;needed\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask.check\";groups\": 0;named\": 1;needed\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "in/0": "@ana-dev @example/backend @example/everyone",
+          "in/1": "@author-dev @ana-dev",
+          "in/2": "@ana-dev and @ben-dev, please",
+          "in/3": "@Ana-Dev and @ana-dev",
+          "in/4": "@here please review @ana-dev",
+          "in/5": "@channel please review @ana-dev",
+          "in/6": "@everyone please review @ana-dev",
+          "in/7": "@all please review @ana-dev",
+          "in/8": "Please review @ana-dev and @example/backend",
+          "in/9": "- @ana-dev (code owner) - @ben-dev (code owner) @example/backend",
+          "in/one": "@ana-dev"
+        },
+        "said": [
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 2 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 0,
+            "out": "ok: the draft names 2 person(s) for 2 required approvals\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 1 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          },
+          {
+            "code": 0,
+            "out": "ok: the draft names 2 person(s) for 2 required approvals\n"
+          },
+          {
+            "code": 1,
+            "out": "refused: the draft names 1 person(s) and 0 group handle(s); this PR needs 2 named people (group handles do not count) (breaks US-90)\n"
+          }
+        ]
+      },
+      "start": "70c17feb37c0d401bb427705f04cb013d365529cbb40055fc5590cb6619e6abd"
+    },
+    "flow/270-company-host": {
+      "answer": {
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: the link's host is not the github connector's host (github.example.com) (fix: pass a pull request link on github.example.com) (breaks US-90)\n"
+          }
+        ]
+      },
+      "start": "bc25636b8ebda59e65eede45e159588fa617545e6a2bc738775f3af851ef27e3"
+    },
+    "flow/270-no-connector": {
+      "answer": {
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+          }
+        ]
+      },
+      "start": "c317640b2d6a53297178af170aa2e9bcdaaa2c6e5bb0e2bda0ebfc73b1aeff42"
+    },
+    "flow/270-other-host": {
+      "answer": {
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: the link's host is not the github connector's host (github.com) (fix: pass a pull request link on github.com) (breaks US-90)\n"
+          }
+        ]
+      },
+      "start": "ee4a53da9b800d186c841db71376086b51bd1ece2c0b1b02df20abb8bcdaa88d"
+    },
+    "flow/270-restricted": {
+      "answer": {
+        "events": [
+          "event\": \"work.review_ask\";files\": 3;groups\": 1;named\": 2;needed\": 2;status\": \"ready\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask\";files\": 1;groups\": 1;named\": 1;needed\": 2;source\": \"rulesets\";status\": \"short\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask\";files\": 1;groups\": 1;named\": 2;needed\": 2;source\": \"rulesets\";status\": \"ready\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "review ask: ready; needs 2 approvals (2 required by branch protection; never fewer than 2); names 2 person(s); 1 group handle(s) not counted; 3 changed file(s)\ndraft hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          },
+          {
+            "code": 1,
+            "out": "review ask: short; needs 2 approvals (0 required by rulesets; never fewer than 2); names 1 person(s); 1 group handle(s) not counted; 1 changed file(s)\nrefused: 1 more person(s) needed (fix: add --reviewer <login> per person) (breaks US-90)\ndraft hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          },
+          {
+            "code": 0,
+            "out": "review ask: ready; needs 2 approvals (0 required by rulesets; never fewer than 2); names 2 person(s); 1 group handle(s) not counted; 1 changed file(s)\ndraft hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          },
+          {
+            "code": 2,
+            "out": "error: not a pull request link: https://github.com/example/shop/issues/7 (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+          }
+        ]
+      },
+      "start": "0f3a2f8db84304832464a5850ee1e40ead17447e35be37914b048743567a035e"
+    },
+    "flow/270-shown": {
+      "answer": {
+        "events": [
+          "event\": \"work.review_ask\";files\": 3;groups\": 1;named\": 2;needed\": 2;status\": \"ready\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask\";files\": 1;groups\": 1;named\": 1;needed\": 2;source\": \"rulesets\";status\": \"short\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.review_ask\";files\": 1;groups\": 1;named\": 2;needed\": 2;source\": \"rulesets\";status\": \"ready\";v\": \"0.1.0\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "review ask: ready; needs 2 approvals (2 required by branch protection; never fewer than 2); names 2 person(s); 1 group handle(s) not counted; 3 changed file(s)\nReview ask: example/shop#7 Synthetic checkout retry\nThis PR needs 2 approvals on main (2 required by branch protection; never fewer than 2). Please review:\n- @ana-dev (code owner): src/api/orders.py, src/api/cart.py\n- @ben-dev (code owner): web/checkout.ts\nFYI, not counted toward approvals: @example/backend\n"
+          },
+          {
+            "code": 1,
+            "out": "review ask: short; needs 2 approvals (0 required by rulesets; never fewer than 2); names 1 person(s); 1 group handle(s) not counted; 1 changed file(s)\nrefused: 1 more person(s) needed (fix: add --reviewer <login> per person) (breaks US-90)\nReview ask: example/tools#3 Synthetic lint fix\nThis PR needs 2 approvals on main (0 required by rulesets; never fewer than 2). Please review:\n- @dee-dev (reviewed recent changes here): the whole change\nFYI, not counted toward approvals: @example/maintainers\nMissing: 1 more person(s). Add them with --reviewer <login>.\n"
+          },
+          {
+            "code": 0,
+            "out": "review ask: ready; needs 2 approvals (0 required by rulesets; never fewer than 2); names 2 person(s); 1 group handle(s) not counted; 1 changed file(s)\nReview ask: example/tools#3 Synthetic lint fix\nThis PR needs 2 approvals on main (0 required by rulesets; never fewer than 2). Please review:\n- @eli-dev (you named them): the whole change\n- @dee-dev (reviewed recent changes here): the whole change\nFYI, not counted toward approvals: @example/maintainers\n"
+          },
+          {
+            "code": 2,
+            "out": "error: not a pull request link: https://github.com/example/shop/issues/7 (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+          }
+        ]
+      },
+      "start": "da86696613335da248ec4c2b85b5a3980b877b4b9ec0eb068791bc0b74958204"
+    },
+    "flow/309-absorb": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: C0123\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed chat C0123 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  ok     chat     C0123  0d ago  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "3be0f7873c4f85c445c0d63516436881753d0ccf62f0f570f6ace611bf5ea44d"
+    },
+    "flow/309-add-0": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-7\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: tracker https://jira.example.com/browse/PROJ-7\n"
+          },
+          {
+            "code": 2,
+            "out": "error: tracker PROJ-7 is already a source of billing\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  tracker  PROJ-7  never checked  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "b136c79580163f361d15e8ac71fe1caf1ac6cb4136ff0121e4c2868532ccfb5a"
+    },
+    "flow/309-add-1": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: repo\n      ref: acme/billing\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: repo https://github.com/acme/billing/tree/main/src\n"
+          },
+          {
+            "code": 2,
+            "out": "error: repo acme/billing is already a source of billing\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  repo     acme/billing  never checked  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "47e5534cab612e6dc541b33d2f95d6fe67f4a459c9a9e3f0309dec5141890553"
+    },
+    "flow/309-add-2": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: C0123\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: chat #C0123\n"
+          },
+          {
+            "code": 2,
+            "out": "error: chat C0123 is already a source of billing\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  chat     C0123  never checked  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "6a5b987be7f260bfc0fd4e9cb6054b5dc55a8ca405634541b953e70368297f6b"
+    },
+    "flow/309-add-3": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: '#billing-eng'\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: chat #billing-eng\n"
+          },
+          {
+            "code": 2,
+            "out": "error: chat #billing-eng is already a source of billing\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  chat     #billing-eng  never checked  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "94384f0a43fb34961adc6027513c95110fc8724693941628aa58f22a92ff8c39"
+    },
+    "flow/309-promise": {
+      "answer": {
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  promise-<id0>:\n    incarnation_id: <id1>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://jira.example.com/browse/PROJ-7\n      checked_at: null\n      status: ''\n      reference: true\n    tasks: []\n    kind: promise\n    title: Send update\n    promise:\n      event: ''\n      to: ''\n      due: ''\n      made_at: '2026-10-20T09:00:00+00:00'\n      steps: {}\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "promise promise-<id0> tracked; close it with: careerbrew work promise done promise-<id0>\n"
+          },
+          {
+            "code": 0,
+            "out": "{\"promises\": [{\"name\": \"promise-<id0>\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-10-20T09:00:00+00:00\", \"event\": \"\", \"url\": \"https://jira.example.com/browse/PROJ-7\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          }
+        ]
+      },
+      "start": "48a7d80ccea53249019cb44f043b8498644125a5307f89d1df30a71582674e29"
+    },
+    "flow/309-pull": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: source link has kind url, not repo; use work project source <name> url <ref>\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n"
+          }
+        ]
+      },
+      "start": "7dce157daa96a607db6bcc01df529e4e34910295671033d96a4ed25606674ac6"
+    },
+    "flow/313-cycle": {
+      "answer": {
+        "events": [
+          "event\": \"work.live.start\";required\": 1;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.feed.ingest\";new\": 6;pruned\": 0;source_kind\": \"chat\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "chars\": 70;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "count\": 1;event\": \"work.feed.research\";opened\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "chars\": 70;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "count\": 1;event\": \"work.feed.research\";opened\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "chars\": 592;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "count\": 1;event\": \"work.feed.research\";opened\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.live.listen\";events\": 6;needs_you\": 2;status\": \"ok\";story\": \"us-101\";v\": \"0.1.0\";",
+          "event\": \"work.live.cycle\";not_stored\": 1;sources\": 1;status\": \"failed\";stored\": 6;story\": \"us-97\";v\": \"0.1.0\";",
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"chat\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "event\": \"draft.replace\";status\": \"kept\";v\": \"0.1.0\";",
+          "count\": 1;event\": \"work.feed.research\";opened\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "chars\": 611;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.live.listen\";events\": 1;needs_you\": 1;status\": \"ok\";story\": \"us-101\";v\": \"0.1.0\";",
+          "event\": \"work.live.cycle\";not_stored\": 1;sources\": 1;status\": \"failed\";stored\": 1;story\": \"us-97\";v\": \"0.1.0\";",
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "drafts/<id3>.txt": "Thanks, I saw this. I'm looking into it and will get back to you soon.",
+          "drafts/<id4>.txt": "Thanks, I saw this. I'm looking into it and will get back to you soon.",
+          "drafts/<id5>.txt": "Review notes (a draft, not posted): @owner friendly ping, can you re-review https://github.com/example-shop/api/pull/9\nLink: https://github.com/example-shop/api/pull/9\n- https://github.com/example-shop/api/pull/9: not opened (not opened: the live cycle opens links only with live_open_links on)\n\nCheck:\n- [ ] Does the change do what its description says, and nothing else?\n- [ ] Do tests cover the change, including the error case?\n- [ ] Risks: data, security, rollout, and how to roll back.\n- [ ] Names, docs, and anything a reader would trip on.\n\nVerdict: (approve, or request changes and say why in one line)",
+          "drafts/<id6>.txt": "Review notes (a draft, not posted): @owner please review https://github.com/example-shop/api/pull/9\nLink: https://github.com/example-shop/api/pull/9\n- https://github.com/example-shop/api/pull/9: not opened (not opened: the live cycle opens links only with live_open_links on)\n\nCheck:\n- [ ] Does the change do what its description says, and nothing else?\n- [ ] Do tests cover the change, including the error case?\n- [ ] Risks: data, security, rollout, and how to roll back.\n- [ ] Names, docs, and anything a reader would trip on.\n\nVerdict: (approve, or request changes and say why in one line)",
+          "inbox/chat.json": "{\"messages\":[{\"actor\":\"other\",\"channel\":\"team-alpha\",\"from\":\"Bo Chen\",\"kind\":\"mention\",\"text\":\"@owner friendly ping, can you re-review https://github.com/example-shop/api/pull/9\",\"thread\":\"chat:r1\",\"to_me\":true,\"ts\":\"1792937999.000999\"}],\"ok\":true}",
+          "sources.yaml": "sources:\n- {name: chat, kind: chat, required: true, adapter: file, inbox: '<root>/live/data/inbox/chat.json'}\n",
+          "work/feed/events.jsonl": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:00:00Z\", \"channel\": \"dm\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"Ana Ruiz\", \"id\": \"chat:1792936800.000100\", \"importance\": \"\", \"kind\": \"dm\", \"links\": [\"https://status.example.com/budget\"], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"research\": [{\"by\": \"cycle\", \"opened\": false, \"reason\": \"not opened: the live cycle opens links only with live_open_links on\", \"url\": \"https://status.example.com/budget\"}], \"rule\": \"asked-me\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"chat:a1\", \"title\": \"Can you check the error budget before the rollout? https://status.example.com/budget\", \"to_me\": true, \"triage\": \"act\", \"url\": \"\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:01:00Z\", \"channel\": \"team-alpha\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"Bo Chen\", \"id\": \"chat:1792936860.000200\", \"importance\": \"\", \"kind\": \"mention\", \"links\": [\"https://github.com/example-shop/api/pull/9\"], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"research\": [{\"by\": \"cycle\", \"opened\": false, \"reason\": \"not opened: the live cycle opens links only with live_open_links on\", \"url\": \"https://github.com/example-shop/api/pull/9\"}], \"rule\": \"asked-me\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"chat:r1\", \"title\": \"@owner please review https://github.com/example-shop/api/pull/9\", \"to_me\": true, \"triage\": \"act\", \"url\": \"\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:02:00Z\", \"channel\": \"team-alpha\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"Cy Park\", \"id\": \"chat:1792936920.000300\", \"importance\": \"\", \"kind\": \"mail\", \"links\": [\"https://docs.google.com/document/d/abc123/edit\"], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"research\": [{\"by\": \"cycle\", \"opened\": false, \"reason\": \"careerbrew has no reader for docs.google.com links (they open a sign-in page)\", \"url\": \"https://docs.google.com/document/d/abc123/edit\"}], \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"Notes from the planning call: https://docs.google.com/document/d/abc123/edit\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:03:00Z\", \"channel\": \"team-alpha\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"Dee Moss\", \"id\": \"chat:1792936980.000400\", \"importance\": \"\", \"kind\": \"mail\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"chat:w1\", \"title\": \"What is the plan for the rollout dashboard?\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n{\"actor\": \"me\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:04:00Z\", \"channel\": \"team-alpha\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"owner\", \"id\": \"chat:1792937040.000500\", \"importance\": \"\", \"kind\": \"mail\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"own-action\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"chat:w1\", \"title\": \"Asked the data team; waiting on their numbers for the rollout dashboard\", \"to_me\": false, \"triage\": \"mine\", \"url\": \"\"}\n{\"actor\": \"bot\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:05:00Z\", \"channel\": \"team-alpha\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:1792937100.000600\", \"importance\": \"\", \"kind\": \"mail\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"bot\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"deploy bot: canary passed\", \"to_me\": false, \"triage\": \"noise\", \"url\": \"\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-25T14:19:59Z\", \"channel\": \"team-alpha\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"Bo Chen\", \"id\": \"chat:1792937999.000999\", \"importance\": \"\", \"kind\": \"mention\", \"links\": [\"https://github.com/example-shop/api/pull/9\"], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"research\": [{\"by\": \"cycle\", \"opened\": false, \"reason\": \"not opened: the live cycle opens links only with live_open_links on\", \"url\": \"https://github.com/example-shop/api/pull/9\"}], \"rule\": \"asked-me\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"chat:r1\", \"title\": \"@owner friendly ping, can you re-review https://github.com/example-shop/api/pull/9\", \"to_me\": true, \"triage\": \"act\", \"url\": \"\"}\n",
+          "work/feed/feed-cycle.json": "{\n  \"acquired\": {\n    \"chat\": \"2026-10-25T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"<id7>\",\n  \"ids\": [\n    \"chat:1792936800.000100\",\n    \"chat:1792936860.000200\",\n    \"chat:1792936920.000300\",\n    \"chat:1792936980.000400\",\n    \"chat:1792937040.000500\",\n    \"chat:1792937100.000600\",\n    \"chat:1792937999.000999\"\n  ],\n  \"stored\": [\n    \"chat\"\n  ]\n}",
+          "work/feed/originals.jsonl": "{\"at\": \"2026-10-25T14:00:00Z\", \"id\": \"chat:1792936800.000100\", \"origin\": \"user\", \"original\": {\"actor\": \"other\", \"channel\": \"dm\", \"from\": \"Ana Ruiz\", \"kind\": \"dm\", \"text\": \"Can you check the error budget before the rollout? https://status.example.com/budget\\nLISTENZEBRA notes are in the thread\", \"thread\": \"chat:a1\", \"to_me\": true, \"ts\": \"1792936800.000100\"}, \"text\": \"Can you check the error budget before the rollout? https://status.example.com/budget\\nLISTENZEBRA notes are in the thread\"}\n{\"at\": \"2026-10-25T14:01:00Z\", \"id\": \"chat:1792936860.000200\", \"origin\": \"user\", \"original\": {\"actor\": \"other\", \"channel\": \"team-alpha\", \"from\": \"Bo Chen\", \"kind\": \"mention\", \"text\": \"@owner please review https://github.com/example-shop/api/pull/9\", \"thread\": \"chat:r1\", \"to_me\": true, \"ts\": \"1792936860.000200\"}, \"text\": \"@owner please review https://github.com/example-shop/api/pull/9\"}\n{\"at\": \"2026-10-25T14:02:00Z\", \"id\": \"chat:1792936920.000300\", \"origin\": \"user\", \"original\": {\"actor\": \"other\", \"channel\": \"team-alpha\", \"from\": \"Cy Park\", \"text\": \"Notes from the planning call: https://docs.google.com/document/d/abc123/edit\", \"ts\": \"1792936920.000300\"}, \"text\": \"Notes from the planning call: https://docs.google.com/document/d/abc123/edit\"}\n{\"at\": \"2026-10-25T14:03:00Z\", \"id\": \"chat:1792936980.000400\", \"origin\": \"user\", \"original\": {\"actor\": \"other\", \"channel\": \"team-alpha\", \"from\": \"Dee Moss\", \"text\": \"What is the plan for the rollout dashboard?\", \"thread\": \"chat:w1\", \"ts\": \"1792936980.000400\"}, \"text\": \"What is the plan for the rollout dashboard?\"}\n{\"at\": \"2026-10-25T14:04:00Z\", \"id\": \"chat:1792937040.000500\", \"origin\": \"user\", \"original\": {\"actor\": \"me\", \"channel\": \"team-alpha\", \"from\": \"owner\", \"text\": \"Asked the data team; waiting on their numbers for the rollout dashboard\", \"thread\": \"chat:w1\", \"ts\": \"1792937040.000500\"}, \"text\": \"Asked the data team; waiting on their numbers for the rollout dashboard\"}\n{\"at\": \"2026-10-25T14:05:00Z\", \"id\": \"chat:1792937100.000600\", \"origin\": \"user\", \"original\": {\"actor\": \"bot\", \"channel\": \"team-alpha\", \"text\": \"deploy bot: canary passed\", \"ts\": \"1792937100.000600\"}, \"text\": \"deploy bot: canary passed\"}\n{\"at\": \"2026-10-25T14:19:59Z\", \"id\": \"chat:1792937999.000999\", \"origin\": \"user\", \"original\": {\"actor\": \"other\", \"channel\": \"team-alpha\", \"from\": \"Bo Chen\", \"kind\": \"mention\", \"text\": \"@owner friendly ping, can you re-review https://github.com/example-shop/api/pull/9\", \"thread\": \"chat:r1\", \"to_me\": true, \"ts\": \"1792937999.000999\"}, \"text\": \"@owner friendly ping, can you re-review https://github.com/example-shop/api/pull/9\"}\n",
+          "work/live-sources.yaml": "sources:\n- name: chat\n  kind: chat\n  required: true\n  adapter: file\n  inbox: <root>/live/data/inbox/chat.json\n  connector: ''\n  pull: {}\n",
+          "work/live/cycles.jsonl": "{\"actions\": [\"pull chat again, then run: careerbrew work live cycle\", \"2 reply draft(s) and 1 review note(s) saved, never sent: read each in your terminal (careerbrew draft show <target>), rewrite it (careerbrew draft replace <target> --file <file>), then send it yourself\", \"1 new review session(s): start a fresh reviewer for each (skill live-feed, Review sessions); it writes the review to a file and saves a reply draft, and must never post or send\", \"answer 2 open ask(s): careerbrew work feed show --open --show (to your terminal)\", \"research 3 link(s): careerbrew work feed links --pending\"], \"at\": \"2026-10-25T16:00:00+00:00\", \"counts\": {\"answer\": 2, \"done\": 0, \"evidence\": 0, \"log\": 1, \"personal\": 0, \"read\": 2, \"skip\": 1}, \"degraded\": [], \"followups\": [{\"actions\": [\"reply draft saved: chat:a1\", \"1 link(s): 0 summarized, 1 with a reason\"], \"class\": \"needs you\", \"id\": \"chat:1792936800.000100\", \"project\": null, \"source\": \"chat\", \"verdict\": \"answer\"}, {\"actions\": [\"reply draft saved: chat:r1\", \"1 link(s): 0 summarized, 1 with a reason\", \"review notes drafted: review:<id0>\", \"review session opened: review-session:<id1>\"], \"class\": \"needs you\", \"id\": \"chat:1792936860.000200\", \"project\": null, \"source\": \"chat\", \"verdict\": \"answer\"}, {\"actions\": [\"1 link(s): 0 summarized, 1 with a reason\"], \"class\": \"worth knowing\", \"id\": \"chat:1792936920.000300\", \"project\": null, \"source\": \"chat\", \"verdict\": \"read\"}, {\"actions\": [\"nothing to do: noted\"], \"class\": \"worth knowing\", \"id\": \"chat:1792936980.000400\", \"project\": null, \"source\": \"chat\", \"verdict\": \"read\"}, {\"actions\": [\"nothing to do: noted\"], \"class\": \"worth knowing\", \"id\": \"chat:1792937040.000500\", \"project\": null, \"source\": \"chat\", \"verdict\": \"log\"}, {\"actions\": [\"nothing: noise\"], \"class\": \"noise\", \"id\": \"chat:1792937100.000600\", \"project\": null, \"source\": \"chat\", \"verdict\": \"skip\"}], \"goals\": [], \"n\": 1, \"not_stored\": [\"chat\"], \"review_sessions\": 1, \"sources\": {\"chat\": {\"acquired_at\": \"\", \"age_seconds\": <f>, \"checked_at\": \"2026-10-25T16:00:00+00:00\", \"cursor\": \"2026-10-25T14:05:00Z\", \"error\": \"\", \"health\": \"unknown\", \"items\": 6, \"max_age_minutes\": 15, \"new\": 6, \"pulled\": true, \"skipped\": 0, \"source_identity\": \"<id8>\", \"stored\": true, \"unchanged\": false, \"updated\": 0, \"validated_at\": \"2026-10-25T16:00:00+00:00\"}}, \"status\": \"failed\", \"verdicts\": {\"chat:1792936800.000100\": \"answer\", \"chat:1792936860.000200\": \"answer\", \"chat:1792936920.000300\": \"read\", \"chat:1792936980.000400\": \"read\", \"chat:1792937040.000500\": \"log\", \"chat:1792937100.000600\": \"skip\"}}\n{\"actions\": [\"pull chat again, then run: careerbrew work live cycle\", \"0 reply draft(s) and 1 review note(s) saved, never sent: read each in your terminal (careerbrew draft show <target>), rewrite it (careerbrew draft replace <target> --file <file>), then send it yourself\", \"answer 1 open ask(s): careerbrew work feed show --open --show (to your terminal)\", \"research 1 link(s): careerbrew work feed links --pending\"], \"at\": \"2026-10-25T16:00:00+00:00\", \"counts\": {\"answer\": 1, \"done\": 0, \"evidence\": 0, \"log\": 0, \"personal\": 0, \"read\": 0, \"skip\": 0}, \"degraded\": [], \"followups\": [{\"actions\": [\"draft kept: chat:r1 already has one\", \"1 link(s): 0 summarized, 1 with a reason\", \"review notes drafted: review:<id2>\", \"review session kept: one is already open for this request\"], \"class\": \"needs you\", \"id\": \"chat:1792937999.000999\", \"project\": null, \"source\": \"chat\", \"verdict\": \"answer\"}], \"goals\": [], \"n\": 2, \"not_stored\": [\"chat\"], \"review_sessions\": 0, \"sources\": {\"chat\": {\"acquired_at\": \"\", \"age_seconds\": <f>, \"checked_at\": \"2026-10-25T16:00:00+00:00\", \"cursor\": \"2026-10-25T14:19:59Z\", \"error\": \"\", \"health\": \"unknown\", \"items\": 1, \"max_age_minutes\": 15, \"new\": 1, \"pulled\": true, \"skipped\": 0, \"source_identity\": \"<id8>\", \"stored\": true, \"unchanged\": false, \"updated\": 0, \"validated_at\": \"2026-10-25T16:00:00+00:00\"}}, \"status\": \"failed\", \"verdicts\": {\"chat:1792937999.000999\": \"answer\"}}\n",
+          "work/live/review-sessions.json": "{\n  \"review-session:<id1>\": {\n    \"event\": \"chat:1792936860.000200\",\n    \"opened\": \"2026-10-25T16:00:00+00:00\",\n    \"status\": \"requested\",\n    \"url\": \"https://github.com/example-shop/api/pull/9\"\n  }\n}",
+          "work/live/state.json": "{\n  \"attached\": {},\n  \"checked_at\": \"2026-10-25T16:00:00+00:00\",\n  \"cursors\": {\n    \"chat\": \"2026-10-25T14:19:59Z\"\n  },\n  \"cycles\": 2,\n  \"followed\": [\n    \"chat:1792936800.000100\",\n    \"chat:1792936860.000200\",\n    \"chat:1792936920.000300\",\n    \"chat:1792936980.000400\",\n    \"chat:1792937040.000500\",\n    \"chat:1792937100.000600\",\n    \"chat:1792937999.000999\"\n  ],\n  \"last\": {\n    \"at\": \"2026-10-25T16:00:00+00:00\",\n    \"counts\": {\n      \"answer\": 1,\n      \"done\": 0,\n      \"evidence\": 0,\n      \"log\": 0,\n      \"personal\": 0,\n      \"read\": 0,\n      \"skip\": 0\n    },\n    \"n\": 2,\n    \"not_stored\": [\n      \"chat\"\n    ],\n    \"status\": \"failed\"\n  },\n  \"running\": true,\n  \"seen\": {\n    \"chat\": {\n      \"fingerprint\": \"<id9>\",\n      \"identity\": \"<id8>\"\n    }\n  },\n  \"started_at\": \"2026-10-25T16:00:00Z\",\n  \"validated\": {}\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "live feed running: 1 source(s), 1 required; each cycle: careerbrew work live cycle\n  chat       chat     required  inbox <root>/live/data/inbox/chat.json; since the start  (user)\n"
+          },
+          {
+            "code": 1,
+            "out": "cycle 1 failed: 6 event(s) stored; verdicts: answer=2, read=2, skip=1, log=1\n  chat       6 item(s), 6 new, 0 updated, 0 skipped; unknown\n  event 1   needs you     answer   chat: reply draft saved: chat:a1; 1 link(s): 0 summarized, 1 with a reason\n  event 2   needs you     answer   chat: reply draft saved: chat:r1; 1 link(s): 0 summarized, 1 with a reason; review notes drafted: review:<id0>; review session opened: review-session:<id1>\n  event 3   worth knowing read     chat: 1 link(s): 0 summarized, 1 with a reason\n  event 4   worth knowing read     chat: nothing to do: noted\n  event 5   worth knowing log      chat: nothing to do: noted\n  event 6   noise         skip     chat: nothing: noise\n  standup: skipped, no rows\nnot_stored  chat: a required source is not healthy; the cycle failed\nnext 1. pull chat again, then run: careerbrew work live cycle\nnext 2. 2 reply draft(s) and 1 review note(s) saved, never sent: read each in your terminal (careerbrew draft show <target>), rewrite it (careerbrew draft replace <target> --file <file>), then send it yourself\nnext 3. 1 new review session(s): start a fresh reviewer for each (skill live-feed, Review sessions); it writes the review to a file and saves a reply draft, and must never post or send\nnext 4. answer 2 open ask(s): careerbrew work feed show --open --show (to your terminal)\nnext 5. research 3 link(s): careerbrew work feed links --pending\n"
+          },
+          {
+            "code": 1,
+            "out": "cycle 2 failed: 1 event(s) stored; verdicts: answer=1\n  chat       1 item(s), 1 new, 0 updated, 0 skipped; unknown\n  event 1   needs you     answer   chat: draft kept: chat:r1 already has one; 1 link(s): 0 summarized, 1 with a reason; review notes drafted: review:<id2>; review session kept: one is already open for this request\n  standup: skipped, no rows\nnot_stored  chat: a required source is not healthy; the cycle failed\nnext 1. pull chat again, then run: careerbrew work live cycle\nnext 2. 0 reply draft(s) and 1 review note(s) saved, never sent: read each in your terminal (careerbrew draft show <target>), rewrite it (careerbrew draft replace <target> --file <file>), then send it yourself\nnext 3. answer 1 open ask(s): careerbrew work feed show --open --show (to your terminal)\nnext 4. research 1 link(s): careerbrew work feed links --pending\n"
+          }
+        ]
+      },
+      "start": "4d7fad2671e7364e4c6fabadd8003a42fd53636bc2e3d0b87dadcb568281a215"
+    },
+    "flow/47-handoff": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"handoff\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"open\";error\": \"cap\";event\": \"work.session\";live\": 2;status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"end\";ended\": 1;event\": \"work.session\";missing\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/handoff-2026-10-20.json": "{\n  \"day\": \"2026-10-20\",\n  \"items\": [\n    {\n      \"id\": \"h-34705674\",\n      \"section\": \"projects\",\n      \"text\": \"proj01: Done; next: review\"\n    }\n  ]\n}",
+          "day/loops.json": "{\n  \"inputs\": {},\n  \"loops\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"s1\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id0>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"2026-10-20T09:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"s2\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id1>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"s3\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id2>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    }\n  ],\n  \"passes\": []\n}",
+          "settings.yaml": "work_session_cap: 2\n",
+          "work/projects.yaml": "projects:\n  proj01:\n    incarnation_id: <id3>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj02:\n    incarnation_id: <id4>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj03:\n    incarnation_id: <id5>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+          "work/sessions.json": "{\n  \"claims\": [],\n  \"quiet_receipts\": {},\n  \"sessions\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"2026-10-20T09:00:00+00:00\",\n      \"handoff\": \"Done; next: review\",\n      \"handoff_at\": \"2026-10-20T09:00:00.000000+00:00\",\n      \"handoff_id\": \"h-34705674\",\n      \"handoff_link\": \"\",\n      \"id\": \"s1\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj01\",\n      \"project_incarnation\": \"<id3>\",\n      \"record_id\": \"<id0>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"s2\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj02\",\n      \"project_incarnation\": \"<id4>\",\n      \"record_id\": \"<id1>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"s3\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj03\",\n      \"project_incarnation\": \"<id5>\",\n      \"record_id\": \"<id2>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    }\n  ]\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project proj01 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj02 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj03 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "work_session_cap = 2 (saved to settings.yaml)\n"
+          },
+          {
+            "code": 0,
+            "out": "session s1 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session s2 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session s1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end s1\n"
+          },
+          {
+            "code": 2,
+            "out": "error: 2 of 2 sessions are live (work_session_cap): end one first (careerbrew work session handoff <id> \"<text>\", then careerbrew work session end <id>), or raise the cap: careerbrew config set work_session_cap <n> (breaks US-107)\n"
+          },
+          {
+            "code": 0,
+            "out": "  live   s2  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   s1  no event yet, 0 claim(s), 0 open question(s), handoff written\nsessions: 2 of 2 live\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          },
+          {
+            "code": 0,
+            "out": "  ended s1: archived with its handoff, claims released\nsessions: 1 ended, 0 still open without a current handoff\n"
+          },
+          {
+            "code": 0,
+            "out": "session s3 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          }
+        ]
+      },
+      "start": "cade2daed19cb37ce7f4d6d6b7b9c8dd0dee34c3d4d1bcc8fe01d33f406cf0a8"
+    },
+    "flow/47-held": {
+      "answer": {
+        "events": [],
+        "files": {},
+        "said": [
+          {
+            "code": 0,
+            "sessions": {
+              "ended": [],
+              "stale": [
+                "held"
+              ]
+            }
+          },
+          {
+            "code": 0,
+            "out": "  stale  held  no event yet, 1 claim(s), 0 open question(s), handoff written\nsessions: 0 of 3 live, 1 left from an earlier day\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          }
+        ]
+      },
+      "start": "9994b80ae50ff9f93d274e6d141546c3adf632913249fded3aa1769a9cdbfe93"
+    },
+    "flow/47-range": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "settings.yaml": "work_session_cap: 20\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "work_session_cap = 20 (saved to settings.yaml)\n"
+          },
+          {
+            "code": 0,
+            "out": "work_session_cap   20                       settings.yaml  most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"
+          },
+          {
+            "code": 2,
+            "out": "error: work_session_cap: use a whole number from 1 to 20\n"
+          },
+          {
+            "code": 2,
+            "out": "error: work_session_cap: use a whole number from 1 to 20\n"
+          }
+        ]
+      },
+      "start": "aa0524b047fead1cc646d8ce753433dc929fa72338283e227472a8aeac544b94"
+    },
+    "flow/47-running": {
+      "answer": {
+        "events": [],
+        "files": {
+          "work/agents/events.jsonl": "{\"agent\": \"agent-x\", \"at\": \"2026-10-29T06:00:00+00:00\", \"project\": \"\", \"run\": \"quiet-run\", \"status\": \"running\", \"title\": \"quiet by now\", \"url\": \"\"}\n{\"agent\": \"agent-x\", \"at\": \"2026-10-29T06:00:00+00:00\", \"project\": \"\", \"run\": \"done-run\", \"status\": \"done\", \"title\": \"finished\", \"url\": \"\"}\n{\"agent\": \"agent-x\", \"at\": \"2026-10-29T09:00:00+00:00\", \"project\": \"\", \"run\": \"night-run\", \"status\": \"running\", \"title\": \"still working\", \"url\": \"\"}\n",
+          "work/projects.yaml": "projects:\n  proj01:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj02:\n    incarnation_id: <id1>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj03:\n    incarnation_id: <id2>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj04:\n    incarnation_id: <id3>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+          "work/sessions.json": "{\n  \"claims\": [],\n  \"quiet_receipts\": {},\n  \"sessions\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"Done; next: review\",\n      \"handoff_at\": \"2026-10-20T09:00:00.000000+00:00\",\n      \"handoff_id\": \"h-34705674\",\n      \"handoff_link\": \"\",\n      \"id\": \"night-run\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj01\",\n      \"project_incarnation\": \"<id0>\",\n      \"record_id\": \"<id4>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"Done; next: review\",\n      \"handoff_at\": \"2026-10-20T09:00:00.000000+00:00\",\n      \"handoff_id\": \"h-<id5>\",\n      \"handoff_link\": \"\",\n      \"id\": \"quiet-run\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj02\",\n      \"project_incarnation\": \"<id1>\",\n      \"record_id\": \"<id6>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    }\n  ]\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project proj01 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj02 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj03 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj04 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "work_session_cap = 20 (saved to settings.yaml)\n"
+          },
+          {
+            "code": 0,
+            "out": "session night-run opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session quiet-run opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session done-run opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session idle opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session night-run (Project sessions in careerbrew day handoff show); end it: careerbrew work session end night-run\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session quiet-run (Project sessions in careerbrew day handoff show); end it: careerbrew work session end quiet-run\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session done-run (Project sessions in careerbrew day handoff show); end it: careerbrew work session end done-run\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session idle (Project sessions in careerbrew day handoff show); end it: careerbrew work session end idle\n"
+          },
+          {
+            "code": 0,
+            "out": "event stored: agent-x running (run quiet-run); Agent activity on Work shows it within seconds\n"
+          },
+          {
+            "code": 0,
+            "out": "event stored: agent-x done (run done-run); Agent activity on Work shows it within seconds\n"
+          },
+          {
+            "code": 0,
+            "out": "event stored: agent-x running (run night-run); Agent activity on Work shows it within seconds\n"
+          },
+          {
+            "code": 0,
+            "sessions": {
+              "ended": [
+                "done-run",
+                "idle"
+              ],
+              "stale": [
+                "night-run",
+                "quiet-run"
+              ]
+            }
+          },
+          {
+            "code": 0,
+            "out": "  stale  quiet-run  last event quiet at 06:00, 0 claim(s), 0 open question(s), handoff written\n  stale  night-run  last event running at 09:00, 0 claim(s), 0 open question(s), handoff written\nsessions: 0 of 20 live, 2 left from an earlier day\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          }
+        ]
+      },
+      "start": "e7817858b61d35415e526191c50b3b1fa4581f0d5153a0996fddefc8d5d93535"
+    },
+    "flow/47-stored-20": {
+      "answer": {
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "work_session_cap   20                       settings.yaml  most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"
+          }
+        ]
+      },
+      "start": "f0d325226dadffb89dbca52f551914616bbe1fdb7c87bca37632d35941195cc9"
+    },
+    "flow/47-stored-99": {
+      "answer": {
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": ""
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "work_session_cap   99                       settings.yaml  most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274) (stored value 99 is outside 1 to 20: run `careerbrew config set work_session_cap <n>`)"
+          }
+        ]
+      },
+      "start": "c5af758f349b6c02ffa6ea672aad13d95e73e3d0c1ddbec871dba5066eb76f1b"
+    },
+    "flow/47-sweep": {
+      "answer": {
+        "events": [],
+        "files": {
+          "work/projects.yaml": "projects:\n  proj01:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj02:\n    incarnation_id: <id1>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj03:\n    incarnation_id: <id2>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj04:\n    incarnation_id: <id3>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+          "work/sessions.json": "{\n  \"claims\": [],\n  \"quiet_receipts\": {},\n  \"sessions\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"old-open\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj02\",\n      \"project_incarnation\": \"<id1>\",\n      \"record_id\": \"<id4>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-29\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"today-1\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj03\",\n      \"project_incarnation\": \"<id2>\",\n      \"record_id\": \"<id5>\",\n      \"started\": \"2026-10-29T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-29\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"today-2\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj04\",\n      \"project_incarnation\": \"<id3>\",\n      \"record_id\": \"<id6>\",\n      \"started\": \"2026-10-29T09:00:00+00:00\"\n    }\n  ]\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project proj01 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj02 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj03 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj04 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "work_session_cap = 2 (saved to settings.yaml)\n"
+          },
+          {
+            "code": 0,
+            "out": "session old-done opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session old-open opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session old-done (Project sessions in careerbrew day handoff show); end it: careerbrew work session end old-done\n"
+          },
+          {
+            "code": 0,
+            "out": "session today-1 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "sessions": {
+              "ended": [
+                "old-done"
+              ],
+              "stale": [
+                "old-open"
+              ]
+            }
+          },
+          {
+            "code": 0,
+            "out": "  live   today-1  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  stale  old-open  no event yet, 0 claim(s), 0 open question(s), handoff not yet\nsessions: 1 of 2 live, 1 left from an earlier day\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          },
+          {
+            "code": 0,
+            "out": "session today-2 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "sessions": {
+              "ended": [],
+              "stale": [
+                "old-open"
+              ]
+            }
+          }
+        ]
+      },
+      "start": "305b0cee9e14812da56827334484fafbeb4ef9a87bd44038393e4e0776d24146"
+    },
+    "flow/47-thirteen": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.loop\";kind_owned\": false;status\": \"added\";v\": \"0.1.0\";",
+          "action\": \"open\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/loops.json": "{\n  \"inputs\": {},\n  \"loops\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-1\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id0>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-2\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id1>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-3\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id2>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-4\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id3>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-5\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id4>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-6\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id5>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-7\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id6>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-8\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id7>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-9\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id8>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-10\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id9>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-11\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id10>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-12\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id11>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"id\": \"sess-13\",\n      \"kind\": \"session\",\n      \"session_record\": \"<id12>\",\n      \"started\": \"2026-10-20T09:00+00:00\",\n      \"step\": \"\",\n      \"stopped\": \"\"\n    }\n  ],\n  \"passes\": []\n}",
+          "settings.yaml": "work_session_cap: 20\n",
+          "work/projects.yaml": "projects:\n  proj01:\n    incarnation_id: <id13>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj02:\n    incarnation_id: <id14>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj03:\n    incarnation_id: <id15>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj04:\n    incarnation_id: <id16>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj05:\n    incarnation_id: <id17>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj06:\n    incarnation_id: <id18>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj07:\n    incarnation_id: <id19>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj08:\n    incarnation_id: <id20>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj09:\n    incarnation_id: <id21>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj10:\n    incarnation_id: <id22>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj11:\n    incarnation_id: <id23>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj12:\n    incarnation_id: <id24>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  proj13:\n    incarnation_id: <id25>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+          "work/sessions.json": "{\n  \"claims\": [],\n  \"quiet_receipts\": {},\n  \"sessions\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-1\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj01\",\n      \"project_incarnation\": \"<id13>\",\n      \"record_id\": \"<id0>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-2\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj02\",\n      \"project_incarnation\": \"<id14>\",\n      \"record_id\": \"<id1>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-3\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj03\",\n      \"project_incarnation\": \"<id15>\",\n      \"record_id\": \"<id2>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-4\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj04\",\n      \"project_incarnation\": \"<id16>\",\n      \"record_id\": \"<id3>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-5\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj05\",\n      \"project_incarnation\": \"<id17>\",\n      \"record_id\": \"<id4>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-6\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj06\",\n      \"project_incarnation\": \"<id18>\",\n      \"record_id\": \"<id5>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-7\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj07\",\n      \"project_incarnation\": \"<id19>\",\n      \"record_id\": \"<id6>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-8\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj08\",\n      \"project_incarnation\": \"<id20>\",\n      \"record_id\": \"<id7>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-9\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj09\",\n      \"project_incarnation\": \"<id21>\",\n      \"record_id\": \"<id8>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-10\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj10\",\n      \"project_incarnation\": \"<id22>\",\n      \"record_id\": \"<id9>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-11\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj11\",\n      \"project_incarnation\": \"<id23>\",\n      \"record_id\": \"<id10>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-12\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj12\",\n      \"project_incarnation\": \"<id24>\",\n      \"record_id\": \"<id11>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-13\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj13\",\n      \"project_incarnation\": \"<id25>\",\n      \"record_id\": \"<id12>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    }\n  ]\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project proj01 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj02 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj03 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj04 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj05 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj06 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj07 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj08 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj09 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj10 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj11 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj12 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "project proj13 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "work_session_cap = 20 (saved to settings.yaml)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-1 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-2 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-3 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-4 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-5 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-6 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-7 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-8 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-9 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-10 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-11 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-12 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "session sess-13 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "  live   sess-13  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-12  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-11  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-10  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-9  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-8  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-7  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-6  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-5  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-4  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-3  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-2  no event yet, 0 claim(s), 0 open question(s), handoff not yet\n  live   sess-1  no event yet, 0 claim(s), 0 open question(s), handoff not yet\nsessions: 13 of 20 live\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          }
+        ]
+      },
+      "start": "4071a1a255177778e8ed402b68c09c54f25d8d7e962c39c9ca97c40b0659eb76"
+    },
+    "flow/47-today": {
+      "answer": {
+        "events": [],
+        "files": {
+          "work/projects.yaml": "projects:\n  proj01:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+          "work/sessions.json": "{\n  \"claims\": [],\n  \"quiet_receipts\": {},\n  \"sessions\": [\n    {\n      \"day\": \"2026-10-20\",\n      \"ended\": \"\",\n      \"handoff\": \"Done; next: review\",\n      \"handoff_at\": \"2026-10-20T09:00:00.000000+00:00\",\n      \"handoff_id\": \"h-34705674\",\n      \"handoff_link\": \"\",\n      \"id\": \"s1\",\n      \"opening_brief\": \"\",\n      \"project\": \"proj01\",\n      \"project_incarnation\": \"<id0>\",\n      \"record_id\": \"<id1>\",\n      \"started\": \"2026-10-20T09:00:00+00:00\"\n    }\n  ]\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project proj01 added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "session s1 opened and recorded as a session loop; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"
+          },
+          {
+            "code": 0,
+            "out": "handoff written for session s1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end s1\n"
+          },
+          {
+            "code": 0,
+            "sessions": null
+          },
+          {
+            "code": 0,
+            "out": "  live   s1  no event yet, 0 claim(s), 0 open question(s), handoff written\nsessions: 1 of 3 live\nprojects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+          }
+        ]
+      },
+      "start": "79362ae8bc14f5b2ddb4a449d62ecf7328e6a318eb1168539900f26d31e907bc"
+    },
+    "flow/70-absorb": {
+      "answer": {
+        "events": [],
+        "files": {
+          ".plaintext": "",
+          "checkup.json": "{\n  \"at\": \"2026-10-20T09:00:00+00:00\",\n  \"coverage\": 0.0\n}",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH\n      checked_at: null\n      status: ''\n      reference: false\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed url https://outlook.office.com/mail/inbox/id/AAQkSYNTH into billing\nnote: kept as a reference (careerbrew has no reader for outlook.office.com links (they open a sign-in page)): careerbrew never reads it and it never goes stale\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  ref    url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n         reference, never stale: careerbrew has no reader for outlook.office.com links (they open a sign-in page) (track it: careerbrew work project reference billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH --off)\n"
+          },
+          {
+            "code": 1,
+            "rows": [
+              [
+                "done",
+                "project sources fresh (0 stale)"
+              ]
+            ]
+          },
+          {
+            "code": 0,
+            "out": "billing: https://outlook.office.com/mail/inbox/id/AAQkSYNTH is tracked again: it goes stale after the project's limit (read it, then careerbrew work project check billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH)\n"
+          },
+          {
+            "code": 1,
+            "rows": [
+              [
+                "blockers",
+                "project sources fresh (1 stale; stalest: billing url https://outlook.office.com/mail/inbox/id/AAQkSYNTH; refreshed 0, proposed 0 new source(s))"
+              ]
+            ]
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n         why stale: reading business data is off here (run checkup in your terminal)\n"
+          }
+        ]
+      },
+      "start": "bde60e3635bd06d4080cac138ac7eda7d7b8b59c14157928df98c7506c6f959e"
+    },
+    "flow/70-import": {
+      "answer": {
+        "events": [],
+        "files": {
+          ".plaintext": "",
+          "checkup.json": "{\n  \"at\": \"2026-10-20T09:00:00+00:00\",\n  \"coverage\": 0.0\n}",
+          "work/projects.yaml": "projects:\n  goal-1:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=01\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001001\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-2:\n    incarnation_id: <id1>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=02\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH2\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001002\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-3:\n    incarnation_id: <id2>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-3\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=03\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH3\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001003\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-4:\n    incarnation_id: <id3>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-4\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=04\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH4\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001004\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-5:\n    incarnation_id: <id4>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-5\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=05\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH5\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001005\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-6:\n    incarnation_id: <id5>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-6\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=06\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH6\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001006\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-7:\n    incarnation_id: <id6>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-7\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=07\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH7\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001007\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-8:\n    incarnation_id: <id7>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-8\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=08\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH8\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001008\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-9:\n    incarnation_id: <id8>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-9\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=09\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH9\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p16970000000001009\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-10:\n    incarnation_id: <id9>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-10\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=010\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH10\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p169700000000010010\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-11:\n    incarnation_id: <id10>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-11\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=011\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH11\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p169700000000010011\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-12:\n    incarnation_id: <id11>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-12\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=012\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH12\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p169700000000010012\n      checked_at: null\n      status: ''\n    tasks: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "12 row(s): 12 added, 0 updated, 0 unchanged, 48 tracker source(s) added\n  added: goal-1, goal-2, goal-3, goal-4, goal-5, goal-6, goal-7, goal-8, goal-9, goal-10, goal-11, goal-12\nsee them: careerbrew work project list, or the Work view\n"
+          },
+          {
+            "code": 0,
+            "out": "goal-1                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-10                  sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-11                  sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-12                  sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-2                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-3                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-4                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-5                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-6                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-7                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-8                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-9                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\n"
+          },
+          {
+            "code": 1,
+            "rows": [
+              [
+                "blockers",
+                "project sources fresh (12 stale; stalest: goal-1 tracker PROJ-1; refreshed 0, proposed 0 new source(s))"
+              ]
+            ]
+          },
+          {
+            "code": 0,
+            "out": "goal-1: stale after 7d\n  STALE  tracker  PROJ-1  never checked  read by careerbrew\n         why stale: reading business data is off here (run checkup in your terminal)\n  ref    tracker  https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=01  never checked  read by you\n         reference, never stale: careerbrew has no reader for docs.google.com links (they open a sign-in page) (track it: careerbrew work project reference goal-1 https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=01 --off)\n  ref    tracker  https://outlook.office.com/mail/inbox/id/AAQkSYNTH1  never checked  read by you\n         reference, never stale: careerbrew has no reader for outlook.office.com links (they open a sign-in page) (track it: careerbrew work project reference goal-1 https://outlook.office.com/mail/inbox/id/AAQkSYNTH1 --off)\n  ref    tracker  https://example.slack.com/archives/C0SYNTH/p16970000000001001  never checked  read by you\n         reference, never stale: careerbrew has no reader for example.slack.com links (they open a sign-in page) (track it: careerbrew work project reference goal-1 https://example.slack.com/archives/C0SYNTH/p16970000000001001 --off)\n"
+          }
+        ]
+      },
+      "start": "1de278e635626ee6b959cb0053fb07bc9fe4872c3f593e3bb36e47709c4be656"
+    },
+    "flow/70-mark": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n      reference: false\n    - kind: url\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH\n      checked_at: null\n      status: ''\n      reference: false\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: tracker PROJ-1\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://outlook.office.com/mail/inbox/id/AAQkSYNTH\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: PROJ-1 is a reference now: careerbrew never reads it and it never goes stale\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  ref    tracker  PROJ-1  never checked  read by careerbrew\n         reference, never stale: marked as a reference (track it: careerbrew work project reference billing PROJ-1 --off)\n  ref    url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n         reference, never stale: careerbrew has no reader for outlook.office.com links (they open a sign-in page) (track it: careerbrew work project reference billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH --off)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: https://outlook.office.com/mail/inbox/id/AAQkSYNTH is tracked again: it goes stale after the project's limit (read it, then careerbrew work project check billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n  ref    tracker  PROJ-1  never checked  read by careerbrew\n         reference, never stale: marked as a reference (track it: careerbrew work project reference billing PROJ-1 --off)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: PROJ-1 is tracked again: it goes stale after the project's limit (read it, then careerbrew work project check billing PROJ-1)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  tracker  PROJ-1  never checked  read by careerbrew\n  STALE  url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n"
+          },
+          {
+            "code": 2,
+            "out": "error: billing has no source nope (see `careerbrew work project show billing`)\n"
+          }
+        ]
+      },
+      "start": "3b552fd670d0bc43e782a736a729335fe047fd7b0a40775a494264040a664b78"
+    },
+    "flow/70-show": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/log-2026-10-20.md": "# Work log 2026-10-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-21\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n\n## Housekeeping\n\n- billing: tracker PROJ-1 not read for ever\n- billing: url https://example.com/post not read for ever\n",
+          "day/plan-2026-10-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: url\n      ref: https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=0\n      checked_at: null\n      status: ''\n    - kind: url\n      ref: https://outlook.office.com/mail/inbox/id/AAQkSYNTH\n      checked_at: null\n      status: ''\n    - kind: url\n      ref: https://example.slack.com/archives/C0SYNTH/p1697000000000100\n      checked_at: null\n      status: ''\n    - kind: url\n      ref: https://example.com/post\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: tracker PROJ-1\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=0\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://outlook.office.com/mail/inbox/id/AAQkSYNTH\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://example.slack.com/archives/C0SYNTH/p1697000000000100\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: url https://example.com/post\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  tracker  PROJ-1  never checked  read by careerbrew\n  STALE  url      https://example.com/post  never checked  read by careerbrew\n  ref    url      https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=0  never checked  read by you\n         reference, never stale: careerbrew has no reader for docs.google.com links (they open a sign-in page) (track it: careerbrew work project reference billing https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=0 --off)\n  ref    url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n         reference, never stale: careerbrew has no reader for outlook.office.com links (they open a sign-in page) (track it: careerbrew work project reference billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH --off)\n  ref    url      https://example.slack.com/archives/C0SYNTH/p1697000000000100  never checked  read by you\n         reference, never stale: careerbrew has no reader for example.slack.com links (they open a sign-in page) (track it: careerbrew work project reference billing https://example.slack.com/archives/C0SYNTH/p1697000000000100 --off)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing                  sources 5  stale 2  references 3  oldest check never  active  2026-10-01\n"
+          },
+          {
+            "code": 0,
+            "out": "log for 2026-10-20: 0 done, 0 planned for 2026-10-21, 0 blocker(s), 0 question(s)\n"
+          }
+        ]
+      },
+      "start": "e8260ece4ce016afe9c94be8ea9cd3359f144c8bda52aa904ae7ade62ccf75f1"
+    },
+    "flow/71-absent": {
+      "answer": {
+        "events": [
+          "command\": \"day.suggest\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id0>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal goal-<id0>        goal  (accept or dismiss)\n"
+          }
+        ]
+      },
+      "start": "fdb37f1cf9935bdcd1ef67395d168e5707c7de8d63ee9c808be5fe60cfa34aa3"
+    },
+    "flow/71-accept": {
+      "answer": {
+        "events": [
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"accept\": \"Plans time to review it before Friday\",\n        \"link\": \"\",\n        \"plugin\": \"acme\",\n        \"ref\": \"doc-7\",\n        \"task\": \"Review the synthetic roadmap doc\",\n        \"what\": \"Review the synthetic roadmap doc\"\n      },\n      \"decided_at\": \"2026-10-20T09:00:00+00:00\",\n      \"id\": \"plugin-<id0>\",\n      \"kind\": \"plugin\",\n      \"origin\": \"plugin:acme\",\n      \"status\": \"accepted\",\n      \"text\": \"Review the synthetic roadmap doc (suggested by plugin acme)\",\n      \"type\": \"proposal\",\n      \"why\": \"the roadmap doc changed and names you as a reviewer\"\n    },\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id1>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"proposal\",\n        \"task\": \"t001\"\n      },\n      \"id\": \"competency-<id2>\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t001 (Review the synthetic roadmap doc) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    }\n  ]\n}",
+          "day/suggestions.jsonl": "{\"accept\": \"Plans time to review it before Friday\", \"at\": \"2026-10-20T09:00:00+00:00\", \"link\": \"\", \"origin\": \"plugin:acme\", \"plugin\": \"acme\", \"ref\": \"doc-7\", \"task\": \"Review the synthetic roadmap doc\", \"what\": \"Review the synthetic roadmap doc\", \"why\": \"the roadmap doc changed and names you as a reviewer\"}\n",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: Review the synthetic roadmap doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-10-20T09:00:00+00:00'\n  why: 'plugin acme: the roadmap doc changed and names you as a reviewer'\n  links: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "suggested plugin-<id0> (new, plugin acme): it waits in the inbox until the owner accepts or dismisses it\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal plugin-<id0>      plugin  (accept or dismiss)\nproposal goal-<id1>        goal  (accept or dismiss)\n"
+          },
+          {
+            "code": 0,
+            "out": "plugin-<id0> accepted\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal goal-<id1>        goal  (accept or dismiss)\nquestion competency-<id2>  competency  (answer)\n"
+          }
+        ]
+      },
+      "start": "b0b203e898559f9e12473f0abf160390a6b6b8e581d2e193614b21e4dbd033fe"
+    },
+    "flow/71-dismiss": {
+      "answer": {
+        "events": [
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"updated\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.dismiss\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"decided\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"accept\": \"Plans time to review it before Friday\",\n        \"link\": \"\",\n        \"plugin\": \"acme\",\n        \"ref\": \"doc-7\",\n        \"task\": \"\",\n        \"what\": \"Review the synthetic roadmap doc\"\n      },\n      \"decided_at\": \"2026-10-20T09:00:00+00:00\",\n      \"id\": \"plugin-<id0>\",\n      \"kind\": \"plugin\",\n      \"origin\": \"plugin:acme\",\n      \"status\": \"dismissed\",\n      \"text\": \"Review the synthetic roadmap doc (suggested by plugin acme)\",\n      \"type\": \"proposal\",\n      \"why\": \"the roadmap doc changed and names you as a reviewer\"\n    },\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id1>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+          "day/suggestions.jsonl": "{\"accept\": \"Plans time to review it before Friday\", \"at\": \"2026-10-20T09:00:00+00:00\", \"link\": \"\", \"origin\": \"plugin:acme\", \"plugin\": \"acme\", \"ref\": \"doc-7\", \"task\": \"\", \"what\": \"Review the synthetic roadmap doc\", \"why\": \"the roadmap doc changed and names you as a reviewer\"}\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "suggested plugin-<id0> (new, plugin acme): it waits in the inbox until the owner accepts or dismisses it\n"
+          },
+          {
+            "code": 0,
+            "out": "suggested plugin-<id0> (updated, plugin acme): it waits in the inbox until the owner accepts or dismisses it\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal plugin-<id0>      plugin  (accept or dismiss)\nproposal goal-<id1>        goal  (accept or dismiss)\n"
+          },
+          {
+            "code": 0,
+            "out": "plugin-<id0> dismissed\n"
+          },
+          {
+            "code": 0,
+            "out": "plugin-<id0> was already decided; it does not come back (see: careerbrew day suggestions --plugin acme)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal goal-<id1>        goal  (accept or dismiss)\n"
+          },
+          {
+            "code": 0,
+            "out": "plugin-<id0>      acme           dismissed  doc-7\n1 plugin suggestion(s)\nacme: next suggestions rank with weight 0.667 (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
+          }
+        ]
+      },
+      "start": "e3822eeabee415af83c524f95bdd12336def5b1382be185ea33f72a34c88ab4c"
+    },
+    "flow/71-purge": {
+      "answer": {
+        "events": [
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.remove\";purged\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id1>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+          "day/suggestions.jsonl": "",
+          "plugins.lock.json": "{\n  \"plugins\": {}\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "suggested plugin-<id0> (new, plugin acme): it waits in the inbox until the owner accepts or dismisses it\n"
+          },
+          {
+            "code": 0,
+            "out": "removed plugin acme; purged 2 record(s)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal goal-<id1>        goal  (accept or dismiss)\n"
+          },
+          {
+            "code": 0,
+            "out": "no plugin suggestions\n"
+          }
+        ]
+      },
+      "start": "ad25829bfca1d999d8ed7aaeb5918b0e441e5de7fcf8dae5553bde42f10c6bcf"
+    },
+    "flow/71-record": {
+      "answer": {
+        "events": [
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"accept\": \"Plans time to review it before Friday\",\n        \"link\": \"\",\n        \"plugin\": \"acme\",\n        \"ref\": \"doc-7\",\n        \"task\": \"\",\n        \"what\": \"Review the synthetic roadmap doc\"\n      },\n      \"decided_at\": \"2026-10-20T09:00:00+00:00\",\n      \"id\": \"plugin-<id0>\",\n      \"kind\": \"plugin\",\n      \"origin\": \"plugin:acme\",\n      \"status\": \"accepted\",\n      \"text\": \"Review the synthetic roadmap doc (suggested by plugin acme)\",\n      \"type\": \"proposal\",\n      \"why\": \"the roadmap doc changed and names you as a reviewer\"\n    },\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id1>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+          "day/suggestions.jsonl": "{\"accept\": \"Plans time to review it before Friday\", \"at\": \"2026-10-20T09:00:00+00:00\", \"link\": \"\", \"origin\": \"plugin:acme\", \"plugin\": \"acme\", \"ref\": \"doc-7\", \"task\": \"\", \"what\": \"Review the synthetic roadmap doc\", \"why\": \"the roadmap doc changed and names you as a reviewer\"}\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "suggested plugin-<id0> (new, plugin acme): it waits in the inbox until the owner accepts or dismisses it\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal plugin-<id0>      plugin  (accept or dismiss)\nproposal goal-<id1>        goal  (accept or dismiss)\n"
+          },
+          {
+            "code": 0,
+            "out": "plugin-<id0> accepted\n"
+          },
+          {
+            "code": 0,
+            "out": "plugin-<id0>      acme           accepted   doc-7\n1 plugin suggestion(s)\nacme: next suggestions rank with weight 1.0 (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
+          }
+        ]
+      },
+      "start": "0a3ec2fce8fdc84e4052af7950fef462940dd2a8dced3c03cc4ba58856f6f8b0"
+    },
+    "flow/71-remove": {
+      "answer": {
+        "events": [
+          "event\": \"day.inbox.suggest\";source_kind\": \"plugin\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"day.suggest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.remove\";purged\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id1>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+          "day/suggestions.jsonl": "{\"accept\": \"Plans time to review it before Friday\", \"at\": \"2026-10-20T09:00:00+00:00\", \"link\": \"\", \"origin\": \"plugin:acme\", \"plugin\": \"acme\", \"ref\": \"doc-7\", \"task\": \"\", \"what\": \"Review the synthetic roadmap doc\", \"why\": \"the roadmap doc changed and names you as a reviewer\"}\n",
+          "plugins.lock.json": "{\n  \"plugins\": {}\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "suggested plugin-<id0> (new, plugin acme): it waits in the inbox until the owner accepts or dismisses it\n"
+          },
+          {
+            "code": 0,
+            "out": "removed plugin acme; purged 0 record(s)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal goal-<id1>        goal  (accept or dismiss)\n"
+          }
+        ]
+      },
+      "start": "a940f4c4ad2c2e1fc61b5e811fa0963915dcd1656bed9e0aa47668f2815a4540"
+    },
+    "flow/71-task": {
+      "answer": {
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Refactor billing\",\n        \"why\": \"PR review asked for it\"\n      },\n      \"id\": \"agent-task-<id0>\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Refactor billing (added by agent: PR review asked for it)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: PR review asked for it\"\n    },\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-01-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-<id1>\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: Refactor billing\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-10-20T09:00:00+00:00'\n  why: PR review asked for it\n  links: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-<id0>; owner: careerbrew day accept agent-task-<id0>)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal agent-task-<id0>  agent-task t001  (accept or dismiss)\nproposal goal-<id1>        goal  (accept or dismiss)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal agent-task-<id0>  agent-task t001  (accept or dismiss)\nproposal goal-<id1>        goal  (accept or dismiss)\n"
+          }
+        ]
+      },
+      "start": "8f18dc6e92418d0c3e4620518a3b0a04a7ed55daff0d2506d38dc5224e1f8b96"
+    },
+    "flow/research-kinds": {
+      "answer": {
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Ship the export\",\n        \"why\": \"synthetic\"\n      },\n      \"id\": \"agent-task-<id0>\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Ship the export (added by agent: synthetic)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic\"\n    }\n  ]\n}",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id1>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: '#billing-eng'\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    - kind: tracker\n      ref: PROJ-7\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    - kind: tracker\n      ref: PROJ-9\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    - kind: url\n      ref: https://github.com/acme/billing/pull/41\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    - kind: doc\n      ref: doc-prd-1\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    - kind: url\n      ref: https://example.com/post\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    - kind: repo\n      ref: acme/billing\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    tasks:\n    - t001\n    proposed: []\n",
+          "work/tasks.yaml": "tasks:\n- id: t001\n  title: Ship the export\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-10-20T09:00:00+00:00'\n  why: synthetic\n  links: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-<id0>; owner: careerbrew day accept agent-task-<id0>)\n"
+          },
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed task t001 into billing\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed chat #billing-eng into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed tracker PROJ-7 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed tracker PROJ-9 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed url https://github.com/acme/billing/pull/41 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed doc doc-prd-1 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed url https://example.com/post into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed repo acme/billing into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  ok     chat     #billing-eng  0d ago  read by careerbrew\n  ok     tracker  PROJ-7  0d ago  read by careerbrew\n  ok     tracker  PROJ-9  0d ago  read by careerbrew\n  ok     url      https://github.com/acme/billing/pull/41  0d ago  read by careerbrew\n  ok     doc      doc-prd-1  0d ago  read by careerbrew\n  ok     url      https://example.com/post  0d ago  read by careerbrew\n  ok     repo     acme/billing  0d ago  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "9fd9020992c8c625f5b3938753a53151384c6644aa493f64b50622244cb9c9e9"
+    },
+    "flow/research-notes": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"absorb\";count\": 2;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/billing-notes.md": "\n## 2026-10-07 doc doc-prd-1: Billing migration PRD\n\n- modified 2026-10-06; 2 new comment(s), 1 open\n- comment: Decision: cut over on 2026-11-15?\n",
+          "work/memory-sync.json": "{\n  \"files\": {\n    \"<root>/live/data/work/billing-notes.md\": {\n      \"hash\": \"<id0>\",\n      \"own\": [\n        \"<id1>\",\n        \"<id2>\",\n        \"<id3>\"\n      ]\n    }\n  }\n}",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id4>\n    created_at: '2026-10-07T09:00:00+00:00'\n    memory: <root>/live/data/work/billing-notes.md\n    stale_after_days: 7\n    sources:\n    - kind: memory\n      ref: <root>/live/data/work/billing-notes.md\n      checked_at: null\n      status: ''\n    - kind: doc\n      ref: doc-prd-1\n      checked_at: '2026-10-07T09:00:00+00:00'\n      status: 'absorbed: 2 note(s)'\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed doc doc-prd-1 into billing: 2 note(s) written to the project memory\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  memory   <root>/live/data/work/billing-notes.md  never checked  read by careerbrew\n  ok     doc      doc-prd-1  0d ago  read by careerbrew  absorbed: 2 note(s)\n"
+          }
+        ]
+      },
+      "start": "e1934b377f86886a40564926eb62055a609520d9033c5ce0257df88f4aa69e1e"
+    },
+    "flow/research-restricted": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-07T09:00:00+00:00'\n    memory: <root>/live/data/work/billing-notes.md\n    stale_after_days: 7\n    sources:\n    - kind: memory\n      ref: <root>/live/data/work/billing-notes.md\n      checked_at: null\n      status: ''\n    - kind: doc\n      ref: doc-prd-1\n      checked_at: '2026-10-07T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed doc doc-prd-1 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  memory   <root>/live/data/work/billing-notes.md  never checked  read by careerbrew\n  ok     doc      doc-prd-1  0d ago  read by careerbrew\n"
+          }
+        ]
+      },
+      "start": "076d8edda15779306e038dd19f3064f711654bec286425e50855362059b5d575"
+    },
+    "flow/research-tie": {
+      "answer": {
+        "events": [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          ".plaintext": "",
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-9\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'absorbed: ref only (reading business data is off)'\n    tasks: []\n    proposed: []\n  search:\n    incarnation_id: <id1>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: repo\n      ref: acme/search\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  ledger:\n    incarnation_id: <id2>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: QRS-1\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  audit:\n    incarnation_id: <id3>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: QRS-2\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: tracker PROJ-1\n"
+          },
+          {
+            "code": 0,
+            "out": "project search added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to search: repo acme/search\n"
+          },
+          {
+            "code": 0,
+            "out": "absorbed tracker PROJ-9 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+          },
+          {
+            "code": 0,
+            "out": "project ledger added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to ledger: tracker QRS-1\n"
+          },
+          {
+            "code": 0,
+            "out": "project audit added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to audit: tracker QRS-2\n"
+          },
+          {
+            "code": 2,
+            "out": "error: QRS-3 matches audit, ledger equally (fix: name one: careerbrew work project absorb <project> QRS-3)\n"
+          }
+        ]
+      },
+      "start": "04488525631cbafa15342b2c8627cd9acf19d1c24ab2adb273e671d44a1bc9f3"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}
