@@ -1,0 +1,253 @@
+//! `day start --update-only` reuses a recent successful refresh. Proves the
+//! asserts of tests/unit/test_issue_477.py on the native binary, with a real
+//! git against a local bare remote and fake `uv` and `bash`.
+#![cfg(unix)]
+use serde_json::Value;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+const START: &str = "2026-11-20T09:00:00+00:00";
+/// The one call a reused refresh makes: are the web pages still whole?
+const PAGES_CHECK: &str = "bash scripts/build-web.sh --check";
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    checkout: PathBuf,
+}
+
+/// An executable another process writes, so no test holds its write handle.
+fn tool(root: &Path, name: &str, body: &str) {
+    let text = root.join("tool.txt");
+    fs::write(&text, format!("#!/bin/sh\n{body}\n")).unwrap();
+    let done = Command::new("/usr/bin/install")
+        .args(["-m", "755"])
+        .args([&text, &root.join("bin").join(name)])
+        .status()
+        .unwrap();
+    assert!(done.success());
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = Command::new("/usr/bin/git")
+        .env_clear()
+        .current_dir(dir)
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["-c", "user.name=Synthetic"])
+        .args(["-c", "user.email=synthetic@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for folder in ["bin", "home", "records"] {
+            fs::create_dir(root.join(folder)).unwrap();
+        }
+        fs::write(root.join("records/.plaintext"), "").unwrap();
+        fs::write(root.join("records/settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        tool(
+            &root,
+            "uv",
+            "echo \"uv $*\" >>\"$FIXTURE/calls\"\n[ ! -f \"$FIXTURE/fail\" ]",
+        );
+        tool(&root, "bash", "echo \"bash $*\" >>\"$FIXTURE/calls\"");
+        tool(
+            &root,
+            "git",
+            "[ \"$3\" != fetch ] || echo fetch >>\"$FIXTURE/calls\"\nexec /usr/bin/git \"$@\"",
+        );
+        tool(
+            &root,
+            "careerbrew",
+            "# careerbrew launcher, written by scripts/install-launcher.sh",
+        );
+        git(
+            &root,
+            &[
+                "init",
+                "-q",
+                "--bare",
+                "--template=",
+                "-b",
+                "main",
+                "source.git",
+            ],
+        );
+        git(
+            &root,
+            &["clone", "-q", "--template=", "source.git", "source"],
+        );
+        let checkout = root.join("source");
+        git(&checkout, &["checkout", "-q", "-b", "main"]);
+        for (name, text) in [
+            ("README.md", "synthetic\n"),
+            ("commands/careerbrew.md", "Synthetic command.\n"),
+            ("scripts/build-web.sh", "# never run: bash is a fake\n"),
+        ] {
+            let path = checkout.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        git(&checkout, &["add", "."]);
+        git(&checkout, &["commit", "-q", "-m", "first"]);
+        git(&checkout, &["push", "-q", "-u", "origin", "main"]);
+        Self {
+            _dir: dir,
+            root,
+            checkout,
+        }
+    }
+
+    fn start(&self, now: &str, extra: &[&str]) -> Output {
+        let bin = self.root.join("bin");
+        Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .env_clear()
+            .current_dir(&self.checkout)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("HOME", self.root.join("home"))
+            .env("FIXTURE", &self.root)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("CAREERBREW_BIN_DIR", &bin)
+            .env("CAREERBREW_HOME", self.root.join("records"))
+            .env("CAREERBREW_KEY_FILE", self.root.join("backup.key"))
+            .env("CAREERBREW_NATIVE_REPO", &self.checkout)
+            .env("CAREERBREW_NOW", now)
+            .env("CAREERBREW_EVENTS", "off")
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", "UTC")
+            .args(["day", "start", "--update-only"])
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    /// The JSON report; the exit code says the same as its `ok`.
+    fn report(&self, now: &str, force: bool) -> Value {
+        let extra: &[&str] = if force {
+            &["--json", "--force"]
+        } else {
+            &["--json"]
+        };
+        let out = self.start(now, extra);
+        let report: Value =
+            serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{out:?}"));
+        let code = if report["ok"] == true { 0 } else { 1 };
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        report
+    }
+
+    /// The fetches and repairs since the last call, in order.
+    fn calls(&self) -> Vec<String> {
+        let log = self.root.join("calls");
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        let _ = fs::remove_file(log);
+        text.lines().map(str::to_owned).collect()
+    }
+}
+
+/// The calls without the web pages script: the list the Python test pins.
+fn work(calls: &[String]) -> Vec<&str> {
+    calls
+        .iter()
+        .map(String::as_str)
+        .filter(|call| !call.contains("build-web.sh"))
+        .collect()
+}
+
+const FULL: [&str; 4] = [
+    "fetch",
+    "uv sync",
+    "bash scripts/install-launcher.sh",
+    "uv run careerbrew plugin refresh",
+];
+
+fn fetches(calls: &[String]) -> usize {
+    calls.iter().filter(|call| *call == "fetch").count()
+}
+
+#[test]
+fn recent_success_skips_fetch_and_repairs() {
+    let f = Fixture::new();
+    assert_eq!(f.report(START, false)["ok"], true);
+    assert_eq!(work(&f.calls()), FULL);
+    assert_eq!(f.report(START, false)["ok"], true);
+    assert_eq!(f.calls(), [PAGES_CHECK]);
+}
+
+#[test]
+fn skips_do_not_extend_the_window() {
+    let f = Fixture::new();
+    assert_eq!(f.report(START, false)["ok"], true);
+    f.calls();
+    let stamp = f.root.join("records/work/update-success.json");
+    let saved = fs::read(&stamp).unwrap();
+    let report = f.report("2026-11-20T09:29:59+00:00", false);
+    assert_eq!(report["skipped_minutes_ago"], 29, "{report}");
+    assert_eq!(f.calls(), [PAGES_CHECK]);
+    assert_eq!(fs::read(&stamp).unwrap(), saved);
+    let report = f.report("2026-11-20T09:30:00+00:00", false);
+    assert_eq!(report["ok"], true, "{report}");
+    assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
+    assert_eq!(work(&f.calls()), FULL);
+}
+
+#[test]
+fn force_failure_invalidates_previous_success() {
+    let f = Fixture::new();
+    assert_eq!(f.report(START, false)["ok"], true);
+    f.calls();
+    fs::write(f.root.join("fail"), "").unwrap();
+    assert_eq!(f.report(START, true)["ok"], false);
+    assert_eq!(f.report(START, false)["ok"], false);
+    assert_eq!(fetches(&f.calls()), 2);
+}
+
+#[test]
+fn local_changes_and_new_heads_force_refresh() {
+    let f = Fixture::new();
+    assert_eq!(f.report(START, false)["ok"], true);
+    f.calls();
+    fs::write(f.checkout.join("README.md"), "edited\n").unwrap();
+    assert_eq!(f.report(START, false)["ok"], false);
+    git(&f.checkout, &["commit", "-q", "-am", "local change"]);
+    git(&f.checkout, &["push", "-q"]);
+    let report = f.report(START, false);
+    assert_eq!(report["ok"], true, "{report}");
+    assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
+    git(
+        &f.checkout,
+        &["commit", "-q", "--allow-empty", "-m", "another change"],
+    );
+    git(&f.checkout, &["push", "-q"]);
+    let report = f.report(START, false);
+    assert_eq!(report["ok"], true, "{report}");
+    assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
+    assert_eq!(fetches(&f.calls()), 3);
+}
+
+#[test]
+fn update_only_prints_skip_age_and_accepts_force() {
+    let f = Fixture::new();
+    assert_eq!(f.report(START, true)["ok"], true);
+    f.calls();
+    let out = f.start(START, &[]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("refresh: skipped, passed 0 min ago"),
+        "{text}"
+    );
+    assert_eq!(f.calls(), [PAGES_CHECK]);
+}

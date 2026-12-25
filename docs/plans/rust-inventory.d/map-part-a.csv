@@ -1,0 +1,7 @@
+crates/cbcli/tests/gains_connect_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/refresh_cache_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/release_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/split_evidence_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/step_career_gains.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/task_lock_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/teach_fix.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
