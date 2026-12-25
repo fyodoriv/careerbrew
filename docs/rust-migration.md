@@ -13279,7 +13279,7 @@ A repeated end stays native after the first end saved the day's plan file (`day/
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
 
-### Terminal start after a telemetry yes (#1835)
+## Terminal start after a telemetry yes (#1835)
 
 A bare start on a terminal handed over to Python after every saved yes, so
 each start of a user who said yes needed Python. The binary already runs the
