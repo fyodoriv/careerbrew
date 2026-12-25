@@ -285,7 +285,7 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
-const RECEIPT: &str = r#"mkdir -p "$CAREER_OPS_ROOT"
+const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
 echo '{"version":"careerops.scan.receipt@1","scanned":3,"found":5,"filtered":2,"duplicates":1,"added":2,"errors":[],"failed_boards":["x"]}'"#;
