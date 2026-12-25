@@ -111,6 +111,7 @@ pub(super) fn start(
         done,
         blockers: Vec::new(),
         next: Vec::new(),
+        terms,
     };
     let link = match begin(ctx, vault, &store, ready, &mut run, watch_at) {
         Ok(link) => link,
@@ -133,7 +134,6 @@ pub(super) fn start(
     if fill(&mut run, &day, &items).is_none() {
         return crash(ctx, "report");
     }
-    clean(&mut run, &terms);
     let Some(stdout) = stdout_line(&run, &stamp.page_path) else {
         return crash(ctx, "report");
     };
@@ -250,34 +250,4 @@ fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
     run.headline = format!("{head}{tomorrow}");
     run.headline_words = format!("{head}{}", super::words(tomorrow)?);
     Some(())
-}
-
-/// `report._clean` on every text of the page.
-fn clean(run: &mut Run, terms: &[String]) {
-    let clean = |text: &mut String| {
-        let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        *text = careerbrew_policy::outputs::redact(&joined, terms)
-            .chars()
-            .take(300)
-            .collect();
-    };
-    for item in run
-        .done
-        .iter_mut()
-        .chain(&mut run.blockers)
-        .chain(&mut run.next)
-    {
-        for text in [
-            &mut item.id,
-            &mut item.label,
-            &mut item.detail,
-            &mut item.evidence,
-            &mut item.why,
-            &mut item.command,
-        ] {
-            clean(text);
-        }
-    }
-    clean(&mut run.headline);
-    clean(&mut run.headline_words);
 }
