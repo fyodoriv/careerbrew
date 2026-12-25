@@ -167,6 +167,7 @@ fn every_inbox_and_pull_is_shown_like_python() {
 
 /// The receipt is bound to Python's identity of a `pull` with decimal
 /// numbers, so the source is healthy only when the port writes them alike.
+/// Python: `src/careerbrew/work/live.py:310` (`_identity`).
 #[test]
 fn a_pull_with_decimal_numbers_keeps_its_identity() {
     strict(NOW);
@@ -181,6 +182,7 @@ fn a_pull_with_decimal_numbers_keeps_its_identity() {
 }
 
 /// The app copies an inbox file's own time, so any year can be saved.
+/// Python: `src/careerbrew/work/health.py:29` (`_time`).
 #[test]
 fn an_inbox_file_time_of_any_year_is_shown_like_python() {
     strict(NOW);
@@ -200,6 +202,7 @@ fn an_inbox_file_time_of_any_year_is_shown_like_python() {
 }
 
 /// A pull that is not a mapping: Python stops with a sentence of its own.
+/// Python: `src/careerbrew/work/live.py:107` (`check_source`).
 #[test]
 fn a_pull_that_is_not_a_mapping_is_refused_like_python() {
     strict(NOW);
@@ -209,6 +212,7 @@ fn a_pull_that_is_not_a_mapping_is_refused_like_python() {
     }
 }
 
+/// Python: `src/careerbrew/work/live.py:314` (`expanduser`).
 #[test]
 fn a_named_account_home_is_shown_like_python() {
     strict(NOW);
@@ -217,6 +221,8 @@ fn a_named_account_home_is_shown_like_python() {
 }
 
 /// Python stops on each of these with a traceback: one sentence instead.
+/// `json.dumps` at `src/careerbrew/work/live.py:315` cannot write a date, and
+/// `expanduser` one line above raises for an unknown account.
 #[test]
 fn an_input_python_stops_on_is_refused_with_a_sentence() {
     strict(NOW);
