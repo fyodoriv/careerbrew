@@ -13211,7 +13211,8 @@ the locks first and leaves the sync state file absent when no memory changed.
 
 ## Day end with goal records (#1835)
 
-`day end` stays native while `goals.yaml` or `work/tasks.yaml` holds records.
+`day end` stays native while `goals.yaml` or `work/tasks.yaml` holds records in the shape that the app writes.
+A goal, task or growth day record that cannot be read stops it before the first write.
 With a grow goal, a first end, a repeated end and an end by clock save the day's counts to `growth/days.jsonl`, with the events Python writes.
 
 - Hypothesis: the native day end can save the growth counts as Python does.

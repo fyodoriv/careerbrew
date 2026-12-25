@@ -3267,6 +3267,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ..Opts::default()
         },
     )?;
+    crate::steps::rust30::counts_readable(ctx)?;
     read_json(root, "day/loops.json")?;
     let loops = careerbrew_workexec::watch::status(root).ok()?;
     let running = loops["running"].as_array()?;

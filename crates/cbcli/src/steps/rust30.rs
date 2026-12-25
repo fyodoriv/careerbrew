@@ -175,20 +175,30 @@ pub(super) fn keep_proposal(ctx: &Ctx, repo: &std::path::Path) -> String {
 
 /// `keep("--record-day")`: day end saves the counts while a `grow` goal
 /// exists, with the events of the `work growth` run Python starts for it.
-/// It never stops the day end.
+/// It never stops the day end; a failed save is said and recorded.
 pub(super) fn keep_counts(ctx: &Ctx) {
-    if growth::grow_goal(&ctx.root).ok().flatten().is_none() {
+    if matches!(growth::grow_goal(&ctx.root), Ok(None)) {
         return;
     }
     let started = std::time::Instant::now();
-    if record_day(ctx).is_some() {
-        crate::events::emit_command(
-            &ctx.env.caps,
-            "work.growth",
-            true,
-            started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
-        );
+    let saved = record_day(ctx).is_some();
+    crate::events::emit_command(
+        &ctx.env.caps,
+        "work.growth",
+        saved,
+        started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
+    );
+    if !saved {
+        eprintln!("{BAD_RECORDS}");
     }
+}
+
+/// Whether `keep_counts` can read the goals, and with a grow goal the tasks
+/// and the saved days. A day end asks before its first write, so a damaged
+/// record stops it while nothing has changed.
+pub(super) fn counts_readable(ctx: &Ctx) -> Option<()> {
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    growth::day_counts(&ctx.root, now).ok().map(|_| ())
 }
 
 /// Saves today's counts while a `grow` goal exists.

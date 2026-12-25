@@ -1407,8 +1407,37 @@ fn day_loop_ends_a_wrapped_day_with_a_growth_goal() {
     assert_clock_end(ClockEndHome::GrowGoal);
 }
 
-const GROW_GOAL: &str = "queue:\n- id: g1\n  kind: grow\n  title: Grow into AI engineering\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n";
-const GROW_TASKS: &str = "tasks:\n- {id: t001, title: Add LLM timeouts and retries, status: done, actual_h: 1.0, done_at: '2026-11-20T08:00:00'}\n- {id: t002, title: Fix the login redirect, status: done, actual_h: 3.0, done_at: '2026-11-20T08:00:00'}\n";
+const GROW_GOAL: &str = "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: Example Widgets\n  topics: []\n  minutes_per_day: 30\n- id: g1\n  kind: grow\n  title: Grow into AI engineering\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n";
+const GROW_TASKS: &str = "tasks:\n- {id: t001, title: Add LLM timeouts and retries, status: done, actual_h: 1.0, done_at: '2026-11-20T08:00:00'}\n- {id: t002, title: Fix the login redirect, status: done, actual_h: 3.0, done_at: '2026-11-20T08:00:00'}\n- {id: t003, title: Add vector search to the docs, status: open, estimate_h: 2.0, due: '2026-11-20'}\n";
+
+/// A record the counts cannot read stops the end while nothing has changed.
+#[test]
+fn day_end_with_a_damaged_growth_record_writes_nothing() {
+    strict(NOW);
+    for (id, damaged) in [
+        ("end-damaged-goals", "goals.yaml"),
+        ("end-damaged-tasks", "work/tasks.yaml"),
+        ("end-damaged-days", "growth/days.jsonl"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                ("goals.yaml", GROW_GOAL),
+                ("work/tasks.yaml", GROW_TASKS),
+            ],
+        });
+        let path = home._dir.path().join("snap/data").join(damaged);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Not UTF-8, so neither program can read it as text.
+        std::fs::write(&path, b"queue: [unclosed\n\xff\xfe\n").unwrap();
+        restore(&home);
+        assert_refused(&home, &["day", "end"], id);
+        assert!(!home.data.join("day/work-2026-11-20.json").exists(), "{id}");
+    }
+}
 
 /// The first end and a repeated one both save the day's growth counts.
 #[test]

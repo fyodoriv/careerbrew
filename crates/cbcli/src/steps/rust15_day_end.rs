@@ -461,6 +461,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             ..Opts::default()
         },
     )?;
+    crate::steps::rust30::counts_readable(ctx)?;
     // Python reads `_now()` once: the day, the stamp and the page come from
     // the one read the day log is built on.
     let now = chrono::DateTime::from_timestamp_micros(wall)?
