@@ -310,6 +310,7 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
+!/crates/cbcli/tests/secret_terminal.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
@@ -829,3 +830,8 @@ __pycache__/
 !/crates/cbcli/tests/map_native_build.rs
 !/crates/cbcli/tests/map_cards.rs
 !/crates/cbcli/tests/bare_promise_due.rs
+# The files the program embeds or runs, moved out of src/ (#2244)
+!/crates/exercises/src/
+!/crates/exercises/src/harness.txt
+!/crates/cbcli/registry/agent-web-mirrors.txt
+!/crates/cbcli/tests/checkout_without_src.rs

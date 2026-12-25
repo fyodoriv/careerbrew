@@ -2399,7 +2399,7 @@ mod tests {
         assert!(!super::version_ok(set("0.1.0"), "0.2.0"));
     }
 
-    /// A release changes the version in `pyproject.toml` only. A crate that
+    /// A release changes the version at each release. A crate that
     /// falls back to a written number would then stamp the old one.
     #[test]
     fn no_crate_falls_back_to_a_written_version() {

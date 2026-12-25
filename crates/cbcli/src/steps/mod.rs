@@ -574,6 +574,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reg,
         reason: Default::default(),
     };
+    crate::handover::clear_blame();
     let outcome = (step.run)(name, &parsed, &ctx);
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))

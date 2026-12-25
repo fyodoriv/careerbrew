@@ -1377,6 +1377,28 @@ smoke job per ready pull request and the full macOS matrix on every push to
 Linux Rust tests into the package groups that stay). #911 took macOS off
 pull requests; #880 takes it off pushes too.
 
+## Dev build folder size (#2272)
+
+The dev and test profiles keep line tables only for the workspace crates (`debug = "line-tables-only"` in `Cargo.toml`).
+A panic and a backtrace still name the file and the line.
+A debugger shows no variables or types.
+For one debug session, build with `CARGO_PROFILE_DEV_DEBUG=2`.
+Registry crates keep no debug info, as before.
+
+Measured on macOS on 2026-12-25, after `cargo build --locked -p careerbrew-cli --bins --tests` (KiB; no test ran):
+
+| Setting | `target` | against full debug | programs | `incremental` | clean build | rebuild after `touch src/lib.rs` |
+|---|---:|---:|---:|---:|---:|---:|
+| full debug info | 8,365,872 | 0% | 3,409,284 | 3,724,140 | 165 s | 47 s |
+| line tables (now) | 7,380,160 | -12% | 3,262,740 | 3,120,640 | 148 s | 48 s |
+| line tables, `CARGO_INCREMENTAL=0` | 4,845,984 | -42% | 3,208,168 | 0 | 136 s | 86 s |
+| no debug info | 6,458,508 | -23% | 3,031,444 | 2,600,008 | 183 s | 49 s |
+
+The goal of a 40% smaller folder was missed with line tables alone (12%), and is reached (42%) with incremental compilation off.
+The repository keeps incremental compilation on, because without it the rebuild after one edit was 80% slower.
+In a checkout that builds once and is then thrown away, export `CARGO_INCREMENTAL=0`.
+The machine was loaded (load average 60 to 128), so read the times as rough.
+
 ## Runner minutes per PR (#1028)
 
 One pull-request run used 144.4 runner minutes in its six Linux parts
