@@ -4,7 +4,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
 
-const NOW: &str = "2026-11-20T09:00:00+00:00";
+/// No zone: the native writers take the zone from the settings or `TZ`.
+const NOW: &str = "2026-11-20T09:00:00";
 
 /// A synthetic plain home with these files.
 fn home(files: &[(&str, &str)]) -> tempfile::TempDir {
@@ -169,10 +170,11 @@ fn a_near_due_date_and_a_promotion_gap_move_tasks_up_the_plan() {
 
 #[test]
 fn a_review_says_keep_watch_or_pivot_and_no_data() {
-    let temp = home(&[(
-        "work/tasks.yaml",
-        "tasks:\n- {id: t001, title: a, impact: 3, urgency: 3, estimate_h: 2, competencies: [], status: open}\n",
-    )]);
+    let tasks = "tasks:\n- {id: t001, title: a, impact: 3, urgency: 3, estimate_h: 2, competencies: [], status: open}\n";
+    let temp = home(&[
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("work/tasks.yaml", tasks),
+    ]);
     ok(temp.path(), &["work", "done", "t001", "6"]);
     let row = |said: &str, metric: &str| -> Vec<String> {
         said.lines()
@@ -285,7 +287,9 @@ impl Feed {
 
     fn mark(&self, id: &str, value: &str, clock: &str) {
         let args = ["work", "feed", "mark", id, value];
-        let (code, said) = run(self.temp.path(), &stamp(clock), &args);
+        // `mark` takes `+00:00`, not `Z`.
+        let now = format!("2026-11-03T{clock}+00:00");
+        let (code, said) = run(self.temp.path(), &now, &args);
         assert_eq!(code, Some(0), "{said}");
     }
 
