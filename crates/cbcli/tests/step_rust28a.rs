@@ -459,6 +459,117 @@ fn says(h: &Home, args: &[&str], want: &str) {
 }
 
 #[test]
+fn start_and_checkup_hand_over_to_python_with_the_same_output() {
+    let mut h = prepare_setup(&Setup {
+        id: "rust28a-handoff",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    oracle::checkup_fixture(&mut h);
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    // Mark a real handoff during recording. During replay validate its
+    // arguments and environment without starting the interpreter.
+    use std::os::unix::fs::PermissionsExt;
+    let child = h._dir.path().join("handoff");
+    std::fs::write(
+        &child,
+        r#"#!/bin/sh
+[ "$CAREERBREW_NATIVE" = off ] || exit 97
+printf '%s\n' "$@" > "$STEP_MARKER"
+[ -n "$STEP_EXEC" ] || exit 63
+exec "$STEP_EXEC" "$@"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&child, std::fs::Permissions::from_mode(0o755)).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    let marker = h._dir.path().join("handoff.args");
+    with_env(&mut h, "STEP_MARKER", marker.to_str().unwrap());
+    if oracle::recording() {
+        with_env(
+            &mut h,
+            "STEP_EXEC",
+            repo().join(".venv/bin/python").to_str().unwrap(),
+        );
+    }
+    // A run page's name holds the wall-clock second, so each side's stamp
+    // is masked before comparing.
+    same_unstamped(
+        &h,
+        &["start", "--no-watch", "--no-web", "--no-refresh"],
+        "start",
+    );
+    same_unstamped(&h, &["checkup", "--offline"], "checkup");
+}
+
+fn same_unstamped(h: &Home, args: &[&str], label: &str) {
+    let marker = h._dir.path().join("handoff.args");
+    if marker.exists() {
+        std::fs::remove_file(&marker).unwrap();
+    }
+    let direct = stamp_free(observe(h, args, &Side::Native));
+    let handed = marker.is_file();
+    if handed {
+        let actual = std::fs::read_to_string(&marker).unwrap();
+        let expected = ["-m", "careerbrew"]
+            .into_iter()
+            .chain(args.iter().copied())
+            .collect::<Vec<_>>();
+        assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
+    }
+    let saved = oracle::answer(label, oracle::start(h, args), || {
+        let python = stamp_free(observe(h, args, &Side::Python));
+        assert_eq!(stamp_free(observe(h, args, &Side::Console)), python);
+        assert_eq!(direct, python);
+        serde_json::json!({"handoff":handed,"args":args,"python":oracle::result(&python)})
+    });
+    assert_eq!(saved["args"], serde_json::json!(args));
+    assert_ne!(direct.code, Some(64), "{label}: refused natively");
+    if handed && !oracle::recording() {
+        assert_eq!(saved["handoff"], true, "{label}: lost native coverage");
+        assert_eq!(direct.code, Some(63));
+        assert!(direct.stdout.is_empty() && direct.events.is_empty());
+    } else if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
+        oracle::checkup_report(&saved["python"], &direct, label);
+    } else {
+        assert_eq!(
+            oracle::result(&direct),
+            saved["python"],
+            "{label}: natively"
+        );
+    }
+}
+
+/// Replaces each `-YYYYMMDD-HHMMSS` run page stamp with `-STAMP`.
+fn stamp_free(mut seen: Observed) -> Observed {
+    fn mask(text: &str) -> String {
+        let b = text.as_bytes();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < b.len() {
+            let is_stamp = b[i] == b'-'
+                && i + 16 <= b.len()
+                && b[i + 1..i + 9].iter().all(u8::is_ascii_digit)
+                && b[i + 9] == b'-'
+                && b[i + 10..i + 16].iter().all(u8::is_ascii_digit);
+            if is_stamp {
+                out.push_str("-STAMP");
+                i += 16;
+            } else {
+                let ch = text[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+        out
+    }
+    seen.stdout = mask(&seen.stdout);
+    seen.files = seen.files.iter().map(|f| mask(f)).collect();
+    seen.events = seen.events.iter().map(|e| mask(e)).collect();
+    seen
+}
+
+#[test]
 fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
     const OLD: &[(&str, &str)] = &[("settings.yaml", "web_server: python\n")];
     for (settings, front_exists) in [(OLD, true), (&[], true), (&[], false)] {

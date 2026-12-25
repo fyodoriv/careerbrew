@@ -12,6 +12,7 @@ use std::{
 
 /// A built web app and `launcher` as the named front, for a test whose
 /// `start` must launch a server. Neither is an input of a recorded case.
+#[allow(dead_code)]
 pub fn named_front(h: &mut Home) {
     let checkout = h._dir.path().join("fixture-checkout");
     let dist = checkout.join("web/dist");
@@ -22,6 +23,21 @@ pub fn named_front(h: &mut Home) {
         ("CAREERBREW_NATIVE_REPO", checkout),
         ("CAREERBREW_WEB_BIN", front),
     ] {
+        h.env
+            .push((name.to_owned(), value.to_str().unwrap().to_owned()));
+        h.unrecorded.push(name);
+    }
+}
+
+/// `named_front` for `start`, which refuses another checkout: the web app is
+/// named by itself and the checkout stays the built one.
+#[allow(dead_code)]
+pub fn named_front_here(h: &mut Home) {
+    let dist = h._dir.path().join("fixture-dist");
+    fs::create_dir_all(&dist).unwrap();
+    fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+    let front = launcher(h);
+    for (name, value) in [("CAREERBREW_WEB_DIST", dist), ("CAREERBREW_WEB_BIN", front)] {
         h.env
             .push((name.to_owned(), value.to_str().unwrap().to_owned()));
         h.unrecorded.push(name);

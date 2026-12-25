@@ -992,7 +992,11 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
     if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
         return None;
     }
-    let dist = checkout_root()?.join("web/dist");
+    // `CAREERBREW_WEB_DIST` names the built web app the named front serves.
+    let dist = match std::env::var_os("CAREERBREW_WEB_DIST") {
+        Some(named) => PathBuf::from(named),
+        None => checkout_root()?.join("web/dist"),
+    };
     if !dist.join("index.html").is_file() {
         return None;
     }

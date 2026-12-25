@@ -646,9 +646,14 @@ fn server_launch_and_state_errors_never_ask_python_to_retry() {
         )
         .unwrap();
         let launcher = h.home.join("launcher");
+        // The built server would start, so name a front that cannot.
+        fs::create_dir_all(h.home.join("web/dist")).unwrap();
+        fs::write(h.home.join("web/dist/index.html"), "").unwrap();
         let mut cmd = Command::new(common::BIN);
         base(&mut cmd, h);
         cmd.env("CAREERBREW_NATIVE_PYTHON", &launcher)
+            .env("CAREERBREW_NATIVE_REPO", &h.home)
+            .env("CAREERBREW_WEB_BIN", &launcher)
             .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
             .env("BROWSER", "/bin/false");
         if state_error {

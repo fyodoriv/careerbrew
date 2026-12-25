@@ -186,7 +186,7 @@ fn start_renews_an_expired_token_and_keeps_the_server() {
     let file = h.data.join("day/web-token.json");
     std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
     // A renewal needs a server that could start.
-    server::named_front(&mut h);
+    server::named_front_here(&mut h);
     let child = children_only(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let seen = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
@@ -211,7 +211,7 @@ fn start_names_the_program_that_holds_the_web_port() {
     let port = held.local_addr().unwrap().port();
     // A recorded setup: an id and its files must match one.
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
-    server::named_front(&mut h);
+    server::named_front_here(&mut h);
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let mut cmd = Command::new(BIN);
     cmd.args(["start", "--no-watch", "--no-refresh"]);
@@ -237,7 +237,7 @@ fn two_starts_at_once_make_one_token() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
-    server::named_front(&mut h);
+    server::named_front_here(&mut h);
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     std::fs::create_dir_all(h.data.join("day")).unwrap();
     let lock = h.data.join("day/web.lock");
@@ -269,8 +269,12 @@ fn two_starts_at_once_make_one_token() {
             .status
             .success()
     };
-    for _ in 0..600 {
-        if starts.iter().all(|start| waits(start.id())) {
+    // A start that refuses never waits, so stop at its exit or after 60 s.
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while std::time::Instant::now() < deadline {
+        if starts.iter().all(|start| waits(start.id()))
+            || starts.iter_mut().any(|s| s.try_wait().unwrap().is_some())
+        {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -317,7 +321,7 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
 fn start_refuses_what_it_cannot_serve_alone() {
     strict(NOW);
     let port = free_port();
-    let stale = home(
+    let mut stale = home(
         "rust28j-stale",
         port,
         vec![
@@ -328,6 +332,12 @@ fn start_refuses_what_it_cannot_serve_alone() {
                 leak(format!("{{\n  \"pid\": 1,\n  \"port\": {port}\n}}")),
             ),
         ],
+    );
+    // A start hands over only when the server it must start cannot run.
+    with_env(
+        &mut stale,
+        "CAREERBREW_WEB_BIN",
+        "/nonexistent/web-component",
     );
     assert_refused(&stale, &["start"], "refresh");
     assert_refused(&stale, &["start", "--no-watch"], "refresh no watch");
@@ -516,7 +526,7 @@ fn start_starts_the_watcher_and_the_web_app_like_python() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-first", port, vec![PLAIN]);
-    server::named_front(&mut h);
+    server::named_front_here(&mut h);
     let saved = oracle::answer("first-start", oracle::start(&h, &["start"]), || {
         let _stop = Stop(&h, port);
         let text = serde_json::to_string(&first_start(&h, &Side::Python)).unwrap();
@@ -562,7 +572,7 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
-    server::named_front(&mut h);
+    server::named_front_here(&mut h);
     let args = ["start", "--no-watch", "--no-refresh"];
     with_env(&mut h, "STEP_FAIL_WEB", "yes");
     let dead_inputs = oracle::start(&h, &args);
