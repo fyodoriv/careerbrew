@@ -311,6 +311,11 @@ start,An existing or partial install needs recovery before startup can continue,
 start,"day/web.json is cut or names an old or unusable server, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::cannot_start,state,refuse,
 start,"A watcher file is a folder or cannot be read, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
+start,"day/watch.json holds a version that is not a number, such as ""2"", so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
+start,"day/watch.lock is a folder, so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
+start,"day/web-token.json is valid and day/web.json holds another token: Python starts and the native start refuses",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
+start,"A start that turns on a paused watcher in a home in daily use.",crates/cbcli/src/steps/rust28a_used.rs::start,state,port,#1835
+start,"A start with a refresh where a task title is very long or holds a profile term.",crates/cbcli/src/steps/rust28a_used.rs::start,normal,port,#1835
 start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,done,#1939
 start;checkup;open;serve,"A setup path or file uses an unreadable form, so check the paths and restore the shipped files.",crates/cbcli/src/steps/rust28a_start.rs::walk;crates/cbcli/src/steps/rust28a_checkup.rs::run;crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,
 sync.export,Supported settings or paths outside native personal export subset,crates/cbcli/src/steps/rust06.rs::export,normal,done,#1903
