@@ -971,7 +971,7 @@ fn refresh_home() -> Home {
 #[test]
 fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
     use std::os::unix::fs::PermissionsExt;
-    let home = refresh_home();
+    let mut home = refresh_home();
     let snap = home._dir.path().join("snap");
     let source = snap.join("home/src");
     let lock = snap.join("data/plugins.lock.json");
@@ -986,6 +986,12 @@ fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
     std::fs::write(source.join("terms.txt"), "synth-plugin\n").unwrap();
     std::fs::remove_file(source.join(".hidden")).unwrap();
     std::fs::set_permissions(source.join("notes"), std::fs::Permissions::from_mode(0o750)).unwrap();
+    // The source is outside the data folder: sign what changed.
+    for name in ["careerbrew-plugin.yaml", "terms.txt"] {
+        let text = std::fs::read_to_string(source.join(name)).unwrap();
+        home.fixture.push_str(&text);
+    }
+    home.fixture.push_str("no .hidden, notes 0750");
     let args = ["plugin", "refresh"];
     assert!(assert_same(&home, &args, true, "plugin.refresh"));
     let result = observe(&home, &args, &Side::Native);
@@ -1044,7 +1050,7 @@ fn plugin_refresh_keeps_a_sealed_lock_and_default_permissions() {
 fn plugin_refresh_refuses_before_writes() {
     // An edited installed copy is replaced; `step_plugin_init` compares it.
     for case in ["missing", "renamed", "commands", "link", "managed"] {
-        let home = refresh_home();
+        let mut home = refresh_home();
         let snap = home._dir.path().join("snap");
         let source = snap.join("home/src");
         let manifest = source.join("careerbrew-plugin.yaml");
@@ -1064,6 +1070,10 @@ fn plugin_refresh_refuses_before_writes() {
             }
             _ => unreachable!(),
         }
+        // The case changes the source outside the data folder: sign it.
+        let manifest = std::fs::read_to_string(snap.join("home/src/careerbrew-plugin.yaml"));
+        home.fixture
+            .push_str(&format!("{case}: {:?}", manifest.ok()));
         // A moved source, a link and a missing command get Python's line,
         // and a renamed manifest installs a second plugin.
         if matches!(case, "missing" | "link" | "commands" | "renamed") {
@@ -1072,7 +1082,7 @@ fn plugin_refresh_refuses_before_writes() {
         }
         let mut before = Vec::new();
         let baseline = snap.join("data");
-        walk(&baseline, &baseline, &mut before);
+        walk_with(&baseline, &baseline, &mut before, &home.aliases);
         before.sort();
         let result = observe(&home, &["plugin", "refresh"], &Side::Native);
         assert_eq!(result.code, Some(64), "{case}");
@@ -1562,27 +1572,67 @@ fn a_pairing_path_collision_does_not_replace_the_directory() {
     );
 }
 
-/// The signed fixture makes a new key and commit on each run, so file bytes
-/// differ. Record the exit code, the output and the file names.
-fn same_release(label: &str, home: &Home, args: &[&str], masks: &[&str]) {
-    let run = |side: &Side| {
-        let got = observe(home, args, side);
-        let mask = |text: &str| {
-            masks.iter().fold(text.to_owned(), |text, value| {
-                text.replace(value, "<release>")
-            })
-        };
-        let names: Vec<_> = got
-            .files
-            .iter()
-            .map(|line| mask(line.split(' ').next().unwrap()))
-            .collect();
-        json!([got.code, mask(&got.stdout), names, got.events.len()])
+/// The signed fixture makes a new key and commit on each run. These are the
+/// parts of its release that differ.
+fn release_masks(signed: &Home) -> Vec<String> {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &signed.data,
+            std::path::Path::new(&signed.key),
+            create,
+        )
     };
+    let store = careerbrew_vault::store::Store::new(&signed.data, true, &keys);
+    let lock = store
+        .read_text(&signed.data.join("plugins.lock.json"), None, false)
+        .unwrap()
+        .unwrap();
+    let lock: serde_json::Value = serde_json::from_str(&lock).unwrap();
+    let entry = &lock["plugins"]["demo"];
+    let text = |name: &str| entry[name].as_str().unwrap().to_owned();
+    let dir = signed._dir.path().canonicalize().unwrap();
+    let oid = text("tag_oid");
+    vec![
+        text("signer"),
+        text("signer_fingerprint"),
+        oid.clone(),
+        oid[..12].to_owned(),
+        dir.display().to_string(),
+        signed._dir.path().display().to_string(),
+    ]
+}
+
+/// The exit code, output, events and every data file, unsealed, with the
+/// random parts of the release and of the home replaced.
+fn release_view(home: &Home, got: &Observed, masks: &[String]) -> Value {
+    let mask = |text: &str| {
+        let text = masks.iter().fold(text.to_owned(), |text, value| {
+            text.replace(value, "<release>")
+        });
+        [(&home.home, "<home>"), (&home.data, "<data>")]
+            .iter()
+            .fold(text, |text, (path, label)| {
+                text.replace(&path.display().to_string(), label)
+            })
+    };
+    let mut files = oracle::snapshot(
+        &home.data,
+        std::path::Path::new(&home.key),
+        mask,
+        |_, text| text,
+    );
+    // Event rows carry times. The parsed rows are compared below.
+    files.as_object_mut().unwrap().remove("logs/events.jsonl");
+    let events: Vec<_> = got.events.iter().map(|row| mask(row)).collect();
+    json!([got.code, mask(&got.stdout), events, files])
+}
+
+fn same_release(label: &str, home: &Home, args: &[&str], masks: &[String]) {
+    let run = |side: &Side| release_view(home, &observe(home, args, side), masks);
     let shown: Vec<_> = args
         .iter()
         .map(|arg| {
-            if masks.iter().any(|value| arg.contains(value)) {
+            if masks.iter().any(|value| arg.contains(value.as_str())) {
                 "<release>"
             } else {
                 arg
@@ -1620,13 +1670,7 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    let repo = entry["source"]
-        .as_str()
-        .unwrap()
-        .trim_start_matches("file://");
-    let fingerprint = entry["signer_fingerprint"].as_str().unwrap();
-    let oid = entry["tag_oid"].as_str().unwrap();
-    let masks = [signer, repo, fingerprint, oid, &oid[..12]];
+    let masks = release_masks(&signed);
     same_release(
         "add",
         &fresh,
@@ -1669,6 +1713,7 @@ fn signed_update_preserves_another_installed_plugin() {
     )
     .unwrap();
     let source = home.home.join("other-source");
+    let masks = release_masks(&home);
     let run = |side: &Side| {
         restore(&home);
         let args = ["plugin", "add", source.to_str().unwrap()];
@@ -1680,19 +1725,10 @@ fn signed_update_preserves_another_installed_plugin() {
             .data
             .join("plugins/other-demo/careerbrew-plugin.yaml")
             .is_file());
-        // The signed fixture's file bytes and ids differ on each run.
-        let names: Vec<_> = got
-            .files
-            .iter()
-            .map(|line| line.split(' ').next().unwrap().to_owned())
-            .collect();
-        json!([got.code, names, got.events.len()])
+        release_view(&home, &got, &masks)
     };
-    let want = oracle::answer(
-        "update/other-plugin",
-        json!(["update", "demo", "v1"]),
-        || run(&Side::Python),
-    );
+    let inputs = json!(["update", "demo", "v1", "name: other-demo\nversion: '1'\n"]);
+    let want = oracle::answer("update/other-plugin", inputs, || run(&Side::Python));
     assert_eq!(run(&Side::Native), want);
 }
 
@@ -1854,7 +1890,7 @@ fn split_after(
     change: fn(&std::path::Path, &std::path::Path),
 ) {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
         cli: &[&["plugin", "add", "~/shared"]],
         files,
@@ -1862,6 +1898,16 @@ fn split_after(
     let saved = home._dir.path().join("snap");
     let source = saved.join("home/shared");
     change(&source, &saved.join("data/plugins/shared"));
+    // The source is outside the data folder: sign what the change left.
+    let mut names: Vec<_> = std::fs::read_dir(&source)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    names.sort();
+    for path in names {
+        let text = std::fs::read_to_string(&path).unwrap();
+        home.fixture.push_str(&text);
+    }
     assert!(split(&home, true, true));
     assert!(split(&home, false, true));
 }

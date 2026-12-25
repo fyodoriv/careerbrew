@@ -16,12 +16,18 @@ use common::*;
 use oracle::{assert_same, compare_live};
 use terminal::assert_same_tty;
 
-/// The recorder's Python runs from the pinned tree. Name both checkouts
-/// `<repo>`, and give the console the built one.
+/// The recorder's Python runs from the pinned tree and the binary from the
+/// built one. Name both checkouts `<repo>`.
 fn prepare_setup(setup: &Setup) -> Home {
     let mut home = oracle::prepare_setup(setup);
-    home.aliases.push((repo().display().to_string(), "<repo>"));
-    native_checkout(&mut home);
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    for checkout in [repo(), built] {
+        home.aliases
+            .push((checkout.display().to_string(), "<repo>"));
+    }
     home
 }
 
@@ -114,7 +120,8 @@ fn fake_start_tools(h: &mut Home, mode: &str, uv_code: &str, agentbrew: bool) {
 
 /// Makes `~/.claude` in the home every run restores, so a primary agent
 /// shows and the agent commands repair applies.
-fn with_claude_folder(h: &Home) {
+fn with_claude_folder(h: &mut Home) {
+    h.fixture.push_str("~/.claude");
     std::fs::create_dir_all(h.home.join(".claude")).unwrap();
     let snap = h
         .home
@@ -191,7 +198,7 @@ fn day_start_update_only_runs_natively() {
         ("rust28b-update-agentbrew", true),
     ] {
         let h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
-        with_claude_folder(&h);
+        with_claude_folder(&mut h);
         for args in forms {
             assert_same(&h, args, true, id);
         }
@@ -400,7 +407,7 @@ fn day_start_update_only_isolates_agentbrew_environment() {
         "0",
         false,
     );
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     let keep_env = r#"[ "$VIRTUAL_ENV" = "$TEST_VENV" ] && [ "$PATH" = "$TEST_PARENT_PATH" ]"#;
     fake_tools(
         &mut h,
@@ -810,7 +817,8 @@ fn after_one_start(h: &Home) {
 
 /// Writes one file under the home in the live copy and in the copy every
 /// run restores.
-fn home_file(h: &Home, rel: &str, text: &str) -> std::path::PathBuf {
+fn home_file(h: &mut Home, rel: &str, text: &str) -> std::path::PathBuf {
+    h.fixture.push_str(&format!("{rel}: {text}"));
     let live = h.home.join(rel);
     let snap = h
         .home
@@ -918,7 +926,7 @@ fn day_start_with_a_primary_agent_runs_natively() {
     let source = std::fs::canonicalize(repo().join("commands/work.md")).unwrap();
     // No agentbrew on PATH: no report.
     let h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     for args in PLAIN_FORMS {
         assert_same(&h, args, true, "agent, no agentbrew");
     }
@@ -927,9 +935,9 @@ fn day_start_with_a_primary_agent_runs_natively() {
         ("rust28k-agent-stale", "stale", "false"),
     ] {
         let mut h = plain_home(id, &[ZONE, PLAIN], "current");
-        with_claude_folder(&h);
+        with_claude_folder(&mut h);
         let target = home_file(
-            &h,
+            &mut h,
             ".claude/commands/work.md",
             "Run ~/synthetic-missing/tool.sh first, then ~/.claude.\n",
         );
@@ -946,7 +954,7 @@ fn day_start_with_a_primary_agent_runs_natively() {
     }
     // agentbrew that fails: no report.
     let mut h = plain_home("rust28k-agent-fails", &[ZONE, PLAIN], "current");
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     fake_tools(
         &mut h,
         &[("agentbrew", "echo synthetic failure 1>&2; exit 3")],
@@ -1151,7 +1159,7 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
 fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     strict(NOW);
     let mut h = start_home("repair-order", &[ZONE, PLAIN], "current", "0", true);
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     fake_tools(
         &mut h,
         &[
@@ -1512,7 +1520,7 @@ fn local_plugin_with_team_settings_matches_python_day_plans() {
         .iter()
         .find(|case| case["name"] == "start")
         .unwrap();
-    let home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
+    let mut home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
     let root = home._dir.path().join("snap/data");
     let source = home._dir.path().join("source");
     std::fs::create_dir_all(&source).unwrap();
@@ -1546,6 +1554,8 @@ fn local_plugin_with_team_settings_matches_python_day_plans() {
     )
     .unwrap();
 
+    // The plugin source is outside the data folder: sign it.
+    home.fixture.push_str(&case.to_string());
     for args in [
         &["day", "start"][..],
         &["day", "start", "--json"],
@@ -1658,9 +1668,9 @@ fn day_start_repairs_github_launchd_headers_like_python() {
         serde_json::json!([oracle::result(observed), state, header])
     };
     let key = oracle::next_case();
-    let python = oracle::answer(&key, oracle::start(&home, &args), || {
-        shown(&run(&Side::Python))
-    });
+    // The written settings file is outside the data folder: sign it too.
+    let inputs = serde_json::json!([oracle::start(&home, &args), original]);
+    let python = oracle::answer(&key, inputs, || shown(&run(&Side::Python)));
     let native = run(&Side::Native);
     assert_eq!(shown(&native), python);
     assert_eq!(
@@ -1673,7 +1683,7 @@ fn day_start_repairs_github_launchd_headers_like_python() {
     );
 
     home_file(
-        &home,
+        &mut home,
         ".config/agentbrew/state.yaml",
         "mcpServers: [{name: sample}]\n",
     );
@@ -1693,7 +1703,7 @@ fn day_start_repairs_github_launchd_headers_like_python() {
 fn day_start_fix_refuses_a_toml_agent_config_like_python() {
     strict(NOW);
     let mut home = home("day-start-fix-toml", &[ZONE, PLAIN]);
-    let config = home_file(&home, "agent-config.toml", CODEX);
+    let config = home_file(&mut home, "agent-config.toml", CODEX);
     with_env(
         &mut home,
         "CAREERBREW_CLAUDE_CONFIG",
@@ -1719,6 +1729,7 @@ fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
     std::fs::write(source.join(manifest), "name: sample\nversion: '2'\n").unwrap();
     std::fs::write(installed.join(manifest), "name: sample\nversion: '1'\n").unwrap();
     let digest = careerbrew_setup::plugins::tree_hash(&installed).unwrap();
+    home.fixture.push_str("source: name sample, version 2");
     with_env(&mut home, "SYNTH_BIN", BIN);
     fake_tools(
         &mut home,
