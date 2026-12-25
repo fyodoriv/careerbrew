@@ -172,7 +172,7 @@ def _built_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 def test_the_rust_server_is_the_default_and_the_only_choice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from careerbrew import config, server
+    from careerbrew import config, paths, server
 
     _built_app(monkeypatch, tmp_path)
     default, check, _help = config.DEFAULTS["web_server"]
@@ -191,7 +191,7 @@ def test_the_rust_server_is_the_default_and_the_only_choice(monkeypatch: pytest.
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "data"))
     command, extra = server.serve_command(8999)
     assert command == [str(fake), "serve", "--port", "8999"]
-    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data"), "CAREERBREW_NATIVE_PYTHON": sys.executable}
+    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data"), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(tmp_path / "missing"))
     with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
         server.serve_command(8999)
@@ -246,7 +246,7 @@ needs_lsof = pytest.mark.skipif(not shutil.which("lsof"), reason="needs lsof to 
 
 @needs_lsof
 @pytest.mark.parametrize("name", ["web-component", "my-front"])
-def test_a_start_replaces_a_python_server_with_the_built_one(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], name: str) -> None:
+def test_a_start_replaces_a_python_server_with_the_built_one(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], capsys: pytest.CaptureFixture[str], name: str) -> None:
     """Real processes: an unbuilt checkout's Python server, then the built one, then a kind never saved (#1499, #1952)."""
     from careerbrew import server, store
 
@@ -270,8 +270,13 @@ def test_a_start_replaces_a_python_server_with_the_built_one(candidate: Path, ho
     now_serves("python")
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
     now_serves("native")
+    assert "fix: unset CAREERBREW_WEB_BIN" in capsys.readouterr().err
     store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
     now_serves("native")
+    # With the build gone, a start keeps the Rust server that still answers.
+    monkeypatch.delenv("CAREERBREW_WEB_BIN")
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
+    assert int(_start(port, started)["pid"]) == pids[-1]
 
 
 @needs_lsof

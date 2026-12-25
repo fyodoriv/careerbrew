@@ -425,6 +425,9 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             Some(tok) => tok,
             None => write_token(&vault, &ctx.root, "first")?,
         };
+        if front_named() {
+            note_named_front();
+        }
         start_server(&vault, command, &state_path, port16, &tok)?
     };
     if !view.is_empty() {
@@ -861,6 +864,7 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !front_named() {
         serve_here(port, ctx);
     } else if let Some(mut front) = native_serve_command(port, ctx) {
+        note_named_front();
         // `exec` replaces this process, so `main` cannot count it (#1682).
         crate::handovers::record("serve", false);
         let _ = front.exec();
@@ -890,6 +894,15 @@ fn cannot_serve(port: i64) -> Option<Outcome> {
 /// to work.
 fn front_named() -> bool {
     std::env::var_os("CAREERBREW_WEB_BIN").is_some_and(|bin| !bin.is_empty())
+}
+
+/// Says that the variable picks the server: it can name an old build.
+fn note_named_front() {
+    let named = std::env::var_os("CAREERBREW_WEB_BIN").unwrap_or_default();
+    eprintln!(
+        "careerbrew: the web app runs from CAREERBREW_WEB_BIN, {} (fix: unset CAREERBREW_WEB_BIN to use the built server)",
+        PathBuf::from(named).display()
+    );
 }
 
 /// `careerbrew serve` in this process (`server.run`). It returns only when

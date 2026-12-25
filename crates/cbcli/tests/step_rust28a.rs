@@ -496,7 +496,18 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
         );
         with_env(&mut home, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
 
-        let result = observe(&home, &["serve", "--port", "8799"], &Side::Native);
+        let notes = home._dir.path().join("serve.stderr");
+        restore(&home);
+        let result =
+            observe_configured(&home, &["serve", "--port", "8799"], &Side::Native, |cmd| {
+                cmd.stderr(std::fs::File::create(&notes).unwrap());
+            });
+        let said = std::fs::read_to_string(&notes).unwrap();
+        assert_eq!(
+            said.contains("fix: unset CAREERBREW_WEB_BIN"),
+            front_exists,
+            "{said}"
+        );
         if !front_exists {
             assert_eq!(result.code, Some(2), "{}", result.stdout);
             assert!(

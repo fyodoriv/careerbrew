@@ -1744,7 +1744,7 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     if not (binary.is_file() and os.access(binary, os.X_OK)):
         raise RuntimeError("CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or unset it)")
     flags = ["--python", sys.executable, "--dist", str(DIST)] if os.environ.get("CAREERBREW_WEB_BIN") else []
-    return [str(binary), "serve", "--port", str(port), *flags], {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_PYTHON": sys.executable}
+    return [str(binary), "serve", "--port", str(port), *flags], {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
 
 
 def start_background(port: int) -> str:
@@ -1771,8 +1771,8 @@ def start_background(port: int) -> str:
             if _ping(sport, token) or (st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10)):
                 url = f"http://127.0.0.1:{sport}/#token={token}"
                 old = int(st.get("pid") or 0)
-                if st.get("kind") == kind or old not in listening_pids(sport, local=True):
-                    return url  # the wanted server, or one this start cannot prove is ours to stop
+                if st.get("kind") in (kind, "native") or old not in listening_pids(sport, local=True):
+                    return url  # the wanted server, a Rust one that still answers, or one this start cannot prove is ours to stop
         command, extra = serve_command(port)  # raises before anything is stopped
         # The server reads the token from the encrypted day/web-token.json, never from its environment (`ps` shows that);
         # a test run's pinned token never reaches it.
@@ -1789,6 +1789,10 @@ def start_background(port: int) -> str:
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})
         _free_port_for_start(port)
+        import sys
+
+        if kind == "native" and (named := os.environ.get("CAREERBREW_WEB_BIN")):
+            print(f"careerbrew: the web app runs from CAREERBREW_WEB_BIN, {named} (fix: unset CAREERBREW_WEB_BIN to use the built server)", file=sys.stderr)
         log = paths.sub("logs", "web.log").open("a")  # the server's stdout (the plain URL) goes nowhere
         proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True, env=env)  # noqa: S603
         store.write_json(web_state_path(), {"pid": proc.pid, "port": port, "kind": kind})

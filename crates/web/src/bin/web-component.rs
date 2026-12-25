@@ -46,7 +46,8 @@ fn serve(args: &[String]) -> ExitCode {
     let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
         .ok()
         .filter(|t| !t.is_empty());
-    let state = Arc::new(server::State::new(ctx, port, pinned, dist));
+    // A named front serves the owner's home, so a team home forwards here too.
+    let state = Arc::new(server::State::new(ctx, port, pinned, dist).forwarding_team_homes());
     server::exit_on_signals(&[libc::SIGTERM, libc::SIGINT, libc::SIGHUP]);
     if let Some(python) = python {
         state.handler_on_demand(python);

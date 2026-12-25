@@ -814,7 +814,7 @@ impl State {
             // Python's answer: the server is up and takes this token.
             "/api/ping" => Some(json::obj(vec![
                 ("ok", J::Bool(true)),
-                ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
+                ("warm", json::s(self.warm_state())),
             ])),
             // This machine's hand-overs to Python (#1682). Python has no such
             // route: the count exists for the native program only.
@@ -962,6 +962,14 @@ impl State {
                 std::thread::sleep(crate::response_cache::POLL);
             }
         });
+    }
+
+    /// The ping's `warm` value. A team home has no views to warm here.
+    fn warm_state(&self) -> &'static str {
+        match self.team_forward("GET", "/api/week") {
+            Some(_) => "off",
+            None => self.response_cache.warm_state(&self.ctx),
+        }
     }
 
     fn warm_views(&self, last: &mut Option<String>) {
