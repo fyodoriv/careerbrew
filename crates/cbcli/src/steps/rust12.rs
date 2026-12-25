@@ -318,7 +318,16 @@ fn damage(store: &careerbrew_vault::store::Store, path: &Path, kind: Kind) -> Da
         Kind::Mapping => Ok(match careerbrew_vault::json_yaml::yaml_read(&text) {
             Ok(Canon::Map(_)) => None,
             Ok(value) if super::rust13::truthy(&value) => {
-                Some(("attributeerror", "does not hold a mapping"))
+                // `config.get` asks `key in data` of the settings: a number
+                // or a date raises TypeError there.
+                let settings = path.ends_with("settings.yaml");
+                let asks = matches!(value, Canon::Str(_) | Canon::List(_));
+                let class = if settings && !asks {
+                    "typeerror"
+                } else {
+                    "attributeerror"
+                };
+                Some((class, "does not hold a mapping"))
             }
             Ok(_) => None,
             Err(_) => return Err(()),

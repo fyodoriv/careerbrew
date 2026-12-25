@@ -2045,23 +2045,13 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-/// A tool reply lists at least one feed item.
+/// Whether Python surely keeps an item of this session, and so reads the
+/// team roster.
 fn holds_items(root: &Path, session: &Path) -> bool {
     use careerbrew_feed::transcript;
-    let replies =
-        transcript::tool_map(root).and_then(|pairs| transcript::reply_texts(session, &pairs));
-    replies.is_ok_and(|texts| {
-        texts.iter().any(|text| {
-            serde_json::from_str::<serde_json::Value>(text).is_ok_and(|reply| {
-                reply.as_array().is_some_and(|items| {
-                    let item = |item: &serde_json::Value| {
-                        item.get("id").is_some() && item.get("title").is_some()
-                    };
-                    items.iter().any(item)
-                })
-            })
-        })
-    })
+    transcript::tool_map(root)
+        .and_then(|pairs| transcript::keeps_an_item(session, &pairs))
+        .unwrap_or(false)
 }
 
 /// The files `transcript.store` reads or locks, checked before the first
@@ -2200,8 +2190,12 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
-    // Python reads the roster only to analyze an item.
-    if args.text("since").unwrap_or("").is_empty() && holds_items(root, &path) {
+    // Python reads the roster only to store an item, after the feed rules:
+    // with a rules file it may stop there first.
+    if args.text("since").unwrap_or("").is_empty()
+        && !root.join("work/feed-rules.yaml").exists()
+        && holds_items(root, &path)
+    {
         use super::rust12::{refuse_damaged, Kind};
         let team = [("work/team.yaml", Kind::Mapping)];
         let fix = "restore it from a good backup";

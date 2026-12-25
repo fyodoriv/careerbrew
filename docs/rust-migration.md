@@ -13806,7 +13806,8 @@ A team file that only Python's YAML reader can read, or that neither reads, is s
 ### Damaged learn and feed files (#1995)
 
 `learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
-`work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply lists feed items.
+`work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply holds an item that Python keeps: it needs an id, a time and a title, and no `--since` is given.
+With a `work/feed-rules.yaml` the command is handed over, because Python reads the rules first.
 A file that Python may read, such as YAML with a merge key, is still handed over, so both ledger rows stay `port`.
 The file named follows Python's order for read and type errors.
 One difference stays: a `concepts.yaml` mapping with odd content beside a second damaged file can name the second one.

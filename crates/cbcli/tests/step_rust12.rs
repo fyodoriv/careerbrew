@@ -893,6 +893,13 @@ fn a_damaged_learn_or_feed_file_is_named() {
     const SESSION: &str = concat!(
         r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
         "\n",
+        r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"Synthetic\"}]"}]}}"#,
+        "\n",
+    );
+    // Python keeps no item without a time, so it never reads the roster.
+    const NO_TIME: &str = concat!(
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
+        "\n",
         r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"title\":\"Synthetic\"}]"}]}}"#,
         "\n",
     );
@@ -906,6 +913,8 @@ fn a_damaged_learn_or_feed_file_is_named() {
         ("text-concepts", list, "learn/x/concepts.yaml", "\"x\"", 1),
         ("list-settings", transcript, "settings.yaml", "[1]\n", 1),
         ("list-team", transcript, "work/team.yaml", "[1]\n", 1),
+        ("no-time-team", transcript, "work/team.yaml", "[1]\n", 64),
+        ("number-settings", transcript, "settings.yaml", "5\n", 1),
         ("cut-concepts", list, "learn/x/concepts.yaml", "{", 64),
         ("number-concepts", list, "learn/x/concepts.yaml", "5", 1),
     ];
@@ -916,7 +925,12 @@ fn a_damaged_learn_or_feed_file_is_named() {
         }
         if file == "work/team.yaml" {
             files.push(("settings.yaml", SOURCES));
-            files.push(("session.jsonl", SESSION));
+            let session = if id == "no-time-team" {
+                NO_TIME
+            } else {
+                SESSION
+            };
+            files.push(("session.jsonl", session));
         } else if args == transcript {
             files.push(("session.jsonl", SESSION));
         }
@@ -931,6 +945,7 @@ fn a_damaged_learn_or_feed_file_is_named() {
             std::fs::write(&home.key, key).unwrap();
             std::fs::set_permissions(&home.key, std::fs::Permissions::from_mode(0o600)).unwrap();
         }
+        let start = oracle::start(&home, args);
         let mut cmd = std::process::Command::new(common::BIN);
         cmd.args(args);
         common::base(&mut cmd, &home);
@@ -949,6 +964,14 @@ fn a_damaged_learn_or_feed_file_is_named() {
             };
             let row = format!("\"command\": \"{command}\"");
             assert!(events.contains(&row), "{id} {events}");
+            // Python stops on the same home. Its exit code alone does not
+            // say so: a transcript with a gap also exits 1, with no error.
+            let stops = oracle::answer(&format!("damaged/{id}"), start, || {
+                let mut cmd = common::python(&home, args);
+                cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+                serde_json::json!(!cmd.output().unwrap().stderr.is_empty())
+            });
+            assert_eq!(stops, serde_json::json!(true), "{id}: Python serves it");
         }
     }
 }
