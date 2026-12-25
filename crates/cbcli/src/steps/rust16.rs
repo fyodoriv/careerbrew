@@ -1987,45 +1987,25 @@ fn map_or_empty(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
     }
 }
 
-/// What `projects._load()` returns, as pairs. Refuse a file that is not
-/// exactly `safe_dump` of what it parses to, or any shape Python would read
-/// differently or fail on.
-/// Older native writers saved a date as a bare `2026-11-03`, which reads back
-/// as a date and not as text, so the readers handed over to Python (#2109).
-/// Quote every such value once. A file in any other form is left as it is.
-pub(super) fn repair_bare_dates(store: &careerbrew_vault::store::Store, root: &Path) -> Option<()> {
-    let path = root.join("work/projects.yaml");
-    if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
-        return Some(());
-    }
-    let bare = |text: &str| {
-        let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
-        let quoted = dates_as_text(&data);
-        (quoted != data && crate::pyyaml::safe_dump(&data)? == text).then_some(quoted)
+/// A saved project with the dates of its promise as text. A date with no
+/// quotes reads as a date, and Python prints it as that text (#2109).
+/// In memory only: a read command does not write the ledger.
+pub(super) fn promise_dates_as_text(project: &Canon) -> Canon {
+    let Canon::Map(pairs) = project else {
+        return project.clone();
     };
-    if store
-        .read_text(&path, None, false)
-        .ok()?
-        .and_then(|text| bare(&text))
-        .is_none()
-    {
-        return Some(());
-    }
-    careerbrew_vault::lock::with_lock(&path, || {
-        // Read again: another writer can have saved since.
-        if let Some(quoted) = store
-            .read_text(&path, None, false)
-            .ok()?
-            .and_then(|t| bare(&t))
-        {
-            store
-                .write_text(&path, &crate::pyyaml::safe_dump(&quoted)?)
-                .ok()?;
-        }
-        Some(())
-    })
-    .ok()
-    .flatten()
+    Canon::Map(
+        pairs
+            .iter()
+            .map(|(key, value)| {
+                let value = match key {
+                    Canon::Str(key) if key == "promise" => dates_as_text(value),
+                    _ => value.clone(),
+                };
+                (key.clone(), value)
+            })
+            .collect(),
+    )
 }
 
 fn dates_as_text(value: &Canon) -> Canon {
@@ -2035,13 +2015,16 @@ fn dates_as_text(value: &Canon) -> Canon {
         Canon::Map(pairs) => Canon::Map(
             pairs
                 .iter()
-                .map(|(k, v)| (dates_as_text(k), dates_as_text(v)))
+                .map(|(k, v)| (k.clone(), dates_as_text(v)))
                 .collect(),
         ),
         other => other.clone(),
     }
 }
 
+/// What `projects._load()` returns, as pairs. Refuse a file that is not
+/// exactly `safe_dump` of what it parses to, or any shape Python would read
+/// differently or fail on.
 pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
@@ -2959,6 +2942,7 @@ fn day_decide(
     // `cli.main` logs `day.accept` with `saves=inbox`
     // (`time_saved.COMMAND_ACTION`), which the shared row has no field for.
     let ms = started.elapsed().as_millis() as u64;
+    crate::events::ran();
     let _ = careerbrew_feed::emit(
         root,
         "cli.run",
@@ -3349,7 +3333,8 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
         let Canon::Str(name) = name else {
             return None;
         };
-        let p = dict_of(project)?;
+        let project = promise_dates_as_text(project);
+        let p = dict_of(&project)?;
         if !matches!(pget(p, "kind").ok()?, Some(Canon::Str(kind)) if kind == "promise") {
             continue;
         }
@@ -3685,7 +3670,6 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     } else {
         handoff_latest_before(&store, root, &today)?
     };
-    repair_bare_dates(&store, root)?;
     let promises = live_promises(root, show)?;
     let items = with_live_promises(items, &promises);
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));

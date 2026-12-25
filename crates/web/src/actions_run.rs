@@ -16,8 +16,10 @@
 //!
 //! None means "not this shape": the front forwards the request to Python.
 //! It is returned only before anything was written: for an action Python
-//! runs, for an owner action when no web token is stored (a pinned token),
-//! and when the binary refuses with exit 64 (it writes nothing then).
+//! runs, for an owner action when no web token is stored, and when the binary
+//! refuses with exit 64 (it writes nothing then). A server with a pinned
+//! token stores one before its first owner action, so that the binary has the
+//! same proof there (#2069).
 
 use crate::json::{self, J};
 use crate::views::Answer;
@@ -354,6 +356,12 @@ pub(crate) fn native_bin() -> Option<PathBuf> {
 
 /// `server.post` for `/api/actions/<name>`; None forwards.
 pub fn post(path: &str, body: &Value) -> Option<Answer> {
+    post_with(path, body, || ())
+}
+
+/// `post` for a server: `before_proof` runs only before an owner action that
+/// passed every check, just before the stored token is read.
+pub(crate) fn post_with(path: &str, body: &Value, before_proof: impl FnOnce()) -> Option<Answer> {
     let body = body.as_object()?;
     let name = crate::acts::unquote(path.strip_prefix("/api/actions/")?)?;
     let values = match body.get("values") {
@@ -407,6 +415,9 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
     if !native_launch(&name) {
         return None;
     }
+    if !OWNER_FREE.contains(&name.as_str()) {
+        before_proof();
+    }
     run_native(&name, argv.shown)
 }
 
@@ -427,8 +438,8 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         .ok()
         .and_then(|vault| crate::token::stored_token(&vault))
         .map(|(token, _)| token);
-    // A pinned web token is not stored, so the binary has no proof of the
-    // owner here; Python runs the action. Nothing was written yet.
+    // With no stored token the binary has no proof of the owner here; Python
+    // runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
         return None;
     }

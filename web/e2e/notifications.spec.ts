@@ -48,8 +48,9 @@ const statusOf = async (page: Page, id: string) => {
 };
 async function action(page: Page, name: string, values: Record<string, unknown>) {
   const res = await page.request.post(`/api/actions/${name}`, { headers: HEADERS, data: { values, confirm: false } });
-  const out = (await res.json()) as { exit: number; output: string };
-  expect(out.exit, out.output).toBe(0);
+  const out = (await res.json()) as { exit?: number; output?: string; error?: string };
+  // A refused action has no exit code: show the server's reason instead.
+  expect(out.exit, out.output ?? `${name}: ${res.status()} ${out.error}`).toBe(0);
 }
 
 test("Open in a tool, or See it in Today, marks a notification read (US-72)", async ({ page }) => {

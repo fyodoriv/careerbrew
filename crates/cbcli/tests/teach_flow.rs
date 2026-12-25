@@ -650,3 +650,44 @@ fn study_material_has_whole_rubrics_real_references_and_fading_order() {
         }
     }
 }
+
+#[test]
+fn a_review_in_between_does_not_cancel_the_new_card() {
+    let home = Home::ai(600);
+    let first = AI_PATTERNS[0];
+    let solved = exercises()
+        .iter()
+        .find(|(_, row)| row["pattern"] == first)
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    home.confirm(&[first]);
+    let line = |kind: &str, outcome: &str, reference: &str, new: bool| {
+        let at = "2027-01-04T09:00:00+00:00";
+        let mut row = json!({"at": at, "kind": kind, "outcome": outcome, "seconds": 0, "ref": reference, "rules": "x"});
+        if new {
+            row["new"] = json!(true);
+        }
+        format!("{row}\n")
+    };
+    home.write(
+        "teach/steps.jsonl",
+        &[
+            line("card", "good", "synthetic-card", true),
+            line("exercise", "pass", &solved, false),
+            line("card", "good", "synthetic-card", false),
+            line("approve", "yes", "", false),
+        ]
+        .concat(),
+    );
+    let step = home.next(MONDAY);
+    assert_eq!(
+        (&step["kind"], &step["card"]["mode"]),
+        (&json!("card"), &json!("new")),
+        "the solved exercise still earns its card"
+    );
+    home.finish(MONDAY, &step, None, "1");
+    let second = home.next(MONDAY);
+    assert_eq!(second["kind"], "card", "this area has more cards: {second}");
+    home.finish(MONDAY, &second, None, "1");
+    assert_eq!(home.next(MONDAY)["kind"], "exercise", "never a third card");
+}

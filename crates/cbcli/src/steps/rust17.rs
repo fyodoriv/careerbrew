@@ -540,7 +540,6 @@ fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let today = careerbrew_workday::today().to_string();
     let include_closed = args.flag("all");
     let context = store_of()?;
-    super::rust16::repair_bare_dates(&context.store(), root)?;
     let data = context
         .store()
         .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
@@ -574,7 +573,8 @@ fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 }
             }
         }
-        if let Some(row) = row_of(name, project, &today, show)? {
+        let project = super::rust16::promise_dates_as_text(project);
+        if let Some(row) = row_of(name, &project, &today, show)? {
             rows.push(row);
         }
     }

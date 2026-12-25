@@ -1,34 +1,95 @@
-//! A ledger that an older native writer saved with bare dates is repaired once
-//! and served without Python (#2109).
-mod port_home;
+//! A ledger with a bare date in a promise is read as Python reads it, and a
+//! read never writes it (#2109). Live Python comparisons on synthetic homes.
+mod common;
+use common::*;
 
-use port_home::Home;
-
-const NOW: &str = "2026-10-20T10:00:00";
+const NOW: &str = "2026-11-02T09:00:00+00:00";
 const LEDGER: &str = "work/projects.yaml";
+const SENT: &str = r#"{"id":"slack:D1:2","source":"slack","kind":"dm","at":"2026-11-02T08:05:00Z","title":"You wrote in a DM","actor":"me","thread":"slack:D1","text":"Thanks! I will send the report by Friday.","url":"https://slack.example.com/archives/D1/p2"}
+"#;
+const PYYAML: &str = "projects:
+  p-one:
+    kind: promise
+    title: Send the synthetic notes
+    sources: []
+    promise:
+      event: ''
+      to: Kim
+      due: 2026-11-19
+      made_at: '2026-11-02T08:00:00+00:00'
+      steps: {}
+";
+const BY_HAND: &str = "# my own ledger
+projects:
+    p-one:
+        kind: promise
+        title: \"Send the synthetic notes\"
+        promise: {to: Kim, due: 2026-11-19, steps: {}}   # by Thursday
+";
+
+fn assert_read_only_and_equal(home: &Home, ledger: &str) {
+    for command in [
+        "work promise list --json",
+        "day handoff show --today --json",
+    ] {
+        let args = command.split(' ').collect::<Vec<_>>();
+        assert_same(home, &args, true, command);
+        observe(home, &args, &Side::Native);
+        let after = std::fs::read_to_string(home.data.join(LEDGER)).unwrap();
+        assert_eq!(after, ledger, "{command}");
+    }
+}
 
 #[test]
-fn a_bare_saved_due_date_is_repaired_and_served_natively() {
-    let home = Home::new(&[("settings.yaml", "timezone: UTC\n")]);
-    let add = "work promise add Send-the-synthetic-notes --to Kim --due 2026-10-30";
-    home.ok(NOW, &add.split(' ').collect::<Vec<_>>());
-    let saved = home.read(LEDGER);
-    assert!(saved.contains("due: '2026-10-30'"), "{saved}");
-    let quoted = regex::Regex::new(r"'(\d{4}-\d{2}-\d{2})'").unwrap();
-    let bare = quoted.replace_all(&saved, "$1").into_owned();
-    assert_ne!(bare, saved);
+fn a_feed_ledger_with_bare_dates_is_served_and_not_written() {
+    strict(NOW);
+    let mut ledger = String::new();
+    let home = prepare_step(
+        &Setup {
+            id: "bare-date-feed",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let events = home.data.join("in/events.jsonl");
+            std::fs::create_dir_all(events.parent().unwrap()).unwrap();
+            std::fs::write(&events, SENT).unwrap();
+            let done = python(home, &["work", "feed", "add", events.to_str().unwrap()])
+                .env("CAREERBREW_NATIVE_BIN", &home.console_bin)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+            let saved = std::fs::read_to_string(home.data.join(LEDGER)).unwrap();
+            // The layout of the native writer, not PyYAML's.
+            assert!(saved.contains("event: 'slack:D1:2'"), "{saved}");
+            let quoted = regex::Regex::new(r"'(\d{4}-\d{2}-\d{2})'").unwrap();
+            ledger = quoted.replace_all(&saved, "$1").into_owned();
+            assert_ne!(ledger, saved, "{saved}");
+            std::fs::write(home.data.join(LEDGER), &ledger).unwrap();
+        },
+    );
+    assert_read_only_and_equal(&home, &ledger);
+}
 
-    // The handoff hides a promise's text from an agent, so it shows no date.
-    for (command, shown) in [
-        ("work promise list --json", "2026-10-30"),
-        (
-            "day handoff show --today --json",
-            "\"section\": \"promises\"",
-        ),
-    ] {
-        home.write(LEDGER, &bare);
-        let out = home.ok(NOW, &command.split(' ').collect::<Vec<_>>());
-        assert!(out.contains(shown), "{command}: {out}");
-        assert_eq!(home.read(LEDGER), saved, "{command}");
-    }
+#[test]
+fn a_pyyaml_ledger_with_a_bare_date_is_served_and_not_written() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bare-date-pyyaml",
+        cli: &[],
+        files: &[(".plaintext", ""), (LEDGER, PYYAML)],
+    });
+    assert_read_only_and_equal(&home, PYYAML);
+}
+
+#[test]
+fn a_hand_formatted_ledger_with_a_bare_date_is_served_and_not_written() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bare-date-by-hand",
+        cli: &[],
+        files: &[(".plaintext", ""), (LEDGER, BY_HAND)],
+    });
+    assert_read_only_and_equal(&home, BY_HAND);
 }
