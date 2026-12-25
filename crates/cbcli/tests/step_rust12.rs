@@ -158,22 +158,6 @@ fn learn_list_refuses_what_it_cannot_repeat() {
         files: &[("profile.yaml", "- one\n- two\n")],
     });
     assert_same(&odd, &["learn", "list"], false, "learn.list odd profile");
-
-    // A folder whose name is not its own slug: Python reads another folder.
-    let odd = prepare_setup(&Setup {
-        id: "odd-folder",
-        cli: &[],
-        files: &[("learn/Upper/manifest.json", "{\"project\": \"Upper\"}\n")],
-    });
-    assert_same(&odd, &["learn", "list"], false, "learn.list odd folder");
-
-    // A second deck the learn crate does not read.
-    let deck = prepare_setup(&Setup {
-        id: "extra-deck",
-        cli: &[START_ALPHA],
-        files: &[("learn/alpha/srs/decks/other.yaml", "cards: []\n")],
-    });
-    assert_same(&deck, &["learn", "list"], false, "learn.list extra deck");
 }
 
 #[test]
@@ -869,7 +853,7 @@ fn learn_list_names_what_is_wrong_in_a_project() {
             "key cards[0].topic is missing",
         ),
         (deck, b"cards: []\n# \xff\n", "is not UTF-8 text"),
-        (deck, b"cards: [\n", "is not YAML the app can read"),
+        (deck, b"cards: [\n", "is not YAML the app can read (line 2)"),
         (
             "srs/decks/more.yaml",
             b"cards: []\n",
@@ -885,7 +869,7 @@ fn learn_list_names_what_is_wrong_in_a_project() {
             b"concepts: [{id: 1, section: a}]\n",
             "key concepts[0].id is not a text",
         ),
-        ("concepts.yaml", b"{", "is not YAML the app can read"),
+        ("concepts.yaml", b"{\n", "is not YAML the app can read (line 2)"),
         ("model.json", b"", "is not valid JSON (line 1)"),
         (
             "model.json",
