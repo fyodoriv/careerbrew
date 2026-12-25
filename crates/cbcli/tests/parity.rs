@@ -508,6 +508,21 @@ fn web_read_actions_match_python() {
     assert_eq!(result.files, before);
 }
 
+/// `cargo test` runs the tests of this file in one process. A pin that reached
+/// the others gave one side of a running comparison content digests.
+#[test]
+fn a_pin_of_one_test_leaves_the_others_alone() {
+    std::thread::spawn(|| {
+        strict_here("2026-12-01T10:00:00");
+        assert_eq!(pinned_now().as_deref(), Some("2026-12-01T10:00:00"));
+        assert_eq!(file_line("a", b"x"), "a 1 af63f54c86021707");
+    })
+    .join()
+    .unwrap();
+    assert_eq!(file_line("a", b"x"), "a 1");
+    assert_eq!(pinned_now(), None);
+}
+
 /// The web app's owner sees and changes what `actions.OWNER_UI` allows: the
 /// server proves it to its child with the stored web token.
 #[test]
@@ -522,7 +537,7 @@ fn web_owner_actions_match_python() {
         println!("WEB_RESULT={result}");
         return;
     }
-    strict("2026-12-01T10:00:00");
+    strict_here("2026-12-01T10:00:00");
     let home = prepare_setup(&Setup {
         id: "web-owner",
         cli: &[&["web", "rotate-token", "--yes"]],
