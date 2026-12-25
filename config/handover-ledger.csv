@@ -700,6 +700,7 @@ changes,"A source page to fetch needs a proxy",crates/cbcli/src/steps/rust25.rs:
 changes,"A plugin is installed and the job strategy has a source page to fetch, or lost one",crates/cbcli/src/steps/rust25.rs::changes,normal,port,#1835
 changes,"A promotion replan in a home the native planner cannot read, such as an unknown file or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,port,#1835
 changes,"A promotion replan with a model route, ladder name or plugin file outside the native checks",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,port,#1835
+changes,"A promotion replan whose ladder or level name holds spaces or brackets",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
 changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::changes,rare,refuse,
 settings.team;config.show,An installed plugin's team settings file turns invalid after install,crates/setup/src/team_settings.rs::layers;crates/cbcli/src/steps/rust07.rs::select_team,state,port,#2128
 connect,The piped Outlook sign-in refusal (the output is not a terminal),crates/cbcli/src/steps/rust28c_policy.rs::outlook_device,state,port,#2150
