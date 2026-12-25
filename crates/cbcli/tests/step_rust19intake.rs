@@ -57,6 +57,9 @@ fn route302_new_proofs() {
                 },
             );
         }
+        // A mapping with no list of proofs gets Python's error (#1995).
+        fs::write(&file, "{\"channels\": []}\n").unwrap();
+        assert_same(&h, &save, true, "no proof list");
         // The second item is unchanged. Count it without duplicating the first.
         fs::write(&file, format!("[{CLAIM},{CLAIM}]")).unwrap();
         assert_same(&h, &save, true, "merge");

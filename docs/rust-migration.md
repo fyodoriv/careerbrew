@@ -212,6 +212,8 @@ The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to
 #1995.
+`learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
+does: in the `timezone` setting, or else in the machine's zone.
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 For `serve`, `open` and `notify.open` the census also supplies a built web app,

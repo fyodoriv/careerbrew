@@ -1,0 +1,472 @@
+//! The `careerbrew jobs` cases of `tests/unit/test_job_search.py` and issues
+//! 715 and 835 (#1812), on the native binary. Synthetic data only.
+mod port_home;
+use port_home::{column, Home};
+use serde_json::{json, Value};
+
+const START: &str = "2026-11-30";
+const STARTED: (&str, &str) = ("jobs/search.json", "{\"started\": \"2026-11-30\"}");
+
+fn at(day: &str) -> String {
+    format!("{day}T12:00:00+00:00")
+}
+
+fn jobs(home: &Home, day: &str, args: &[&str]) -> Value {
+    let args: Vec<&str> = [&["jobs"], args, &["--json"]].concat();
+    home.json(&at(day), &args)
+}
+
+fn refused(home: &Home, day: &str, args: &[&str], why: &[&str]) {
+    let (code, out, err) = home.run(&at(day), args);
+    let said = format!("{out}{err}").to_lowercase();
+    assert!(code != 0 && code != 64, "{args:?}: {code} {said}");
+    for word in why {
+        assert!(said.contains(&word.to_lowercase()), "{args:?}: {said}");
+    }
+}
+
+fn apps(home: &Home, rows: &[(&str, &str, &str)]) {
+    let text: String = rows
+        .iter()
+        .map(|(company, stage, day)| {
+            let row = json!({"company": company, "tier": "practice", "stage": stage,
+                "at": format!("{day}T10:00:00+00:00"), "origin": "user"});
+            format!("{row}\n")
+        })
+        .collect();
+    home.write("jobs/applications.jsonl", &text);
+}
+
+fn hours(home: &Home, rows: &[(&str, f64)]) {
+    let text: String = rows
+        .iter()
+        .map(|(day, hours)| format!("{}\n", json!({"day": day, "hours": hours, "kind": "prep"})))
+        .collect();
+    home.write("jobs/search-hours.jsonl", &text);
+}
+
+fn switch_plan(home: &Home, saved: &str, from: &str, weeks: u32, each: Value) {
+    let from: chrono::NaiveDate = from.parse().unwrap();
+    let rows: Vec<Value> = (0..weeks)
+        .map(|n| {
+            let date = from + chrono::Days::new(u64::from(n) * 7);
+            json!({"week": n + 1, "date": date.to_string(), "stage": "Study", "hours": each})
+        })
+        .collect();
+    let body = json!({"version": 1, "companies": [], "weeks": rows});
+    home.write(
+        &format!("out/reports/job-switch-{saved}.json"),
+        &body.to_string(),
+    );
+}
+
+fn tripped<'a>(got: &'a Value, id: &str) -> &'a Value {
+    let lines = got["lines"].as_array().unwrap();
+    lines.iter().find(|line| line["id"] == id).expect(id)
+}
+
+fn number(value: &Value) -> f64 {
+    value.as_f64().unwrap_or_else(|| panic!("{value}"))
+}
+
+#[test]
+fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
+    let home = Home::new(&[]);
+    let preview = jobs(&home, START, &["plan"]);
+    assert_eq!(preview["preview"], true, "no start yet");
+    assert_eq!(preview["weeks"].as_array().unwrap().len(), 13);
+    assert!(!home.data.join("jobs/search.json").exists());
+    let plan = jobs(&home, START, &["plan", "--start", START]);
+    let weeks = plan["weeks"].as_array().unwrap();
+    assert_eq!(weeks.len(), 13);
+    assert_eq!(weeks[0]["from"], START);
+    assert_eq!(weeks[12]["to"], "2027-02-28");
+    assert!(number(&plan["max_week_hours"]) <= 8.0);
+    assert!(number(&plan["total_hours"]) <= 78.0);
+    let mut phases: Vec<&str> = column(&plan["weeks"], "phase");
+    phases.sort_unstable();
+    phases.dedup();
+    let want = [
+        "applications and referrals",
+        "interview loops",
+        "negotiation",
+        "positioning",
+        "target list",
+    ];
+    assert_eq!(phases, want);
+    for (index, week) in weeks.iter().enumerate() {
+        let steps = week["steps"].as_array().unwrap();
+        let commands = column(&week["steps"], "command");
+        assert!(
+            commands.iter().all(|c| c.starts_with("careerbrew ")),
+            "{commands:?}"
+        );
+        if (5..10).contains(&index) {
+            let attend = steps
+                .iter()
+                .find(|s| s["command"].as_str().unwrap().contains("--kind interview"));
+            assert!(number(&attend.expect("attendance")["hours"]) >= 1.0);
+            let sum: f64 = steps.iter().map(|s| number(&s["hours"])).sum();
+            assert!((sum - number(&week["hours"])).abs() < 1e-9, "{week}");
+        }
+    }
+    let saved: Value = serde_json::from_str(&home.read("jobs/search-plan.json")).unwrap();
+    assert_eq!(saved["weeks"], plan["weeks"]);
+    for (counts, stage) in [
+        ("20,2,1,1", Some("applied-to-screen")),
+        ("20,10,8,1", Some("onsite-to-offer")),
+        ("4,2,1,1", Some("applied-to-screen")),
+        ("4,0,0,0", Some("applied-to-screen")),
+        ("0,0,0,0", None),
+        ("4,4,4,4", None),
+    ] {
+        home.write("settings.yaml", &format!("jobs_last_funnel: [{counts}]\n"));
+        let steps = jobs(&home, START, &["plan"])["weeks"][0]["steps"].clone();
+        let practised: Vec<&str> = column(&steps, "do")
+            .iter()
+            .filter(|step| step.contains(": rehearse"))
+            .map(|step| step.split(':').next().unwrap())
+            .collect();
+        assert_eq!(practised, stage.into_iter().collect::<Vec<_>>(), "{counts}");
+    }
+    for area in ["coding", "system-design", "behavioral"] {
+        let mix = format!("jobs_last_funnel: [40,20,2,1]\njobs_weakest_first: [{area}]\n");
+        home.write("settings.yaml", &mix);
+        let mixed = jobs(&home, START, &["plan"]);
+        for (week, old) in mixed["weeks"].as_array().unwrap().iter().zip(weeks) {
+            let first = week["steps"][0]["do"].as_str().unwrap();
+            assert!(first.starts_with(&format!("{area} drill")), "{first}");
+            assert_eq!(
+                week["steps"][1]["do"],
+                "screen-to-onsite: rehearse a recruiter call"
+            );
+            assert_eq!(week["hours"], old["hours"]);
+            let steps = week["steps"].as_array().unwrap();
+            let sum: f64 = steps.iter().map(|s| number(&s["hours"])).sum();
+            assert!((sum - number(&old["hours"])).abs() < 1e-9, "{week}");
+        }
+    }
+    for bad in [
+        "jobs_weakest_first: [coding, coding]",
+        "jobs_weakest_first: [unknown]",
+        "jobs_last_funnel: [1, 2, 0, 0]",
+        "jobs_last_funnel: [1, 0, -1, 0]",
+        "jobs_last_funnel: [1, 0]",
+    ] {
+        home.write("settings.yaml", bad);
+        let key = bad.split(':').next().unwrap();
+        refused(&home, START, &["jobs", "plan"], &[key]);
+    }
+}
+
+#[test]
+fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
+    let home = Home::new(&[STARTED]);
+    for (args, why) in [
+        (&["jobs", "hours", "0"][..], "between"),
+        (&["jobs", "hours", "17"], "between"),
+        (&["jobs", "hours", "nan"], "between"),
+        (&["jobs", "hours", "1", "--date", "2026-02-30"], "date"),
+    ] {
+        refused(&home, "2026-12-03", args, &[why]);
+    }
+    assert!(!home.data.join("jobs/search-hours.jsonl").exists());
+    let said = home.ok(
+        &at("2026-12-03"),
+        &[
+            "jobs",
+            "hours",
+            "2",
+            "--kind",
+            "prep",
+            "--date",
+            "2026-11-20",
+        ],
+    );
+    assert!(
+        said.contains("before the search start 2026-11-30"),
+        "{said}"
+    );
+    assert!(
+        said.contains("careerbrew jobs search-start --date 2026-11-20"),
+        "{said}"
+    );
+    let said = home.ok(
+        &at("2026-12-03"),
+        &[
+            "jobs",
+            "hours",
+            "2",
+            "--kind",
+            "apply",
+            "--date",
+            "2026-12-01",
+        ],
+    );
+    assert!(!said.contains("before the search start"), "{said}");
+    let drill =
+        json!({"item": "x", "score": 0.5, "seconds": 1800, "at": "2026-12-02T15:00:00+00:00"});
+    home.write("tutor/attempts.jsonl", &format!("{drill}\n"));
+    let got = jobs(&home, "2026-12-03", &["week"]);
+    assert_eq!(got["values"]["hours-total"], json!(2.5));
+    assert_eq!(got["values"]["drill-score"], json!(0.5));
+    assert_eq!(number(&got["sources"]["log"]), 2.0);
+    assert_eq!(number(&got["sources"]["drills"]), 0.5);
+    apps(
+        &home,
+        &[
+            ("a", "applied", "2026-12-01"),
+            ("a", "screen", "2026-12-15"),
+            ("a", "rejected", "2026-12-22"),
+            ("b", "onsite", "2026-12-08"),
+            ("old", "offer", "2026-01-05"),
+        ],
+    );
+    let got = jobs(&home, "2026-12-27", &["week"]);
+    assert_eq!(
+        got["funnel"],
+        json!({"applied": 2, "screen": 2, "onsite": 1, "offer": 0})
+    );
+    assert_eq!(got["baseline_funnel"]["offer"], 1);
+    for (stage, rows) in [
+        ("applied", [1, 1, 0, 0]),
+        ("screen", [0, 1, 1, 0]),
+        ("onsite", [0, 1, 0, 0]),
+    ] {
+        let weeks = got["weeks"].as_array().unwrap();
+        let found: Vec<i64> = weeks.iter().map(|w| w[stage].as_i64().unwrap()).collect();
+        assert_eq!(found, rows, "{stage}");
+    }
+    let home = Home::new(&[STARTED]);
+    hours(&home, &[("2026-12-01", 3.0)]);
+    let got = jobs(&home, "2026-12-13", &["week"]);
+    assert_eq!(number(&got["values"]["hours-per-offer"]), 3.0);
+    assert_eq!(number(&got["values"]["weeks-to-offer"]), 2.0);
+    assert_eq!(got["change_pct"]["hours-per-offer"], Value::Null);
+    assert_eq!(number(&got["used_pct"]["hours"]), 1.3);
+    assert_eq!(number(&got["used_pct"]["weeks"]), 5.1);
+    hours(&home, &[("2026-12-01", 10.0)]);
+    apps(&home, &[("a", "offer", "2026-12-13")]);
+    let got = jobs(&home, "2026-12-20", &["week"]);
+    assert_eq!(number(&got["change_pct"]["hours-per-offer"]), -95.7);
+    assert_eq!(got["status"], "offer");
+    let home = Home::new(&[STARTED]);
+    home.write(
+        "settings.yaml",
+        "jobs_last_funnel: [40,20,2,1]
+",
+    );
+    apps(&home, &[("sample", "screen", "2026-12-01")]);
+    let got = jobs(&home, "2026-12-03", &["metric", "funnel"]);
+    assert_eq!(number(&got["baseline_rates"]["screen-to-onsite"]), 0.1);
+    assert_eq!(number(&got["current_rates"]["applied-to-screen"]), 1.0);
+    assert_eq!(number(&got["current_rates"]["screen-to-onsite"]), 0.0);
+    assert_eq!(got["current_rates"]["onsite-to-offer"], Value::Null);
+}
+
+#[test]
+fn pivot_lines_and_targets_follow_the_saved_plan() {
+    let home = Home::new(&[STARTED]);
+    hours(&home, &[("2026-12-01", 9.0), ("2026-12-08", 9.0)]);
+    let names: Vec<String> = (0..10).map(|i| format!("c{i}")).collect();
+    let rows: Vec<(&str, &str, &str)> = names
+        .iter()
+        .map(|c| (c.as_str(), "applied", "2026-12-02"))
+        .collect();
+    apps(&home, &rows);
+    let got = jobs(&home, "2027-04-20", &["week"]);
+    let on: Vec<&str> = column(&got["lines"], "id")
+        .into_iter()
+        .filter(|id| tripped(&got, id)["tripped"] == true)
+        .collect();
+    assert_eq!(
+        on,
+        [
+            "over-cap",
+            "few-screens",
+            "no-onsite",
+            "past-target",
+            "past-pivot"
+        ]
+    );
+    let early = jobs(&home, "2026-12-09", &["week"]);
+    let lines = early["lines"].as_array().unwrap();
+    assert!(
+        lines.iter().all(|line| line["tripped"] == false),
+        "{lines:?}"
+    );
+    for (weeks, day, status, pivot_hours) in [
+        (16, "2026-12-27", "pivot", true),
+        (12, "2026-11-29", "watch", false),
+    ] {
+        let home = Home::new(&[("jobs/search.json", "{\"started\": \"2026-09-07\"}")]);
+        let from: chrono::NaiveDate = "2026-09-07".parse().unwrap();
+        let days: Vec<String> = (0..weeks)
+            .map(|i| (from + chrono::Days::new(i * 7)).to_string())
+            .collect();
+        let rows: Vec<(&str, f64)> = days.iter().map(|d| (d.as_str(), 7.9)).collect();
+        hours(&home, &rows);
+        let got = jobs(&home, day, &["week"]);
+        assert_eq!(got["status"], status);
+        assert_eq!(tripped(&got, "past-target-hours")["tripped"], true);
+        assert_eq!(tripped(&got, "past-pivot-hours")["tripped"], pivot_hours);
+        apps(&home, &[("a", "offer", "2026-09-20")]);
+        let got = jobs(&home, day, &["week"]);
+        assert_eq!(tripped(&got, "past-target-hours")["tripped"], false);
+    }
+    for (saved, target, pivot, source) in [
+        (None, (78.0, 13.0), (117.0, 19.5), "factor"),
+        (Some((24, json!(5))), (120.0, 24.0), (120.0, 24.0), "plan"),
+        (Some((12, json!(5))), (60.0, 12.0), (117.0, 19.5), "plan"),
+        (
+            Some((24, Value::Null)),
+            (78.0, 13.0),
+            (117.0, 19.5),
+            "factor",
+        ),
+    ] {
+        let home = Home::new(&[STARTED]);
+        if let Some((weeks, each)) = saved.clone() {
+            switch_plan(&home, START, START, weeks, each);
+        }
+        let got = jobs(&home, "2026-12-03", &["metric", "hours-per-offer"])["baseline"].clone();
+        assert_eq!(got["target_source"], source, "{saved:?}");
+        assert_eq!(
+            (number(&got["target_hours"]), number(&got["target_weeks"])),
+            target,
+            "{saved:?}"
+        );
+        if source == "plan" {
+            assert_eq!(
+                (number(&got["pivot_hours"]), number(&got["pivot_weeks"])),
+                pivot,
+                "{saved:?}"
+            );
+        }
+    }
+    for (weeks, line, from_week, before, after) in [
+        (20, "past-pivot", 24, "2027-05-03", "2027-05-24"),
+        (12, "past-target", 16, "2027-03-15", "2027-03-29"),
+    ] {
+        let home = Home::new(&[("jobs/search.json", "{\"started\": \"2026-12-14\"}")]);
+        switch_plan(&home, "2026-12-20", "2027-01-04", weeks, json!(5));
+        let got = jobs(&home, before, &["week"]);
+        assert_eq!(tripped(&got, line)["tripped"], false, "{line}");
+        assert_eq!(tripped(&got, line)["from_week"], from_week, "{line}");
+        let got = jobs(&home, after, &["week"]);
+        assert_eq!(tripped(&got, line)["tripped"], true, "{line}");
+    }
+}
+
+#[test]
+fn only_an_interview_spends_a_company_and_makes_a_loop() {
+    let report = "# Evaluation: Example Shop — Staff Engineer\n\n**URL:** https://jobs.example.com/1\n**Score:** 4.6/5\n";
+    let home = Home::new(&[STARTED, ("career-ops/reports/001-example-shop.md", report)]);
+    let day = "2026-12-07";
+    home.write(
+        "career-ops/reports/002-northwind.md",
+        &report.replace("Example Shop", "Northwind"),
+    );
+    let plan = |home: &Home| jobs(home, day, &["strategy"]);
+    home.ok(&at(day), &["jobs", "choose", "1", "dream"]);
+    apps(
+        &home,
+        &[
+            ("Example Shop", "applied", "2026-12-01"),
+            ("Example Shop", "rejected", "2026-12-02"),
+        ],
+    );
+    let got = plan(&home);
+    assert_eq!(
+        column(&got["tiers"]["dream"], "company"),
+        ["Example Shop"],
+        "the choice stays"
+    );
+    assert_eq!(got["used_this_season"], json!([]));
+    assert_eq!(got["pass_rates"]["practice"]["loops"], 0);
+    apps(
+        &home,
+        &[
+            ("Example Shop", "screen", "2026-12-01"),
+            ("Example Shop", "rejected", "2026-12-02"),
+        ],
+    );
+    let got = plan(&home);
+    assert_eq!(got["tiers"]["dream"], json!([]));
+    assert_eq!(got["used_this_season"], json!(["Example Shop"]));
+    let mut rows: Vec<(&str, &str, &str)> = Vec::new();
+    for name in ["A", "B", "C"] {
+        rows.extend([
+            (name, "applied", "2026-12-01"),
+            (name, "rejected", "2026-12-02"),
+        ]);
+    }
+    rows.extend([("D", "onsite", "2026-12-03"), ("E", "offer", "2026-12-04")]);
+    rows.extend([
+        ("F", "screen", "2026-12-01"),
+        ("F", "withdrawn", "2026-12-02"),
+    ]);
+    apps(&home, &rows);
+    let got = plan(&home);
+    assert_eq!(
+        got["pass_rates"]["practice"],
+        json!({"loops": 3, "pass_rate": 0.667})
+    );
+    assert_eq!(jobs(&home, day, &["week"])["funnel"]["screen"], 3);
+    let old = [
+        ("Northwind", "screen", "2025-11-01"),
+        ("Northwind", "rejected", "2026-01-10"),
+    ];
+    let again = [
+        ("Northwind", "rejected", "2026-12-01"),
+        ("Northwind", "applied", "2026-11-20"),
+    ];
+    for (rows, day, used) in [
+        (old.to_vec(), "2026-12-07", true),
+        (old.to_vec(), "2027-01-11", false),
+        ([&again[..], &old[..]].concat(), "2027-01-11", false),
+        (
+            vec![("Northwind", "rejected", "2026-06-01")],
+            "2026-12-07",
+            false,
+        ),
+    ] {
+        apps(&home, &rows);
+        let got = jobs(&home, day, &["strategy"])["used_this_season"].clone();
+        let want = if used {
+            json!(["Northwind"])
+        } else {
+            json!([])
+        };
+        assert_eq!(got, want, "{rows:?} on {day}");
+    }
+    let head = "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n";
+    let row = |n: u8, company: &str, state: &str| {
+        format!(
+            "| {n} | 2026-11-2{n} | {company} | Staff | 4.6/5 | {state} | ❌ | — | synthetic |\n"
+        )
+    };
+    let home = Home::new(&[STARTED]);
+    for (n, company) in [(1, "Northwind"), (2, "Contoso"), (3, "Fabrikam")] {
+        let name = format!("career-ops/reports/00{n}-x.md");
+        home.write(&name, &report.replace("Example Shop", company));
+    }
+    let tracker = [
+        row(1, "Northwind", "Rejected"),
+        row(2, "Contoso", "Rejected"),
+        row(3, "Fabrikam", "Discarded"),
+    ]
+    .concat();
+    home.write(
+        "career-ops/data/applications.md",
+        &format!("{head}{tracker}"),
+    );
+    home.write(
+        "career-ops/data/status-log.tsv",
+        "1\t2026-11-24\tEvaluated\tApplied\tset-status\t\n1\t2026-12-01\tApplied\tRejected\tset-status\t\n2\t2026-11-24\tEvaluated\tApplied\tset-status\t\n2\t2026-11-28\tApplied\tResponded\tset-status\t\n2\t2026-12-02\tResponded\tRejected\tset-status\t\n3\t2026-11-26\tApplied\tDiscarded\tclose-stale\t\n",
+    );
+    assert_eq!(
+        jobs(&home, day, &["strategy"])["used_this_season"],
+        json!(["Contoso"])
+    );
+}

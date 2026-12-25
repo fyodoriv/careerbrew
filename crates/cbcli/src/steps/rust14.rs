@@ -1464,20 +1464,51 @@ fn pinned_utc_iso() -> Option<String> {
 
 const START_FIX: &str = "careerbrew work live start --sources <file.yaml>";
 
+/// No live sources and no saved cycle, but the settings map a feed tool: the
+/// source is required, and no cycle has read it yet.
+fn unread_tools(root: &Path) -> Option<bool> {
+    let settings = read_yaml(root, "settings.yaml")?;
+    let Some(Canon::List(tools)) = get(&settings, "feed_tool_sources") else {
+        return Some(false);
+    };
+    if tools.is_empty() || !no_live_sources(root) {
+        return Some(false);
+    }
+    let named = tools
+        .iter()
+        .all(|tool| matches!(tool, Canon::Str(text) if text.contains('=')));
+    let limit = get(&settings, "live_source_max_age_minutes");
+    Some(
+        named
+            && (limit.is_none() || int(limit).is_some())
+            && absent(root, "work/live/cycles.jsonl")
+            && absent(root, "work/feed/direct-cycle.json")
+            && absent(root, "work/standup.json"),
+    )
+}
+
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    if !no_live_sources(root) {
-        source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+    let tools = unread_tools(root)?;
+    if tools || !no_live_sources(root) {
         let state = read_json(root, "work/live/state.json")?;
-        if args.flag("json")
-            || !matches!(state, Canon::Map(_))
-            || !plain(&state)
-            || !absent(root, "work/feed/direct-cycle.json")
-            || !absent(root, "work/standup.json")
-            || !absent(root, "work/live/cycles.jsonl")
-            || get(&state, "last").is_some()
-        {
+        // The JSON holds the time of the read.
+        if args.flag("json") || !plain(&state) || get(&state, "last").is_some() {
             return None;
+        }
+        if tools {
+            if !matches!(state, Canon::Null | Canon::Map(_)) {
+                return None;
+            }
+        } else {
+            source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+            if !matches!(state, Canon::Map(_))
+                || !absent(root, "work/feed/direct-cycle.json")
+                || !absent(root, "work/standup.json")
+                || !absent(root, "work/live/cycles.jsonl")
+            {
+                return None;
+            }
         }
         let result = careerbrew_live::cli::live_status(root, false);
         if result["exit"] != 0 {

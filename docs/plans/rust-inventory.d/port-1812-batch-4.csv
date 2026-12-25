@@ -1,0 +1,4 @@
+crates/cbcli/tests/port_home/mod.rs,keep-native,rust-00,ported Python cases on the native binary and the web front (#1812)
+crates/cbcli/tests/port_jobs_center.rs,keep-native,rust-00,ported Python cases on the native binary and the web front (#1812)
+crates/cbcli/tests/port_jobs_search.rs,keep-native,rust-00,ported Python cases on the native binary and the web front (#1812)
+crates/cbcli/tests/port_day_peers.rs,keep-native,rust-00,ported Python cases on the native binary and the web front (#1812)
