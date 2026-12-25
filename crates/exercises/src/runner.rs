@@ -416,52 +416,6 @@ fn validate_with_scale_wall(
     Ok(problems)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_scaling_timeout_keeps_the_diagnostic_and_fails_validation_once() {
-        let language = Language {
-            program: "/bin/sh".into(),
-            args: vec![
-                "-c".into(),
-                concat!(
-                    "case \"$(cat)\" in *'\"scale\":null'*) ",
-                    "echo '{\"results\":[{\"i\":0,\"ok\":true},{\"i\":1,\"ok\":true},",
-                    "{\"i\":2,\"ok\":true},{\"i\":3,\"ok\":true}],\"scale\":[]}';; ",
-                    "*) echo synthetic-child-output >&2; exec sleep 30;; esac",
-                )
-                .into(),
-            ],
-        };
-        let ex = json!({
-            "id": "timeout-fixture", "order": 1, "pattern": "arrays and hashing",
-            "difficulty": "easy", "title": "Synthetic", "statement": "Synthetic",
-            "function": "solve", "signature": "solve(n)",
-            "tests": vec![json!({"args": [1], "expected": 1}); 4],
-            "solution": "def solve(n):\n    return n\n",
-            "hints": ["one", "two"], "lesson": "Synthetic",
-            "scale": {"generator": "def make(n):\n    return [n]\n", "sizes": [2, 4], "expected": "O(n)"},
-        });
-        let out = run_with_scale_wall(&language, &ex, "synthetic", true, 1).unwrap();
-        assert_eq!(
-            out["diagnostic"],
-            json!({
-                "category": "wall_timeout", "stage": "scale",
-                "exit_code": null, "signal": null, "wall_seconds": 1,
-                "cpu_seconds": decide::SCALE_CPU_SECONDS,
-                "memory_bytes": decide::MEMORY_BYTES,
-            })
-        );
-        assert_eq!(out["scale"][0]["error"], "too slow");
-        let problems = validate_with_scale_wall(&language, &ex, 1).unwrap();
-        assert_eq!(problems.len(), 1, "{problems:?}");
-        assert!(problems[0].contains("wall_timeout"), "{problems:?}");
-        assert!(!problems[0].contains("synthetic-child-output"));
-    }
-}
-
 /// Only explicit Python practice selects this adapter. The normal curriculum
 /// gate has no interpreter dependency. Use the same isolated interpreter
 /// program as the teaching examples while the old CLI is still supported.
@@ -527,5 +481,51 @@ impl PythonPractice {
             }
         }
         grade
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scaling_timeout_keeps_the_diagnostic_and_fails_validation_once() {
+        let language = Language {
+            program: "/bin/sh".into(),
+            args: vec![
+                "-c".into(),
+                concat!(
+                    "case \"$(cat)\" in *'\"scale\":null'*) ",
+                    "echo '{\"results\":[{\"i\":0,\"ok\":true},{\"i\":1,\"ok\":true},",
+                    "{\"i\":2,\"ok\":true},{\"i\":3,\"ok\":true}],\"scale\":[]}';; ",
+                    "*) echo synthetic-child-output >&2; exec sleep 30;; esac",
+                )
+                .into(),
+            ],
+        };
+        let ex = json!({
+            "id": "timeout-fixture", "order": 1, "pattern": "arrays and hashing",
+            "difficulty": "easy", "title": "Synthetic", "statement": "Synthetic",
+            "function": "solve", "signature": "solve(n)",
+            "tests": vec![json!({"args": [1], "expected": 1}); 4],
+            "solution": "def solve(n):\n    return n\n",
+            "hints": ["one", "two"], "lesson": "Synthetic",
+            "scale": {"generator": "def make(n):\n    return [n]\n", "sizes": [2, 4], "expected": "O(n)"},
+        });
+        let out = run_with_scale_wall(&language, &ex, "synthetic", true, 1).unwrap();
+        assert_eq!(
+            out["diagnostic"],
+            json!({
+                "category": "wall_timeout", "stage": "scale",
+                "exit_code": null, "signal": null, "wall_seconds": 1,
+                "cpu_seconds": decide::SCALE_CPU_SECONDS,
+                "memory_bytes": decide::MEMORY_BYTES,
+            })
+        );
+        assert_eq!(out["scale"][0]["error"], "too slow");
+        let problems = validate_with_scale_wall(&language, &ex, 1).unwrap();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("wall_timeout"), "{problems:?}");
+        assert!(!problems[0].contains("synthetic-child-output"));
     }
 }
