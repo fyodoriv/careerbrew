@@ -8206,9 +8206,8 @@ test_issue_309 cases now run natively or as Rust library tests: the source
 add, the item-link refusal and the absorb channel id in
 `crates/cbcli/tests/step_rust28absorb.rs`; the sync repair, the malformed
 link and both promise cases in `crates/memory/tests/component.rs`. The
-`[refresh]` case still needs Python: the refresh reads the repaired sources
-with `research.read`, which has no Rust port yet, so
-`tests/unit/test_issue_309.py` stays.
+`[refresh]` case is native since #2129 (`crates/cbcli/tests/checkup_refresh.rs`),
+but its assertions are not mapped yet, so `tests/unit/test_issue_309.py` stays.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). A missing `field-salt` is written as Python writes it, after the last refusal (#1278). It refuses (exit 64) unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
