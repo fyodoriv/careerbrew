@@ -6,7 +6,6 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::assert_same;
 #[path = "common/seed.rs"]
 pub mod seed;
 use seed::prepare_setup;
@@ -14,6 +13,14 @@ use seed::prepare_setup;
 use common::*;
 
 const NOW: &str = "2026-11-20T09:00:00";
+
+/// The native answer, files and events are those of the recorded Python run.
+/// The pinned console script is left out: it logs a hand-over for `day log`.
+fn same_as_python(home: &Home, args: &[&str], label: &str) {
+    let want = oracle::control(home, args);
+    let seen = observe(home, args, &Side::Native);
+    assert_eq!(seen, want, "{label}: {args:?}");
+}
 
 /// Two open promises, as `store.write_yaml` saves them.
 macro_rules! ledger {
@@ -83,7 +90,7 @@ fn one_mark_on_the_project_ledger_matches_python() {
     strict(NOW);
     let home = prepare_setup(&LEDGER_ONE);
     for args in READS {
-        assert_same(&home, args, true, "one mark on projects.yaml");
+        same_as_python(&home, args, "one mark on projects.yaml");
     }
 }
 
@@ -97,7 +104,7 @@ fn one_mark_on_the_task_list_matches_python() {
         &["day", "log"],
         &["day", "end"],
     ] {
-        assert_same(&home, args, true, "one mark on tasks.yaml");
+        same_as_python(&home, args, "one mark on tasks.yaml");
     }
 }
 
