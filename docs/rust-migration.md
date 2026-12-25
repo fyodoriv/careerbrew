@@ -6031,7 +6031,8 @@ Beside the files of the promotion case, a re-plan takes the shared rule of the
 day commands (`shared_home_file` in `rust15.rs`, which holds `other_record`).
 So an `init` home, the census's used home and a home with a local calendar
 re-plan in Rust. A file that no day command reads is ignored (#2168), so it does not stop a re-plan.
-A ladder may write `window_months`, `expect` and `effort` as plain digits in text, as Python reads them.
+A ladder may write `window_months` as plain digits in text (`'6'`), and `expect` and `effort` as plain digits with or without one decimal point (`'3'`, `'1.5'`), as Python reads them.
+`work promo` reads ladders the same way.
 A run with `--fetch` builds the plan once, before
 the first request.
 A ladder or level name may hold any printable ASCII text, such as spaces and
