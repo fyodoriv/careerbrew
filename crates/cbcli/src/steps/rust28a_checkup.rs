@@ -1,8 +1,8 @@
 //! Native `careerbrew checkup` (`cli.cmd_checkup`, `checkup.run`,
 //! `runs.checkup`, `report.finish`; issue #452).
 //!
-//! It serves the usual personal-machine run natively: a personal role, no
-//! project refresh to run, a clean privacy scan of the
+//! It serves the usual personal-machine run natively: a personal role, a
+//! project refresh `rust28a_refresh` can make, a clean privacy scan of the
 //! checkout, and a promo coverage `promo.assess` reads as Rust does
 //! (`rust18::coverage_assessment`). It writes `checkup.json`, the `checkup` event
 //! row and the run page as Python does.
@@ -24,7 +24,7 @@
 //! Every other run returns None, and `rust28a` hands it over to the
 //! checkout's Python as before: a run without `--offline` that has an
 //! evidence source to read (see `collect_free`), a corporate role, a
-//! project refresh, a privacy finding or an unfinished scan, an unknown
+//! source the refresh cannot read as Python does, a privacy finding or an unfinished scan, an unknown
 //! ladder or level, unreadable goals, a `checkup.json` that is not a map
 //! with a number or null `coverage`, a coverage that sits on a rounding
 //! tie, a venv Python built for another CPU than this binary, a plugin or
@@ -41,18 +41,19 @@
 //! items and 0 errors: it makes the `work/` and `work/feed/` folders and the
 //! evidence lock file, reads the stored evidence ids, and logs a
 //! `work.collect` row before the `checkup` row.
+use super::super::Ctx;
 use super::super::rust18;
-use super::super::rust28c_ready::{finish_checks, pages_on, CheckRow, Checks};
+use super::super::rust28c_ready::{CheckRow, Checks, finish_checks, pages_on};
 use super::super::unowned::{
     canon_int, emit_fields, os_error_name, repo_root, reports_folder, review_clock_ok, shown_root,
     summaries,
 };
-use super::super::Ctx;
-use crate::args::Parsed;
+use super::refresh;
 use crate::Outcome;
+use crate::args::Parsed;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_setup::redaction;
-use careerbrew_setup::serde_json::{json, Value};
+use careerbrew_setup::serde_json::{Value, json};
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
 use std::fs;
@@ -434,7 +435,7 @@ fn plugin_row(step: &PluginStep) -> Result<CheckRow, StepFail> {
                 &format!("{name} (skipped: plugin installed without --allow-exec)"),
                 true,
                 "",
-            ))
+            ));
         }
         PluginStep::Run {
             name,
@@ -496,26 +497,42 @@ fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<
     Some(())
 }
 
-/// Match checkup.projects_step in file order. An online refresh can run
-/// connectors, so decide that hand-over before collecting any evidence.
+/// `checkup.projects_step`: the row, and the refresh to write first.
 fn projects_step(
     ctx: &Ctx,
-    store: &careerbrew_vault::store::Store,
+    vault: &careerbrew_vault::transfer::Context,
     offline: bool,
-    plugins: &[Installed],
-) -> Option<(CheckRow, Unread)> {
-    use super::super::rust24::{get, load_projects, plain_map, printable, truthy};
-    let mut bad_memory = Vec::new();
-    let mut stale = Vec::new();
-    let mut unread = Vec::new();
+) -> Option<(CheckRow, Option<refresh::Refresh>)> {
+    use super::super::rust24::{get, load_projects, plain_map};
+    let store = vault.store();
     let now = rust18::py_now_utc(ctx)?;
-    let every = load_projects(store, &ctx.root)?;
-    for (name, project) in every.clone() {
-        let record = plain_map(&project)?;
-        if !printable(&name) {
+    let mut every = load_projects(&store, &ctx.root)?;
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let reading = super::super::rust24::project_reading(ctx, &policy)?;
+    let mut stale = refresh::stale_sources(ctx, &reading, now, &every)?;
+    let mut done = None;
+    let mut found = String::new();
+    if !offline && !stale.is_empty() {
+        let read_allowed = ctx.terminal()
+            || policy
+                .get("agent_may_read_business")
+                .and_then(serde_json::Value::as_bool)?;
+        // The refresh also seals a plaintext file, before the encryption row counts.
+        if store.encryption_enabled() && !sealed(&ctx.root.join("work").join("projects.yaml"))? {
             return None;
         }
-        match get(record, "memory") {
+        let planned = refresh::plan(ctx, vault, &reading, now, read_allowed, every)?;
+        found = format!(
+            "; refreshed {}, proposed {} new source(s)",
+            planned.refreshed, planned.proposed
+        );
+        every = planned.every.clone();
+        stale = refresh::stale_sources(ctx, &reading, now, &every)?;
+        done = Some(planned);
+    }
+    let mut bad_memory = Vec::new();
+    for (name, project) in &every {
+        match get(plain_map(project)?, "memory") {
             Some(Canon::Str(path))
                 if Path::new(path)
                     .file_name()
@@ -526,98 +543,14 @@ fn projects_step(
             Some(Canon::Str(_) | Canon::Null) | None => (),
             _ => return None,
         }
-        let limit = match get(record, "stale_after_days") {
-            None => 7,
-            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-            _ => return None,
-        };
-        let limit = chrono::Duration::try_days(limit)?;
-        if get(record, "archived_at").is_some_and(truthy) {
-            continue;
-        }
-        let Canon::List(sources) = get(record, "sources")? else {
-            return None;
-        };
-        for source in sources {
-            let fields = plain_map(source)?;
-            let (Canon::Str(kind), Canon::Str(reference)) =
-                (get(fields, "kind")?, get(fields, "ref")?)
-            else {
-                return None;
-            };
-            if !printable(kind) || !printable(reference) {
-                return None;
-            }
-            match get(fields, "reference") {
-                Some(Canon::Bool(true)) => continue,
-                Some(Canon::Bool(false)) => (),
-                None if reference.contains("://") => {
-                    // A plugin policy can turn a URL into a reference.
-                    if !plugins.is_empty() {
-                        return None;
-                    }
-                    if !super::super::rust28absorb::no_reader(reference)?.is_empty() {
-                        continue;
-                    }
-                }
-                None => (),
-                _ => return None,
-            }
-            let age = match get(fields, "checked_at") {
-                None | Some(Canon::Null) => None,
-                Some(Canon::Str(stamp)) if stamp.is_empty() => None,
-                Some(Canon::Str(stamp)) => {
-                    let age = now - chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
-                    if age <= limit {
-                        continue;
-                    }
-                    // Python sorts the rounded age. Leave half-tenths to Python.
-                    let micros = age.num_microseconds()?;
-                    if micros % 8_640_000_000 == 4_320_000_000 {
-                        return None;
-                    }
-                    Some((micros as f64 / 8_640_000_000.0).round() as i64)
-                }
-                _ => return None,
-            };
-            if offline {
-                if plugins
-                    .iter()
-                    .any(|p| p.manifest.get("agent_reads").is_some())
-                {
-                    return None;
-                }
-            } else {
-                // Python reads each stale source in a terminal, or where a
-                // plugin lets an agent read. Elsewhere it marks them unread.
-                // One stamped today (`stale_after_days` 0) it skips.
-                let today = now.format("%Y-%m-%d").to_string();
-                if ctx.terminal()
-                    || !plugins.is_empty()
-                    || matches!(get(fields, "checked_at"), Some(Canon::Str(s)) if s.starts_with(&today))
-                {
-                    return None;
-                }
-                unread.push((name.clone(), reference.clone()));
-            }
-            stale.push((age, name.clone(), kind.clone(), reference.clone()));
-        }
     }
-    if !unread.is_empty() {
-        // The refresh repairs old refs first. That repair stays in Python.
-        already_normal(&every)?;
-        // It also seals a plaintext file, before the encryption row counts.
-        if store.encryption_enabled() && !sealed(&ctx.root.join("work").join("projects.yaml"))? {
-            return None;
-        }
-        // The marks are saved last: records it cannot write hand over now.
-        super::super::rust24::marked_yaml(&mut every.clone(), &unread)?;
+    let agent = stale.iter().filter(|s| s.agent).count();
+    if agent > 0 {
+        found.push_str(&format!(
+            "; {agent} more the agent reads itself (agent_reads)"
+        ));
     }
-    let found = if unread.is_empty() {
-        ""
-    } else {
-        "; refreshed 0, proposed 0 new source(s)"
-    };
+    stale.retain(|s| !s.agent);
     if let Some(first) = bad_memory.first() {
         let found_row = row(
             &format!(
@@ -627,51 +560,30 @@ fn projects_step(
             false,
             &format!("careerbrew work project memory {first} <folder or file>"),
         );
-        return Some((found_row, unread));
+        return Some((found_row, done));
     }
-    // Never checked first. Keep the first source in file order for ties.
-    let Some((_, name, kind, reference)) = stale.iter().min_by_key(|s| s.0.map(std::cmp::Reverse))
-    else {
-        return Some((row("project sources fresh (0 stale)", true, ""), unread));
+    let Some(first) = stale.first() else {
+        return Some((row("project sources fresh (0 stale)", true, ""), done));
     };
     let found_row = row(
         &format!(
-            "project sources fresh ({} stale; stalest: {name} {kind} {reference}{found})",
-            stale.len()
+            "project sources fresh ({} stale; stalest: {} {} {}{found})",
+            stale.len(),
+            first.project,
+            first.kind,
+            first.reference
         ),
         false,
-        &format!("read it, then careerbrew work project check {name} {reference}"),
+        &format!(
+            "read it, then careerbrew work project check {} {}",
+            first.project, first.reference
+        ),
     );
-    Some((found_row, unread))
+    Some((found_row, done))
 }
-
-/// Each stale source the refresh could not read: (project, ref).
-type Unread = Vec<(String, String)>;
 
 fn sealed(path: &Path) -> Option<bool> {
     Some(fs::read(path).ok()?.starts_with(careerbrew_vault::MAGIC))
-}
-
-/// Some when `research.normalize_sources` would change nothing.
-fn already_normal(every: &[(String, Canon)]) -> Option<()> {
-    let mut records = serde_json::Map::new();
-    for (name, project) in every {
-        let project = value::from_canon(project);
-        for source in project.get("sources")?.as_array()? {
-            source.get("kind")?.as_str()?;
-            // Python strips a ref's outer spaces and resets the source.
-            let reference = source.get("ref")?.as_str()?;
-            let outer = |c: char| c.is_whitespace() || c.is_control();
-            if reference.starts_with(outer) || reference.ends_with(outer) {
-                return None;
-            }
-        }
-        records.insert(name.clone(), project);
-    }
-    let records = serde_json::Value::Object(records);
-    let mut repaired = records.clone();
-    careerbrew_memory::research::normalize(&mut repaired);
-    (repaired == records).then_some(())
 }
 
 /// Runs `checkup` natively; None hands it over to Python.
@@ -710,7 +622,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    let (projects, unread) = projects_step(ctx, &store, offline, &plugins)?;
+    let (projects, planned) = projects_step(ctx, &context, offline)?;
     if !absent(&ctx.root.join("goals.yaml")) {
         super::super::rust21::goals_readable(&context)?;
         let goals = rust18::peek_map_yaml(&ctx.root.join("goals.yaml"))?;
@@ -839,8 +751,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // once the collect can no longer hand over.
     let mut marked = None;
     let mut mark = || {
-        if !unread.is_empty() && marked.is_none() {
-            marked = Some(super::super::rust24::mark_unread(ctx, &unread));
+        if let Some(planned) = planned.as_ref().filter(|_| marked.is_none()) {
+            marked = Some(planned.apply(ctx));
         }
     };
     if offline {

@@ -30,10 +30,10 @@
 //!
 //! `serve` is the web server, or replaces the CLI process with the front
 //! `CAREERBREW_WEB_BIN` names, so the tracked pid stays the one that listens.
-use super::unowned::emit_fields;
 use super::Ctx;
-use crate::args::Parsed;
+use super::unowned::emit_fields;
 use crate::Outcome;
+use crate::args::Parsed;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};
@@ -51,6 +51,8 @@ pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
+#[path = "rust28a_refresh.rs"]
+mod refresh;
 pub(super) use checkup::decode_error;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -332,7 +334,9 @@ fn notify_open(
         (format!("opened the web app in your browser: #/{view}\n"), 0)
     } else {
         let again = id.map_or_else(String::new, |id| format!(" {id}"));
-        let line = format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n");
+        let line = format!(
+            "could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n"
+        );
         (line, 1)
     };
     super::said(outcome(line, code)?, terms, super::Said::One)
@@ -361,7 +365,9 @@ fn start_error(ctx: &Ctx, name: &str, why: &str, terms: &[String]) -> Outcome {
 }
 
 fn startup_message(port: i64) -> String {
-    format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+    format!(
+        "the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"
+    )
 }
 
 /// Err holds the error to print; with none, Python runs the command.
@@ -1020,7 +1026,9 @@ fn cannot_serve(port: i64) -> Option<Outcome> {
     }
     match u16::try_from(port) {
         Ok(number) if server::bind(number).is_err() => outcome(
-            format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
+            format!(
+                "port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"
+            ),
             1,
         ),
         _ => refused(NO_SERVER),
@@ -1085,7 +1093,9 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     let first = if out.is_terminal() {
         format!("careerbrew web app: {base}#token={tok}")
     } else {
-        format!("careerbrew web app: {base} (sign in with `careerbrew open`; the link with its token prints only in a terminal)")
+        format!(
+            "careerbrew web app: {base} (sign in with `careerbrew open`; the link with its token prints only in a terminal)"
+        )
     };
     let _ = writeln!(
         out,
