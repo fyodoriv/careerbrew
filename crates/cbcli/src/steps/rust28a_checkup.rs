@@ -792,6 +792,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         )
     };
+    let (projects, planned) = projects_step(ctx, &context, offline)?;
     if !absent(&ctx.root.join("goals.yaml")) {
         super::super::rust21::goals_readable(&context)?;
         let goals = rust18::peek_map_yaml(&ctx.root.join("goals.yaml"))?;
@@ -877,9 +878,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((whole(overall * 100.0)?, delta))
     };
     let (mut pct, mut delta) = change(asm.overall)?;
-    // The refresh sends requests, so it comes after every check above: a
-    // hand-over must not send them twice.
-    let (projects, planned) = projects_step(ctx, &context, offline)?;
 
     let mut rows = vec![
         projects,

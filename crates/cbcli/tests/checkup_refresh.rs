@@ -483,23 +483,3 @@ fn a_synced_memory_source_is_read_into_the_project_and_stamped() {
         "status: on track\n- Decision: synthetic\n"
     );
 }
-
-#[test]
-fn a_hand_over_after_the_source_list_sends_no_request() {
-    let (address, asked) = proxy(|_| PAGE);
-    let env = [("http_proxy", address.as_str())];
-    let home = with_source("url", "http://pages.example.net/plan");
-    home.write("goals.yaml", "long_term:\n- {text: 1}\n");
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(
-        asked.lock().unwrap().is_empty(),
-        "{:?}",
-        asked.lock().unwrap()
-    );
-    // The control: without that goal the same home does ask.
-    home.write("goals.yaml", "long_term: []\n");
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
-    assert_eq!(asked.lock().unwrap().len(), 1);
-}

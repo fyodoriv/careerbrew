@@ -13069,7 +13069,6 @@ Every read happens before the first write; the writes then load the records agai
 It also reads a web page that is no GitHub item, a memory source while project memory sync is on, and a connector over plain HTTP, through a proxy, or with a query in its `api` (#2194).
 `work project absorb` and `work project since` share the connector readers, so they serve those connectors too.
 A proxy setting that the native client cannot use as `urllib` does still goes to Python.
-The source requests come after every check of the run, so a later hand-over does not send them twice; a refusal inside the evidence collect still can.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
