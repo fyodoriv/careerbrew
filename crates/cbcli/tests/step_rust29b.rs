@@ -669,3 +669,110 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
     let h = net_home("rust29b-net-text", github_at(&format!("{base}/text")));
     assert_same(&h, &COLLECT, false, "network non-json");
 }
+
+const LOCK: (&str, &str) = (
+    "data/plugins.lock.json",
+    r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+);
+const PLUGIN: &str = "data/plugins/demo/careerbrew-plugin.yaml";
+const JIRA_ENV: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: synth@example.test\n  token: env:SYNTH_GH_TOKEN\n",
+);
+const JIRA_KEYCHAIN: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: synth@example.test\n  token: keychain:synth-jira\n",
+);
+
+/// A home with one installed plugin whose policy is `policy`.
+fn policed(id: &'static str, policy: &str, connectors: (&'static str, &'static str)) -> Home {
+    let manifest = format!("name: demo\nversion: \"1\"\npolicy:\n{policy}");
+    let files: &'static [(&str, &str)] = Box::leak(Box::new([
+        LINES,
+        PLAIN,
+        LOCK,
+        (PLUGIN, &*manifest.leak()),
+        connectors,
+    ]));
+    let mut h = home(id, files);
+    github_fixtures(&mut h);
+    with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
+    h
+}
+
+/// #2133: the plugin policy `secret_backends` stops the token read and
+/// `allowed_hosts` stops the request; each is a source error, as in Python.
+#[test]
+fn plugin_policy_limits_stop_the_token_read_and_the_request() {
+    strict(NOW);
+    for (id, policy, connectors) in [
+        (
+            "policy-env-refused",
+            "  secret_backends: [keychain, op]\n",
+            JIRA_ENV,
+        ),
+        (
+            "policy-keychain-refused",
+            "  secret_backends: [env]\n",
+            JIRA_KEYCHAIN,
+        ),
+        (
+            "policy-github-host",
+            "  allowed_hosts: [jira.example.com]\n",
+            GITHUB,
+        ),
+        (
+            "policy-jira-host",
+            "  allowed_hosts: [api.github.com]\n",
+            JIRA_ENV,
+        ),
+        (
+            "policy-allowed",
+            "  allowed_hosts: [github.com]\n  secret_backends: [env]\n",
+            GITHUB,
+        ),
+    ] {
+        let h = policed(id, policy, connectors);
+        assert_same(&h, &COLLECT, true, id);
+    }
+}
+
+/// #2133: the project source report reads its token through the same
+/// `secret_backends` check, so it hands a refused one to Python.
+#[test]
+fn a_project_read_checks_the_secret_backend() {
+    strict(NOW);
+    const PROJECT: (&str, &str) = (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    sources:\n    - {kind: tracker, ref: ABC-1, checked_at: '2026-11-18T12:00:00+00:00'}\n",
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "policy-project-read",
+        cli: &[],
+        files: &[
+            LINES,
+            PLAIN,
+            LOCK,
+            (
+                PLUGIN,
+                "name: demo\nversion: \"1\"\npolicy:\n  agent_may_read_business: true\n  secret_backends: [keychain]\n",
+            ),
+            PROJECT,
+            JIRA_ENV,
+        ],
+    });
+    fixtures(
+        &mut h,
+        &[(
+            "jira.example.com/rest_api_3_search_jql.json",
+            r#"{"issues": [], "isLast": true}"#,
+        )],
+    );
+    with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
+    assert_same(
+        &h,
+        &["work", "project", "check", "alpha", "ABC-1", "--since"],
+        false,
+        "a refused backend",
+    );
+}
