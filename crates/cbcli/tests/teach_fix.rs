@@ -27,6 +27,9 @@ impl Home {
         let home = Self(tempfile::tempdir().unwrap());
         if plain {
             home.write(".plaintext", "");
+        } else {
+            let key = home.root().join("backup.key");
+            careerbrew_vault::synthetic::key_for_data(home.root(), &key, true).unwrap();
         }
         home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
         home.write(
@@ -142,8 +145,8 @@ fn a_saved_fix_survives_a_notion_import_and_keeps_the_schedule() {
     assert_eq!(card(&deck, "notion-f1")["answer"], FIX);
     let scheduled = fs::read_to_string(home.root().join("tutor/card-state.json")).unwrap();
     assert!(scheduled.contains("notion-f1"), "{scheduled}");
-    let stats: Value = serde_json::from_str(&home.run(&["cards", "stats", "--json"])).unwrap();
-    assert_eq!(stats["reviewed_today"], 1, "{stats}");
+    let stats = home.run(&["cards", "stats"]);
+    assert!(stats.contains("reviewed today 1 "), "{stats}");
     let state = fs::read_to_string(home.root().join("teach/state.json")).unwrap();
     let state: Value = serde_json::from_str(&state).unwrap();
     assert!(
