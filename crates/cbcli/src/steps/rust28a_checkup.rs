@@ -503,12 +503,14 @@ fn projects_step(
     store: &careerbrew_vault::store::Store,
     offline: bool,
     plugins: &[Installed],
-) -> Option<CheckRow> {
+) -> Option<(CheckRow, Unread)> {
     use super::super::rust24::{get, load_projects, plain_map, printable, truthy};
     let mut bad_memory = Vec::new();
     let mut stale = Vec::new();
+    let mut unread = Vec::new();
     let now = rust18::py_now_utc(ctx)?;
-    for (name, project) in load_projects(store, &ctx.root)? {
+    let every = load_projects(store, &ctx.root)?;
+    for (name, project) in every.clone() {
         let record = plain_map(&project)?;
         if !printable(&name) {
             return None;
@@ -578,39 +580,98 @@ fn projects_step(
                 }
                 _ => return None,
             };
-            if !offline
-                || plugins
+            if offline {
+                if plugins
                     .iter()
                     .any(|p| p.manifest.get("agent_reads").is_some())
-            {
-                return None;
+                {
+                    return None;
+                }
+            } else {
+                // Python reads each stale source in a terminal, or where a
+                // plugin lets an agent read. Elsewhere it marks them unread.
+                // One stamped today (`stale_after_days` 0) it skips.
+                let today = now.format("%Y-%m-%d").to_string();
+                if ctx.terminal()
+                    || !plugins.is_empty()
+                    || matches!(get(fields, "checked_at"), Some(Canon::Str(s)) if s.starts_with(&today))
+                {
+                    return None;
+                }
+                unread.push((name.clone(), reference.clone()));
             }
             stale.push((age, name.clone(), kind.clone(), reference.clone()));
         }
     }
+    if !unread.is_empty() {
+        // The refresh repairs old refs first. That repair stays in Python.
+        already_normal(&every)?;
+        // It also seals a plaintext file, before the encryption row counts.
+        if store.encryption_enabled() && !sealed(&ctx.root.join("work").join("projects.yaml"))? {
+            return None;
+        }
+        // The marks are saved last: records it cannot write hand over now.
+        super::super::rust24::marked_yaml(&mut every.clone(), &unread)?;
+    }
+    let found = if unread.is_empty() {
+        ""
+    } else {
+        "; refreshed 0, proposed 0 new source(s)"
+    };
     if let Some(first) = bad_memory.first() {
-        return Some(row(
+        let found_row = row(
             &format!(
                 "project notes paths ({} point at a MEMORY.md index)",
                 bad_memory.join(", ")
             ),
             false,
             &format!("careerbrew work project memory {first} <folder or file>"),
-        ));
+        );
+        return Some((found_row, unread));
     }
     // Never checked first. Keep the first source in file order for ties.
     let Some((_, name, kind, reference)) = stale.iter().min_by_key(|s| s.0.map(std::cmp::Reverse))
     else {
-        return Some(row("project sources fresh (0 stale)", true, ""));
+        return Some((row("project sources fresh (0 stale)", true, ""), unread));
     };
-    Some(row(
+    let found_row = row(
         &format!(
-            "project sources fresh ({} stale; stalest: {name} {kind} {reference})",
+            "project sources fresh ({} stale; stalest: {name} {kind} {reference}{found})",
             stale.len()
         ),
         false,
         &format!("read it, then careerbrew work project check {name} {reference}"),
-    ))
+    );
+    Some((found_row, unread))
+}
+
+/// Each stale source the refresh could not read: (project, ref).
+type Unread = Vec<(String, String)>;
+
+fn sealed(path: &Path) -> Option<bool> {
+    Some(fs::read(path).ok()?.starts_with(careerbrew_vault::MAGIC))
+}
+
+/// Some when `research.normalize_sources` would change nothing.
+fn already_normal(every: &[(String, Canon)]) -> Option<()> {
+    let mut records = serde_json::Map::new();
+    for (name, project) in every {
+        let project = value::from_canon(project);
+        for source in project.get("sources")?.as_array()? {
+            source.get("kind")?.as_str()?;
+            // Python strips a ref's outer spaces and resets the source.
+            let reference = source.get("ref")?.as_str()?;
+            let outer = |c: char| c.is_whitespace() || c.is_control();
+            if reference.starts_with(outer) || reference.ends_with(outer) {
+                return None;
+            }
+        }
+        records.insert(name.clone(), project);
+    }
+    let records = serde_json::Value::Object(records);
+    let mut repaired = records.clone();
+    careerbrew_memory::research::normalize(&mut repaired);
+    (repaired == records).then_some(())
 }
 
 /// Runs `checkup` natively; None hands it over to Python.
@@ -649,7 +710,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    let projects = projects_step(ctx, &store, offline, &plugins)?;
+    let (projects, unread) = projects_step(ctx, &store, offline, &plugins)?;
     if !absent(&ctx.root.join("goals.yaml")) {
         super::super::rust21::goals_readable(&context)?;
         let goals = rust18::peek_map_yaml(&ctx.root.join("goals.yaml"))?;
@@ -774,11 +835,21 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ];
     // Python catches errors per step. Once collection starts a hand-over
     // would repeat the event or the write.
+    // `research.refresh` is Python's first write. With a collect it runs
+    // once the collect can no longer hand over.
+    let mut marked = None;
+    let mut mark = || {
+        if !unread.is_empty() && marked.is_none() {
+            marked = Some(super::super::rust24::mark_unread(ctx, &unread));
+        }
+    };
     if offline {
         rows.push(row("evidence collect (skipped: --offline)", true, ""));
     } else if collecting {
         // The first write of this run: its refusal still hands over.
-        match super::super::rust28b2_collect::collect_step(ctx)? {
+        let collected = super::super::rust28b2_collect::collect_step(ctx, &mut mark)?;
+        mark();
+        match collected {
             Some((new, errors)) => {
                 rows.push(row(
                     &format!("evidence collect {new} new, {errors} source error(s)"),
@@ -800,6 +871,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             None => rows.push(row("collect", false, "OSError")),
         }
     } else {
+        mark();
         let work = ctx.root.join("work");
         let lock = fs::create_dir_all(work.join("feed")).and_then(|()| {
             fs::OpenOptions::new()
@@ -822,6 +894,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 rows.push(row("evidence collect 0 new, 0 source error(s)", true, ""));
             }
         }
+    }
+    if marked == Some(None) {
+        return Some(not_finished(ctx, "could not save the source states"));
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
     match store.write_json(

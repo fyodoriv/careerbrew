@@ -175,7 +175,7 @@ fn unchanged(h: &Home) {
 }
 
 #[test]
-fn answered_decision_with_proposal_defers_before_writing() {
+fn answered_decision_with_proposal_matches_python() {
     strict(NOW);
     let h = home(true, false, false);
     seal_input(&h, "work/tasks.yaml", TASK);
@@ -184,8 +184,7 @@ fn answered_decision_with_proposal_defers_before_writing() {
         INBOX,
         r#"{"items":[{"id":"question-1","type":"question","kind":"impact","status":"answered","data":{},"decided_at":"2026-11-19T08:00:00+00:00"}]}"#,
     );
-    common::restore(&h);
-    unchanged(&h);
+    oracle::assert_same(&h, ARGS, true, "answered decision with a proposal");
 }
 
 #[test]
