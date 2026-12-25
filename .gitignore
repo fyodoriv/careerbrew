@@ -383,6 +383,7 @@ __pycache__/
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
+!/crates/cbcli/tests/z_pin.rs
 !/crates/cbcli/tests/ladder_evidence.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
