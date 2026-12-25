@@ -2,6 +2,7 @@
 //! plugins supply, under the user's own `settings.yaml`.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -78,6 +79,28 @@ pub fn layers(
         merge(&mut defaults, values, "team")?;
     }
     Ok(defaults)
+}
+
+/// `config.workflow_settings()` for a reader of the raw `settings.yaml`: each
+/// plugin or team default lands under the saved settings. A home with no
+/// plugin lock reads nothing more.
+pub fn under_saved(root: &Path, saved: &mut serde_json::Value) -> Result<(), LayerError> {
+    if !plugins::lock_path(root).exists() {
+        return Ok(());
+    }
+    let vault = Context::from_env().map_err(|_| LayerError::Unsupported)?;
+    if vault.root != root {
+        return Err(LayerError::Unsupported);
+    }
+    let serde_json::Value::Object(map) = saved else {
+        return Ok(());
+    };
+    let selected = map.get("selected_team").map(crate::value::to_canon);
+    for (key, (value, _)) in layers(&vault, selected.as_ref(), false)? {
+        map.entry(key)
+            .or_insert_with(|| crate::value::from_canon(&value));
+    }
+    Ok(())
 }
 
 /// `config.effective()` from the rows of the settings vectors, which know no

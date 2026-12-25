@@ -729,20 +729,7 @@ fn group_min(store: &Store, root: &Path) -> R<usize> {
 impl Context {
     fn new(store: &Store, root: &Path, staged: Option<&[Canon]>) -> R<Self> {
         let rank_error = Stop::Refuse("a project_priority setting this reader cannot read");
-        let mut ranked = project_priority::entries(root).map_err(|_| rank_error.clone())?;
-        if careerbrew_setup::plugins::lock_path(root).exists() {
-            let settings = yaml(store, root, "settings.yaml")?;
-            if get(&settings, "project_priority").is_none() {
-                if let Some((priority, _)) = careerbrew_career::strategy::team_layers(root)
-                    .ok_or_else(|| rank_error.clone())?
-                    .remove("project_priority")
-                {
-                    ranked = project_priority::entries_from(&careerbrew_setup::value::from_canon(
-                        &priority,
-                    ));
-                }
-            }
-        }
+        let ranked = project_priority::entries(root).map_err(|_| rank_error.clone())?;
         if !project_priority::patterns_supported(&ranked) {
             return Err(rank_error);
         }

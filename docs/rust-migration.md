@@ -12196,8 +12196,11 @@ The `web_server` setting takes `native` alone, and a saved `python` value is ign
   port after 60 s is stopped, and a handler that fails is not started again for
   10 s.
 - With no interpreter such a request answers 502 and says how to install it.
-- In a home with team settings every ported route goes to the handler, asked per
-  request. Native views that read the team defaults are #1979.
+- A home with team settings needs no handler for a ported route (#1979). The
+  views read the plugin and team defaults under the saved settings
+  (`team_settings::under_saved` for a reader of the raw file), and
+  `tests/unit/test_rust25_component.py` compares each ported GET route with
+  Python in one synthetic team home.
 - With no built web app, or with a taken port, `serve` says so and ends.
 
 `day/web.json` keeps `kind`.
