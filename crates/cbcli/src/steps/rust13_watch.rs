@@ -35,6 +35,11 @@ struct Recorded {
     titles: Vec<String>,
 }
 
+/// None refuses a task whose recorded impact Python cannot read.
+pub(super) fn readable_record(task: &Canon) -> Option<()> {
+    Recorded::default().add(task)
+}
+
 impl Recorded {
     /// None refuses a record Python cannot read.
     fn add(&mut self, task: &Canon) -> Option<()> {
@@ -106,12 +111,18 @@ fn words(text: &str) -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-fn item_id(kind: &str, of: &str) -> Option<String> {
+pub(super) fn item_id(kind: &str, of: &str) -> Option<String> {
     let digest = careerbrew_vault::helpers::digest(&[ctext(kind), ctext(of)]).ok()?;
     Some(format!("{kind}-{}", digest.get(..8)?))
 }
 
-fn item(id: String, kind: (&str, &str), text: String, why: Option<String>, data: Canon) -> Pairs {
+pub(super) fn item(
+    id: String,
+    kind: (&str, &str),
+    text: String,
+    why: Option<String>,
+    data: Canon,
+) -> Pairs {
     let mut pairs = vec![
         (ctext("id"), ctext(id)),
         (ctext("type"), ctext(kind.0)),
@@ -128,17 +139,24 @@ fn item(id: String, kind: (&str, &str), text: String, why: Option<String>, data:
 /// Whether the saved goals ask for a new goal: Some(Some(false)) with no
 /// goal saved, Some(Some(true)) when every saved date has passed, and
 /// Some(None) while one is current.
-fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>> {
+pub(super) fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>> {
     let data = store
         .read_yaml(&ctx.root.join("goals.yaml"), Canon::Null, false)
         .ok()?;
     let top = match &data {
-        Canon::Null => return Some(Some(false)),
+        empty if !careerbrew_day::inbox::truthy(empty) => return Some(Some(false)),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
+    // Python stops on any other `long_term`.
+    match super::super::rust14::get(&data, "long_term") {
+        None => {}
+        Some(Canon::List(goals)) if goals.iter().all(|g| matches!(g, Canon::Map(_))) => {}
+        _ => return None,
+    }
     let queue = match super::super::rust14::get(&data, "queue") {
         Some(Canon::List(queue)) => queue.clone(),
+        Some(Canon::Map(queue)) if queue.is_empty() => Vec::new(),
         None | Some(Canon::Null) => match top.iter().find(|(k, _)| *k == ctext("upcoming")) {
             // `goals.load`: every empty value means no goal.
             Some((_, goal)) if careerbrew_day::inbox::truthy(goal) => match goal {
@@ -152,19 +170,31 @@ fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>>
     if queue.is_empty() {
         return Some(Some(false));
     }
+    // Python sorts every entry, so each one is checked before the first
+    // current one answers. It cannot compare a YAML date with today's text.
+    let readable = |goal: &Canon| {
+        matches!(goal, Canon::Map(_))
+            && matches!(
+                super::super::rust14::get(goal, "date"),
+                None | Some(Canon::Null | Canon::Str(_))
+            )
+    };
+    if !queue.iter().all(readable) {
+        return None;
+    }
     for goal in &queue {
         match super::super::rust14::get(goal, "date") {
-            None | Some(Canon::Null) => return Some(None),
-            Some(Canon::Date(date)) if date.to_string().as_str() >= today => return Some(None),
-            Some(Canon::Str(date)) if date.is_empty() || date.as_str() >= today => {
-                return Some(None)
-            }
-            Some(Canon::Str(_)) => {}
-            // Python cannot compare a passed YAML date with today's text.
-            _ => return None,
+            Some(Canon::Str(date)) if !date.is_empty() && date.as_str() < today => {}
+            _ => return Some(None),
         }
     }
     Some(Some(true))
+}
+
+/// The goal proposal's reason when every saved date has passed.
+pub(super) fn passed_why(why: &str) -> Option<String> {
+    let gap = why.strip_suffix("you have no upcoming goal")?;
+    Some(format!("{gap}your last goal's date has passed"))
 }
 
 /// `inbox.candidates` in this home, merged once to refuse before any write.
@@ -270,8 +300,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             }
             let (id, text, mut why, data) = goal_item(gap, when.to_string())?;
             if passed {
-                let gap = why.strip_suffix("you have no upcoming goal")?;
-                why = format!("{gap}your last goal's date has passed");
+                why = passed_why(&why)?;
             }
             let kind = ("proposal", "goal");
             fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
