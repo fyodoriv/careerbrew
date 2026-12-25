@@ -1231,6 +1231,12 @@ fn used_day_file(rel: &str) -> bool {
         || end_first::end_file_ok(rel)
 }
 
+fn kept_plan_file(rel: &str) -> bool {
+    rel.strip_prefix("day/plan-")
+        .and_then(|name| name.strip_suffix(".json"))
+        .is_some_and(day_form)
+}
+
 fn pm_plan_file(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("day/") else {
         return false;
@@ -1644,6 +1650,8 @@ pub(super) struct Opts {
     pub(super) team: bool,
     pub(super) question_sources: bool,
     pub(super) growth: bool,
+    /// The dated plan files the day's first end saved: a repeated end reads none.
+    pub(super) kept_plans: bool,
 }
 
 impl Opts {
@@ -1696,6 +1704,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
                         | "day/inbox.lock"
                         | "growth/days.jsonl"
                 ))
+            || (opts.kept_plans && kept_plan_file(rel))
             || plugin_file(rel)
     })?;
     let installed = plan_plugins(ctx)?;
@@ -3264,6 +3273,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             stamped: true,
             pages_off: !pages,
             growth: true,
+            kept_plans: true,
             ..Opts::default()
         },
     )?;
