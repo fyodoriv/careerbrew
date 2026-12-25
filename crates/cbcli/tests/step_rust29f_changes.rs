@@ -690,9 +690,9 @@ fn remove(h: &Home, rels: &[&str]) {
 
 /// Two projects as `work project` writes them: a source checked this week,
 /// one never checked, two proposed sources and no notes file.
-const PROJECTS: &str = "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29', status: ''}\n    - {kind: tracker, ref: PAR-9, checked_at: null, status: ''}\n    tasks: [t1]\n    proposed:\n    - {kind: tracker, ref: PAR-3, title: Synthetic child ticket, parent: PAR-1}\n    - {kind: repo, ref: example/app, via: memory}\n  docs:\n    sources: []\n    parent: parser\n";
+const PROJECTS: &str = "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-9, checked_at: null, status: ''}\n    tasks: [t1]\n    proposed:\n    - {kind: tracker, ref: PAR-3, title: Synthetic child ticket, parent: PAR-1}\n    - {kind: repo, ref: example/app, via: memory}\n  docs:\n    sources: []\n    parent: parser\n";
 /// A project whose notes file holds a status line and a new ticket.
-const NOTED: &str = "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29', status: ''}\n    memory: '~/notes/parser.md'\n    tasks: []\n";
+const NOTED: &str = "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    memory: '~/notes/parser.md'\n    tasks: []\n";
 const NOTES: &str = "# Parser\n\nstatus: in review\n\n- PAR-7 follow-up\n";
 /// A pull request with a known and an unknown ticket, and a commit.
 const TICKETS: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"PAR-1 PAR-2: Ship the parser cleanup\", \"source\": \"evidence\", \"origin\": \"user\"}\n{\"id\": \"commit:abc\", \"at\": \"2026-11-30T08:20:00\", \"kind\": \"commit\", \"title\": \"PAR-4 PAR-2 tidy\", \"source\": \"evidence\", \"origin\": \"user\"}\n";
