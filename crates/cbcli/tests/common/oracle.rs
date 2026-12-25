@@ -606,6 +606,24 @@ pub fn require_refusal(home: &Home, args: &[&str], label: &str) {
     }
 }
 
+/// A case recorded as a refusal that native now stops with its own usage
+/// error: keeps and reads Python's record, and returns the native answer.
+#[allow(dead_code)]
+pub fn native_stop(home: &Home, args: &[&str], label: &str) -> Observed {
+    if recording() {
+        let key = next_case();
+        let start = start(home, args);
+        let want = common::observe(home, args, &Side::Python);
+        record(
+            &key,
+            json!({"start":start,"args": portable_args(home, args), "label": label, "served": false, "python": result(&want)}),
+        );
+    } else {
+        replay_case(home, args, label);
+    }
+    common::observe(home, args, &Side::Native)
+}
+
 #[allow(dead_code)]
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     compare_live(home, args, must_serve, label).1

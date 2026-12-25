@@ -154,6 +154,7 @@ pub(super) fn cache(
     bet: &Pairs,
     id: &str,
     repo: Option<&str>,
+    refresh: bool,
 ) -> Option<Cache> {
     let gh = gh_path();
     let string = |s: &str| Canon::Str(s.into());
@@ -175,7 +176,7 @@ pub(super) fn cache(
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_secs_f64();
-    if file.exists() {
+    if !refresh && file.exists() {
         let entry = ctx.store().read_json(&file, Canon::Null, false).ok()?;
         let fields = super::fields(&entry)?;
         let written = match mget(fields, "at")? {
@@ -210,7 +211,8 @@ pub(super) fn cache(
     let mrr_command = setting("mrr_command")?;
     let stripe = setting("mrr_stripe")?;
     let transport = Transport::from_env();
-    if !stripe.is_empty() && transport.proxied(STRIPE_HOST) {
+    if !stripe.is_empty() && transport.requires_proxy_handoff() {
+        super::PROXY_STOP.set(Some(super::ProxyStop::Stripe));
         return None;
     }
     let users = run_number(path, users_command);
@@ -318,6 +320,7 @@ pub(super) fn red_pull_request(ctx: &Context, path: &Path) -> Option<Option<i64>
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let transport = Transport::from_env();
     if transport.proxied("api.github.com") {
+        super::PROXY_STOP.set(Some(super::ProxyStop::RedPullRequest));
         return None;
     }
     let read = || {

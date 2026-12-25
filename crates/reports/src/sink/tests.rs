@@ -185,7 +185,7 @@ fn hec_delivery_checks_the_answer_and_keeps_remote_text_private() {
         let (url, rx) = fake_collector(status, answer, redirect);
         let hec = Hec { url, ..hec() };
         let body = hec_body(&events, "install-9", &hec, false);
-        let result = deliver(&hec, &body, Some(&[]));
+        let result = token(&hec).and_then(|token| deliver(&hec, &token, &body, Some(&[])));
         assert_eq!(
             redirect_target.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock

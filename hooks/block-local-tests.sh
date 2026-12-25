@@ -8,6 +8,7 @@
 # Blocks a local test run inside a careerbrew checkout: pytest (also through
 # python -m, uv run, uvx), cargo test, cargo nextest, scripts/check.sh,
 # scripts/e2e.sh, scripts/batch-gate.sh, tests-affected --run,
+# scripts/step-oracle.sh record, replay or hosted (they run cargo test),
 # tests/e2e/*.sh, evals/run.sh, npm test, npm run test* and visual*, vitest,
 # playwright test, node --test and bun test. Also when started by heavy-run,
 # xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.
@@ -32,7 +33,7 @@ input=$(cat)
 
 # Fast exit: most commands hold no word that can start a test run.
 case "$input" in
-  *test*|*cargo*|*check.sh*|*e2e*|*batch-gate*|*run.sh*|*playwright*|*visual*|*npm*|*yarn*|*bun*|*jest*|*deno*|*xtask*|*make*) ;;
+  *test*|*cargo*|*check.sh*|*e2e*|*batch-gate*|*run.sh*|*playwright*|*visual*|*npm*|*yarn*|*bun*|*jest*|*deno*|*xtask*|*make*|*oracle*) ;;
   *) exit 0 ;;
 esac
 
@@ -169,6 +170,9 @@ _is_test_run() {
       [ "${w[1]:-}" = inputs ] && return 1
       return 0 ;;
     *scripts/e2e.sh|*scripts/batch-gate.sh|*evals/run.sh|*tests/e2e/*.sh) return 0 ;;
+    *scripts/step-oracle.sh)
+      case "${w[1]:-}" in record|replay|hosted) return 0 ;; esac
+      return 1 ;;
     *scripts/tests_affected.py|tests-affected|*/tests-affected)
       for a in "${w[@]:1}"; do [ "$a" = --run ] && return 0; done
       return 1 ;;
@@ -344,6 +348,9 @@ Run lint, format or a type check locally (`uv run ruff check .`, `uv run pyright
 `npm run typecheck`). Then push the branch and read the hosted checks:
   gh pr checks <pr> --watch
   gh run view <run-id> --log-failed
+To record step answers, dispatch the hosted recorder (docs/ci.md,
+"Record step answers on Linux"):
+  gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=<names>
 Opt-out: export CAREERBREW_ALLOW_LOCAL_TESTS=1 before the agent starts.
 See docs/ci.md ("Tests run on hosted CI only").
 MSG

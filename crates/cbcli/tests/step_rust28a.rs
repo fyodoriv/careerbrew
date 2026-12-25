@@ -113,6 +113,8 @@ struct Run {
     stdout: String,
     links: Vec<String>,
     events: Vec<String>,
+    /// Not part of a saved answer: only a native run is asked about it.
+    stderr: String,
 }
 
 /// A built web app and a named front (`CAREERBREW_WEB_BIN`) that is the
@@ -161,6 +163,7 @@ fn run(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str], native: bool) -
             .filter(|row| row.contains("\"cli."))
             .map(|row| normalize(row))
             .collect(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
     }
 }
 
@@ -198,6 +201,7 @@ fn reference(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str]) -> Run {
         stdout,
         links,
         events,
+        stderr: String::new(),
     }
 }
 
@@ -296,6 +300,11 @@ fn open_starts_and_reuses_the_selected_native_front() {
     let _server = Server::of(&h);
     let first = run(&h, &browser, &["open"], true);
     assert_eq!(first.code, Some(0), "native open must start the front");
+    assert!(
+        first.stderr.contains("fix: unset CAREERBREW_WEB_BIN"),
+        "a start from a named front says so: {}",
+        first.stderr
+    );
     let tracked = std::fs::read(h.data.join("day/web.json")).unwrap();
     let second = run(&h, &browser, &["open"], true);
     assert_eq!(second.code, Some(0));
@@ -1836,4 +1845,106 @@ fn open_replaces_the_python_server_after_the_token_expired_and_the_port_moved() 
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(std::net::TcpStream::connect(("127.0.0.1", moved)).is_ok());
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
+/// A clicked **Open** on an alerter pop-up, through the detached presenter
+/// (`notify check`) and the waiting check (`notify check --wait`). A web app
+/// that cannot start gives one explanation with the retry command. A web app
+/// that starts opens the view once. Both keep the notification and its click.
+#[test]
+fn a_clicked_open_reports_a_failed_web_launch_once() {
+    const SETTINGS: &str = "timezone: Etc/UTC\nweb_server: native\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_min_priority: 1\n";
+    const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
+    // An old per-run token with no token file: only Python adopts it.
+    const LEGACY: &str = r#"{"token":"synthetic-legacy-token-0123456789"}"#;
+    for (id, args, legacy) in [
+        ("open-fail-detached", &["notify", "check"][..], true),
+        ("open-fail-wait", &["notify", "check", "--wait"][..], true),
+        ("open-ok-detached", &["notify", "check"][..], false),
+        ("open-ok-wait", &["notify", "check", "--wait"][..], false),
+    ] {
+        let port = free_port();
+        let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
+        let token = if legacy {
+            ("day/web.json", LEGACY)
+        } else {
+            NATIVE_TOKEN
+        };
+        let mut h = rust_home(
+            id,
+            vec![
+                ("settings.yaml", &*settings),
+                PLAIN,
+                ("day/inbox.json", INBOX),
+                token,
+            ],
+        );
+        fake_tools(
+            &mut h,
+            &[(
+                "alerter",
+                "printf '%s\\n' \"$*\" >> \"$CAREERBREW_HOME/alerter.log\"\ncase \"$*\" in *-actions*) echo Open ;; esac",
+            )],
+        );
+        let browser = fake_browser(&h.home);
+        let _server = RustServer(h.data.clone(), port);
+        let got = run(&h, &browser, args, true);
+        assert_eq!(got.code, Some(0), "{id}: {}", got.stdout);
+
+        let log = h.data.join("alerter.log");
+        let events_path = h.data.join("logs/events.jsonl");
+        let want_popups = if legacy { 2 } else { 1 };
+        let done = || lines(&log).len() >= want_popups && (legacy || !lines(&browser.1).is_empty());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !done() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // A second explanation or link would follow at once.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+
+        let stored: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let item = &stored["items"][0];
+        assert_eq!(item["status"], "read", "{id}");
+        let nid = item["id"].as_str().unwrap();
+        let events = std::fs::read_to_string(&events_path).unwrap();
+        assert_eq!(
+            events.matches("\"notify.act\"").count(),
+            1,
+            "{id}: {events}"
+        );
+        assert_eq!(
+            events.matches("\"weblaunch\"").count(),
+            usize::from(legacy),
+            "{id}: {events}"
+        );
+        let shown = lines(&log);
+        assert_eq!(shown.len(), want_popups, "{id}: {shown:?}");
+        let links = lines(&browser.1);
+        if legacy {
+            assert!(links.is_empty(), "{id}: {links:?}");
+            assert!(shown[1].contains("The web app did not open"), "{shown:?}");
+            assert!(
+                shown[1].contains(&format!("careerbrew notify open {nid}")),
+                "{shown:?}"
+            );
+            assert!(!shown[1].contains("-actions"), "{shown:?}");
+            // The retry says how to repair this state.
+            let retry = run(&h, &browser, &["notify", "open", nid], true);
+            assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
+            assert!(
+                retry.stdout.contains("delete day/web.json"),
+                "{}",
+                retry.stdout
+            );
+        } else {
+            assert_eq!(links.len(), 1, "{id}: {links:?}");
+            assert!(
+                links[0].contains(&format!("#/notifications/{nid}&")),
+                "{id}: {links:?}"
+            );
+        }
+    }
 }
