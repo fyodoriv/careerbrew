@@ -86,6 +86,8 @@ fn used_home() -> Home {
         std::fs::write(h.home.join(name), text).unwrap();
     }
     common::with_env(&mut h, "TZ", "America/New_York");
+    // The rows of `init` would count as a write of every command.
+    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
