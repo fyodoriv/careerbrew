@@ -913,6 +913,11 @@ fn a_native_command_makes_the_daily_send() {
         let case = format!("{home:?} events {events} {args:?}");
         let sides = [false, true].map(|native| {
             prepare(home);
+            // With events off the command logs no row, so one must wait.
+            if events == "off" {
+                std::fs::create_dir_all(h.data.join("logs")).unwrap();
+                std::fs::write(h.data.join("logs/events.jsonl"), PENDING).unwrap();
+            }
             // With more flags the help page is Python's, so ask for it alone.
             let (_, help) = call(native, &["start", "--help"], events);
             assert!(help.is_empty(), "{native} {case}: help sent");
@@ -931,6 +936,8 @@ fn a_native_command_makes_the_daily_send() {
         assert_eq!(sides[1], sides[0], "{case}: (exit code, request bodies)");
     }
 }
+
+const PENDING: &str = "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00+00:00\"}\n";
 
 /// What a case of the test above saved before the command.
 #[derive(Clone, Copy, Debug, PartialEq)]
