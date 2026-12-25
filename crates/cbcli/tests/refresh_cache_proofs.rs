@@ -110,6 +110,10 @@ impl Fixture {
     }
 
     fn start(&self, now: &str, extra: &[&str]) -> Output {
+        self.start_at(now, extra, &[])
+    }
+
+    fn start_at(&self, now: &str, extra: &[&str], env: &[(&str, &str)]) -> Output {
         let bin = self.root.join("bin");
         Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
@@ -127,6 +131,7 @@ impl Fixture {
             .env("CAREERBREW_EVENTS", "off")
             .env("DO_NOT_TRACK", "1")
             .env("TZ", "UTC")
+            .envs(env.iter().copied())
             .args(["day", "start", "--update-only"])
             .args(extra)
             .output()
@@ -235,6 +240,74 @@ fn local_changes_and_new_heads_force_refresh() {
     assert_eq!(report["ok"], true, "{report}");
     assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
     assert_eq!(fetches(&f.calls()), 3);
+}
+
+#[test]
+fn a_later_update_discovers_a_new_checkout_with_the_same_remote() {
+    let f = Fixture::new();
+    let settings = format!(
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\n",
+        f.root.join("other").display()
+    );
+    fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
+    let other = f.root.join("other");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join(".git"), "gitdir: missing\n").unwrap();
+    let before = f.report(START, false);
+    assert_eq!(before["refresh"].as_array().unwrap().len(), 1, "{before}");
+    assert_eq!(fetches(&f.calls()), 1);
+
+    fs::remove_file(other.join(".git")).unwrap();
+    git(
+        &f.root,
+        &["clone", "-q", "--template=", "source.git", "other"],
+    );
+    let after = f.report(START, false);
+    assert_eq!(after["ok"], true, "{after}");
+    let refreshed = after["refresh"].as_array().unwrap();
+    assert_eq!(refreshed.len(), 2, "{after}");
+    assert_eq!(refreshed[1]["for"], serde_json::json!(["setting"]));
+    assert_eq!(refreshed[1]["status"], "current");
+    assert_eq!(fetches(&f.calls()), 2, "refresh each checkout of a remote");
+}
+
+#[test]
+fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
+    let f = Fixture::new();
+    let linked = f.root.join("linked");
+    git(
+        &f.checkout,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            linked.to_str().unwrap(),
+        ],
+    );
+    assert!(linked.join(".git").is_file());
+    let nested = linked.join("ceiling/leaf");
+    fs::create_dir_all(&nested).unwrap();
+    let alias = f.root.join("alias");
+    std::os::unix::fs::symlink(&nested, &alias).unwrap();
+    let settings = format!(
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}', '{}']\n",
+        nested.display(),
+        alias.display()
+    );
+    fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
+    let report = |env: &[(&str, &str)], status| {
+        let out = f.start_at(START, &["--json", "--force"], env);
+        assert_eq!(out.status.code(), Some(status), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let with = report(&[], 1);
+    let rows = with["refresh"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{with}");
+    assert_eq!(rows[1]["status"], "detached");
+    let ceiling = linked.join("ceiling");
+    let without = report(&[("GIT_CEILING_DIRECTORIES", ceiling.to_str().unwrap())], 0);
+    assert_eq!(without["refresh"].as_array().unwrap().len(), 1, "{without}");
 }
 
 #[test]

@@ -227,7 +227,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
         let got = observe_configured(&home, &args, side, |cmd| {
             cmd.env("CAREERBREW_NOW", &now);
             for (name, value) in &flow.env {
-                cmd.env(name, value.replace("<repo>", &repo));
+                cmd.env(name, value.replace("<repo>", &repo).replace("$D", &data));
             }
         });
         let shown = got.stdout.split(|ch: char| !ch.is_ascii_alphanumeric());
@@ -490,6 +490,89 @@ fn project_item_selectors_keep_their_exact_scope() {
          work project absorb billing https://github.example.com/acme/billing/issues/42
          work project show billing",
     );
+}
+
+#[test]
+fn proposal_ids_survive_group_expansion_and_acceptance() {
+    for (done, proposed) in [(0, 0), (157, 2), (59, 100)] {
+        let mut tasks = String::from("tasks:\n");
+        for n in 1..=done + proposed {
+            let state = if n <= done { "done" } else { "proposed" };
+            tasks += &format!(
+                "- {{id: t{n:03}, title: 'SYN inbox title {n}', status: {state}, source: agent, why: 'Shared synthetic reason', due: '2026-11-03'}}\n"
+            );
+        }
+        if done == 0 {
+            tasks = "tasks: []\n".into();
+        }
+        let cmd = "work task 'SYN new inbox title' --source agent --why 'Shared synthetic reason' --due 2026-11-03";
+        // Keep the first ID (the receipt when there is one item, or the
+        // group ID when the output is aggregated) for the next command.
+        let tail = if proposed == 0 {
+            "day accept agent-task-$ID\n day inbox"
+        } else {
+            "day inbox\n day inbox --group grp-$ID"
+        };
+        run(
+            &format!("371-{proposed}"),
+            &[("work/tasks.yaml", &tasks)],
+            &format!("{cmd}\n {tail}"),
+        );
+    }
+}
+
+#[test]
+fn review_rechecks_follow_the_recorded_github_answers() {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/review-pr-recheck/cases.json"
+    ))
+    .unwrap();
+    for case in cases["cases"].as_array().unwrap() {
+        // A concurrent replacement needs a live transport callback.
+        if case.get("before_return_replace_recheck").is_some() {
+            continue;
+        }
+        let name = format!("394-{}", case["id"].as_str().unwrap());
+        let recheck = format!("careerbrew:review-pr {}", cases["pr_url"].as_str().unwrap());
+        let day = json!({"day":"2026-10-20","rows":[],"handled":{},"questions":[{
+            "id":"q-review","step":"/careerbrew","text":"Synthetic confidential review",
+            "options":[],"pick":"","createdAt":"2026-10-20T08:00:00+00:00","recheck":recheck,
+            "source":"agent","closed":"","closedAt":""
+        }]})
+        .to_string();
+        let mut flow = flow(
+            &name,
+            &[
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                ("day/work-2026-10-20.json", &day),
+                (
+                    "work/connectors.yaml",
+                    "connectors: [{kind: github, token: 'env:CB_SYNTH_REVIEW'}]\n",
+                ),
+            ],
+            "day question recheck --json",
+        );
+        flow.env = vec![
+            ("CB_SYNTH_REVIEW", "synthetic".into()),
+            ("CAREERBREW_HTTP_FIXTURES", "$D/../replies".into()),
+        ];
+        for call in case["calls"].as_array().unwrap() {
+            let mut name = "repos_example_review-demo_pulls_41".to_owned();
+            if call["url"].as_str().unwrap().contains("/reviews?") {
+                name.push_str("_reviews");
+            }
+            let reply = if let Some(error) = call.get("error") {
+                json!({"__status": error["status"]})
+            } else {
+                call["body"].clone()
+            };
+            flow.files.push((
+                format!("../replies/api.github.com/{name}.json"),
+                reply.to_string(),
+            ));
+        }
+        same(flow);
+    }
 }
 
 #[test]
