@@ -299,6 +299,37 @@ fn two_starts_at_once_make_one_token() {
     assert_eq!(events.matches("\"web.token\"").count(), 1, "{events}");
 }
 
+/// A web file with no token beside it: `start` settles the token and starts,
+/// as `open` does, with nothing to delete first.
+#[test]
+fn start_settles_a_missing_token_like_open() {
+    strict(NOW);
+    for state in [
+        r#"{"token":"synthetic_old_token_0123456789abcdef"}"#,
+        r#"{"pid":999999,"port":1}"#,
+    ] {
+        let port = free_port();
+        let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+        server::named_front_here(&mut h);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        std::fs::create_dir_all(h.data.join("day")).unwrap();
+        std::fs::write(h.data.join("day/web.json"), state).unwrap();
+        let _stop = Stop(&h, port);
+        let mut cmd = Command::new(BIN);
+        cmd.args(["start", "--no-watch", "--no-refresh"]);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{state}: {said}");
+        assert!(h.data.join("day/web-token.json").exists(), "{state}");
+        let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+        assert!(!saved.contains("\"token\""), "{state}: {saved}");
+    }
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]

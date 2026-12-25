@@ -289,14 +289,14 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
             "day/web.json",
             r#"{"token":"synthetic-old-token-0123456789"}"#,
             &["start", "--no-watch"][..],
-            "delete day/web.json",
+            "No web server can start here",
         ),
         (
             "rust29f-state-tracked",
             "day/web.json",
             r#"{"pid":999999,"port":1}"#,
             &["start", "--no-watch"][..],
-            "delete day/web.json",
+            "No web server can start here",
         ),
         (
             "rust29f-state-watch",
@@ -336,19 +336,41 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
 #[test]
 fn a_start_with_no_built_web_app_does_the_rest() {
     strict(NOW);
-    if repo().join("web/dist/index.html").is_file() {
-        return;
-    }
-    let h = prepare_setup(&Setup {
-        id: "rust29f-state-unbuilt",
-        cli: &[&["init"]],
-        files: &[PLAIN],
-    });
-    let got = observe(&h, &["start", "--no-watch"], &Side::Native);
-    assert_eq!(got.code, Some(0), "{got:?}");
-    assert!(got.stdout.contains("it is not built"), "{}", got.stdout);
-    assert!(got.stdout.contains("start: ok"), "{}", got.stdout);
+    let unbuilt = |id, files| {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[&["init"]],
+            files,
+        });
+        // An empty folder stands for a checkout with no built web app.
+        let dist = h.home.join("no-web-dist");
+        std::fs::create_dir_all(&dist).unwrap();
+        with_env(&mut h, "CAREERBREW_WEB_DIST", dist.to_str().unwrap());
+        h
+    };
+    let start = |h: &Home| {
+        let got = observe(h, &["start", "--no-watch"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got.stdout.contains("it is not built"), "{}", got.stdout);
+        assert!(got.stdout.contains("start: ok"), "{}", got.stdout);
+        got.stdout
+    };
+    let h = unbuilt("rust29f-state-unbuilt", &[PLAIN]);
+    let said = start(&h);
+    assert!(!said.contains("cannot be read"), "{said}");
     assert!(!h.data.join("day/web.json").exists());
+    // A broken web file is named, and the rest still runs.
+    let said = start(&unbuilt(
+        "rust29f-state-unbuilt-token",
+        &[PLAIN, ("day/web-token.json", "{")],
+    ));
+    assert!(said.contains("day/web-token.json cannot be read"), "{said}");
+    let said = start(&unbuilt(
+        "rust29f-state-unbuilt-web",
+        &[PLAIN, ("day/web.json", "{")],
+    ));
+    assert!(said.contains("delete day/web.json"), "{said}");
+    // A named server cannot leave the web step out.
     let mut broken = prepare_setup(&Setup {
         id: "rust29f-state-token",
         cli: &[&["init"]],
@@ -364,6 +386,32 @@ fn a_start_with_no_built_web_app_does_the_rest() {
     let got = observe(&broken, args, &Side::Native);
     assert!(
         got.stdout.contains("day/web-token.json cannot be read"),
+        "{}",
+        got.stdout
+    );
+}
+
+/// A watcher state lock that cannot be written is named.
+#[test]
+fn a_start_over_a_read_only_state_lock_names_it() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust29f-state-readonly",
+        cli: &[&["init"]],
+        files: &[PLAIN, ("day/watch.state.lock", "")],
+    });
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.data.clone(), snap.join("data")] {
+        let lock = root.join("day/watch.state.lock");
+        std::fs::set_permissions(lock, std::fs::Permissions::from_mode(0o400)).unwrap();
+    }
+    let args = &["start", "--no-web"];
+    assert_stopped_unwritten(&h, args, "read-only lock");
+    let got = observe(&h, args, &Side::Native);
+    assert!(
+        got.stdout
+            .contains("day/watch.state.lock cannot be written"),
         "{}",
         got.stdout
     );

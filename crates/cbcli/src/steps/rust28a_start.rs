@@ -621,11 +621,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         run.done[watch_at].evidence = format!("state {state}");
     }
-    let mut link = if no_web_pages {
-        NO_WEB_PAGES.to_owned()
-    } else {
-        String::new()
-    };
+    let mut link = String::new();
+    if no_web_pages {
+        link.push_str(NO_WEB_PAGES);
+        if let Some(why) = super::broken_web_file(&vault, &root) {
+            link.push_str(&format!("web app: {why}\n"));
+        }
+    }
     // The first token is written under `day/web.lock`, by the start itself.
     if new_token.is_some() {
         match super::start_url(ctx) {
@@ -901,12 +903,22 @@ fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
         Ok(Canon::Null | Canon::Map(_))
     ) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
+    } else if state_lock_refused(root) {
+        "day/watch.state.lock cannot be written, so make it writable or delete it and try again."
+            .to_owned()
     } else if root.join("logs/watcher.log").is_dir() {
         "logs/watcher.log is a folder, so delete it and try again.".to_owned()
     } else {
         return None;
     };
     super::refused(&why)
+}
+
+/// True for a state lock that is there and does not open for a write.
+fn state_lock_refused(root: &Path) -> bool {
+    let lock = root.join("day/watch.state.lock");
+    std::fs::symlink_metadata(&lock).is_ok()
+        && OpenOptions::new().append(true).open(&lock).is_err()
 }
 
 /// `watch.start()`'s checks before the native loop starts.
@@ -920,6 +932,9 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     read_state(store, root)?;
+    if state_lock_refused(root) {
+        return None;
+    }
     let running = watch_running(root)?;
     if !running && root.join("logs/watcher.log").is_dir() {
         return None;
@@ -1070,7 +1085,10 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
-    if get_pair(&pairs, "token").is_some() {
+    let stored = token::stored_token(vault);
+    // With no token stored, `running_url` settles one first, as `open` does:
+    // an old per-run token here is adopted and a tracked server gets one.
+    if stored.is_some() && get_pair(&pairs, "token").is_some() {
         return None;
     }
     let number = |name: &str| -> Option<i64> {
@@ -1083,7 +1101,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let sport = u16::try_from(number("port")?).ok()?;
     let spid = number("pid")?;
     let port16 = u16::try_from(port).ok()?;
-    let first = match token::stored_token(vault) {
+    let first = match stored {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
                 // The start renews it, so no ping can prove the server yet:
@@ -1103,7 +1121,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             false
         }
         None => {
-            if super::token_broken(vault, root) || sport != 0 {
+            if super::token_broken(vault, root) {
                 return None;
             }
             true
