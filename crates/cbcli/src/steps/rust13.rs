@@ -359,7 +359,7 @@ fn printable_event(row: &serde_json::Value) -> bool {
     ["id", "at", "triage", "source", "title"]
         .iter()
         .all(|key| line(&row[*key]))
-        && chrono::DateTime::parse_from_rfc3339(row["at"].as_str().unwrap_or("")).is_ok()
+        && careerbrew_vault::clock::aware_at(row["at"].as_str().unwrap_or("")).is_some()
         && lines(&row["links"])
         && lines(&row["team"])
         && row.get("agent_analysis").is_none_or(|a| {
@@ -2045,6 +2045,122 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// The files `transcript.store` reads or locks, checked before the first
+/// write. None where Python stops or reads another way.
+fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
+    let team = vault_context()?;
+    team_rows(&team.store(), root)?;
+    // `_locked` opens the lock to append.
+    let lock = root.join("work/feed/.lock");
+    if !absent(&lock) {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(&lock)
+            .ok()?;
+    }
+    python_reads_transcript(&std::fs::read(session).ok()?).then_some(())?;
+    use careerbrew_feed::transcript;
+    let pairs = transcript::tool_map(root).ok()?;
+    transcript::reply_texts(session, &pairs)
+        .ok()?
+        .iter()
+        .all(|text| python_reads_reply(text))
+        .then_some(())
+}
+
+/// False for a transcript that Python splits into other lines, parses
+/// with other rules, or stops on.
+fn python_reads_transcript(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    python_splits_alike(&text) && text.lines().all(python_reads_value)
+}
+
+/// False for a text `str.splitlines` splits at more places than `lines`.
+fn python_splits_alike(text: &str) -> bool {
+    !text.chars().any(|c| {
+        matches!(
+            c,
+            '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    })
+}
+
+/// One JSON value: a transcript line, or a whole reply. Python reads some
+/// texts serde rejects (`NaN`, `1e400`, a lone surrogate); those hand over.
+fn python_reads_value(text: &str) -> bool {
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(value) => python_reads_row(&value),
+        Err(_) => matches!(python_json(text), PyJson::Rejects),
+    }
+}
+
+/// `transcript._parse` and `_unwrap` of a reply or a saved-output file: one
+/// value, else one value for each line. A list of text blocks holds another
+/// such text.
+fn python_reads_reply(text: &str) -> bool {
+    use serde_json::Value;
+    let text = text.replace("\r\n", "\n");
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        return matches!(python_json(&text), PyJson::Rejects)
+            && python_splits_alike(&text)
+            && text.lines().all(python_reads_value);
+    };
+    let blocks = value.as_array().filter(|blocks| {
+        !blocks.is_empty()
+            && blocks
+                .iter()
+                .all(|block| matches!(block["type"].as_str(), Some("text" | "input_text")))
+    });
+    python_reads_row(&value)
+        && blocks.is_none_or(|blocks| {
+            let joined: Vec<&str> = blocks
+                .iter()
+                .map(|block| block["text"].as_str().unwrap_or_default())
+                .collect();
+            python_reads_reply(&joined.join("\n"))
+        })
+}
+
+/// Python tests a `type` value for set membership, which stops on a list or
+/// a map, and calls `.get` on a tool call's `invocation`, `result` and `Ok`.
+fn python_reads_row(row: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    fn types_hash(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.iter().all(|(key, item)| {
+                !(key == "type" && (item.is_array() || item.is_object())) && types_hash(item)
+            }),
+            Value::Array(items) => items.iter().all(types_hash),
+            // `datetime.fromtimestamp` stops on a time past `time_t`.
+            Value::Number(number) => number.as_f64().is_some_and(|n| n.abs() < 9.2e18),
+            _ => true,
+        }
+    }
+    fn map_or_empty(value: Option<&Value>) -> bool {
+        value.is_none_or(|value| match value {
+            Value::Object(_) => true,
+            Value::Null => true,
+            Value::Bool(flag) => !flag,
+            Value::Number(number) => number.as_f64() == Some(0.0),
+            Value::String(text) => text.is_empty(),
+            Value::Array(items) => items.is_empty(),
+        })
+    }
+    let payload = row.get("payload");
+    let call = payload.and_then(|value| value.get("type"))
+        == Some(&Value::String("mcp_tool_call_end".into()));
+    types_hash(row)
+        && (!call
+            || (map_or_empty(payload.and_then(|value| value.get("invocation")))
+                && map_or_empty(payload.and_then(|value| value.get("result")))
+                && map_or_empty(
+                    payload
+                        .and_then(|value| value.get("result"))
+                        .and_then(|value| value.get("Ok")),
+                )))
+}
+
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready, Ingest};
     use careerbrew_feed::transcript;
@@ -2061,6 +2177,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
+    transcript_inputs(root, &path)?;
 
     let allowed = ready(ctx)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
@@ -2406,8 +2523,9 @@ fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
             row.as_object().is_some_and(|row| {
                 row.get("title").is_none_or(Value::is_string)
                     && row.get("at").is_none_or(|at| {
-                        at.as_str()
-                            .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+                        at.as_str().is_some_and(|at| {
+                            careerbrew_vault::clock::aware_at(&at.replace('Z', "+00:00")).is_some()
+                        })
                     })
                     && row.get("tags").is_none_or(|tags| {
                         tags.as_array()
@@ -2604,8 +2722,7 @@ fn complete_proposals(
     created: &str,
 ) -> Option<(usize, usize)> {
     use careerbrew_setup::value::{from_canon, to_canon};
-    let now = chrono::DateTime::parse_from_rfc3339(created)
-        .ok()?
+    let now = careerbrew_vault::clock::aware_at(created)?
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let (mut expired, mut maybe) = (0, 0);

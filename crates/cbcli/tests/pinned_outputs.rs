@@ -1,5 +1,8 @@
 //! What commands and views write under a pinned clock, on bad numbers, and
 //! with the free Pro data sample. Synthetic homes only (#1812).
+// Named exception to clippy.toml: a test builds a fixed time from a literal (#2095).
+#![allow(clippy::disallowed_methods)]
+
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};

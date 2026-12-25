@@ -93,6 +93,12 @@ fn main() {
         let home = careerbrew_cli::routed::export_entry_home(&caps);
         std::process::exit(careerbrew_cli::linkedin_mcp::main(&args[1..], home));
     }
+    // The run page of `scripts/report-html.sh`: a script's call, no registry command.
+    if args.first().map(String::as_str) == Some("__report-html") {
+        let caps = events::Caps::from_env(|key| std::env::var(key).ok());
+        let home = careerbrew_cli::routed::export_entry_home(&caps);
+        std::process::exit(careerbrew_cli::steps::report_html::main(&args[1..], home));
+    }
     // The message board as `/work` reads it (#1959): no command of its own.
     if args == ["__board"] {
         let board = careerbrew_day::board::text(

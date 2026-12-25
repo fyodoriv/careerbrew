@@ -172,7 +172,7 @@ fn first_ask(
             let id = row.get("id")?.as_str()?;
             let title = row.get("title")?.as_str()?;
             let link = row.get("url")?.as_str()?;
-            let stamp = DateTime::parse_from_rfc3339(row.get("at")?.as_str()?).ok()?;
+            let stamp = careerbrew_vault::clock::aware_at(row.get("at")?.as_str()?)?;
             (minutes <= ask_window
                 && !id.is_empty()
                 && !title.trim_matches(is_space).is_empty()
@@ -440,7 +440,7 @@ pub fn today(ctx: &Context, dist: &Path) -> Option<J> {
 #[cfg(test)]
 mod open_ask_tests {
     use super::first_ask;
-    use chrono::DateTime;
+
     use serde_json::{json, Value};
 
     fn row(id: &str, kind: &str, minute: u8, url: &str) -> Value {
@@ -450,7 +450,7 @@ mod open_ask_tests {
 
     #[test]
     fn only_an_ask_that_fits_and_opens_safely_is_offered() {
-        let at = DateTime::parse_from_rfc3339("2026-11-20T09:30:00+00:00").unwrap();
+        let at = careerbrew_vault::clock::aware_at("2026-11-20T09:30:00+00:00").unwrap();
         let safe = "https://example.com/a";
         for url in ["javascript:alert(1)", "https://user:word@example.com/a", ""] {
             assert_eq!(first_ask(&[row("a", "dm", 1, url)], at, 30), None, "{url}");

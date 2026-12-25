@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Native rust-12 learning-rule and document-validator controls.
 
 use careerbrew_learn::{cards, explain, prd, project, tour};

@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! The parity harness every native CLI test shares (`parity.rs` and each
 //! `step_<module>.rs`): fresh synthetic homes built by each suite, and
 //! one observation (stdout, exit code, data-root files, event rows) per side.
@@ -560,6 +562,24 @@ pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
     std::fs::remove_dir_all(live).unwrap();
     copy_tree(&live.with_file_name("snap"), live);
+}
+
+/// Damages one file of the home (a folder or a mode the snapshot cannot
+/// hold), then requires a hand-over that leaves every data file as it was.
+#[allow(dead_code)]
+pub fn assert_hands_over_damaged(home: &Home, args: &[&str], label: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    let got = observe_current(home, args, &Side::Native);
+    let mut after = Vec::new();
+    walk(&home.data, &home.data, &mut after);
+    assert_eq!(got.code, Some(64), "{label}: {args:?} served natively");
+    assert!(got.stdout.is_empty() && got.events.is_empty(), "{label}");
+    before.sort();
+    after.sort();
+    assert_eq!(after, before, "{label}: wrote before the hand-over");
 }
 
 pub fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {

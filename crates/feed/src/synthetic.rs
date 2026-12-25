@@ -38,7 +38,7 @@ pub(crate) struct SyntheticComponents;
 fn instant(value: Option<&Value>) -> Option<DateTime<Utc>> {
     value
         .and_then(|value| value.as_str())
-        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+        .and_then(careerbrew_vault::clock::aware_at)
         .map(|value| value.with_timezone(&Utc))
 }
 
@@ -659,8 +659,8 @@ fn local_time_and_nan(base: &Path) -> Result<Value> {
         "event",
     )?;
     let row = json!({"at": "2026-10-19T16:30:00-04:00"});
-    let at = DateTime::parse_from_rfc3339("2026-10-19T17:30:00-04:00")
-        .map_err(|_| FeedError::value("invalid fixture time"))?;
+    let at = careerbrew_vault::clock::aware_at("2026-10-19T17:30:00-04:00")
+        .ok_or_else(|| FeedError::value("invalid fixture time"))?;
     let minutes = feed::work_minutes(&row, at, &read_yaml(root, "settings.yaml", json!({}))?);
     let mut raw = Vec::new();
     for stamp in ["NaN", "inf"] {

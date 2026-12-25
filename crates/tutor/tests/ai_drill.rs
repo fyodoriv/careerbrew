@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! This test process owns one synthetic vault.
 use careerbrew_tutor::engine;
 use std::fs;

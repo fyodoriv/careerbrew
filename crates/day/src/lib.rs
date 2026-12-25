@@ -35,7 +35,7 @@ pub mod watch;
 
 use careerbrew_career::py;
 pub use careerbrew_feed::{FeedError as DayError, Result};
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime};
 use serde_json::Value;
 use std::path::Path;
 
@@ -193,23 +193,11 @@ pub enum Stamp {
 }
 
 pub fn parse_iso(value: &str) -> Option<Stamp> {
-    let value = value.replace('Z', "+00:00");
-    if let Ok(date) = NaiveDate::parse_from_str(&value, "%Y-%m-%d") {
-        if value.len() == 10 {
-            return Some(Stamp::Naive(date.and_time(NaiveTime::MIN)));
-        }
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    match offset {
+        None => Some(Stamp::Naive(naive)),
+        Some(offset) => naive.and_local_timezone(offset).single().map(Stamp::Aware),
     }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%dT%H:%M%:z"] {
-        if let Ok(stamp) = DateTime::parse_from_str(&value, format) {
-            return Some(Stamp::Aware(stamp));
-        }
-    }
-    for format in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M"] {
-        if let Ok(stamp) = NaiveDateTime::parse_from_str(&value, format) {
-            return Some(Stamp::Naive(stamp));
-        }
-    }
-    None
 }
 
 /// The local calendar day of a stamp; a naive stamp is local already.

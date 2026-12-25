@@ -101,7 +101,7 @@ fn personal(store: &careerbrew_vault::store::Store, root: &Path) -> Option<bool>
 /// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned
 /// `CAREERBREW_NOW` with an offset; None for any other text.
 fn pinned_at(value: &str) -> Option<String> {
-    let at = chrono::DateTime::parse_from_rfc3339(value).ok()?;
+    let at = careerbrew_vault::clock::aware_at(value)?;
     let utc = at.with_timezone(&chrono::Utc);
     Some(utc.format("%Y-%m-%dT%H:%M:%S+00:00").to_string())
 }

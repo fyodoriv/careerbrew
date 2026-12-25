@@ -231,6 +231,44 @@ fn project_shape(root: &Path, name: &str) -> Option<()> {
             }
         }
     }
+    let deck = decks.join("concepts.yaml");
+    if std::fs::symlink_metadata(&deck).is_ok() {
+        deck_shape(&deck)?;
+    }
+    Some(())
+}
+
+/// Python's `cards.stats` takes `(doc or {}).get("cards", [])` and reads
+/// `id` and `topic` of each card. It stops on any other shape, so the
+/// command hands over.
+fn deck_shape(path: &Path) -> Option<()> {
+    if !path.is_file() {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let doc = vault.store().read_yaml(path, Canon::Null, false).ok()?;
+    if matches!(doc, Canon::Null) {
+        return Some(());
+    }
+    let top = str_map(&doc)?;
+    let Some(cards) = lookup(&top, "cards") else {
+        return Some(());
+    };
+    let Canon::List(cards) = cards else {
+        return None;
+    };
+    for card in cards {
+        let card = str_map(card)?;
+        if !matches!(lookup(&card, "id"), Some(Canon::Str(_))) {
+            return None;
+        }
+        if matches!(
+            lookup(&card, "topic"),
+            None | Some(Canon::List(_) | Canon::Map(_))
+        ) {
+            return None;
+        }
+    }
     Some(())
 }
 

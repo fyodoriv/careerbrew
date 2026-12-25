@@ -2,7 +2,7 @@
 //! invocation keeps its original diagnostic and never records a hand-over.
 use crate::{Env, Outcome, UNSUPPORTED};
 use careerbrew_vault::events::{log_path, HANDOVER_REASONS};
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 use std::fs::File;
@@ -81,7 +81,7 @@ fn table(mut input: impl BufRead, now: i64) -> io::Result<String> {
         };
         let Some(ts) = row["ts"]
             .as_str()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .and_then(careerbrew_vault::clock::aware_at)
         else {
             continue;
         };
@@ -166,7 +166,7 @@ mod tests {
             )
             .unwrap();
         }
-        let now = DateTime::parse_from_rfc3339("2026-12-30T00:00:00Z")
+        let now = careerbrew_vault::clock::aware_at("2026-12-30T00:00:00Z")
             .unwrap()
             .timestamp();
         assert_eq!(table(log.as_bytes(), now).unwrap(), concat!(

@@ -1,5 +1,5 @@
 //! Per-machine checkup history. Only the result, timestamp and short repo heads go on disk.
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{SecondsFormat, Utc};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -87,7 +87,7 @@ fn last(name: &str, repos: &[String]) -> Result<(), String> {
     };
     let stamp = row["finished_at"]
         .as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .and_then(careerbrew_vault::clock::aware_at)
         .ok_or("invalid checkup time")?;
     let local = stamp.with_timezone(&careerbrew_reports::local_tz()?);
     let result = row["result"].as_str().unwrap_or("?");
