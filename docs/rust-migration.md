@@ -13913,3 +13913,16 @@ Only damage or a hand edit leaves a field of the wrong type, a time in another f
 These end with exit 2 and one sentence that names the file, the fault and the fix.
 Python prints a status for some of them; the port does not copy that.
 A `pull` with a date or a decimal number, an inbox that starts with `~name`, an inbox file time outside 2000 to 2099, and a file that does not parse still hand over.
+
+## Start after an earlier handoff (#2232)
+
+A `start` in a home with a handoff of an earlier day runs in Rust.
+The run page names the newest non-empty handoff of an earlier day first, as Python does.
+It uses the same reader as `day handoff` (`rust16::handoff_latest_before`), so a handoff file of another shape still hands over to Python.
+The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare both.
+
+- **Hypothesis**: A bare `start` with an earlier handoff can run natively with Python's page. Before this change it exits 64.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_used"` runs the recorded cases.
+- **Success**: native exit 0 and the `handoff from` line before `today:`, with the recorded Python page, files and events.
+- **Pivot**: more than 200 new lines.
+- **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
