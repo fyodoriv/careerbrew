@@ -1,5 +1,7 @@
 //! Cases of `tests/unit` that no Rust test held (#2064). Synthetic data only.
 
+use careerbrew_reports::review::{self, Num};
+use careerbrew_vault::canon::Canon;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
@@ -119,7 +121,7 @@ fn collect_counts_a_bad_source_and_goes_on() {
         "work/sources.yaml",
         "sources:\n- {kind: git, path: /nonexistent-synthetic/repo}\n",
     )]);
-    let (_, said) = run(temp.path(), NOW, &["work", "collect"]);
+    let said = ok(temp.path(), &["work", "collect"]);
     assert!(said.contains("0 new, 0 total, 1 source error(s)"), "{said}");
 }
 
@@ -173,7 +175,7 @@ fn a_review_says_keep_watch_or_pivot_and_no_data() {
     // `work done` rewrites only the layout `store.write_yaml` writes.
     let tasks = "tasks:\n- id: t001\n  title: a\n  impact: 3\n  urgency: 3\n  estimate_h: 2\n  status: open\n";
     let temp = home(&[
-        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
         ("work/tasks.yaml", tasks),
     ]);
     ok(temp.path(), &["work", "done", "t001", "6"]);
@@ -196,6 +198,15 @@ fn a_review_says_keep_watch_or_pivot_and_no_data() {
         put(temp.path(), "goals.yaml", &goals);
         let said = ok(temp.path(), &["review"]);
         assert_eq!(row(&said, "estimate_ratio")[0], status, "{said}");
+    }
+    // A goal where higher is better, which is the default.
+    let goal = vec![
+        (Canon::Str("success".into()), Canon::Float(0.8)),
+        (Canon::Str("pivot".into()), Canon::Float(0.4)),
+    ];
+    for (value, status) in [(0.9, "KEEP"), (0.5, "WATCH"), (0.3, "PIVOT")] {
+        let value = Some(Num::Float(value));
+        assert_eq!(review::status(value, &goal), Some(status), "{value:?}");
     }
 }
 
@@ -286,10 +297,42 @@ impl Feed {
 
     fn mark(&self, id: &str, value: &str, clock: &str) {
         let args = ["work", "feed", "mark", id, value];
-        // `mark` takes `+00:00`, not `Z`.
+        // The native `mark` refuses a `Z` pin, which Python takes (#2081).
         let now = format!("2026-11-03T{clock}+00:00");
         let (code, said) = run(self.temp.path(), &now, &args);
         assert_eq!(code, Some(0), "{said}");
+        let row = self.saved(id);
+        if value == "ask" {
+            assert!(row.get("ask_mark").is_none(), "{row}");
+            assert!(row.get("ask_marked_at").is_none(), "{row}");
+        } else {
+            assert_eq!(row["ask_mark"], value, "{row}");
+            assert_eq!(row["ask_marked_at"], stamp(clock), "{row}");
+        }
+    }
+
+    fn saved(&self, id: &str) -> Value {
+        read(self.temp.path(), EVENTS)
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("no saved row {id}"))
+    }
+
+    /// A legacy mark has no time, and no writer makes one now.
+    fn drop_mark_time(&self, id: &str) {
+        let text: String = read(self.temp.path(), EVENTS)
+            .lines()
+            .map(|line| {
+                let mut row: Value = serde_json::from_str(line).unwrap();
+                if row["id"] == id {
+                    let row = row.as_object_mut().unwrap();
+                    row.remove("ask_marked_at").unwrap();
+                }
+                format!("{row}\n")
+            })
+            .collect();
+        put(self.temp.path(), EVENTS, &text);
     }
 
     /// `GET /api/feed/asks`, which must leave the event file as it was.
@@ -321,7 +364,17 @@ impl Feed {
         };
         assert_eq!(answer.status, 200);
         assert!(saved() == before, "the view changed the events");
-        serde_json::from_slice(&answer.body).unwrap()
+        let view: Value = serde_json::from_slice(&answer.body).unwrap();
+        let mut keys: Vec<&str> = view
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.retain(|key| *key != "closed_today");
+        keys.sort_unstable();
+        assert_eq!(keys, ["asks", "events", "limit", "overdue_hours", "total"]);
+        view
     }
 }
 
@@ -420,18 +473,18 @@ fn equal_unrelated_teammate_and_future_replies() {
 
 #[test]
 fn private_rows_and_undated_marks_are_not_counted() {
-    let mut legacy = ask("legacy-done", "legacy-done", "05:20:00");
-    legacy["ask_mark"] = json!("done");
     let feed = Feed::new(&[
         personal(ask("personal", "personal", "05:00:00")),
         reply("personal-answer", "personal", "06:00:00"),
         ask("not-an-ask", "not-an-ask", "05:10:00"),
         reply("not-an-ask-reply", "not-an-ask", "06:00:00"),
-        legacy,
+        ask("legacy-done", "legacy-done", "05:20:00"),
         ask("personal-reply-ask", "personal-reply", "05:30:00"),
         personal(reply("personal-reply", "personal-reply", "06:00:00")),
     ]);
     feed.mark("not-an-ask", "not-ask", "06:30:00");
+    feed.mark("legacy-done", "done", "06:40:00");
+    feed.drop_mark_time("legacy-done");
     let view = feed.asks("");
     assert!(open(&view).is_empty(), "{view}");
     assert_eq!(view["closed_today"], 0);

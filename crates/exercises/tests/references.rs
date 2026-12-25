@@ -548,4 +548,10 @@ fn a_quadratic_last_stone_weight_passes_its_tests_and_fails_scaling() {
     let scale = out["scale"].as_array().unwrap();
     let cx = decide::complexity(ex.get("scale"), scale).unwrap();
     assert_eq!(cx["ok"], false, "{cx} {scale:?}");
+    if cx["slope"].is_null() {
+        // Without a slope, only a run that a limit stopped is a rejection.
+        let limited =
+            |row: &serde_json::Value| row["reason"].as_str().is_some_and(|r| r.contains("limit"));
+        assert!(scale.iter().any(limited), "{scale:?}");
+    }
 }
