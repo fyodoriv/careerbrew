@@ -1194,6 +1194,39 @@ fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
         .any(|row| row.contains("cli.native_unsupported")));
 }
 
+/// A day record with `end.pm.updated_at` masked. That field is the minute the
+/// day log was written, so the two sides of a comparison can differ in it. The
+/// value must still match the log of the run that saved the record.
+fn mask_log_time(record: &str, log: &std::path::Path) -> String {
+    let day: serde_json::Value = serde_json::from_str(record).unwrap();
+    let Some(end) = day.get("end") else {
+        return record.to_owned();
+    };
+    let written: chrono::DateTime<chrono::Utc> =
+        std::fs::metadata(log).unwrap().modified().unwrap().into();
+    let written = written.format("%Y-%m-%dT%H:%M%:z").to_string();
+    assert_eq!(end["pm"]["updated_at"], written);
+    record.replace(&format!("\"{written}\""), "\"log mtime\"")
+}
+
+#[test]
+fn day_records_of_logs_written_in_different_minutes_compare_equal() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log.md");
+    let file = std::fs::File::create(&log).unwrap();
+    let masked = [
+        (0, "1970-01-01T00:00+00:00"),
+        (60, "1970-01-01T00:01+00:00"),
+    ]
+    .map(|(seconds, stamp)| {
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+        let record = format!(r#"{{"end":{{"pm":{{"updated_at":"{stamp}"}}}}}}"#);
+        mask_log_time(&record, &log)
+    });
+    assert_eq!(masked[0], masked[1]);
+}
+
 fn assert_due_wrap(
     id: &'static str,
     cli: &'static [&'static [&'static str]],
@@ -1252,12 +1285,13 @@ fn assert_due_wrap(
             first["handoff"],
             serde_json::json!({"prs": 1, "questions": 1, "other": 1})
         );
-        let saved = [
+        let mut saved = [
             "day/work-2026-11-20.json",
             "day/handoff-2026-11-20.json",
             "work/sessions.json",
         ]
         .map(record);
+        let day_record = mask_log_time(&saved[0], &home.data.join("day/log-2026-11-20.md"));
         let (repeat, events) = pass(false);
         assert_eq!(once, events);
         assert_eq!(
@@ -1269,6 +1303,7 @@ fn assert_due_wrap(
             ]
             .map(record)
         );
+        saved[0] = day_record;
         (first, repeat, saved, once)
     };
     assert_eq!(measure(Side::Native), measure(Side::Python));
@@ -1489,16 +1524,10 @@ fn assert_clock_end(fixture: ClockEndHome) {
         let path = home.data.join("day/work-2026-11-20.json");
         let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();
-        let mut day: serde_json::Value = serde_json::from_str(&first).unwrap();
-        assert_eq!(day["end"]["by"], "clock");
         let log = home.data.join("day/log-2026-11-20.md");
-        let written: chrono::DateTime<chrono::Utc> =
-            std::fs::metadata(log).unwrap().modified().unwrap().into();
-        assert_eq!(
-            day["end"]["pm"]["updated_at"],
-            written.format("%Y-%m-%dT%H:%M%:z").to_string()
-        );
-        day["end"]["pm"]["updated_at"] = "log mtime".into();
+        let day: serde_json::Value = serde_json::from_str(&mask_log_time(&first, &log)).unwrap();
+        assert_eq!(day["end"]["by"], "clock");
+        assert_eq!(day["end"]["pm"]["updated_at"], "log mtime");
         let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
         assert_eq!(loops["ended"], "2026-11-20T09:00+00:00");
         assert_eq!(loops["passes"].as_array().unwrap().len(), 1);

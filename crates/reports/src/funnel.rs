@@ -342,5 +342,8 @@ mod tests {
         assert_eq!(run(), Some(None), "node exit 1");
         write(&script, "console.log('no data yet');\n");
         assert_eq!(run(), Some(None), "not JSON");
+        write(&script, "console.log('{}');\n");
+        std::fs::remove_dir(root.join("career-ops")).unwrap();
+        assert_eq!(run(), Some(None), "no career-ops data");
     }
 }
