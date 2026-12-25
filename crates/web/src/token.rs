@@ -136,6 +136,13 @@ pub fn now(ctx: &Context) -> DateTime<FixedOffset> {
     Utc::now().fixed_offset()
 }
 
+/// The clock an owner proof is judged by: the later of the wall clock and
+/// `CAREERBREW_NOW`. Whoever starts the program sets its variables, so a pin
+/// must not revive an expired token.
+pub fn proof_now(ctx: &Context) -> DateTime<FixedOffset> {
+    now(ctx).max(Utc::now().fixed_offset())
+}
+
 /// `calendar.now()` in local time: a pinned clock keeps its own offset, the
 /// wall clock is converted to the owner's zone (`calendar.local_tz()`).
 pub fn local_now(ctx: &Context) -> DateTime<FixedOffset> {

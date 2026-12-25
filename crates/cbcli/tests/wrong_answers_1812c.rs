@@ -650,6 +650,7 @@ fn the_update_has_one_line_per_project_in_priority_order() {
     ] {
         assert!(got[line].contains(part), "{part}: {got:?}");
     }
+    assert_eq!(got[4], "website: fix the footer (1 PR).");
     let body = got.join("\n");
     assert!(!body.contains("next: ship the export"), "{body}");
     for gone in [
@@ -690,6 +691,20 @@ fn titles_lose_ticket_ids_but_keep_standard_names() {
             "Parse ISO-8601 dates for PROJ-56 (#8)",
             "parse ISO-8601 dates",
         ),
+        (
+            "",
+            "fix(web): no sideways scrolling (closes #67) (#94)",
+            "no sideways scrolling",
+        ),
+        ("", "[PROJ-1] Add export", "add export"),
+        ("", "PROJ-57: Close the ledger", "close the ledger"),
+        (
+            "",
+            "Backfill old invoices for PROJ-55",
+            "backfill old invoices",
+        ),
+        ("", "Ship PROJ-9 retries", "ship retries"),
+        ("", "API docs (utf-8 only)", "API docs (utf-8 only)"),
         (
             "",
             "fix: decode UTF-8 names in PROJ-12",

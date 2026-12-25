@@ -641,6 +641,7 @@ fn render_send(
         lines.push(NOT_YET.to_owned());
         2
     };
+    crate::events::ran();
     emit(
         ctx,
         "cli.run",

@@ -170,9 +170,8 @@ const BROKEN_TOKEN: &str =
     "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
-const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
+const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
-const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
 
 /// The terms `say` redacts, or why there is none. Python's order of two terms
 /// of the same length is random, so terms that could overlap are no reason to
@@ -216,6 +215,19 @@ fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
                 .is_err())
 }
 
+/// The fix for a web file that does not read, for a start that leaves the web
+/// step out.
+pub(super) fn broken_web_file(vault: &Context, root: &std::path::Path) -> Option<&'static str> {
+    if token_broken(vault, root) {
+        return Some(BROKEN_TOKEN);
+    }
+    vault
+        .store()
+        .read_json(&root.join("day/web.json"), Canon::Null, false)
+        .is_err()
+        .then_some(SAVED_SERVER)
+}
+
 /// No server can be reused or started: say what to fix.
 fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
@@ -226,17 +238,13 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         return refused(BROKEN_TOKEN);
     }
     let port = u16::try_from(serve_port(&vault)?).ok()?;
-    let Ok(state) = vault.store().read_json(
+    let read = vault.store().read_json(
         &ctx.root.join("day/web.json"),
         Canon::Map(Vec::new()),
         false,
-    ) else {
+    );
+    if read.is_err() {
         return refused(SAVED_SERVER);
-    };
-    let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null))
-        || field(&state, "token").is_some();
-    if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
-        return refused(STALE_STATE);
     }
     if background_serve_command(ctx, port).is_none() {
         return refused(NO_SERVER);
@@ -1012,7 +1020,7 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// The server could not start: say why, for a web app that is not built (the
 /// words Python used), a taken port or a named front that does not run.
 fn cannot_serve(port: i64) -> Option<Outcome> {
-    if !checkout_root()?.join("web/dist/index.html").is_file() {
+    if !web_dist()?.join("index.html").is_file() {
         return outcome(
             "web app not built: cd web && npm ci && npm run build\n".into(),
             1,
@@ -1052,7 +1060,7 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     if vault.root != ctx.root {
         return None;
     }
-    let dist = checkout_root()?.join("web/dist");
+    let dist = web_dist()?;
     if !dist.join("index.html").is_file() {
         return None;
     }
@@ -1101,12 +1109,26 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     std::process::exit(0)
 }
 
+/// This binary serves the web app, and its pages were never built (Node.js is
+/// optional). `start` then leaves the web step out.
+fn web_not_built() -> bool {
+    !front_named() && web_dist().is_some_and(|dist| !dist.join("index.html").is_file())
+}
+
+/// The built web app: `CAREERBREW_WEB_DIST`, else `web/dist` in the checkout.
+fn web_dist() -> Option<PathBuf> {
+    match std::env::var_os("CAREERBREW_WEB_DIST") {
+        Some(named) => Some(PathBuf::from(named)),
+        None => Some(checkout_root()?.join("web/dist")),
+    }
+}
+
 fn background_serve_command(ctx: &Ctx, port: u16) -> Option<Command> {
     if front_named() {
         return native_serve_command(i64::from(port), ctx);
     }
     // This binary is the server (`serve_here`).
-    if !checkout_root()?.join("web/dist/index.html").is_file() {
+    if !web_dist()?.join("index.html").is_file() {
         return None;
     }
     let mut command = Command::new(std::env::current_exe().ok()?);
@@ -1129,11 +1151,7 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
     if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
         return None;
     }
-    // `CAREERBREW_WEB_DIST` names the built web app the named front serves.
-    let dist = match std::env::var_os("CAREERBREW_WEB_DIST") {
-        Some(named) => PathBuf::from(named),
-        None => checkout_root()?.join("web/dist"),
-    };
+    let dist = web_dist()?;
     if !dist.join("index.html").is_file() {
         return None;
     }
