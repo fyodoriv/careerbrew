@@ -306,9 +306,9 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
             "delete day/watch.json",
         ),
     ] {
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id,
-            cli: &[&["init"]],
+            cli: &[],
             files: files(rel, text),
         });
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
@@ -317,9 +317,9 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
         stopped(&h, args, want);
     }
     for (id, rel, want) in PATHS {
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id,
-            cli: &[&["init"]],
+            cli: &[],
             files: &[PLAIN],
         });
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
@@ -337,9 +337,9 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
 fn a_start_with_no_built_web_app_does_the_rest() {
     strict(NOW);
     let unbuilt = |id, files| {
-        let mut h = prepare_setup(&Setup {
+        let mut h = oracle::prepare_setup(&Setup {
             id,
-            cli: &[&["init"]],
+            cli: &[],
             files,
         });
         // An empty folder stands for a checkout with no built web app.
@@ -371,9 +371,9 @@ fn a_start_with_no_built_web_app_does_the_rest() {
     ));
     assert!(said.contains("delete day/web.json"), "{said}");
     // A named server cannot leave the web step out.
-    let mut broken = prepare_setup(&Setup {
+    let mut broken = oracle::prepare_setup(&Setup {
         id: "rust29f-state-token",
-        cli: &[&["init"]],
+        cli: &[],
         files: &[PLAIN, ("day/web-token.json", "{")],
     });
     with_env(
@@ -396,9 +396,9 @@ fn a_start_with_no_built_web_app_does_the_rest() {
 fn a_start_over_a_read_only_state_lock_names_it() {
     use std::os::unix::fs::PermissionsExt;
     strict(NOW);
-    let h = prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "rust29f-state-readonly",
-        cli: &[&["init"]],
+        cli: &[],
         files: &[PLAIN, ("day/watch.state.lock", "")],
     });
     let snap = h.home.parent().unwrap().with_file_name("snap");
