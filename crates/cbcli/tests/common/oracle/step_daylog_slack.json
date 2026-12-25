@@ -1,0 +1,29 @@
+{
+  "cases": {
+    "the_day_log_counts_the_users_own_slack_source#0": {
+      "answer": {
+        "slack_configured": true,
+        "to": "#synthetic",
+        "via": "slack"
+      },
+      "start": "be73b8a0a520f9d247a950a9dfa7eb8ab65511795e31dd9dca7f26f75f8e46f7"
+    },
+    "the_day_log_counts_the_users_own_slack_source#1": {
+      "answer": {
+        "slack_configured": true,
+        "to": "#synthetic",
+        "via": "slack"
+      },
+      "start": "9502ca9dd630815dc994779134ab3038584ad0f5a84260020becfee8ea7873b5"
+    },
+    "the_day_log_counts_the_users_own_slack_source#2": {
+      "answer": {
+        "slack_configured": false,
+        "to": "#synthetic",
+        "via": "slack"
+      },
+      "start": "73a3f6e2b4f720f59d8b5f0718a77a8158fda598c97dfbf6c0cf7376d9ea12a1"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
