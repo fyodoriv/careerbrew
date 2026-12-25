@@ -1179,4 +1179,12 @@ fn work_day_pages_read_the_plan_once() {
     ] {
         contains_all(&text(page), &[rule]);
     }
+    contains_all(
+        &text("skills/careerbrew-work-day/tracks.md"),
+        &["Start from the day plan"],
+    );
+    contains_all(
+        &text("skills/careerbrew-work-day/SKILL.md"),
+        &["unless `/work` already ran it at this start"],
+    );
 }
