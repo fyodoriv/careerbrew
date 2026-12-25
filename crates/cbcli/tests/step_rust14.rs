@@ -3144,7 +3144,8 @@ fn work_live_status_reads_a_wrong_checked_at_like_python() {
     assert_same(&home, &["work", "live", "status"], true, "spaced connector");
 }
 
-/// A damaged file, a wrong type or a locked file: exit 64, nothing written.
+/// A file that does not parse, a shape that neither reader knows or a locked
+/// file: exit 64, nothing written. `step_live_status_direct` has the rest.
 #[test]
 fn work_live_status_leaves_an_odd_direct_home_to_python() {
     strict("2026-11-20T09:00:00+00:00");
@@ -3160,36 +3161,16 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
     for (id, file, text) in [
         ("cut", DIRECT, "{"),
         ("list", DIRECT, "[1]"),
-        ("number-status", DIRECT, r#"{"status": 1}"#),
-        ("text-stored", DIRECT, r#"{"stored": "chat"}"#),
-        ("null-required", DIRECT, r#"{"required": null}"#),
-        ("text-errors", DIRECT, r#"{"errors": "no"}"#),
-        ("list-acquired", DIRECT, r#"{"acquired": ["chat"]}"#),
-        ("date-only", DIRECT, r#"{"checked_at": "2026-11-20"}"#),
-        (
-            "leap-second",
-            DIRECT,
-            r#"{"checked_at": "2026-11-20T08:59:60Z"}"#,
-        ),
         ("state-cut", STATE, "{"),
         ("state-list", STATE, "[1]"),
-        ("state-text-running", STATE, r#"{"running": "no"}"#),
-        ("state-null-last", STATE, r#"{"last": null}"#),
-        ("state-text-cursors", STATE, r#"{"cursors": "chat"}"#),
         ("standup-cut", STANDUP, "{"),
         ("standup-list", STANDUP, "[1]"),
-        ("standup-number", STANDUP, r#"{"saved_at": 1}"#),
         (
             "tools-text",
             "settings.yaml",
             "feed_tool_sources: mcp__chat__*=chat\n",
         ),
         ("tools-bare", "settings.yaml", "feed_tool_sources: [chat]\n"),
-        (
-            "limit-text",
-            "settings.yaml",
-            "live_source_max_age_minutes: '15'\n",
-        ),
         ("settings-cut", "settings.yaml", "feed_tool_sources: [\n"),
         ("sources-wrong", "work/live-sources.yaml", "sources: 3\n"),
         (
@@ -3202,63 +3183,11 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
             "work/live-sources.yaml",
             "sources:\n\u{feff}- name: chat\n",
         ),
-        (
-            "limit-large",
-            "settings.yaml",
-            "live_source_max_age_minutes: 10081\n",
-        ),
-        (
-            "limit-huge",
-            "settings.yaml",
-            "live_source_max_age_minutes: 99999999999999999999\n",
-        ),
-        (
-            "limit-zero",
-            "settings.yaml",
-            "live_source_max_age_minutes: 0\n",
-        ),
-        (
-            "small-z",
-            DIRECT,
-            r#"{"checked_at": "2026-11-20T08:59:00z"}"#,
-        ),
-        (
-            "small-t",
-            DIRECT,
-            r#"{"checked_at": "2026-11-20t08:59:00Z"}"#,
-        ),
-        (
-            "nanoseconds",
-            DIRECT,
-            r#"{"checked_at": "2026-11-20T08:59:00.123456789Z"}"#,
-        ),
-        (
-            "minus-sign",
-            DIRECT,
-            "{\"checked_at\": \"2026-11-20T08:59:00\u{2212}05:00\"}",
-        ),
-        ("number-checked", DIRECT, r#"{"checked_at": 5}"#),
-        ("list-checked", STATE, r#"{"checked_at": [1]}"#),
-        ("adapter-cycle", "work/live/cycles.jsonl", "{\"n\": 1}\n"),
     ] {
         refused(&direct_home(id, &[(file, text)]), id);
     }
-    // Every inbox that the two readers can resolve differently.
-    for inbox in [
-        "inbox.jsonl",
-        "./inbox.jsonl",
-        "/nonexistent/synthetic-inbox.json",
-        "~/missing.json",
-        "~nobody/inbox.json",
-        "$HOME/inbox.json",
-        "/dev",
-        "/dev/null/",
-        "/dev/../dev/null",
-        "' /dev/null '",
-        "'/dev/null  x'",
-        "5",
-        "[/dev/null]",
-    ] {
+    // An inbox that is not text.
+    for inbox in ["5", "[/dev/null]"] {
         let yaml: &'static str = Box::leak(NULL_INBOX.replace("/dev/null", inbox).into_boxed_str());
         refused(
             &direct_home("direct-inbox", &[("work/live-sources.yaml", yaml)]),

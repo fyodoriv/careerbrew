@@ -2065,7 +2065,6 @@ Case folding and word splits depend on this table.
 - Vectors come from one generator, never two. Two generators can agree
   with each other and both miss a case.
 
-
 #### rust-04 verdict
 
 `decide` for `rust-04` said `activate` (2026-11-20). `verify` passed 270 of
@@ -3456,7 +3455,6 @@ The native CLI keeps its key-free session reads and Python fallback. Workday
 builds the session rows, assigns attention, and renders the text listing for
 both callers. The CLI preserves Python field order in its JSON output.
 
-
 - **Depends on:** `rust-10`, `rust-11`, `rust-13`.
 - **Boundary:** live-cycle decisions and explicit external-action adapters.
 - **Change:**
@@ -4698,7 +4696,6 @@ and the five search commands in `rust28f` return the role error in Rust
 before the handler starts. They emit one `cli.error` event and exit 2.
 Public research still goes to Python on that role (#1759).
 
-
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.
 - **Boundary:** personal-role research and ranking.
 - **Change:**
@@ -5703,8 +5700,6 @@ Require exit 0 and the missing-history line for both invalid lookups,
 zero state writes and byte-identical JSON for a Unicode checkout.
 Revisit the change on any difference. The reference is
 [Python 3.13 JSON encoding](https://docs.python.org/3.13/library/json.html#json.dump) (2024).
-
-
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
 - **Boundary:** content-free observability and local presentation builders.
@@ -9364,7 +9359,6 @@ checkout. Leave the rest of each path intact. A sheet to import can
 live beside the home snapshot, so restoring the snapshot never deletes
 the sheet.
 
-
 ## Replaying registry, CLI and server contracts (#1236 package 1)
 
 **Hypothesis.** Pinned records and isolated native fixtures let eight
@@ -9402,7 +9396,6 @@ record differs across runs or if a test reaches a real service.
 - For startup tests, the test process provides a loopback health
   endpoint and a child that holds the watch lock. The launcher rejects
   unrelated commands. Each child has a bounded lifetime.
-
 
 ## Release and leak-check replay (#1236 package 1)
 
@@ -12236,7 +12229,6 @@ The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`
 `tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
 The Rust tests replay them with a fake sender and count its calls.
 
-
 **Job search measure as a library (#1356, part 1):** `search.compute` moved from
 `crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
 same refusals, so the web server can use it without a copy.
@@ -12280,7 +12272,6 @@ equals Python's, key order included.
 **Pivot.** If more than 5 compared bodies differ, record the differences and
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
-
 
 ## Day send on a terminal and with --yes (#1589)
 
@@ -12346,7 +12337,6 @@ The output is redacted one Python `say` text at a time, so a private word split 
 **Success.** One fewer plugin row needs Python, and the served case equals Python.
 **Pivot.** Keep the refusal if one fix round does not close a difference.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
-
 
 ## Terminal writes (#1420)
 
@@ -12609,7 +12599,6 @@ The test also damages one home 21 ways and checks that each mark goes to Python 
 **Pivot.** One difference left after two fix rounds keeps both routes in Python.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
 
 ## Inbox decisions on the web (#1280)
 
@@ -13321,7 +13310,6 @@ The settings table shows nested values and uses UTF-8 for international text whe
 The terminal secret prompt reads from the controlling terminal with echo off.
 It sends the value to the Keychain tool through stdin without including the value in arguments or output.
 
-
 ### Used day views (#1831)
 
 Saved day-log links decode before date validation. Calendar dates and ISO week
@@ -13339,7 +13327,6 @@ Before saving a reopen, Rust builds the complete inbox view and its day-log
 questions from the changed rows while the inbox lock is held. A view that
 needs Python hands over before any record changes.
 The `web.python_handoff` event tracks requests that still use Python.
-
 
 ### Dashboard writes after a wait or failure (#1831)
 
@@ -13909,3 +13896,17 @@ So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDG
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Live status over any saved direct cycle (#1835, #1995)
+
+`work live status` with a saved direct cycle now answers natively for what a home in daily use holds:
+
+- saved cycle rows and a last cycle;
+- an inbox that is relative, missing or behind a link (`careerbrew_live::resolve` is Python's `Path.resolve()`, and the source identity uses it);
+- a `pull` of any plain values;
+- an age limit of any size up to a thousand million minutes.
+
+Only damage or a hand edit leaves a field of the wrong type, a time in another form or a year outside 2000 to 2099.
+These end with exit 2 and one sentence that names the file, the fault and the fix.
+Python prints a status for some of them; the port does not copy that.
+A `pull` with a date or a decimal number, an inbox that starts with `~name`, an inbox file time outside 2000 to 2099, and a file that does not parse still hand over.
