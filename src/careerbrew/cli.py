@@ -1985,6 +1985,39 @@ def cmd_work_growth(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_work_check(a: argparse.Namespace) -> int:
+    """Recurring checks (US-138) are Rust only; this runs when the native route did not, as in the web app."""
+    from .work import growth
+
+    flags = [f"--{k}={v}" for k in ("every", "about", "link", "project", "result", "at") if (v := getattr(a, k, None))]
+    flags += [f"--pending={v}" for v in getattr(a, "pending", [])] + [f"--{k}" for k in ("due", "json") if getattr(a, k, False)]
+    name = ["--", a.name] if hasattr(a, "name") else []
+    try:
+        print(growth.native(a.action, *flags, *name, show=may_show_business(), command=("work", "check"), raw=_owner_ui()), end="")
+    except RuntimeError as e:
+        refused: Any = e.__cause__  # the program's own reason and exit code, when it refused
+        said = getattr(refused, "stdout", "")
+        print(said or f"error: {e}", end="" if said else "\n")
+        return refused.returncode if said else 1
+    return 0
+
+
+def cmd_work_tokens(a: argparse.Namespace) -> int:
+    """The native token count (US-137); this runs only when the native route did not, as in the web app."""
+    import subprocess
+
+    flags = [f"--days={a.days}", *(["--json"] if a.json else []), *([f"--change-day={a.change_day}"] if a.change_day else [])]
+    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    try:
+        done = subprocess.run([os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN), "work", "tokens", *flags], env=env, capture_output=True, text=True, check=False, timeout=600)  # noqa: S603
+    except (OSError, subprocess.SubprocessError):
+        say("error: build careerbrew-native with scripts/build-native.sh (breaks US-137)")
+        return 1
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
+
+
 def cmd_work_plan(a: argparse.Namespace) -> int:
     asm = _assessment(a)
     gp = {g["id"]: g["priority"] for g in promo.gaps(asm)}
@@ -5475,6 +5508,24 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--propose", action="store_true", help="put today's growth idea in your inbox as a proposed task (at most one a day)")
     sp.add_argument("--record-day", action="store_true", help="save today's AI hours and all hours, counts only (day end does this)")
+    ck = work.add_parser("check", help="recurring checks: when each one last ran, what it found, what is pending").add_subparsers(dest="action", required=True)
+    sp = add(ck, "add", cmd_work_check, "define a check, or change one")
+    sp.add_argument("name")
+    sp.add_argument("--every", required=True, help="how often: a number and d, w, m or y, such as 1w")
+    for flag in ("--about", "--link", "--project"):
+        sp.add_argument(flag)
+    sp = add(ck, "done", cmd_work_check, "record a run of a check")
+    sp.add_argument("name")
+    sp.add_argument("--result", help="what it found, one line")
+    sp.add_argument("--pending", action="append", default=[], help="one thing still pending (repeat it)")
+    sp.add_argument("--at", help="the day it ran (YYYY-MM-DD, default today)")
+    sp = add(ck, "list", cmd_work_check, "each check: last run, result, pending items and next due day")
+    sp.add_argument("--due", action="store_true", help="only the overdue, due and never-run checks")
+    sp.add_argument("--json", action="store_true")
+    sp = add(work, "tokens", cmd_work_tokens, "tokens each /work day used, counted from local agent chats: numbers and step names only")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--days", type=int, default=14, help="how many days back to count (1 to 90)")
+    sp.add_argument("--change-day", help="compare the medians of 5 work days before and after this date (YYYY-MM-DD)")
     for name, fn, h in (("promo", cmd_work_promo, "write the promotion doc"), ("gaps", cmd_work_gaps, "what is missing, by priority"), ("plan", cmd_work_plan, "plan today's work")):
         sp = add(work, name, fn, h)
         sp.add_argument("--ladder")

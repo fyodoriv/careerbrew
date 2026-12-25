@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .. import calendar, config, events, goals, paths, store, vault
-from ..work import feed, priorities, projects, promo
+from ..work import feed, growth, priorities, projects, promo
 from . import results
 
 FOCUS_FACTOR = 0.8
@@ -199,6 +199,8 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
         "calendar_errors": cal_errors,
         "calendar_connected": bool(calendar.configured()),
     }
+    if checks := growth.due_checks(day):
+        plan["recurring_checks"] = checks
     if persist:
         # Today returns live minutes. Only a change to the plan should wake other pages (#1234).
         path = plan_path(day)
@@ -206,7 +208,7 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
             saved = store.read_json(path)
         except (json.JSONDecodeError, vault.VaultError):
             saved = None  # Rebuild an unreadable plan as before.
-        if not _same_plan(saved, plan):
+        if not _same_plan(saved, plan) or (saved or {}).get("recurring_checks") != plan.get("recurring_checks"):
             store.write_json(path, plan)
     events.emit("day.plan", status="ok", tasks=len(schedule), meetings=len(meetings))
     return plan

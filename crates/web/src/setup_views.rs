@@ -30,6 +30,9 @@ pub fn setup(ctx: &Context) -> Option<Answer> {
     Some(Ok(body))
 }
 
+/// The sentence for records the setup view cannot read.
+pub const BAD_SETUP: &str = "The setup view cannot be built, so check work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show.";
+
 /// The key order of Python's dicts: `server.setup`'s plugin rows,
 /// `plugins.merge_policy` and `connectors.status`.
 const PLUGIN_KEYS: &[&str] = &["name", "version", "extends", "exec", "provides"];

@@ -210,6 +210,15 @@ pub fn settings_with_schedule(
     planner_settings(store, root, wide, layers, grading, false, false)
 }
 
+/// Day planning reads the selected promotion target and schedule.
+pub fn day_planning_settings(
+    store: &Store,
+    root: &Path,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+) -> Option<Cfg> {
+    planner_settings(store, root, true, layers, false, true, false)
+}
+
 /// Effective schedule and ranking for Today, Week and the planner in Focus.
 pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
     let layers = careerbrew_career::strategy::team_layers(root)?;
@@ -397,9 +406,7 @@ pub const PROJECTS: &str = "work/projects.yaml";
 
 pub const GOALS: &str = "goals.yaml";
 
-/// The teacher's providers that study blocks never reach. An interview goal
-/// that names a company needs `interview.loop_for`, so it fails here and
-/// Python runs the command.
+/// The teacher's providers that study blocks never reach.
 struct Unserved;
 
 impl careerbrew_teacher::seams::Runner for Unserved {
@@ -412,15 +419,6 @@ impl careerbrew_teacher::seams::Runner for Unserved {
         _: &str,
         _: &serde_json::Value,
     ) -> careerbrew_teacher::Result<serde_json::Value> {
-        Err(unserved())
-    }
-}
-
-impl careerbrew_teacher::seams::Loops for Unserved {
-    fn loop_steps(
-        &self,
-        _: &str,
-    ) -> careerbrew_teacher::Result<careerbrew_teacher::seams::InterviewLoop> {
         Err(unserved())
     }
 }
@@ -447,7 +445,16 @@ fn plain_goals(root: &Path) -> Option<()> {
         return None;
     }
     let text = |v: &Value| v.as_str().is_some_and(|s| !s.contains('\n'));
-    for goal in data.get("queue")?.as_array()? {
+    // `goals.load`: a file from before the queue holds one `upcoming` goal.
+    let queue = match data.get("queue") {
+        None | Some(Value::Null) => match data.get("upcoming") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Object(goal)) if goal.is_empty() => Vec::new(),
+            Some(goal) => vec![goal.clone()],
+        },
+        Some(queue) => queue.as_array()?.clone(),
+    };
+    for goal in &queue {
         let goal = goal.as_object()?;
         if !["id", "kind", "title"]
             .iter()
@@ -486,8 +493,13 @@ fn study_blocks(
     }
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
+        // The web passes its own reader, which also has the researched rounds.
         loops: loops.map_or_else(
-            || Box::new(Unserved) as Box<dyn careerbrew_teacher::seams::Loops>,
+            || {
+                Box::new(careerbrew_teacher::interview::KnowledgeLoops {
+                    base: repo.join("knowledge"),
+                }) as Box<dyn careerbrew_teacher::seams::Loops>
+            },
             |loops| Box::new(loops),
         ),
         planner: Box::new(Unserved),
@@ -618,24 +630,42 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    let mut sources = Vec::new();
-    for (file, key) in [
-        ("work/sources.yaml", "sources"),
-        ("work/connectors.yaml", "connectors"),
-    ] {
-        sources.extend(source_rows(store, &root.join(file), &[key])?);
-    }
-    if plan.remote_calendars {
-        let plugins = careerbrew_setup::redaction::installed()?;
-        sources.extend(plugin_source_rows(store, &plugins)?);
+    let outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists() {
+        careerbrew_feed::sources::inventory(root)
+            .ok()?
+            .iter()
+            .filter(|row| row["kind"] == "outlook")
+            .map(careerbrew_setup::value::to_canon)
+            .map(|row| match row {
+                Canon::Map(entries) => Some(entries),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?
     } else {
-        no_plugin_outlook(store)?;
-    }
-    let outlook = sources
-        .into_iter()
-        .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
-        .collect::<Vec<_>>();
-    if !plan.remote_calendars && !outlook.is_empty() {
+        let mut sources = Vec::new();
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            sources.extend(source_rows(store, &root.join(file), &[key])?);
+        }
+        if plan.remote_calendars {
+            let plugins = careerbrew_setup::redaction::installed()?;
+            sources.extend(plugin_source_rows(store, &plugins)?);
+        } else {
+            no_plugin_outlook(store)?;
+        }
+        sources
+            .into_iter()
+            .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
+            .collect::<Vec<_>>()
+    };
+    if (!plan.remote_calendars && !outlook.is_empty())
+        || (plan.refresh_outlook
+            && outlook.iter().any(|row| {
+                !matches!(field(row, "token"), Some(Canon::Str(token)) if !token.trim().is_empty())
+            }))
+    {
         return None;
     }
     if !root.join(meetings::FILE).exists() && outlook.is_empty() {
@@ -846,6 +876,8 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    /// This caller can return an error after a token refresh changes connector state.
+    pub refresh_outlook: bool,
     /// Task rows staged under the Inbox decision lock for a dry rebuild.
     pub task_rows: Option<Vec<serde_json::Value>>,
     /// Feed rows after applying a staged Inbox rule.
@@ -870,6 +902,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            refresh_outlook: false,
             task_rows: None,
             feed_rows: None,
             goal_queue: None,

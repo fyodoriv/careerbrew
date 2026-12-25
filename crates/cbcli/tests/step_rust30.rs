@@ -2,6 +2,9 @@
 //! and the evening counts live only in Rust, so these cases check the native
 //! output, not a Python twin. Route key: "work.growth".
 mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::{
     observe, observe_configured, observe_current, prepare_setup, strict, Home, Observed, Setup,
     Side,
@@ -107,6 +110,17 @@ fn one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts() {
     );
 }
 
+#[test]
+fn an_unreadable_plan_of_yesterday_stops_the_report() {
+    let odd = ("day/plan-2026-11-19.json", "{\"schedule\": 5}");
+    let home = home(
+        "growth-odd-plan",
+        Box::leak(Box::new([CORPORATE, GOAL, DUE, odd])),
+    );
+    let got = observe_current(&home, &["work", "growth", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+}
+
 /// Every growth key the work-day skill and `/work` name is in the real report.
 #[test]
 fn the_keys_the_agent_docs_name_are_in_the_report() {
@@ -171,6 +185,22 @@ fn a_task_due_soon_stays_first_and_one_order_is_printed() {
     has(&given("[]"), &["\"order\": []"]);
 }
 
+/// Yesterday's unfinished task goes first, as the day plan orders the tasks.
+#[test]
+fn a_carried_task_comes_first_in_the_order() {
+    let carried = (
+        "day/plan-2026-11-19.json",
+        "{\"schedule\": [{\"task\": \"t002\"}]}",
+    );
+    let home = home(
+        "growth-carry",
+        Box::leak(Box::new([CORPORATE, GOAL, DUE, carried])),
+    );
+    let got = report(&home);
+    assert_eq!(got["order"][0]["id"], "t002", "{got}");
+    assert_eq!(got["order"][1]["id"], "t001", "{got}");
+}
+
 const PRIVATE_GOAL: (&str, &str) = (
     "goals.yaml",
     "queue:\n- {id: g1, kind: grow, title: Zebrafinch pipeline, topics: [ai engineering, zebrafinch topic], set_at: '2026-10-01T09:00:00+00:00'}\n",
@@ -198,7 +228,25 @@ fn growth_cannot_treat_an_unreadable_policy_as_a_grant() {
             ("plugins.lock.json", "CBV1\nsynthetic\n"),
         ],
     );
-    common::assert_refused_unwritten(&home, &["work", "growth", "--json"], "unknown policy");
+    let args = ["work", "growth", "--json"];
+    // The exit code and the number of event rows, as Python leaves them.
+    let python = oracle::answer(
+        "unreadable-policy",
+        serde_json::json!([oracle::start(&home, &args)]),
+        || {
+            let got = observe(&home, &args, &Side::Python);
+            serde_json::json!([got.code, got.events.len()])
+        },
+    );
+    let native = observe(&home, &args, &Side::Native);
+    assert_eq!(
+        serde_json::json!([native.code, native.events.len()]),
+        python
+    );
+    assert_eq!(python[0], 1);
+    assert!(native.stdout.is_empty(), "{}", native.stdout);
+    assert!(!native.files.iter().any(|f| f.starts_with("growth/")));
+    assert!(!home.data.join("day/inbox.json").exists());
 }
 
 #[test]
@@ -324,4 +372,19 @@ fn a_waiting_first_move_offers_the_second_one() {
     let moves = report["moves"].as_array().unwrap();
     assert_eq!(moves.len(), 1, "{report}");
     assert_eq!(moves[0]["move"], second, "{report}");
+}
+
+/// A task file nobody can read stops before the first write, with what to do.
+#[test]
+fn damaged_records_are_refused_with_the_next_step() {
+    let home = home("growth-damaged", &[GOAL, TASKS]);
+    std::fs::write(home.data.join("work/tasks.yaml"), "{[\n").unwrap();
+    let got = observe_current(&home, &["work", "growth", "--propose"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(got.stdout.is_empty(), "{}", got.stdout);
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+        "{[\n"
+    );
+    assert!(!home.data.join("day/inbox.json").exists());
 }

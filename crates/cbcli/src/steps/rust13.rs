@@ -92,6 +92,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(stop);
         }
     }
+    if name == "day.inbox" && ctx.incomplete_feed_plugins() {
+        return None;
+    }
     if name == "work.team.add"
         && ctx.terminal()
         && ctx.plugins_present()
@@ -440,6 +443,7 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     );
     out.push_str(&say_text(&format!("by source: {sources}"), terms));
     if !args.flag("show") {
+        args.accept(&["open", "personal", "triage", "source"]); // Counts only.
         out.push_str(&say_text(
             "titles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)",
             terms,
@@ -447,6 +451,7 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return done(out);
     }
     if !show {
+        args.accept(&["open", "personal", "triage", "source"]); // Counts only.
         out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
         return done(out);
     }
@@ -573,6 +578,7 @@ fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
 /// `work feed open <id>`: one event and its original text, for the owner.
 fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !ctx.business_visibility()? {
+        args.accept(&["id"]); // No item is opened.
         return super::said(done(format!("hidden: {HIDDEN}\n"))?, terms, Said::One);
     }
     // Python cannot print stored text where stdout is not UTF-8.
@@ -1303,7 +1309,7 @@ fn retriage_after_team_write(ctx: &Ctx) -> Result<u64, Outcome> {
 /// True for a `CAREERBREW_NOW` that `datetime.fromisoformat` reads (or none):
 /// `YYYY-MM-DDTHH:MM[:SS]` with no zone, `Z` or `+HH:MM`, in range.
 fn clock_ok() -> bool {
-    let Ok(value) = std::env::var("CAREERBREW_NOW") else {
+    let Ok(value) = careerbrew_vault::clock::read() else {
         return true;
     };
     if value.is_empty() {
@@ -2528,7 +2534,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Open tasks with no competency: (id, title, who added it).
     let mut unmapped = Vec::new();
     let mut tracked = Vec::new();
-    for task in task_list(&store, &root.join("work/tasks.yaml"))? {
+    // The inbox reads no link and rewrites no task, so an old one is fine here.
+    for task in task_list(&store, &root.join("work/tasks.yaml"), true)? {
         let task = Canon::Map(task);
         // No `status` is an open task, as in `priorities.is_open`.
         let status = match super::rust14::get(&task, "status") {
@@ -2636,6 +2643,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
+    // A plugin source file that cannot be read is named before any write.
+    if let Err(inbox::Stop::Refuse(reason)) = inbox::open_view(&store, root, &stored, at.to_utc()) {
+        if let Some(sentence) = super::rust16::saved_refusal(reason) {
+            return cli_error(ctx, "day.inbox", "inboxerror", sentence);
+        }
+    }
     let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
     let merge = |items| {
         merge_inbox(
@@ -3089,7 +3102,9 @@ fn plain_date(text: &str) -> bool {
 /// is exactly what `safe_dump` writes for the value it reads, a mapping
 /// whose `tasks` is a list of mappings, each with an `id` and no old `link`
 /// (which `_migrate` would rewrite).
-fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
+/// `old_link` takes a text `link` from an earlier version, for a caller that
+/// does not write the file.
+fn task_list(store: &Store, path: &Path, old_link: bool) -> Option<Vec<Pairs>> {
     use super::rust10::work;
     let Some(raw) = work::read_text(store, path)? else {
         return Some(Vec::new());
@@ -3112,7 +3127,9 @@ fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
                 let Canon::Map(t) = item else { return None };
                 if !work::keys_unique(t)
                     || work::get(t, "id").is_none()
-                    || work::get(t, "link").is_some()
+                    || work::get(t, "link").is_some_and(|link| {
+                        !old_link || !matches!(link, Canon::Str(_) | Canon::Null)
+                    })
                 {
                     return None;
                 }
@@ -3258,7 +3275,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Ok(_task_lock) = careerbrew_projects::priorities::lock_tasks(root) else {
         return lock_error("the task record lock");
     };
-    let Some(mut tasks) = task_list(&store, &tasks_path) else {
+    let Some(mut tasks) = task_list(&store, &tasks_path, false) else {
         return super::rust09::damaged_task_records(ctx);
     };
     let tid =
@@ -3433,6 +3450,7 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             format!("level {level} not in {}", py::list_repr(&levels))
         }
     };
+    args.accept(&["show"]); // An error shows no document.
     cli_error(ctx, "work.promo", "laddererror", &message)
 }
 

@@ -70,8 +70,17 @@ pub(super) fn configured_file(rel: &str) -> bool {
 pub(super) fn clock_loop_file(rel: &str) -> bool {
     matches!(
         rel,
-        "day/loops.json" | "day/.loops.json.lock" | "day/.loop.lock" | "day/watch.lock"
+        "day/loops.json"
+            | "day/.loops.json.lock"
+            | "day/.loop.lock"
+            | "day/watch.json"
+            | "day/watch.lock"
+            | "day/watch.state.lock"
     ) || careerbrew_workexec::watch::is_loop_file(rel)
+        // A live feed that ran today left its records.
+        || rel == "work/live-sources.yaml"
+        || rel.starts_with("work/live/")
+        || rel.starts_with("work/feed/")
 }
 
 fn shell(words: &[&str]) -> String {
@@ -156,11 +165,9 @@ fn handoff_items(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
     Some(items)
 }
 
-/// Everything a due wrap needs before its first write. A desktop reminder
-/// still uses the legacy handler. This branch never delivers a notification.
+/// Everything a due wrap needs before its first write.
 pub(in crate::steps) struct Wrap {
     items: Vec<Value>,
-    reminded: &'static str,
 }
 
 impl Wrap {
@@ -169,45 +176,19 @@ impl Wrap {
         at: chrono::DateTime<chrono::FixedOffset>,
     ) -> Option<Self> {
         let root = &ctx.root;
+        // Read the reminder settings before the first write.
         let settings = careerbrew_live::notify::settings(root).ok()?;
-        let reminded = if !settings["enabled"].as_bool()? {
-            "off"
-        } else if careerbrew_live::notify::in_quiet(at, settings["quiet_hours"].as_str()?) {
-            "quiet"
-        } else if careerbrew_live::notify::backend(root).ok()?.0 == "none" {
-            "none"
-        } else {
-            return None;
-        };
+        settings["enabled"].as_bool()?;
+        settings["quiet_hours"].as_str()?;
+        careerbrew_live::notify::backend(root).ok()?;
         let day = at.date_naive();
-        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-        let store = context.store();
-        for path in [
-            root.join(careerbrew_workexec::day_relative(day)),
-            careerbrew_sessions::sessions::path(root),
-        ] {
-            crate::steps::rust16::existing_record(&store, &path, |text| {
-                serde_json::from_str::<Value>(text).is_ok_and(|record| record.is_object())
-            })
-            .ok()?;
+        if !records_readable(root, day, true)? {
+            return None;
         }
-        crate::steps::rust16::existing_record(&store, &root.join(handoff::relative(day)), |text| {
-            serde_json::from_str::<Value>(text).is_ok_and(|record| {
-                record.is_object()
-                    && record.get("items").is_none_or(|items| {
-                        items.as_array().is_some_and(|items| {
-                            items
-                                .iter()
-                                .all(|item| item.get("id").is_some_and(Value::is_string))
-                        })
-                    })
-            })
-        })
-        .ok()?;
         let items = handoff_items(ctx, day)?;
         handoff::load(root, day).ok()?;
         careerbrew_sessions::sessions::load(root).ok()?;
-        Some(Self { items, reminded })
+        Some(Self { items })
     }
 
     pub(in crate::steps) fn start(
@@ -243,21 +224,69 @@ impl Wrap {
             .filter(|item| item["owner"] != OWNER)
             .count();
         let counts = json!({"prs": prs, "questions": questions, "other": other});
-        end::save_wrap(root, at, starts, Some((self.reminded, &counts)))?;
+        let (_, ends) = end::times(root, at)?;
+        let message = format!(
+            "The work day ends at {}. Tomorrow's handoff is written. Next: careerbrew day end",
+            ends.format("%H:%M")
+        );
+        // A reminder that fails never stops the wrap-up.
+        let reminded = careerbrew_live::notify::remind(root, at, "Work day: wrap-up", &message)
+            .unwrap_or("error");
+        end::save_wrap(root, at, starts, Some((reminded, &counts)))?;
         careerbrew_workexec::emit(
             root,
             "workday.end",
-            json!({"status": "wrap-up", "action": "remind", "reminded": false, "prs": prs, "questions": questions}),
+            json!({"status": "wrap-up", "action": "remind", "reminded": reminded == "sent", "prs": prs, "questions": questions}),
         )?;
         let (wrap_at, end_at) = end::times(root, at)?;
         Ok(Some(json!({
             "phase": end::phase(root, at)?,
             "wrap_at": careerbrew_workexec::iso_minutes(&wrap_at),
             "end_at": careerbrew_workexec::iso_minutes(&end_at),
-            "started": true, "reminded": self.reminded, "ended": false,
+            "started": true, "reminded": reminded, "ended": false,
             "sessions": sessions, "handoff": counts,
         })))
     }
+}
+
+/// False when a saved record cannot be read: the day record, and for a
+/// wrap-up the session and handoff records too.
+pub(in crate::steps) fn records_readable(
+    root: &Path,
+    day: chrono::NaiveDate,
+    wrap: bool,
+) -> Option<bool> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let readable = |path: std::path::PathBuf, valid: fn(&Value) -> bool| {
+        crate::steps::rust16::existing_record(&store, &path, |text| {
+            serde_json::from_str::<Value>(text).is_ok_and(|record| valid(&record))
+        })
+        .is_ok()
+    };
+    let day_record = readable(
+        root.join(careerbrew_workexec::day_relative(day)),
+        |record| record.is_object(),
+    );
+    if !wrap {
+        return Some(day_record);
+    }
+    Some(
+        day_record
+            && readable(careerbrew_sessions::sessions::path(root), |record| {
+                record.is_object()
+            })
+            && readable(root.join(handoff::relative(day)), |record| {
+                record.is_object()
+                    && record.get("items").is_none_or(|items| {
+                        items.as_array().is_some_and(|items| {
+                            items
+                                .iter()
+                                .all(|item| item.get("id").is_some_and(Value::is_string))
+                        })
+                    })
+            }),
+    )
 }
 
 /// `_put`: one key of the day file under its lock; every other key stays.
@@ -341,34 +370,46 @@ pub(super) fn plugin_ladders_ok() -> bool {
 }
 
 pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    run_end(ctx, pages, args.flag("json"), false)
+    run_end(ctx, pages, args.flag("json"), EndBy::Owner)
+}
+
+/// Who ends the day. `Check` makes every check of an end by clock and writes
+/// nothing of the day.
+enum EndBy<'a> {
+    Owner,
+    Check,
+    Clock(Option<&'a dyn Fn() -> bool>),
 }
 
 /// The pass already owns its receipt. When native end declines before saving,
-/// let the caller run just the legacy tick.
+/// let the caller run just the legacy tick. `first` is a wrap-up that is still
+/// due: it runs after every check and before the end is claimed.
 pub(in crate::steps) fn clock_end(
     ctx: &Ctx,
     pages: bool,
-) -> careerbrew_workexec::Result<Option<Outcome>> {
-    let failed = || careerbrew_workexec::error("WatchError", "could not finish the day");
-    let running = careerbrew_workexec::watch::status(&ctx.root)?;
-    if running["running"]
-        .as_array()
-        .ok_or_else(failed)?
-        .iter()
-        .any(|loop_| {
-            matches!(
-                loop_.get("kind").and_then(Value::as_str),
-                Some("live-feed" | "day-watcher")
-            )
-        })
-    {
-        return Ok(None);
-    }
-    Ok(run_end(ctx, pages, false, true))
+    first: Option<&dyn Fn() -> bool>,
+) -> Option<Outcome> {
+    run_end(ctx, pages, false, EndBy::Clock(first))
 }
 
-fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {
+/// Whether an end by clock can run natively from the records as they are.
+/// None hands over. A non-zero outcome is final: the check already refreshed
+/// a calendar sign-in, so Python must not run the command again.
+pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> Option<Outcome> {
+    run_end(ctx, pages, false, EndBy::Check)
+}
+
+/// True when the end reads `body` as Python does. `unlinked_refs` matches
+/// with Python's Unicode tables, so any script, symbol or mark is fine. A
+/// control character or a Unicode line break would change the line count.
+fn read_as_python(body: &str) -> bool {
+    body.chars().all(|c| {
+        matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    })
+}
+
+fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome> {
+    let by_clock = !matches!(by, EndBy::Owner);
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
@@ -439,6 +480,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     super::ask_sessions(root)?;
     super::read_json(root, "day/loops.json")?;
     careerbrew_workexec::watch::status(root).ok()?;
+    careerbrew_workexec::watch::can_end_loops(root).ok()?;
     let outcomes = careerbrew_workexec::end::step_outcomes(&rows);
     let items = handoff_items(ctx, day)?;
     let kept = handoff::load(root, day).ok()?;
@@ -456,6 +498,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let slack_source = sources.iter().any(|(_, source)| is_kind(source, "slack"));
     let refresh_started = Arc::new(AtomicBool::new(false));
     let mut claim_failed = false;
+    let mut checked = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -466,11 +509,22 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             ladder: (&ladder, &level),
         };
         let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
-        // `unlinked_refs` reads plain text as Python does.
-        if !pm_checks::plain_text(pm.answer["body"].as_str()?) {
+        if !read_as_python(pm.answer["body"].as_str()?) {
             return None;
         }
-        // The first write of the run. A second caller finds `end` and leaves it.
+        match by {
+            EndBy::Check => {
+                checked = true;
+                return None;
+            }
+            // The wrap-up is the first write of the run.
+            EndBy::Clock(Some(first)) if !first() => {
+                claim_failed = true;
+                return None;
+            }
+            _ => {}
+        }
+        // A second caller finds `end` and leaves it.
         let claimed = if by_clock {
             match careerbrew_workexec::end::claim_clock_end(root, now) {
                 Ok(claimed) => claimed,
@@ -524,6 +578,12 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
         &file_ok,
         check,
     );
+    if matches!(by, EndBy::Check) {
+        if !checked && refresh_started.load(Ordering::Relaxed) {
+            return failed();
+        }
+        return checked.then(|| out(String::new(), 0));
+    }
     if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();
     }

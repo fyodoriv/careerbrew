@@ -75,13 +75,28 @@ pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Ca
         if let Some(ids) = &given {
             return Some(ids.clone());
         }
-        careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
+        let mut ids = careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
             let rows = priorities::rank(&ctx.root, now.date_naive()).ok()?;
             let ids = rows.iter().filter_map(|r| r["id"].as_str());
-            Some(ids.map(str::to_owned).collect())
-        })
+            Some(ids.map(str::to_owned).collect::<Vec<_>>())
+        })?;
+        // Yesterday's unfinished tasks go first, as in the day plan.
+        let carry = carried(&ctx.root, now.date_naive())?;
+        ids.sort_by_key(|id| !carry.contains(id));
+        Some(ids)
     };
     growth::report(&ctx.root, repo, now, show, &ranked).ok()?
+}
+
+/// The task ids of yesterday's plan.
+fn carried(
+    root: &std::path::Path,
+    day: chrono::NaiveDate,
+) -> Option<std::collections::BTreeSet<String>> {
+    let context = Context::from_env().ok()?;
+    let store = context.store();
+    let plan = root.join(format!("day/plan-{}.json", day.pred_opt()?));
+    careerbrew_day::planner::load_carry(&store, &plan)
 }
 
 /// Today's growth idea as a proposed task in the inbox: `(id, title)`, or
@@ -186,11 +201,29 @@ fn done(stdout: String) -> Outcome {
     }
 }
 
-/// Runs one of `COMMANDS`; None refuses (exit 64).
+/// The refusal when a record the report reads or writes cannot be used.
+/// Python's `work growth` runs this program, so it has no other reader.
+pub const BAD_RECORDS: &str = "The growth records cannot be read or saved, so check goals.yaml, work/tasks.yaml and day/inbox.json with careerbrew data show.";
+
+/// The refusal when the installed plugin policy cannot say whether task titles
+/// may be printed. Python stops with exit 1 there too.
+pub const BAD_POLICY: &str =
+    "The installed plugin policy cannot be read, so fix or remove the broken plugin and retry.";
+
+/// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.growth" {
         return None;
     }
+    Some(growth_command(args, ctx).unwrap_or_else(|| Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {BAD_RECORDS}\n"),
+        code: 1,
+        emit_event: true,
+    }))
+}
+
+fn growth_command(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("record_day") {
         record_day(ctx)?;
         return Some(done(String::new()));
@@ -199,7 +232,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = if args.flag("propose") && !json {
         false
     } else {
-        ctx.business_visibility()?
+        match ctx.business_visibility() {
+            Some(show) => show,
+            None => {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr: format!("error: {BAD_POLICY}\n"),
+                    code: 1,
+                    emit_event: true,
+                })
+            }
+        }
     };
     // Text goes through `say`'s redaction; JSON prints as it is. Read the terms
     // before any write.

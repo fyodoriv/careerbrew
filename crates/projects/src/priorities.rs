@@ -126,32 +126,38 @@ pub fn next_id<'a>(ids: impl Iterator<Item = &'a str>) -> Option<String> {
     Some(format!("t{:03}", highest.checked_add(1)?))
 }
 
+/// Normalize a legacy single link in memory. The next task write persists it.
+pub fn migrate_link(task: &mut Value) {
+    let Some(old) = task
+        .as_object_mut()
+        .and_then(|object| object.remove("link"))
+    else {
+        return;
+    };
+    let old = text(Some(&old));
+    let old = old
+        .split(careerbrew_setup::redaction::py_space)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut links = task["links"].as_array().cloned().unwrap_or_default();
+    if !old.is_empty()
+        && !links.iter().any(|link| {
+            text(field(link, "url")) == old || (link.is_string() && text(Some(link)) == old)
+        })
+    {
+        links.insert(0, json!({"label": "", "url": crate::chars(&old, 300)}));
+    }
+    task["links"] = Value::Array(links);
+}
+
 pub fn load(root: &Path) -> Result<Vec<Value>> {
     let data = read_yaml(root, "work/tasks.yaml", json!({"tasks": []}))?;
-    Ok(data["tasks"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|mut task| {
-            if let Some(old) = task
-                .as_object_mut()
-                .and_then(|object| object.remove("link"))
-            {
-                let old = text(Some(&old));
-                let mut links = task["links"].as_array().cloned().unwrap_or_default();
-                if !old.is_empty()
-                    && !links
-                        .iter()
-                        .any(|link| text(field(link, "url")) == old || text(Some(link)) == old)
-                {
-                    links.insert(0, json!({"label": "", "url": old}));
-                }
-                task["links"] = Value::Array(links);
-            }
-            task
-        })
-        .collect())
+    let mut tasks = data["tasks"].as_array().cloned().unwrap_or_default();
+    for task in &mut tasks {
+        migrate_link(task);
+    }
+    Ok(tasks)
 }
 
 pub fn save(root: &Path, tasks: &[Value]) -> Result<()> {

@@ -265,8 +265,9 @@ fn query(args: &Parsed, rows: Vec<Value>, terms: &[String], show: bool) -> Optio
         day(&format!("{month}-01"))?;
     }
     let mut selected = Vec::new();
+    let with_retired = args.flag("retired");
     for row in rows {
-        if !args.flag("retired") && retired(&row)? {
+        if !with_retired && retired(&row)? {
             continue;
         }
         let start = row["start"].as_str()?;

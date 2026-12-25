@@ -4,8 +4,13 @@ use careerbrew_sources::transport::Transport;
 use careerbrew_vault::canon::Canon;
 use careerbrew_workday::questions::{LocalRechecks, RecheckProvider};
 use serde_json::Value;
+use std::collections::BTreeSet;
+use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 const UNKNOWN: (&str, &str) = ("unknown", "review recheck: could not verify PR state");
 
@@ -226,4 +231,176 @@ impl RecheckProvider for Reviews {
             .unwrap_or(UNKNOWN);
         Ok((state.to_owned(), why.to_owned()))
     }
+}
+
+const MAX_INVENTORY_BYTES: usize = 256 * 1024;
+
+/// `review_cycle.run`: close verified review questions and offer at most one
+/// question per eligible PR. False when the inventory cannot be trusted.
+pub(super) fn cycle(ctx: &Ctx, reviews: &Reviews, step: &Value, seconds: f64) -> bool {
+    run_cycle(ctx, reviews, step, seconds).is_some()
+}
+
+fn run_cycle(ctx: &Ctx, reviews: &Reviews, step: &Value, seconds: f64) -> Option<()> {
+    use careerbrew_workday::questions;
+    let deadline = Instant::now() + Duration::from_secs_f64(seconds.max(0.0));
+    let root = ctx.root.as_path();
+    let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
+    let name = text(step, "step");
+    let source = match text(step, "from") {
+        from if from == "settings" => "owner".to_owned(),
+        from => from,
+    };
+    let identity = |url: &str| pull(url).map(|_| url.to_lowercase());
+    let mut existing = BTreeSet::new();
+    let today = careerbrew_workday::today();
+    for question in questions::open_records(root, today).ok()? {
+        let recheck = text(&question, "recheck");
+        if questions::kind(&recheck) != "review-pr" {
+            continue;
+        }
+        let Some(known) = recheck.split_once(' ').and_then(|(_, url)| identity(url)) else {
+            continue;
+        };
+        existing.insert(known);
+        if text(&question, "step") == name && text(&question, "source") == source {
+            let (state, why) = questions::check_one(root, &question, reviews, None).ok()?;
+            // A late answer is discarded and never closes a record.
+            if Instant::now() >= deadline {
+                return None;
+            }
+            if state == "closed" {
+                let day = text(&question, "day").parse().ok()?;
+                questions::close(root, &text(&question, "id"), &why, day, Some(&question)).ok()?;
+            }
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+    }
+    let rows = inventory(&text(step, "review_ask_cycle"), deadline)?;
+    let mut candidates: Vec<(String, bool)> = Vec::new();
+    for row in &rows {
+        let url = identity(row.as_object()?.get("url")?.as_str()?)?;
+        let ready = [
+            ("owned", true),
+            ("open", true),
+            ("draft", false),
+            ("checks_green", true),
+            ("mergeable", true),
+            ("threads_resolved", true),
+            ("reviewer_requested", false),
+            ("review_submitted", false),
+        ]
+        .iter()
+        .all(|(key, expected)| row[*key] == Value::Bool(*expected));
+        match candidates.iter_mut().find(|(known, _)| *known == url) {
+            Some((_, all)) => *all &= ready,
+            None => candidates.push((url, ready)),
+        }
+    }
+    for (url, ready) in candidates {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        let ask = format!("Draft a review ask for {url}?");
+        if ready && !existing.contains(&url) && ask.chars().count() <= questions::MAX_TEXT {
+            questions::add(
+                root,
+                &name,
+                &ask,
+                None,
+                "",
+                &format!("careerbrew:review-pr {url}"),
+                &source,
+                careerbrew_workday::today(),
+            )
+            .ok()?;
+        }
+    }
+    Some(())
+}
+
+/// The approved step's PR list, read from its own process group.
+fn inventory(command: &str, deadline: Instant) -> Option<Vec<Value>> {
+    let mut argv = careerbrew_voice::shlex::split(command).ok()?;
+    let mut dir = None;
+    // A setting that still names the retired script runs the Rust program.
+    if let Some(at) = argv.iter().position(|word| {
+        Path::new(word)
+            .file_name()
+            .is_some_and(|name| name == "review-github-inventory.py")
+            && !Path::new(word).exists()
+    }) {
+        let checkout = crate::steps::rust28a::checkout_python()?;
+        dir = Some(checkout.parent()?.parent()?.parent()?.to_path_buf());
+        let mut build: Vec<String> = [
+            "cargo",
+            "run",
+            "--quiet",
+            "--locked",
+            "--release",
+            "-p",
+            "careerbrew-cli",
+            "--bin",
+            "review-github-inventory",
+            "--",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        build.extend(argv.drain(at + 1..));
+        argv = build;
+    }
+    if Instant::now() >= deadline {
+        return None;
+    }
+    let (program, args) = argv.split_first()?;
+    let mut process = Command::new(program);
+    process
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .env(careerbrew_workexec::watch::SKIP_ENV, "skip")
+        .env("CAREERBREW_REVIEW_GROUP_OWNER", "1")
+        .process_group(0);
+    if let Some(dir) = dir {
+        process.current_dir(dir);
+    }
+    let mut child = process.spawn().ok()?;
+    let stdout = child.stdout.take()?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut data = Vec::new();
+        let read = stdout
+            .take(MAX_INVENTORY_BYTES as u64 + 1)
+            .read_to_end(&mut data);
+        let _ = send.send(read.map(|_| data));
+    });
+    let data = receive
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .ok()
+        .and_then(std::io::Result::ok)
+        .filter(|data| data.len() <= MAX_INVENTORY_BYTES);
+    let mut status = None;
+    if data.is_some() {
+        while status.is_none() && Instant::now() < deadline {
+            status = child.try_wait().ok()?;
+            if status.is_none() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+    // Stop the whole group: a step must not leave a child behind.
+    if let Ok(group) = libc::pid_t::try_from(child.id()) {
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
+    let _ = child.wait();
+    if !status?.success() {
+        return None;
+    }
+    let body: Value = serde_json::from_slice(&data?).ok()?;
+    (body["complete"] == Value::Bool(true))
+        .then(|| body["pull_requests"].as_array().cloned())
+        .flatten()
 }

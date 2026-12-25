@@ -356,6 +356,8 @@ fn project_import_uses_the_https_proxy_for_sheets() {
                     if fs::File::open(&project_lock).is_ok_and(|lock| lock.try_lock().is_err()) {
                         locked += 1;
                     }
+                    // An accepted socket can inherit the listener's nonblocking mode.
+                    stream.set_nonblocking(false).unwrap();
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .unwrap();

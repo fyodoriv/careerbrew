@@ -147,7 +147,7 @@ fn version_ok(set: Option<&std::ffi::OsStr>, installed: &str) -> bool {
 /// `CAREERBREW_NOW`, when set, in a form both Python's `fromisoformat` and
 /// the domain crates parse to the same instant.
 pub(super) fn pinned_clock_ok() -> bool {
-    match std::env::var("CAREERBREW_NOW") {
+    match careerbrew_vault::clock::read() {
         Ok(value) => iso(&value).is_some(),
         Err(std::env::VarError::NotPresent) => true,
         Err(_) => false,
@@ -586,7 +586,7 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// then carries a fixed offset, as the crates' clock does. Otherwise it
 /// carries the local zone, whose offset can change (daylight saving time).
 fn clock_is_fixed() -> bool {
-    std::env::var("CAREERBREW_NOW").is_ok_and(|value| matches!(iso(&value), Some(Some(_))))
+    careerbrew_vault::clock::read().is_ok_and(|value| matches!(iso(&value), Some(Some(_))))
 }
 
 /// The notifier lookup reads `PATH` the same way in Python (`shutil.which`)
@@ -767,6 +767,23 @@ pub(super) fn readable(ctx: &Ctx, id: &str) -> Option<()> {
     string(row, "status")?;
     string(row, "kind")?;
     row_lists_ok(row).then_some(())
+}
+
+/// A queue that reads in full and holds no notification `id`: Python's
+/// "no notification" error.
+pub(super) fn unknown_notification(ctx: &Ctx, id: &str) -> Option<bool> {
+    if !event_version_ok() || !printable(id) {
+        return None;
+    }
+    if !notify_settings_ok(&read_yaml(&ctx.root, "settings.yaml")?) {
+        return None;
+    }
+    let (state, items, _) = notify_state(&ctx.root)?;
+    let known = |row: &Canon| matches!(row, Canon::Map(_)) && string(row, "id").is_some();
+    if !plain(&state) || !items.iter().all(known) {
+        return None;
+    }
+    Some(!items.iter().any(|row| string(row, "id") == Some(id)))
 }
 
 /// Apply a project source or a feed rule with the locked inbox plan.
@@ -1181,6 +1198,65 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     })
 }
 
+/// What a running feed's cycle needs.
+pub(in crate::steps) struct LiveReady {
+    pub(in crate::steps) sources: Vec<serde_json::Value>,
+    pub(in crate::steps) show: bool,
+}
+
+/// Every check of a running feed's cycle. None of them writes.
+pub(in crate::steps) fn live_ready(ctx: &Ctx, terms: &[String]) -> Option<LiveReady> {
+    use careerbrew_live::live;
+    if !event_version_ok() {
+        return None;
+    }
+    let root = &ctx.root;
+    let state = read_json(root, "work/live/state.json")?;
+    let sources = live::sources(root).ok()?;
+    let show = ctx.business_visibility()?;
+    if (show && !super::unowned::utf8_stdout())
+        || terms.iter().any(|term| term.contains('\n'))
+        || !plain(&state)
+        || sources.is_empty()
+    {
+        return None;
+    }
+    if show
+        && careerbrew_live::setting_bool(root, "live_open_links", false).ok()?
+        && careerbrew_sources::transport::Transport::from_env().public_page_requires_handoff()
+    {
+        return None;
+    }
+    standup_ready(root)?;
+    // The adapter is called only once. A failed cycle may
+    // have already stored events or advanced a receipt.
+    if sources
+        .iter()
+        .any(|source| source["adapter"] == "connector")
+        && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
+    {
+        return None;
+    }
+    super::rust09::populated::ready_for_live(ctx)?;
+    Some(LiveReady { sources, show })
+}
+
+/// One locked cycle of a running feed. Call it once: a failed cycle may have
+/// already stored events or advanced a receipt.
+pub(in crate::steps) fn run_live(
+    ctx: &Ctx,
+    terms: &[String],
+    show: bool,
+) -> careerbrew_live::Result<serde_json::Value> {
+    use careerbrew_live::live;
+    let root = &ctx.root;
+    let ingest = super::rust09::populated::Ingest(root);
+    let publish = |state: &mut serde_json::Value, new: &[serde_json::Value]| {
+        publish_cycle_standup(ctx, terms, state, new)
+    };
+    live::cycle_with_publish(root, show, &ingest, publish)
+}
+
 pub(super) fn standup_ready(root: &std::path::Path) -> Option<()> {
     if !absent(root, "work/standup.json") {
         let raw = read_json(root, "work/standup.json")?;
@@ -1240,86 +1316,51 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let state = read_json(root, "work/live/state.json")?;
     match &state {
         Canon::Null => {}
-        Canon::Map(_) => {
-            match get(&state, "running") {
-                Some(Canon::Bool(true)) => {
-                    use careerbrew_live::{cli, live};
-                    let sources = live::sources(root).ok()?;
-                    let show = ctx.business_visibility()?;
-                    if (show && !super::unowned::utf8_stdout())
-                        || terms.iter().any(|term| term.contains('\n'))
-                        || !plain(&state)
-                        || sources.is_empty()
-                    {
-                        return None;
-                    }
-                    if show
-                        && careerbrew_live::setting_bool(root, "live_open_links", false).ok()?
-                        && careerbrew_sources::transport::Transport::from_env()
-                            .public_page_requires_handoff()
-                    {
-                        return None;
-                    }
-                    standup_ready(root)?;
-                    // The adapter is called only once. A failed cycle may
-                    // have already stored events or advanced a receipt.
-                    if sources
-                        .iter()
-                        .any(|source| source["adapter"] == "connector")
-                        && careerbrew_sources::transport::Transport::from_env()
-                            .requires_proxy_handoff()
-                    {
-                        return None;
-                    }
-                    super::rust09::populated::ready_for_live(ctx)?;
-                    let ingest = super::rust09::populated::Ingest(root);
-                    let publish = |state: &mut serde_json::Value, new: &[serde_json::Value]| {
-                        publish_cycle_standup(ctx, terms, state, new)
-                    };
-                    return Some(
-                        match live::cycle_with_publish(root, show, &ingest, publish) {
-                            Ok(rec) => {
-                                let feed = if show
-                                    && rec["followups"]
-                                        .as_array()
-                                        .is_some_and(|rows| !rows.is_empty())
-                                {
-                                    match careerbrew_feed::feed::load(root) {
-                                        Ok(rows) => rows,
-                                        Err(error) => {
-                                            return Some(cli_error(
-                                                ctx,
-                                                "work.live",
-                                                &error.class.to_ascii_lowercase(),
-                                                &error.message,
-                                            ))
-                                        }
-                                    }
-                                } else {
-                                    Vec::new()
-                                };
-                                let (code, stdout) =
-                                    cli::cycle_output_with_view(&rec, &sources, show, &feed);
-                                Outcome {
-                                    code,
-                                    stdout,
-                                    stderr: String::new(),
-                                    emit_event: true,
+        Canon::Map(_) => match get(&state, "running") {
+            Some(Canon::Bool(true)) => {
+                use careerbrew_live::cli;
+                let LiveReady { sources, show } = live_ready(ctx, terms)?;
+                return Some(match run_live(ctx, terms, show) {
+                    Ok(rec) => {
+                        let feed = if show
+                            && rec["followups"]
+                                .as_array()
+                                .is_some_and(|rows| !rows.is_empty())
+                        {
+                            match careerbrew_feed::feed::load(root) {
+                                Ok(rows) => rows,
+                                Err(error) => {
+                                    return Some(cli_error(
+                                        ctx,
+                                        "work.live",
+                                        &error.class.to_ascii_lowercase(),
+                                        &error.message,
+                                    ))
                                 }
                             }
-                            Err(error) => cli_error(
-                                ctx,
-                                "work.live",
-                                &error.class.to_ascii_lowercase(),
-                                &error.message,
-                            ),
-                        },
-                    );
-                }
-                None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
-                _ => return None,
+                        } else {
+                            Vec::new()
+                        };
+                        let (code, stdout) =
+                            cli::cycle_output_with_view(&rec, &sources, show, &feed);
+                        Outcome {
+                            code,
+                            stdout,
+                            stderr: String::new(),
+                            emit_event: true,
+                        }
+                    }
+                    Err(error) => cli_error(
+                        ctx,
+                        "work.live",
+                        &error.class.to_ascii_lowercase(),
+                        &error.message,
+                    ),
+                });
             }
-        }
+            None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
+            _ => return None,
+        },
         _ => return None,
     }
     let dir = root.join("work/live");
@@ -1410,7 +1451,7 @@ fn live_status_inputs(root: &Path) -> Option<LiveState> {
 /// `calendar.now_utc().isoformat()` for a pinned clock with whole seconds;
 /// None for the wall clock (its microseconds differ on every run).
 fn pinned_utc_iso() -> Option<String> {
-    let pinned = std::env::var("CAREERBREW_NOW").ok()?;
+    let pinned = careerbrew_vault::clock::read().ok()?;
     if pinned.contains('.') || iso(&pinned).is_none() {
         return None;
     }

@@ -32,4 +32,24 @@ fn the_ai_engineering_goal_serves_its_drill_topics_first() {
             assert_eq!(first["id"], "ai-sd-support-1-worked");
         }
     }
+
+    // A drill done well stays out of the same session: it is due a day later.
+    let item = "arrays-two-pointers-1";
+    let met = ["clarify", "approach", "correct", "test"].map(str::to_owned);
+    let attempt = engine::Attempt {
+        seconds: None,
+        at,
+        graded_by: "self",
+    };
+    // The store writes plain files in this synthetic home.
+    fs::write(root.join(".plaintext"), "").unwrap();
+    let rubrics = engine::resources(root, &repo, "rubrics").unwrap();
+    let row = engine::record(root, &repo, &[], &rubrics, item, &met, attempt).unwrap();
+    let due = chrono::DateTime::parse_from_rfc3339(row["due"].as_str().unwrap()).unwrap();
+    assert!(due >= at + chrono::Duration::days(1), "{due}");
+    let later = at + chrono::Duration::minutes(30);
+    let next = engine::next_item(root, &repo, &[], &[], later)
+        .unwrap()
+        .unwrap();
+    assert_ne!(next["id"], item);
 }

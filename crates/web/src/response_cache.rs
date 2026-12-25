@@ -247,23 +247,31 @@ impl ResponseCache {
             Ok(body) => body,
             Err(error) => return Some(Err(error)),
         };
-        let mut entries = self.entries.lock().expect("response cache entries");
-        // An action can clear the cache while this view is building.
-        if entries.generation == generation {
-            entries.rows.retain(|e| e.target != target);
-            entries.rows.push_back(Entry {
+        self.keep(
+            generation,
+            Entry {
                 target: target.to_owned(),
                 clock,
                 version,
                 built: Instant::now(),
                 ttl,
                 body: body.clone(),
-            });
+            },
+        );
+        Some(Ok((body, false)))
+    }
+
+    /// Stores a build, unless the cache was cleared since `generation`: an
+    /// action can clear it while a view is building.
+    fn keep(&self, generation: u64, entry: Entry) {
+        let mut entries = self.entries.lock().expect("response cache entries");
+        if entries.generation == generation {
+            entries.rows.retain(|e| e.target != entry.target);
+            entries.rows.push_back(entry);
             if entries.rows.len() > MAX_ENTRIES {
                 entries.rows.pop_front();
             }
         }
-        Some(Ok((body, false)))
     }
 
     /// The key and start of the build that the planner blocks share.
@@ -303,5 +311,40 @@ impl ResponseCache {
         entries.generation = entries.generation.wrapping_add(1);
         // Python's clear also drops the shared build.
         *self.shared.lock().expect("focus build") = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded() {
+        let cache = ResponseCache::default();
+        let entry = |days: usize| Entry {
+            target: format!("/api/week?days={days}"),
+            clock: String::new(),
+            version: String::new(),
+            built: Instant::now(),
+            ttl: POLL,
+            body: Vec::new(),
+        };
+        let targets = || {
+            let entries = cache.entries.lock().unwrap();
+            let rows = entries.rows.iter();
+            rows.map(|e| e.target.clone()).collect::<Vec<_>>()
+        };
+        let before_write = cache.entries.lock().unwrap().generation;
+        cache.clear();
+        cache.keep(before_write, entry(1));
+        assert!(targets().is_empty());
+        for days in 1..100 {
+            cache.keep(before_write + 1, entry(days));
+        }
+        cache.keep(before_write + 1, entry(99));
+        let kept = targets();
+        assert_eq!(kept.len(), MAX_ENTRIES);
+        assert_eq!(kept.first(), Some(&entry(36).target));
+        assert_eq!(kept.last(), Some(&entry(99).target));
     }
 }
