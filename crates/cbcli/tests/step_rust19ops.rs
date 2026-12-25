@@ -590,18 +590,16 @@ fn profession_hands_over_odd_files() {
         hands_over(&home, extra.0);
     }
     // A cache entry that no read wrote.
-    let home = cached_home(&[]);
-    let entry = std::fs::read_dir(home.data.join("cache"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            std::fs::read_to_string(path)
-                .unwrap()
-                .contains("\"value\":{}")
-        })
-        .unwrap();
-    std::fs::write(entry, "[]").unwrap();
-    hands_over(&home, "cache");
+    let key = [
+        Canon::Str("profession-rates".into()),
+        Canon::Str(
+            "https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1"
+                .into(),
+        ),
+    ];
+    let path = careerbrew_vault::helpers::cache_path(std::path::Path::new(""), &key).unwrap();
+    let path: &'static str = path.to_str().unwrap().to_owned().leak();
+    hands_over(&cached_home(vec![(path, "[]")].leak()), "cache");
 }
 
 /// The saved report of the filled home with `"rates": null`, which Python
