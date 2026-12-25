@@ -1,0 +1,162 @@
+{
+  "cases": {
+    "flow/184-chat": {
+      "answer": {
+        "files": {
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: C0SYNTH1\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "added plugin acme 0.1.0 (plugin:acme), exec_allowed=False\n"
+          },
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: chat C0SYNTH1\n"
+          },
+          [
+            [
+              "done",
+              "project sources fresh (0 stale; refreshed 0, proposed 0 new source(s); 1 more the agent reads itself (agent_reads))"
+            ]
+          ],
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  STALE  chat     C0SYNTH1  never checked  read by agent\n         why stale: the agent reads it (plugin agent_reads) (fix: read it with the agent's own tools, then careerbrew work project check billing C0SYNTH1 --status \"<one line>\")\n"
+          }
+        ]
+      },
+      "start": "56497ca0b01ca04bf2e4014a03fc3ab62210d152e64f94f23ae52a87479ae362"
+    },
+    "flow/184-doc": {
+      "answer": {
+        "files": {
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: doc\n      ref: <root>/live/notes.md\n      checked_at: '2026-10-20T09:00:00+00:00'\n      status: 'refreshed: 1 note(s)'\n    tasks: []\n    proposed: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "added plugin acme 0.1.0 (plugin:acme), exec_allowed=False\n"
+          },
+          {
+            "code": 0,
+            "out": "project billing added (stale after 7d)\n"
+          },
+          {
+            "code": 0,
+            "out": "source added to billing: doc <root>/live/notes.md\n"
+          },
+          [
+            [
+              "done",
+              "project sources fresh (0 stale; refreshed 1, proposed 0 new source(s))"
+            ]
+          ],
+          {
+            "code": 0,
+            "out": "billing: stale after 7d\n  ok     doc      <root>/live/notes.md  0d ago  read by careerbrew  refreshed: 1 note(s)\n"
+          }
+        ]
+      },
+      "start": "715a6a82099f31dda9bdf987e5fcc390e9320345398335b2f9ed410169bb4d02"
+    },
+    "flow/425-personal": {
+      "answer": {
+        "files": {
+          "work/feed/events.jsonl": "{\"actor\": \"other\", \"actor_id\": \"\", \"agent_analysis\": {\"needs_user\": true, \"project\": \"\", \"summary\": \"SUMMARYCANARY\"}, \"at\": \"2026-12-01T11:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"IDCANARY\", \"importance\": \"\", \"kind\": \"event\", \"links\": [], \"marked\": true, \"origin\": \"user\", \"personal\": true, \"personal_by\": \"owner\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"plugin\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"TITLECANARY\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n",
+          "work/feed/feed-cycle.json": "{\n  \"acquired\": {\n    \"plugin\": \"2026-12-01T13:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"ids\": [\n    \"IDCANARY\"\n  ],\n  \"stored\": [\n    \"plugin\"\n  ]\n}",
+          "work/feed/originals.jsonl": "{\"at\": \"2026-12-01T11:00:00Z\", \"id\": \"IDCANARY\", \"origin\": \"user\", \"original\": {\"at\": \"2026-12-01T11:00:00Z\", \"id\": \"IDCANARY\", \"title\": \"TITLECANARY\"}, \"text\": \"\"}\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          },
+          {
+            "code": 0,
+            "out": "1 pending event(s)\n"
+          },
+          {
+            "code": 0,
+            "out": "analysis stored\n"
+          },
+          {
+            "code": 0,
+            "out": "IDCANARY: personal: kept out of evidence, the day log, project memory, and the PM update\n"
+          },
+          {
+            "code": 0,
+            "out": "work feed: 1 event(s): act=0, fyi=0, noise=0, mine=0; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: \ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+          }
+        ]
+      },
+      "start": "5ffeb67d21220a1a702f95d85c0000e0e5a82abdffc7768cc1803e26b8281d60"
+    },
+    "flow/425-views": {
+      "answer": {
+        "files": {
+          "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-01T13:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-03-01\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-01 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+          "work/feed/events.jsonl": "{\"actor\": \"other\", \"actor_id\": \"\", \"agent_analysis\": {\"needs_user\": false, \"project\": \"sample\", \"summary\": \"REVIEWCANARY check the sample\"}, \"at\": \"2026-12-01T11:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"sample-1\", \"importance\": \"\", \"kind\": \"event\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"Sample event\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n",
+          "work/feed/feed-cycle.json": "{\n  \"acquired\": {\n    \"chat\": \"2026-12-01T13:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"ids\": [\n    \"sample-1\"\n  ],\n  \"stored\": [\n    \"chat\"\n  ]\n}",
+          "work/feed/originals.jsonl": "{\"at\": \"2026-12-01T11:00:00Z\", \"id\": \"sample-1\", \"origin\": \"user\", \"original\": {\"at\": \"2026-12-01T11:00:00Z\", \"id\": \"sample-1\", \"source\": \"chat\", \"title\": \"Sample event\"}, \"text\": \"\"}\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "added plugin acme 0.1.0 (plugin:acme), exec_allowed=False\n"
+          },
+          {
+            "code": 0,
+            "out": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          },
+          {
+            "code": 0,
+            "out": "analysis stored\n"
+          },
+          {
+            "code": 0,
+            "out": "added 0 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          },
+          {
+            "code": 0,
+            "out": "triaged 1 event(s) with kept originals again: 0 changed\n"
+          },
+          {
+            "code": 0,
+            "out": "work feed: 1 event(s): act=0, fyi=1, noise=0, mine=0; open asks=1 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: chat=1\n- 2026-12-01 11:00 [fyi] chat      Sample event  (sample-1)\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal feed-task-a7d77e18   REVIEWCANARY check the sample  (accept or dismiss)\n         why: The feed review marked this event as needing your attention.\n         from: careerbrew\n         accept: Adds this follow-up to Week as a task.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-03-01 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+          },
+          {
+            "code": 0,
+            "out": "analysis stored\n"
+          },
+          {
+            "code": 0,
+            "out": "[]\n"
+          },
+          {
+            "code": 0,
+            "out": "work feed: 1 event(s): act=0, fyi=1, noise=0, mine=0; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: chat=1\n- 2026-12-01 11:00 [fyi] chat      Sample event  (sample-1)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: feed analysis changed; refresh suggestions before accepting\n"
+          },
+          {
+            "code": 0,
+            "out": "proposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-03-01 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+          }
+        ]
+      },
+      "start": "5dae59e6e6961fa60e0f477616ced504b776457ebfd226fe0b68f6356b399c8a"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
