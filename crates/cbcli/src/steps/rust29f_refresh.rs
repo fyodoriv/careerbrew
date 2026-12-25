@@ -13,7 +13,9 @@
 //! the project refresh (`work.project`), `inbox.regenerate` (the goal
 //! proposal for the top promotion gap, as `rust13::day_inbox` merges it),
 //! `daylog.save`, the sent-update locks, and the inbox notice. Otherwise only
-//! the sent-update locks. Then `notify.check` (off by default) and
+//! the sent-update locks. A company change (`changes` pivot) is a row added
+//! to the day's results, so the rebuild runs; the log, the inbox and the
+//! page read nothing from such a row. Then `notify.check` (off by default) and
 //! `day.cycle`, and the cycle's stats go into `day/watch.json`.
 //!
 //! `plan` checks everything before the start's first write and returns None
@@ -89,6 +91,9 @@ pub(super) struct Refresh {
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
+    noted: Vec<crate::steps::rust25::Noted>,
+    /// The redacted pop-up about the noted changes.
+    notice: Option<String>,
     rebuild: Option<Inbox>,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
@@ -97,6 +102,23 @@ pub(super) struct Refresh {
 
 fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Whether `rel` is a day's results file that holds only pivot rows (or
+/// nothing): the day log, the inbox and the start page read none of them.
+pub(super) fn pivot_results(root: &Path, rel: &str) -> bool {
+    let Some(day) = rel
+        .strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .filter(|day| day.len() == 10)
+        .and_then(|day| day.parse::<chrono::NaiveDate>().ok())
+    else {
+        return false;
+    };
+    careerbrew_day::results::load(root, day).is_ok_and(|rows| {
+        rows.iter()
+            .all(|row| row["kind"] == "pivot" && row.get("personal").is_none())
+    })
 }
 
 fn touch(path: &Path) -> Option<()> {
@@ -315,7 +337,8 @@ fn regenerate(
 ) -> Option<(Inbox, Vec<Canon>)> {
     let today = day.to_string();
     for rel in INBOX_ABSENT {
-        if !absent(&root.join(rel.replace("{day}", &today))) {
+        let rel = rel.replace("{day}", &today);
+        if !absent(&root.join(&rel)) && !pivot_results(root, &rel) {
             return None;
         }
     }
@@ -422,14 +445,33 @@ pub(super) fn plan(
             runs.push(name);
         }
     }
-    let snapshot = if runs.contains(&"changes") {
-        let (old, new) = crate::steps::rust25::snapshot_check(root, vault)?;
-        (old.as_deref() != Some(new.as_str())).then_some(new)
+    let (snapshot, noted) = if runs.contains(&"changes") {
+        let checked = crate::steps::rust25::snapshot_check(root, vault)?;
+        let snapshot =
+            (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked.text);
+        (snapshot, checked.noted)
     } else {
-        None
+        (None, Vec::new())
     };
+    let mut notice = None;
+    if !noted.is_empty() {
+        // The rows are appended to these two logs: both must be readable.
+        let events = root.join("changes/events.jsonl");
+        store.read_text(&events, None, false).ok()?;
+        if !pivot_results(root, &format!("day/{day}.jsonl")) {
+            return None;
+        }
+        if pops_up() {
+            which("osascript")?;
+            let text = format!(
+                "{} change(s) in ladders, plugins, or company data: careerbrew re-planned. Details: careerbrew day results",
+                noted.len()
+            );
+            notice = Some(careerbrew_policy::outputs::redact(&text, &ctx.say_terms()?));
+        }
+    }
     let log = root.join(format!("day/log-{day}.md"));
-    let (rebuild, goal) = if absent(&log) {
+    let (rebuild, goal) = if absent(&log) || !noted.is_empty() {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
         // A notice may pop up: `watch.notify` runs `osascript` from PATH.
@@ -447,6 +489,8 @@ pub(super) fn plan(
         runs,
         cursors,
         snapshot,
+        noted,
+        notice,
         rebuild,
         backend: backend(),
         goal,
@@ -534,6 +578,30 @@ pub(super) struct CycleStats {
 }
 
 impl Refresh {
+    /// The result rows the cycle adds.
+    pub(super) fn added(&self) -> usize {
+        self.noted.len()
+    }
+
+    /// The writes of a noted change: its events, the pop-up, and the day's
+    /// result rows.
+    fn record(&self, ctx: &Ctx, store: &Store<'_>) -> Option<usize> {
+        if self.noted.is_empty() {
+            return Some(0);
+        }
+        crate::steps::rust25::record_noted(ctx, store, &self.noted)?;
+        if let Some(notice) = &self.notice {
+            pop_up(notice)?;
+        }
+        let at = careerbrew_career::when::iso_seconds(&crate::steps::rust18::py_now(ctx)?);
+        let rows = self
+            .noted
+            .iter()
+            .map(|change| change.result(&at))
+            .collect::<Option<Vec<_>>>()?;
+        careerbrew_day::results::append(&ctx.root, &rows, self.day.parse().ok()?).ok()
+    }
+
     /// The cycle's writes, in Python's order. `extra`: the files the
     /// start's `daylog.save` accepts. Err names the step that failed.
     pub(super) fn run(
@@ -546,6 +614,7 @@ impl Refresh {
         let (cpu_before, _) = usage();
         let mut cursors = self.cursors.clone();
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
+        let mut added = 0;
         for name in &self.runs {
             let state = read_state(store, root).ok_or("refresh")?;
             if get_pair(&state, "state") == Some(&key("paused")) {
@@ -586,6 +655,7 @@ impl Refresh {
                             .write_text(&root.join("changes/snapshot.json"), snapshot)
                             .map_err(|_| "refresh")?;
                     }
+                    added = self.record(ctx, store).ok_or("refresh")?;
                 }
                 _ => {}
             }
@@ -682,13 +752,13 @@ impl Refresh {
             root,
             "day.cycle",
             &[
-                ("added", canon_int(0)),
+                ("added", canon_int(added)),
                 ("cpu_ms", Canon::Int(cpu_ms.into())),
                 ("rss_mb", Canon::Float(rss_mb)),
             ],
         );
         let stats = Canon::Map(vec![
-            (key("added"), canon_int(0)),
+            (key("added"), canon_int(added)),
             (key("cpu_ms"), Canon::Int(cpu_ms.into())),
             (key("rss_mb"), Canon::Float(rss_mb)),
             (
