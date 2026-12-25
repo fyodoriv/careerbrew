@@ -516,3 +516,66 @@ fn a_refresh_it_cannot_match_goes_to_python() {
     // candidate, as `inbox._merge` does, so that start is served.
     same(&question, ARGS, false, "stale open question");
 }
+
+/// A broken or old state file stops the start with its fix, before any
+/// write, with no Python in the home.
+#[test]
+fn a_start_over_a_broken_state_file_says_the_fix() {
+    strict(NOW);
+    const PATHS: [(&str, &str, &str); 2] = [
+        ("rust29f-state-loop", "day/watch.loop.lock", "is a folder"),
+        ("rust29f-state-log", "logs/watcher.log", "is a folder"),
+    ];
+    let files = |rel: &'static str, text: &'static str| -> &'static [(&str, &str)] {
+        Box::leak(vec![PLAIN, (rel, text)].into_boxed_slice())
+    };
+    let stopped = |h: &Home, args: &[&str], want: &str| {
+        assert_stopped_unwritten(h, args, want);
+        let got = observe(h, args, &Side::Native);
+        assert!(got.stdout.contains(want), "{}", got.stdout);
+    };
+    for (id, rel, text, args, want) in [
+        (
+            "rust29f-state-adopt",
+            "day/web.json",
+            r#"{"token":"synthetic-old-token-0123456789"}"#,
+            &["start", "--no-watch"][..],
+            "delete day/web.json",
+        ),
+        (
+            "rust29f-state-tracked",
+            "day/web.json",
+            r#"{"pid":999999,"port":1}"#,
+            &["start", "--no-watch"][..],
+            "delete day/web.json",
+        ),
+        (
+            "rust29f-state-watch",
+            "day/watch.json",
+            "[1]",
+            &["start", "--no-web"][..],
+            "delete day/watch.json",
+        ),
+    ] {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[&["init"]],
+            files: files(rel, text),
+        });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        stopped(&h, args, want);
+    }
+    for (id, rel, want) in PATHS {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[&["init"]],
+            files: &[PLAIN],
+        });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        let snap = h.home.parent().unwrap().with_file_name("snap");
+        for root in [h.data.clone(), snap.join("data")] {
+            std::fs::create_dir_all(root.join(rel)).unwrap();
+        }
+        stopped(&h, &["start", "--no-web"], want);
+    }
+}
