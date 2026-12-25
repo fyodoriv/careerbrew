@@ -265,20 +265,90 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
-/// A changed ladder re-plans: that start is still Python's.
+/// The watcher's turn in a home with tasks re-plans after a ladder change,
+/// with the full planner.
 #[test]
-fn a_ladder_change_goes_to_python() {
+fn a_work_turn_replans_after_a_ladder_change_like_python() {
     strict(NOW);
-    let h = started(Setup {
-        id: "rust29f-ladder",
+    let mut h = started(Setup {
+        id: "rust29f-work-ladder",
         cli: &[ARGS],
         files: &[PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
     });
     edit_snapshot(&h, |snapshot| {
         snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
     });
     age_cursors(&h);
-    assert_refused(&h, ARGS, "ladder change");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("work.promo")),
+        "{:?}",
+        turn.events
+    );
+    same_turn(&h, "rust29f-work-ladder");
+}
+
+/// A changed ladder or plugin set re-assesses the promotion case before the
+/// page: the start writes the document, its coverage row and the plan, and
+/// the start after it serves the home with those files.
+#[test]
+fn a_replan_change_is_served_like_python() {
+    type Edit = fn(&mut serde_json::Value);
+    let ladder: Edit = |snapshot| {
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+    };
+    // A plugin of the stored source set that is gone.
+    let plugin: Edit = |snapshot| {
+        snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
+    };
+    strict(NOW);
+    for (id, files, edit) in [
+        ("rust29f-ladder-plain", &[PLAIN][..], ladder),
+        ("rust29f-ladder-sealed", &[][..], ladder),
+        ("rust29f-plugin-gone", &[PLAIN][..], plugin),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_LLM", "off");
+        edit_snapshot(&h, edit);
+        age_cursors(&h);
+        let want = run(&h, ARGS, &Side::Native, false);
+        assert!(
+            want.events.iter().any(|e| e.contains("work.promo")),
+            "{id}: {:?}",
+            want.events
+        );
+        assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
+        same(&h, ARGS, false, id);
+        age_cursors(&h);
+        same(&h, ARGS, false, &format!("{id}-again"));
+    }
+}
+
+/// A coverage file with another metric is not one a re-plan wrote.
+#[test]
+fn a_start_beside_another_metric_goes_to_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-metrics",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for text in [
+        "{\"metric\": \"estimate_ratio\", \"value\": 1.0}\n",
+        "not json\n",
+    ] {
+        std::fs::write(h.data.join("metrics.jsonl"), text).unwrap();
+        assert_refused(&h, ARGS, "another metric");
+    }
 }
 
 /// A stored row with no id stops the results append, so that home is handed

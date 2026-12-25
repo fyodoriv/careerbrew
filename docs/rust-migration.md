@@ -13454,8 +13454,11 @@ without `events::emit_command` calls `events::ran()` beside it. Tests:
 An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
 A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
-A ladder or plugin change needs a re-plan, so that start still runs in Python.
-The two ledger rows for it stay `port` until the re-plan is native.
+A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
+It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
+A later start serves a home with those three files while the plan is empty.
+A model reply that gives no summary marks the `changes` source failed in `day/cursors.json`, and the start goes on.
+The suite runs a ladder change and a removed plugin with `CAREERBREW_LLM=off`, and a watcher turn with tasks after a ladder change.
 
 The watcher's turn in a home with tasks, goals or results is native on such a day too.
 A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
