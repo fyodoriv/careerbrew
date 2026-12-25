@@ -1,0 +1,258 @@
+//! `careerbrew start` in a home in daily use (#1835): planned tasks, goals
+//! or results. The refresh is the watcher's work turn
+//! (`rust29f_refresh::plan_work`), the log is `daylog.save()`, and the run
+//! page is `runs.start` over that log and the open inbox items.
+//!
+//! None before the first write on every home the work turn or the day log
+//! refuses.
+
+use super::{
+    begin, crash, opening_steps, paused, publish, refresh, served_extra, stamp, stdout_line, Ctx,
+    Item, Outcome, Ready, Run,
+};
+use careerbrew_day::inbox;
+use careerbrew_vault::canon::Canon;
+use serde_json::Value;
+
+/// `runs.MAX_NEXT`.
+const MAX_NEXT: usize = 12;
+
+/// What the page takes from the saved log.
+struct Day {
+    done: usize,
+    planned: usize,
+    tomorrow: String,
+    blockers: usize,
+    risks: usize,
+    overdue: Vec<(String, String, String)>,
+}
+
+impl Day {
+    fn read(day: &Value) -> Option<Day> {
+        let text = |row: &Value, key: &str| row[key].as_str().map(str::to_owned);
+        Some(Day {
+            done: day["done"]
+                .as_object()?
+                .values()
+                .filter_map(Value::as_array)
+                .map(Vec::len)
+                .sum(),
+            planned: day["planned"].as_array()?.len(),
+            tomorrow: text(day, "tomorrow")?,
+            blockers: day["blockers"].as_array()?.len(),
+            risks: day["risks"].as_array().map_or(0, Vec::len),
+            overdue: day["details"]["blockers"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .map(|row| {
+                    let title = text(row, "title").unwrap_or_default();
+                    Some((text(row, "task")?, text(row, "due")?, title))
+                })
+                .collect::<Option<_>>()?,
+        })
+    }
+}
+
+pub(super) fn start(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    ready: &Ready,
+    examples: &[(String, String)],
+    no_refresh: bool,
+) -> Option<Outcome> {
+    let root = ready.root.as_path();
+    let store = vault.store();
+    // As the watcher's work turn: its own files and today's results.
+    let extra = |rel: &str| {
+        crate::steps::rust28c::output_terms_file(rel)
+            || served_extra(root, examples, rel)
+            || results_file(rel)
+    };
+    // A project adds stale sources to the page, which stay Python's.
+    if std::fs::symlink_metadata(root.join("work/projects.yaml")).is_ok() {
+        return None;
+    }
+    let terms = ctx.say_terms()?;
+    let cycle = if no_refresh {
+        None
+    } else {
+        // The plan reads a stored pause as the state after this start, so a
+        // paused watcher that the start turns on stays Python's.
+        if ready.watch_plan.is_some() && paused(&store, root)? {
+            return None;
+        }
+        // The watcher checks the kept work records before its turn; this
+        // start does not, so a configured connector would be skipped.
+        if refresh::keeps_work_records(root) {
+            return None;
+        }
+        Some(refresh::plan_work(ctx, &store, vault, &extra)?)
+    };
+    let wall = crate::steps::rust28c::wall_now(ctx)?;
+    if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
+        return None;
+    }
+    let (_, now) = crate::steps::rust16::inbox_now(root)?;
+    inbox::open_items(&store, root, now).ok()?;
+    let stamp = stamp(ready)?;
+
+    let (mut done, watch_at) = opening_steps(ready);
+    if let Some(cycle) = &cycle {
+        let mut item = Item::new(
+            "refresh",
+            "Refreshed your sources",
+            "careerbrew day watch once",
+        );
+        item.evidence = format!("{} new item(s)", cycle.added());
+        done.push(item);
+    }
+    let mut run = Run {
+        at: stamp.at.clone(),
+        id: stamp.id.clone(),
+        headline: String::new(),
+        headline_words: String::new(),
+        counts: Vec::new(),
+        done,
+        blockers: Vec::new(),
+        next: Vec::new(),
+        terms,
+    };
+    let link = match begin(ctx, vault, &store, ready, &mut run, watch_at) {
+        Ok(link) => link,
+        Err(ended) => return ended,
+    };
+    if let Some(plan) = &cycle {
+        if let Err(step) = plan.run(ctx, &store, &extra) {
+            return crash(ctx, step);
+        }
+    }
+    let Some(day) = crate::steps::rust28c::wall_now(ctx)
+        .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra))
+        .and_then(|day| Day::read(&day))
+    else {
+        return crash(ctx, "day-log");
+    };
+    let Ok(items) = inbox::open_items(&store, root, now) else {
+        return crash(ctx, "inbox");
+    };
+    if fill(&mut run, &day, &items).is_none() {
+        return crash(ctx, "report");
+    }
+    let Some(stdout) = stdout_line(&run, &stamp.page_path) else {
+        return crash(ctx, "report");
+    };
+    publish(ctx, ready, &run, &stamp, link, stdout)
+}
+
+/// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.
+fn results_file(rel: &str) -> bool {
+    rel.strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
+}
+
+fn field(item: &Canon, name: &str) -> String {
+    inbox::cstr(item, name).unwrap_or_default().to_owned()
+}
+
+/// `runs.start` after the first steps.
+fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
+    let Day {
+        done,
+        planned,
+        tomorrow,
+        ..
+    } = day;
+    let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
+    log_item.evidence = format!(
+        "{done} done today, {planned} planned for {tomorrow}, {} blocker(s), {} due soon",
+        day.blockers, day.risks
+    );
+    run.done.push(log_item);
+    run.blockers = day
+        .overdue
+        .iter()
+        .map(|(task, due, title)| Item {
+            id: format!("overdue-{task}"),
+            label: format!("Task {task} is overdue"),
+            detail: title.clone(),
+            evidence: String::new(),
+            why: format!("it was due {due} and is still open"),
+            command: format!("careerbrew work done {task} <hours>"),
+        })
+        .collect();
+    let of = |kind: &str| -> Vec<&Canon> {
+        items
+            .iter()
+            .filter(|item| inbox::cstr(item, "type") == Some(kind))
+            .collect()
+    };
+    let (questions, proposals) = (of("question"), of("proposal"));
+    for item in &questions {
+        let (id, kind) = (field(item, "id"), field(item, "kind"));
+        let mut next = Item::new(
+            &id,
+            &format!("Answer question {id} ({kind})"),
+            &format!("careerbrew day answer {id} \"<answer>\""),
+        );
+        next.detail = field(item, "text");
+        run.next.push(next);
+    }
+    for item in &proposals {
+        let (id, kind) = (field(item, "id"), field(item, "kind"));
+        let mut next = if kind == "goal" {
+            Item::new(
+                &id,
+                &format!("Approve or dismiss goal proposal {id} (web app only)"),
+                "careerbrew open --view today",
+            )
+        } else {
+            Item::new(
+                &id,
+                &format!("Accept or dismiss proposal {id} ({kind})"),
+                &format!("careerbrew day accept {id}"),
+            )
+        };
+        let what = Some(field(item, "what")).filter(|w| !w.is_empty());
+        next.detail = [
+            what.unwrap_or_else(|| field(item, "text")),
+            field(item, "why"),
+        ]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+        run.next.push(next);
+    }
+    run.next.push(Item::new(
+        "day-next",
+        "See what to work on right now, and why",
+        "careerbrew day next",
+    ));
+    if run.next.len() > MAX_NEXT {
+        let extra = run.next.len() - MAX_NEXT + 1;
+        run.next.truncate(MAX_NEXT - 1);
+        run.next.push(Item::new(
+            "inbox",
+            &format!("{extra} more in the inbox"),
+            "careerbrew day inbox",
+        ));
+    }
+    run.counts = vec![
+        ("done_today", day.done),
+        ("planned", day.planned),
+        ("overdue", run.blockers.len()),
+        ("proposals", proposals.len()),
+        ("questions", questions.len()),
+        ("stale_sources", 0),
+    ];
+    let head = format!(
+        "for you: {} proposal(s), {} question(s); {done} task(s) done today, {planned} planned for ",
+        proposals.len(),
+        questions.len()
+    );
+    run.headline = format!("{head}{tomorrow}");
+    run.headline_words = format!("{head}{}", super::words(tomorrow)?);
+    Some(())
+}

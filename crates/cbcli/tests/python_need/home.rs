@@ -320,11 +320,17 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
     common::base(cmd, h);
+    // The browser server pins its clock to the minute (#2144).
+    let now = if kind == "seeded" {
+        "2026-10-19T09:00"
+    } else {
+        "2026-12-03T10:00:00"
+    };
     cmd.current_dir(&h.home)
         .env_remove("CAREERBREW_POSTHOG_PERSONAL_KEY")
         .env("GIT_ALLOW_PROTOCOL", "file")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
+        .env("CAREERBREW_NOW", now)
         // Most users are not in UTC. A command that runs in Rust only in UTC
         // still needs Python, on every machine that takes this census.
         .env("TZ", "America/New_York")

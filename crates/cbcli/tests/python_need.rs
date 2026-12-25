@@ -2,6 +2,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "python_need/seeded.rs"]
+mod seeded;
 #[path = "python_need/used.rs"]
 mod used;
 #[path = "python_need/writers.rs"]
@@ -231,10 +233,12 @@ fn turn_off(h: &common::Home) {
 
 fn measure(cases: &Cases) -> String {
     let mut table = HEADER.to_owned();
-    for kind in ["init", "plugin", "tty", "used"] {
-        let h = home::snapshot(kind == "plugin");
-        if kind == "used" {
-            used::fill(&h);
+    for kind in ["init", "plugin", "tty", "used", "seeded"] {
+        let mut h = home::snapshot(kind == "plugin");
+        match kind {
+            "used" => used::fill(&h),
+            "seeded" => seeded::fill(&mut h),
+            _ => {}
         }
         let mut cli = 0;
         let mut usage = Vec::new();
@@ -251,7 +255,11 @@ fn measure(cases: &Cases) -> String {
                 "native-error" => errors.push(name.as_str()),
                 _ => {}
             }
-            cli += row(&mut table, name, kind, reason);
+            let needs = row(&mut table, name, kind, reason);
+            if needs == 1 {
+                println!("{kind} needs Python: {name} {words:?}");
+            }
+            cli += needs;
         }
         let mut web = 0;
         for route in ROUTES {
@@ -488,7 +496,7 @@ fn census() {
     let cases = commands();
     let current = measure(&cases);
     println!(
-        "{} commands in four homes in {:.1}s",
+        "{} commands in five homes in {:.1}s",
         cases.len(),
         start.elapsed().as_secs_f64()
     );

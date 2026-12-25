@@ -84,6 +84,11 @@ fn owner_switch_alone_does_not_authorize_writes() {
     assert!(got.stdout.contains("only you set goals"));
     fs::remove_file(&home.data).unwrap();
     fs::rename(&real, &home.data).unwrap();
+    // The marker alone is not enough: the switch must say 1.
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "0");
+    let got = common::observe_current(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "switch off");
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
     // The marked home takes the edit: the refusals above come from the gate.
     let edited = common::observe_current(&home, args, &Side::Native);
     assert_eq!(edited.code, Some(0));

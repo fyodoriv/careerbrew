@@ -1118,6 +1118,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
           "day/inbox.json 926 16d03f85e7d4e269",
           "day/inbox.lock 0 cbf29ce484222325",
           "day/notifications.json 92 70a524e46bc1d6fa",
@@ -7187,5 +7188,5 @@
       "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

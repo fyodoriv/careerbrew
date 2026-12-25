@@ -348,6 +348,47 @@ fn review_count_uses_reviews_submitted_today() {
     assert_eq!(rows[0]["title"], "Reviewed 1 pull requests");
 }
 
+// A local GitHub keeps each request line and finds nothing.
+#[test]
+fn the_review_query_asks_only_for_pulls_updated_today() {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (sent, got) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            sent.send(first).unwrap();
+            let body = r#"{"total_count": 0, "items": []}"#;
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close";
+            let _ = write!(
+                stream,
+                "{head}\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let h = home("2026-10-16T12:00:00+00:00", true);
+    let connectors = format!(
+        "connectors:\n- kind: github\n  token: env:CB_T\n  user: me\n  api: http://127.0.0.1:{port}\n"
+    );
+    put(&h, "work/connectors.yaml", &connectors);
+    let (code, out) = run_env(&h, &["work", "collect"], &[("CB_T", "x")]);
+    assert_eq!(code, Some(0), "{out}");
+    let asked: Vec<String> = got.try_iter().collect();
+    let review = asked.iter().find(|line| line.contains("reviewed-by"));
+    assert!(
+        review.is_some_and(|line| line.contains("updated%3A%3E%3D2026-10-16")),
+        "{asked:?}"
+    );
+}
+
 #[test]
 fn a_repeated_id_with_a_new_title_replaces_the_stored_row() {
     let old = json!({"id": "github:reviews-2026-10-16", "kind": "github", "title": "Reviewed 1411 pull requests",

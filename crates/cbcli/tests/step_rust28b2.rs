@@ -1441,3 +1441,73 @@ fn work_collect_checks_the_page_store_before_running_a_source() {
         }
     }
 }
+
+const SYNTH_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+);
+const SYNTH_MANIFEST: (&str, &str) = (
+    "plugins/synth/careerbrew-plugin.yaml",
+    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\nprovides:\n  evidence_sources: evidence.yaml\n",
+);
+
+/// #2162: a new row whose `personal` is `0` is not personal. With project
+/// notes on, the run must not stop after the plugin command ran.
+#[test]
+fn work_collect_keeps_a_command_row_with_personal_zero() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-personal-zero",
+        &[
+            COLLECT,
+            PLAIN,
+            NOTES_PROJECT,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/cat rows.jsonl\n",
+            ),
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"title\": \"Synthetic design review\", \"repo\": \"synth/repo\", \"at\": \"2026-11-19T10:00:00+00:00\", \"personal\": 0}\n",
+            ),
+        ],
+    );
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "terminal, personal is 0");
+}
+
+/// #2162: plugin commands run last. A source listed after a command that
+/// hands over does so before the command ran.
+#[test]
+fn work_collect_hands_over_before_any_plugin_command() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-command-last",
+        &[
+            COLLECT,
+            PLAIN,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/cp rows.jsonl ran.txt\n- kind: gh\n  author: synth\n",
+            ),
+            ("plugins/synth/rows.jsonl", "{\"id\": \"a\"}\n"),
+        ],
+    );
+    // A title that is no text is one Python raises on: the port hands over.
+    fake_tools(
+        &mut h,
+        &[(
+            "gh",
+            &gh(
+                r#"[{"number": 1, "title": 7, "url": "u", "createdAt": "2026-11-18T10:00:00Z"}]"#,
+                0,
+            ),
+        )],
+    );
+    assert_refused(&h, &["work", "collect"], "a gh row after a command");
+    assert!(!h.data.join("plugins/synth/ran.txt").exists());
+}
