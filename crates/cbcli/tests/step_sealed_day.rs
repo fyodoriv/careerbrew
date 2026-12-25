@@ -390,7 +390,62 @@ fn never_reads(args: &[&str], row: usize) -> bool {
     }
 }
 
+/// On the day of a clock change these read dates or one instant, not the
+/// work hours: they follow Python there too.
+fn served_on_a_clock_change(args: &[&str]) -> bool {
+    matches!(args[1], "inbox" | "pm-grade" | "send")
+        || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
+}
+
+/// Notes a pair whose native run is served or handed over against the list.
+fn note_pair(h: &mut Home, args: &[&str], served: bool, label: &str, wrong: &mut Vec<String>) {
+    common::restore(h);
+    // Without the aliases the look at the files opens no sealed one, which a
+    // cut file or another key would stop.
+    let aliases = std::mem::take(&mut h.aliases);
+    let got = common::observe_current(h, args, &Side::Native);
+    h.aliases = aliases;
+    let handed_over = got.code == Some(64) || common::named_refusal(&got);
+    if handed_over == served {
+        wrong.push(format!("{label} {args:?}: native exit {:?}", got.code));
+    }
+}
+
+/// Every command in every home, before any comparison: one run names each
+/// pair that started or stopped being served.
+fn assert_served_list() {
+    let mut wrong = Vec::new();
+    for (n, changes) in REFUSED.iter().enumerate() {
+        for (args, file) in commands() {
+            let mut h = home(seeds_day(args, file));
+            for change in *changes {
+                apply(&h, change);
+            }
+            common::native_checkout(&mut h);
+            let label = format!("row {n}");
+            note_pair(&mut h, args, never_reads(args, n), &label, &mut wrong);
+        }
+    }
+    strict("2026-10-25T09:00:00");
+    for (args, _) in commands() {
+        let mut h = home(false);
+        std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
+        apply(&h, &Change::Write(SETTINGS, PARIS));
+        common::native_checkout(&mut h);
+        let served = served_on_a_clock_change(args);
+        note_pair(&mut h, args, served, "clock change", &mut wrong);
+    }
+    std::env::remove_var("CAREERBREW_TEST_ZONE");
+    strict(NOW);
+    assert!(
+        wrong.is_empty(),
+        "served pairs differ from the list:\n{}",
+        wrong.join("\n")
+    );
+}
+
 fn unsupported_homes_are_left_alone() {
+    assert_served_list();
     for (n, changes) in REFUSED.iter().enumerate() {
         for (args, file) in commands() {
             let mut h = home(seeds_day(args, file));
@@ -460,11 +515,7 @@ fn unsupported_homes_are_left_alone() {
             let mut h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            // These read dates or one instant, not the work hours: they follow
-            // Python here too.
-            if matches!(args[1], "inbox" | "pm-grade" | "send")
-                || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
-            {
+            if served_on_a_clock_change(args) {
                 common::native_checkout(&mut h);
                 oracle::assert_same(&h, args, true, now);
             } else {
