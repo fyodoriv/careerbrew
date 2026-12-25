@@ -309,6 +309,50 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n  me: [me@example.invalid]\n- kind: ics\n  path: ~/gone.ics\n";
+const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nEND:VCALENDAR\n";
+
+/// The calendar step adds one result for each ended meeting and logs a
+/// missing file; the next turn finds nothing new.
+#[test]
+fn a_work_turn_with_a_local_calendar_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-calendar",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for (path, text) in [
+        (h.data.join("work/tasks.yaml"), TASKS),
+        (h.data.join("day/calendars.yaml"), CALENDARS),
+        (h.home.join("work.ics"), MEETINGS),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-calendar");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("calendar.error")),
+        "{:?}",
+        first.events
+    );
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-calendar-again");
+}
+
 /// A start turns the watcher on, and its turn serves an active job search.
 #[test]
 fn a_work_turn_with_an_active_job_search_is_like_python() {

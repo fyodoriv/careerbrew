@@ -389,8 +389,10 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || refresh::pivot_results(root, rel)
         || refresh::replan_file(rel)
         || rel == ".settings.yaml.lock"
-        // An active job search: a start and a turn read it only for a
-        // company data change, which checks it first.
+        // An active job search: a start and a turn read it for a company
+        // data change, which checks it first. Python also reads it for a
+        // job-search goal with a switch plan, for a pace warning that
+        // neither run shows.
         || rel == "jobs/search.json"
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
