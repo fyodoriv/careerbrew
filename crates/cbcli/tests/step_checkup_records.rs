@@ -89,7 +89,8 @@ fn stored_projects_and_goals_match_the_python_report() {
             "projects: {sample: {sources: [{kind: memory, ref: 'notes.md '}]}}",
         ),
     ]);
-    compare_live(&h, &["checkup"], true, "the refresh trims this ref");
+    // Project memory sync is on by default, so this source is Python's.
+    assert_refused_unwritten(&h, &["checkup"], "a synced memory source");
     // Encryption on (no `.plaintext`): Python seals the file as it marks it.
     let h = home(&[SETTINGS, ("work/projects.yaml", STALE)]);
     assert_refused_unwritten(&h, &["checkup"], "a plaintext file Python seals");
