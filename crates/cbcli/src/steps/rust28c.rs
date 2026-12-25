@@ -84,6 +84,9 @@ mod shown;
 pub(super) mod daylog;
 #[path = "rust28c_daylog_web.rs"]
 mod daylog_web;
+#[path = "rust28c_inputs.rs"]
+mod inputs;
+
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
 pub use daylog_web::web_daylog;
@@ -199,6 +202,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
+    let planned = (name == "work.focus").then_some(today.as_str());
+    if !inputs::readable(&store, &ctx.root, planned) {
+        return None;
+    }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
     } else {
@@ -310,6 +318,23 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             grade_saved_day(args, ctx, owner, cfg, &terms)
         };
+    }
+    // Python words a day log it cannot read; `send` has its own check.
+    if grading {
+        let log = ctx.root.join(format!("day/log-{day}.md"));
+        store.read_text(&log, None, false).ok()?;
+    }
+    // A level the ladder does not have gives another focus page in Python.
+    if focus {
+        let ladders = crate::steps::rust18::ladders()?;
+        let (ladder, _) = cfg.inputs.promotion_target();
+        let lacking = ladders.get(ladder).is_some_and(|found| {
+            let levels = found.get("levels").and_then(Value::as_array);
+            !levels.is_some_and(|levels| levels.iter().any(|level| *level == cfg.level))
+        });
+        if lacking {
+            return None;
+        }
     }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
