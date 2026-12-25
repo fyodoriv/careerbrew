@@ -270,10 +270,14 @@ pub fn local_events(
     zone: &str,
     day: chrono::NaiveDate,
 ) -> Option<(Vec<calendar::Event>, Vec<String>)> {
+    let rows = configured(store, root)?;
+    if rows.is_empty() {
+        return Some((Vec::new(), Vec::new()));
+    }
     let zone = calendar::zone(zone).ok()?;
     let mut events = Vec::new();
     let mut notes = Vec::new();
-    for row in configured(store, root)? {
+    for row in rows {
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
             return None;
         }
@@ -283,10 +287,20 @@ pub fn local_events(
             Some(Canon::List(rows)) => rows
                 .iter()
                 .map(|row| match row {
-                    Canon::Str(address) => Some(address.clone()),
+                    // Python's `strip` also takes the separators U+001C to U+001F.
+                    Canon::Str(address) => Some(
+                        address
+                            .trim_matches(|c: char| {
+                                c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+                            })
+                            .to_lowercase(),
+                    ),
                     _ => None,
                 })
-                .collect::<Option<_>>()?,
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .filter(|address| !address.is_empty())
+                .collect(),
             Some(_) => return None,
         };
         match std::fs::read_to_string(ics_path(path(&row)?, home)?) {

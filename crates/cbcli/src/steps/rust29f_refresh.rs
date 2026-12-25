@@ -593,6 +593,10 @@ pub(super) fn local_calendar(
     store: &Store<'_>,
     day: chrono::NaiveDate,
 ) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
+    // No calendar needs no home folder and no zone.
+    if !careerbrew_day::meetings::any_configured(store, &ctx.root)? {
+        return Some((Vec::new(), Vec::new()));
+    }
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
     let zone = crate::steps::rust18::zone_file_name(ctx)?;
     careerbrew_day::meetings::local_events(store, &ctx.root, &home, &zone, day)
