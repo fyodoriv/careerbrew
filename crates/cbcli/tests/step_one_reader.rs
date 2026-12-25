@@ -251,8 +251,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust15.rs",
-        [1, 0, 0, 1, 1],
-        "allow the lock path and plugin files when checking the plan home",
+        [2, 0, 0, 2, 2],
+        "name the files a plan home may hold and the files a day command reads",
     ),
     (
         "crates/cbcli/src/steps/rust15_day_end.rs",
