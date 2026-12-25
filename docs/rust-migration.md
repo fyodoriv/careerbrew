@@ -220,6 +220,8 @@ never opens for them (`unread_record` in
 A trace of Python's file reads over the used home shows them, for each goal
 kind, with and without a kept plan.
 Before you add a file there, trace the reads again.
+A file that Python does read is never served when it is broken: `python_reads`
+checks the goal, task, evidence and machine files, and hands over.
 
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.

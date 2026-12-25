@@ -1181,6 +1181,64 @@ fn planner_with_sources(
     )
 }
 
+/// The files Python also reads for a day command. A broken one stops Python,
+/// or makes it answer in another way, so the command is Python's then.
+fn python_reads(root: &Path, files: &[String]) -> Option<()> {
+    super::rust28b::day::machine_ok(root)?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let falsy =
+        |value: &Canon| !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)));
+    for rel in files {
+        let path = root.join(rel);
+        let ok = match rel.as_str() {
+            GOALS => goals_ok(&store.read_yaml(&path, Canon::Null, false).ok()?, &falsy),
+            "work/tasks.yaml" => {
+                let data = store.read_yaml(&path, Canon::Null, false).ok()?;
+                matches!(data, Canon::Map(_)) || falsy(&data)
+            }
+            "work/evidence.jsonl" => store
+                .read_jsonl(&path, false)
+                .ok()?
+                .iter()
+                .all(|row| matches!(row, Canon::Map(_))),
+            _ => true,
+        };
+        if !ok {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// A goal file `goals.load` and its readers accept: a map, or nothing, whose
+/// queue (or the older `upcoming` goal) holds maps with a text date or none.
+/// The check reads the YAML itself: in JSON a date looks like text.
+fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
+    let get = |map: &Canon, name: &str| match map {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(k) if k == name))
+            .map(|(_, value)| value.clone()),
+        _ => None,
+    };
+    let goal_ok = |goal: &Canon| {
+        matches!(goal, Canon::Map(_))
+            && get(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || falsy(&date))
+    };
+    match goals {
+        Canon::Null => true,
+        Canon::Map(_) => match get(goals, "queue") {
+            Some(Canon::List(queue)) => queue.iter().all(goal_ok),
+            None | Some(Canon::Null) => {
+                get(goals, "upcoming").is_none_or(|goal| falsy(&goal) || goal_ok(&goal))
+            }
+            Some(_) => false,
+        },
+        _ => false,
+    }
+}
+
 /// Checks that the data folder holds no career data other than
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
@@ -1208,6 +1266,7 @@ fn home(
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
     walk(root, root, &mut files, skip_plugins)?;
+    python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
     let mut metrics = false;

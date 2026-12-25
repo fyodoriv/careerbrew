@@ -1396,7 +1396,7 @@ pub(crate) fn projects_ok(root: &Path) -> Option<()> {
 
 /// `machine.info()` reads as a mapping (`machine_rule` asks it for the
 /// role). None refuses.
-fn machine_ok(root: &Path) -> Option<()> {
+pub(in crate::steps) fn machine_ok(root: &Path) -> Option<()> {
     if !root.join("machine.yaml").exists() {
         return Some(());
     }
