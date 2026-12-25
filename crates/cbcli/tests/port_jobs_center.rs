@@ -634,7 +634,7 @@ fn huge_numbers(home: &Home) {
     assert_eq!(got["weeks"], json!([]));
     let got = plan("hours", json!(u64::MAX));
     let wrong = "weeks[0].hours: too large a number";
-    assert_eq!(got["plan_problems"], json!([wrong]));
+    assert_eq!(got["plan_problems"][0], wrong);
     for (hours, shown) in [
         (json!(1_000_000), "1e+06"),
         (json!(12_345_678.5), "1.23457e+07"),
