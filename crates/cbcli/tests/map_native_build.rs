@@ -2,7 +2,11 @@
 //! Each case is bash under `set -eux`, so a failed command is the last one in the trace. Use one
 //! command per check, and `[ ... ]` for "not": `set -e` skips `! command` and all but the end of `&&`.
 #![cfg(unix)]
+mod common;
+
+use common::{base, fake_tools, restore, strict, with_env, Setup, BIN};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -284,4 +288,69 @@ fn check_looks_at_every_file_a_crate_embeds() {
         embedded.is_empty(),
         "add to sources= in scripts/build-native.sh: {embedded:?}"
     );
+}
+
+/// The daily refresh (`day start --update-only`) after a pull: the build runs,
+/// a failed one does not stop the later repairs, and only a good one is recent.
+#[test]
+fn the_daily_refresh_builds_again_and_the_later_repairs_still_run() {
+    strict("2026-11-20T09:00:00");
+    for (id, old) in [("map-refresh-pinned", false), ("map-refresh-old", true)] {
+        let mut h = common::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[("settings.yaml", "timezone: Etc/UTC\n"), (".plaintext", "")],
+        });
+        // git: a current checkout on main with nothing to merge.
+        let git = r#"while [ "$1" = -C ]; do shift 2; done
+case "$*" in
+"rev-parse --show-toplevel") echo "$FAKE_TOP" ;;
+"rev-parse --short=12 HEAD") echo 111111111111 ;;
+"symbolic-ref --quiet --short HEAD") echo main ;;
+"rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
+"status --porcelain --untracked-files=no") ;;
+"status --porcelain=v2 --branch --untracked-files=no") printf '# branch.oid 1111111111111111111111111111111111111111\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n' ;;
+"fetch --quiet --no-tags") ;;
+"rev-list --left-right --count HEAD...@{u}") printf '0\t0\n' ;;
+*) exit 1 ;;
+esac"#;
+        // `--check` says the program is old; the build fails only with an old Rust.
+        let outcome = if old {
+            "echo 'this checkout pins Rust 9.9.9, found 1.0.0'; exit 3"
+        } else {
+            "exit 0"
+        };
+        let build = format!(
+            "[ \"$1\" = scripts/build-native.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\n{outcome}"
+        );
+        fake_tools(&mut h, &[("git", git), ("uv", "exit 0"), ("bash", &build)]);
+        let bin = h._dir.path().join("launcher-bin");
+        fs::create_dir_all(&bin).unwrap();
+        let launcher = bin.join("careerbrew");
+        let text = "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n";
+        fs::write(&launcher, text).unwrap();
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        with_env(&mut h, "FAKE_TOP", &common::repo().display().to_string());
+        with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+        restore(&h);
+        let mut command = Command::new(BIN);
+        base(&mut command, &h);
+        command.args(["day", "start", "--update-only", "--json"]);
+        let done = command.output().unwrap();
+        assert!(done.status.success(), "{id}: {done:?}");
+        let report: serde_json::Value = serde_json::from_slice(&done.stdout).unwrap();
+        assert_eq!(report["ok"], true, "{id}: {report}");
+        let repairs = report["repairs"].as_array().unwrap();
+        let checks: Vec<&str> = repairs
+            .iter()
+            .map(|row| row["check"].as_str().unwrap())
+            .collect();
+        let want = ["dependencies", "native program", "web pages", "launcher"];
+        assert_eq!(checks[..4], want, "{id}");
+        assert_eq!(repairs[1]["ok"], !old, "{id}: {report}");
+        let detail = repairs[1]["detail"].as_str().unwrap_or_default();
+        assert_eq!(detail.contains("found 1.0.0"), old, "{id}: {detail}");
+        let recent = h.data.join("work/update-success.json").exists();
+        assert_eq!(recent, !old, "{id}");
+    }
 }

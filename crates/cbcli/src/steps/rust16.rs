@@ -3249,7 +3249,7 @@ fn item_text<'a>(item: &'a Canon, key: &str) -> &'a str {
 /// `handoff.latest_before(day)`: the newest non-empty handoff of an
 /// earlier day. None (refuse) for a file name `date.fromisoformat` could
 /// read another way (or fail on), or a file `handoff_load` refuses.
-fn handoff_latest_before(
+pub(super) fn handoff_latest_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
     today: &str,
@@ -3798,6 +3798,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
+            // No plan reads the saved standup.
+            || rel == "work/standup.json"
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -4066,6 +4068,8 @@ fn has_outlook(ctx: &Ctx) -> bool {
 /// Study blocks can fill today's plan before the owner adds a first task.
 pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
+        // The full planner reads the connector list and checks it (#2165).
+        || ctx.root.join("work/connectors.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
@@ -4098,6 +4102,22 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let today = super::rust18::py_now(ctx)?.date_naive();
+    let command = match super::rust28c::after_work_hours(ctx) {
+        Some(true) => super::rust28c::DayCommand::NextAfterHours,
+        _ => super::rust28c::DayCommand::Next,
+    };
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &today.to_string(), command)? {
+        return Some(stop);
+    }
+    if command == super::rust28c::DayCommand::NextAfterHours
+        && super::rust28c::only_the_hours_line(ctx, &today.to_string())
+    {
+        return Some(out(
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
+                .to_owned(),
+            0,
+        ));
+    }
     if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
         return super::rust28c::task_next(ctx);
     }
@@ -4142,6 +4162,14 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         Some(date) if !date.is_empty() => Some(iso_date(date)?),
         _ => None,
     };
+    let day = match &requested {
+        Some(date) => date.clone(),
+        None => super::rust18::py_now(ctx)?.date_naive().to_string(),
+    };
+    let command = super::rust28c::DayCommand::Plan;
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+        return Some(stop);
+    }
     if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,

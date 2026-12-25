@@ -63,6 +63,38 @@
       },
       "start": "1b6683fcce96ed3260cb83b40a95ef031d2d97f5f93f37d1a571edfcb4d24f03"
     },
+    "damaged/cut-log": {
+      "answer": true,
+      "start": "52a2c24bea7decb00b1b7532340c9bc689baecf7930d69157d354619d6c04cd1"
+    },
+    "damaged/cut-manifest": {
+      "answer": true,
+      "start": "28c8bea82c694d103b4d7cf7be7388330a876ea7328ec3ed1e038d1bd2791af5"
+    },
+    "damaged/list-model": {
+      "answer": true,
+      "start": "110e991abe6935f8360ad0c90602fcf9ab600ec2280ca27aa654740276bc757a"
+    },
+    "damaged/list-settings": {
+      "answer": true,
+      "start": "183976fce7d1c6fceeea5b2553e3ebcb1553a0770cbb6684ecc0f26d1e745387"
+    },
+    "damaged/list-team": {
+      "answer": true,
+      "start": "dbcbd3e6adf8fb12c7a116e471bd54182afaafa9d58770b61a6075d6a130b933"
+    },
+    "damaged/number-concepts": {
+      "answer": true,
+      "start": "771d1ecc0c41c68145c09d0298793df0e3e8f904c568a42869b2f15121dce0f9"
+    },
+    "damaged/number-settings": {
+      "answer": true,
+      "start": "5a57ba91a7c02f43887d1ee502276511ddebe6b13548c43b7cc02886a419adc1"
+    },
+    "damaged/text-concepts": {
+      "answer": true,
+      "start": "5f0e6d7961567cbede6a7faa77c7d9edef4b6fc5ddd8d79014163ec469d2500f"
+    },
     "learn_concepts_check_matches_python#1": {
       "args": [
         "learn",
@@ -4142,5 +4174,5 @@
       "start": "59d47751115a7c74a056f6192f141fe64c23e7506bc05b038075c51b5e0fc42c"
     }
   },
-  "revision": "614c32cf6b710fb9f82a57d45dbce858ee287fd7"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

@@ -98,8 +98,7 @@ fn connect_with_references_and_enterprise_guidance_matches_python() {
         "missing device client ID",
     );
     let args = ["connect", "outlook", "--client-id", "demo-client"];
-    assert_refused_unwritten(&h, &args, "device sign-in from a pipe");
-    let (want, _) = compare_live(&h, &args, false, "device sign-in from a pipe");
+    let (want, _) = compare_live(&h, &args, true, "device sign-in from a pipe");
     assert_eq!(want.code, Some(3));
 }
 

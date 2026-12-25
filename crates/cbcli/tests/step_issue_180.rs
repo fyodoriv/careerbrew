@@ -96,6 +96,42 @@ fn adding_a_teammate_re_reads_the_kept_events() {
 }
 
 #[test]
+fn removing_a_teammate_turns_the_kept_event_back_to_noise() {
+    let h = home(
+        "remove-180",
+        &[
+            PLAIN,
+            NOISE,
+            (
+                "work/team.yaml",
+                "team:\n  - {name: Ana Ruiz, chat: U0ANA}\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"slack:C1:1","source":"slack","kind":"message","at":"2026-10-21T14:00:00Z","title":"plan","actor":"other","actor_id":"U0ANA","to_me":false,"channel":"","from":"","status":"","importance":"","url":"","thread":"","tags":[],"project":"","triage":"fyi","rule":"teammate","team":["Ana Ruiz"]}"#,
+                    "\n",
+                ),
+            ),
+            (
+                "work/feed/originals.jsonl",
+                concat!(
+                    r#"{"id":"slack:C1:1","at":"2026-10-21T14:00:00Z","text":"the plan is in the doc"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    );
+    let args = ["work", "team", "remove", "ana ruiz"];
+    assert_same(&h, &args, true, "remove a teammate with kept events");
+    let made = observe(&h, &args, &Side::Native);
+    assert_eq!(made.code, Some(0), "{}", made.stdout);
+    let text = std::fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(row["triage"], "noise", "{row}");
+}
+
+#[test]
 fn an_agent_sees_no_teammate_names_or_links() {
     let h = home(
         "agent-180",
@@ -128,4 +164,36 @@ fn an_agent_sees_no_teammate_names_or_links() {
     }
     // Noise and personal events need no research.
     assert!(seen.contains("1 link(s) not researched yet"), "{seen}");
+}
+
+#[test]
+fn research_survives_a_retriage() {
+    let h = home(
+        "research-180",
+        &[
+            PLAIN,
+            NOISE,
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"slack:C1:1","source":"slack","kind":"message","at":"2026-10-21T14:00:00Z","title":"spec","actor":"other","actor_id":"U0ANA","to_me":false,"channel":"","from":"","status":"","importance":"","url":"","thread":"","tags":[],"project":"","triage":"fyi","rule":"","team":[],"links":["https://example.com/a"],"research":[{"url":"https://example.com/a","opened":true,"summary":"Kept"}]}"#,
+                    "\n",
+                ),
+            ),
+            (
+                "work/feed/originals.jsonl",
+                concat!(
+                    r#"{"id":"slack:C1:1","at":"2026-10-21T14:00:00Z","text":"see https://example.com/a"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    );
+    let args = ["work", "feed", "retriage"];
+    assert_same(&h, &args, true, "retriage researched events");
+    let made = observe(&h, &args, &Side::Native);
+    assert_eq!(made.code, Some(0), "{}", made.stdout);
+    let text = std::fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(row["research"][0]["summary"], "Kept", "{row}");
 }
