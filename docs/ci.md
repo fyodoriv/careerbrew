@@ -39,15 +39,13 @@ at once for the whole account (GitHub Support, 2026-12-16; [job concurrency
 limits](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)).
 agentbrew, dotfiles and careerbrew share them, and the owner pays for no
 larger runners (issue #1030). So every workflow with a macOS job
-(`macos-nightly.yml`, `noise-floor.yml`, `migration-measure.yml`) follows
+(`macos-nightly.yml`) follows
 three rules:
 
 - A newer run of the same ref cancels the older one: the concurrency group is
   keyed by `github.ref` with `cancel-in-progress: true`. A release job never
   cancels halfway: `release-on-need.yml` queues (`cancel-in-progress: false`).
 - One run takes at most 2 of the 5 slots: the matrix sets `max-parallel: 2`.
-  `migration-measure.yml` sets 2 only when its `macos` input is on, so a
-  Linux-only run keeps its full width.
 - A scheduled macOS run starts in the repo's own UTC hour at an odd minute:
   agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
 
@@ -845,11 +843,9 @@ Keep every rule when you change a workflow.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
 - Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
-- Never upload logs or traces. Only two manual jobs may upload artifacts.
-  `migration-measure.yml` uploads four content-free records per step.
+- Never upload logs or traces. Only one manual job may upload artifacts.
   The [step recorder](#record-step-answers-on-linux) in `ci.yml` uploads
-  changed synthetic answers only. `xtask/tests/migration_records.rs`
-  checks both limits.
+  changed synthetic answers only.
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
@@ -988,11 +984,6 @@ that a developer Mac used to draw was removed on 2026-12-02 (issue #494).
   actual, expected and diff picture (base64, with a SHA-256) and its page
   text (`error-context.md`) in the log, as `visual-failure-begin` blocks.
   No artifact, no trace. Decode a block with `base64 --decode`.
-- **Noise floor of a migration step**: the manual workflow
-  [`noise-floor.yml`](../.github/workflows/noise-floor.yml) baselines one
-  step twice on each hosted OS and prints the proposed floors and the paired
-  A/A ratio of the two baselines to the log:
-  `gh workflow run noise-floor.yml -f step=rust-03`.
 - **What drew the pictures** (the `visual-environment` lines of run
   43605737771, 2026-11-14): image `ubuntu24 20261111.127.1`, Playwright
   1.59.1, Liberation Sans (font version 137625) for text, DejaVu Sans Mono
@@ -1023,76 +1014,6 @@ Browser execution and picture approval still use the existing workflows.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-stories.py`. This component leaves dispatch unchanged.
-Resource measurements wait for the hosted migration batch.
-
-## Batched migration measurement
-
-The owner decided on 2026-11-27 that the 30-run `baseline` and the paired
-`measure` of a Rust migration step no longer block its merge
-([`docs/rust-migration.md`](rust-migration.md), "Measurement protocol for
-every step"). The manual workflow
-[`migration-measure.yml`](../.github/workflows/migration-measure.yml) runs
-them for many steps at once.
-
-- **Start a run**: `gh workflow run migration-measure.yml --ref <branch> -f steps="rust-14 rust-15"`.
-  Inputs: `steps` (empty means every step with a registered candidate in
-  `xtask/src/measure.rs`), `pairs` (default 30; fewer adds the test-only
-  `--test-allow-few-pairs` flag) and `macos` (default off; on adds a
-  `macos-15` job per step).
-- **What a job does**: one job per step and OS. It builds xtask and every bin
-  of the package that holds the step's candidate (some verifies need a helper
-  next to it, such as rust-22's `exercise-fixture-runner`). For rust-25 it
-  also builds `careerbrew-native` for the Actions cases. The job uses the
-  profile named in the candidate's registry path, then runs
-  `scripts/migration-records.sh run`: `baseline`, `verify`, `measure --pairs N`
-  and `decide`, each into a new file under the runner's temp folder, in fresh
-  synthetic homes. A failed verify, a missing record, or a baseline or measure that exits
-  nonzero (even when it wrote its record) fails the job; a
-  `keep-python` verdict does not. The step sets `pipefail`, because it pipes
-  the script into `tee` and would otherwise pass with records missing (run
-  46069607808 did for rust-22).
-- **The records**: each job uploads `baseline.json`, `verify.json`,
-  `measure.json` and `decide.json` as the artifact `migration-<step>` (on macOS
-  `migration-<step>-macos-15`), kept 30 days. They are content-free.
-- **Fetch them**: `scripts/migration-records.sh fetch <run-id>` checks that the
-  run is a `workflow_dispatch` run of this workflow in this repository,
-  downloads each artifact into `.metrics/migration/<step>/` (macOS:
-  `.metrics/migration/<step>/macos-15/`), refuses any other file or a record of
-  another step, and prints one line per step:
-  `rust-14 verify=pass decide=keep-python reasons=...`.
-- **The step list** comes from the registry at run time
-  (`scripts/migration-records.sh steps`), so a new step joins with no workflow
-  edit. `xtask/tests/migration_records.rs` checks that the list equals the
-  steps with a candidate in `xtask/src/baseline.rs`.
-
-### rust-25 action measurement (#1073)
-
-- **Hypothesis:** Building the native CLI next to the web component lets the
-  four native Actions cases run on a clean migration runner. Both record
-  runners should request the same build before verification.
-- **Measurement:** Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records`
-  and the hosted rust-25 batch with 30 pairs.
-- **Success:** 242/242 HTTP cases agree, the shell and Rust runners request
-  one CLI build for rust-25 and zero for other steps, and CPU-time p95 and
-  peak RSS stay at most 1.10 times the baseline.
-- **Pivot:** Check the build and fixture boundary for one differing case,
-  one unrelated CLI build or either resource ratio above 1.10.
-- **Anchor:** The branch and unchanged-main batches both reported 238/242
-  matching cases. The component parity test builds both executables.
-
-### Native migration records (#303)
-
-From the repository root, `cargo xtask migration records steps` lists registered candidates. Use `matrix "rust-14 rust-15" false` after `records` for a Linux job matrix. The runner command `run <step> <pairs> <absolute-new-directory>` still needs the Python reference.
-
-Use `fetch <run-id>` for a manual measurement run from this repository or `fetch --dir <folder>` for downloaded artifacts. It checks artifact names, file types, schemas and step ids before replacing that artifact’s records in `.metrics/migration/`. A partial artifact removes stale records for its own step and platform.
-
-- **Hypothesis**: Rust can select the same jobs, keep failures visible and import only validated measurement records. The metric is agreement with the current scripts.
-- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test migration_records` on the current registry, disposable output directories, synthetic artifacts and stubbed GitHub and Cargo processes checking command order, summaries and rejection behavior.
-- **Success**: 100% agreement and 0 lost negative controls.
-- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and its Python tests at that revision. The Rust tests exercise both runners. Workflow dispatch stays unchanged.
 Resource measurements wait for the hosted migration batch.
 
 ## Read a failed run
