@@ -371,12 +371,13 @@ fn commands() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
     CASES.iter().copied().chain([run])
 }
 
-/// The `REFUSED` rows a command serves, because it does not read what the row
-/// changes: there it must match Python.
+/// The `REFUSED` rows a command serves, because what the row changes does not
+/// change its answer: there it must match Python.
 fn never_reads(args: &[&str], row: usize) -> bool {
     match args[1] {
-        // Calendars, mail, the level, the backup folders, the zone, the day file.
-        "inbox" => matches!(row, 0 | 1 | 4 | 5 | 6 | 8),
+        // Calendars, mail, a source that holds no tickets, the level, the backup
+        // folders, the zone, the day file.
+        "inbox" => matches!(row, 0 | 1 | 2 | 4 | 5 | 6 | 8),
         // The backup folders and the zone.
         "pm-grade" | "send" => matches!(row, 5 | 6),
         _ => false,
