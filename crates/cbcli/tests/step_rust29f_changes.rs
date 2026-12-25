@@ -177,7 +177,7 @@ fn turn_files(h: &Home) -> Vec<String> {
         *line = format!("day/watch.json {state}");
     }
     // The weekly numbers file, outside the data folder: its whole text, but
-    // for the version of the side that wrote it.
+    // for the version of the side that wrote it and the measured CPU time.
     for entry in std::fs::read_dir(h.home.join("weekly"))
         .into_iter()
         .flatten()
@@ -188,6 +188,11 @@ fn turn_files(h: &Home) -> Vec<String> {
         if let Some(at) = text.find("\"version\": \"") {
             let start = at + "\"version\": \"".len();
             let end = start + text[start..].find('"').unwrap();
+            text.replace_range(start..end, "*");
+        }
+        if let Some(at) = text.find("\"watcher_cpu_p95_ms\": ") {
+            let start = at + "\"watcher_cpu_p95_ms\": ".len();
+            let end = start + text[start..].find([',', '\n']).unwrap();
             text.replace_range(start..end, "*");
         }
         files.push(format!("weekly/{name} {text}"));
@@ -496,6 +501,8 @@ fn a_work_turn_writes_the_weekly_numbers_like_python() {
     assert!(file.is_file());
     // The next turn rebuilds again and leaves the week's file alone.
     std::fs::write(&file, "kept\n").unwrap();
+    // It holds the measured CPU time, and a turn that owes no file leaves it.
+    std::fs::remove_file(h.data.join("review.jsonl")).unwrap();
     let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
     edit_state(&h, |state| {
         for name in ["code_stamp", "pid", "started_at"] {
