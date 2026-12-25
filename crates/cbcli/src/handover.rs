@@ -13,7 +13,10 @@ pub(crate) fn refuse(name: &str, reason: &'static str) -> Outcome {
         debug_assert!(HANDOVER_REASONS.contains(&reason));
         reason.into()
     } else {
-        format!("native: unsupported {name}\n")
+        format!(
+            "{}native: unsupported {name}\n",
+            careerbrew_web::refusal::lines(name, reason)
+        )
     };
     Outcome {
         stdout: String::new(),

@@ -13,6 +13,8 @@ mod day_home;
 mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
+#[path = "python_need/used.rs"]
+mod used;
 use oracle::{assert_same, prepare_setup};
 
 use common::*;
@@ -35,6 +37,122 @@ fn run_home(id: &'static str, files: Files) -> Home {
     });
     day_home::day_tools(&mut h);
     h
+}
+
+/// The used home (`python_need/used.rs`) with the same fake tools.
+fn used_home(id: &'static str) -> Home {
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&h);
+    day_home::day_tools(&mut h);
+    h
+}
+
+/// A home in daily use (#1995): the start and the run read the records of
+/// other features, count the session crons and name the job search.
+#[test]
+fn day_start_and_run_serve_the_used_home() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used");
+    for args in [
+        &["day", "start"][..],
+        &["day", "start", "--json"],
+        &["day", "run"],
+        &["day", "run", "--json"],
+    ] {
+        assert_same(&h, args, true, "used");
+    }
+}
+
+/// Writes one more file into a used home and keeps it in the snapshot.
+fn put(h: &Home, rel: &str, text: &str) {
+    restore(h);
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .write_text(&h.data.join(rel), text)
+        .unwrap();
+    seed::snapshot(h);
+}
+
+/// With no search start set, a goal ahead or undated names the job search.
+#[test]
+fn day_start_finds_the_job_search_through_goals() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used-goals");
+    put(
+        &h,
+        "jobs/search.json",
+        r#"{"cap_hours_week": 8.0, "hours_per_week": 6.0}"#,
+    );
+    for args in [&["day", "start", "--json"][..], &["day", "run", "--json"]] {
+        assert_same(&h, args, true, "goals");
+    }
+}
+
+/// The project names of a home, in the order of the file.
+fn project_names(h: &Home) -> Vec<String> {
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let text = careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .read_text(&h.data.join("work/projects.yaml"), None, false)
+        .unwrap()
+        .unwrap();
+    text.lines()
+        .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The start records the promises of yesterday's sent update. The projects
+/// keep their order, so the inbox after it asks the same questions.
+#[test]
+fn day_start_reads_the_sent_update_of_the_day_before() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used-sent");
+    put(
+        &h,
+        "day/pm-sent-2026-12-02.md",
+        "Tomorrow:\n- I will send the sample report.\n",
+    );
+    let before = project_names(&h);
+    assert_same(&h, &["day", "start"], true, "sent");
+    restore(&h);
+    let done = observe(&h, &["day", "start"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    let after = project_names(&h);
+    assert!(after.len() > before.len(), "{after:?}");
+    assert_eq!(after[..before.len()], before[..]);
+}
+
+/// An active goal hook beside a running session cron is a failed check.
+#[test]
+fn day_start_counts_the_cron_beside_an_active_goal_hook() {
+    strict("2026-12-03T10:00:00");
+    let mut h = used_home("rust29o-used-cron");
+    with_env(&mut h, "CAREERBREW_GOAL_ACTIVE", "1");
+    for args in [&["day", "start", "--json"][..], &["day", "run", "--json"]] {
+        assert_same(&h, args, true, "cron");
+    }
+}
+
+/// Python reads more date forms than `YYYY-MM-DD` as a search start, so
+/// `day run --json` leaves them to it.
+#[test]
+fn day_run_hands_over_an_odd_search_start() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used-search");
+    restore(&h);
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .write_text(
+            &h.data.join("jobs/search.json"),
+            r#"{"started": "20261201"}"#,
+        )
+        .unwrap();
+    seed::snapshot(&h);
+    assert_refused(&h, &["day", "run", "--json"], "odd search start");
 }
 
 /// Runs setup commands once each and keeps the result as the state every

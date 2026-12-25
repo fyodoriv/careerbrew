@@ -176,6 +176,47 @@ fn turn_files(h: &Home) -> Vec<String> {
         }
         *line = format!("day/watch.json {state}");
     }
+    // The weekly numbers file, outside the data folder: its whole text, but
+    // for the version of the side that wrote it and the measured CPU time.
+    for entry in std::fs::read_dir(h.home.join("weekly"))
+        .into_iter()
+        .flatten()
+    {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        if let Some(at) = text.find("\"version\": \"") {
+            let start = at + "\"version\": \"".len();
+            let end = start + text[start..].find('"').unwrap();
+            text.replace_range(start..end, "*");
+        }
+        if let Some(at) = text.find("\"watcher_cpu_p95_ms\": ") {
+            let start = at + "\"watcher_cpu_p95_ms\": ".len();
+            let end = start + text[start..].find([',', '\n']).unwrap();
+            text.replace_range(start..end, "*");
+        }
+        files.push(format!("weekly/{name} {text}"));
+    }
+    // A review row holds the watcher's measured CPU time: compare the rows
+    // themselves, without that value.
+    for line in &mut files {
+        if !line.starts_with("review.jsonl ") {
+            continue;
+        }
+        let rows: Vec<serde_json::Value> = std::fs::read_to_string(h.data.join("review.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|row| {
+                let mut row: serde_json::Value = serde_json::from_str(row).unwrap();
+                let cpu = &mut row["values"]["watcher_cpu_ms"];
+                if !cpu.is_null() {
+                    *cpu = "*".into();
+                }
+                row
+            })
+            .collect();
+        *line = format!("review.jsonl {}", serde_json::Value::from(rows));
+    }
     files
 }
 
@@ -263,6 +304,315 @@ fn a_work_turn_notes_a_company_change_like_python() {
         age_cursors(&h);
         same_turn(&h, &format!("{id}-again"));
     }
+}
+
+const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
+echo "$*" >>"$CAREER_OPS_ROOT/asked"
+echo 'scanning'
+echo '{"version":"careerops.scan.receipt@1","scanned":3,"found":5,"filtered":2,"duplicates":1,"added":2,"errors":[],"failed_boards":["x"]}'"#;
+
+/// A watcher turn with the daily job scan on runs the scan once a day and
+/// records its counts, or why it has none.
+#[test]
+fn a_work_turn_runs_the_daily_scan_like_python() {
+    strict(NOW);
+    for (id, npm, installed) in [
+        ("rust29f-scan-ok", RECEIPT, true),
+        ("rust29f-scan-silent", "echo nope; exit 3", true),
+        ("rust29f-scan-missing", RECEIPT, false),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        fake_tools(&mut h, &[("npm", npm)]);
+        let checkout = h.home.join("career-ops");
+        std::fs::create_dir_all(&checkout).unwrap();
+        if installed {
+            std::fs::write(checkout.join("package.json"), "{}\n").unwrap();
+        }
+        with_env(
+            &mut h,
+            "CAREERBREW_CAREER_OPS_DIR",
+            checkout.to_str().unwrap(),
+        );
+        std::fs::create_dir_all(h.data.join("work")).unwrap();
+        std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+        let settings = h.data.join("settings.yaml");
+        let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+        text.push_str("jobs_scan_daily: true\n");
+        std::fs::write(settings, text).unwrap();
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+        let first = one_turn(&h, &Side::Native);
+        assert!(
+            first.events.iter().any(|e| e.contains("jobs.scan.daily")),
+            "{id}: {:?}",
+            first.events
+        );
+        // The second turn of the day has its run already.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+        age_cursors(&h);
+        same_turn(&h, &format!("{id}-again"));
+    }
+}
+
+const EVIDENCE: &str = "{\"at\": \"2026-11-27T08:20:00-05:00\", \"id\": \"note:kept\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [\"delivery\"], \"title\": \"Shipped a sample change\"}\n";
+const EVENTS: &str = "{\"at\": \"2026-11-30T08:00:00Z\", \"evidence\": false, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\", \"to_me\": true, \"triage\": \"act\", \"url\": \"https://example.invalid/pr/1\"}\n";
+const NOTIFICATIONS: &str = "{\"items\": [{\"id\": \"n-1\", \"key\": \"feed:e1\", \"kind\": \"ask\", \"source\": \"chat\", \"headline\": \"Synthetic ask\", \"why\": \"sample\", \"next\": \"Reply\", \"status\": \"new\", \"priority\": 3, \"count\": 1}]}\n";
+
+/// The records a home in daily use keeps beside its tasks.
+const KEPT: &[(&str, &str)] = &[
+    ("work/evidence.jsonl", EVIDENCE),
+    ("work/feed/events.jsonl", EVENTS),
+    (
+        "work/feed-rules.yaml",
+        "rules:\n- name: mine\n  when: {kind: review}\n  triage: fyi\n",
+    ),
+    ("work/connectors.yaml", "connectors: []\n"),
+    ("day/notifications.json", NOTIFICATIONS),
+];
+
+fn plant(h: &Home, files: &[(&str, &str)]) {
+    for (rel, text) in files {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+/// A marked event whose evidence row is kept in the form Python writes, and
+/// an event the agent reviewed.
+const MARKED: &[(&str, &str)] = &[
+    (
+        "work/evidence.jsonl",
+        "{\"at\": \"2026-11-27T08:20:00-05:00\", \"feed_source\": \"github\", \"id\": \"e2\", \"kind\": \"feed\", \"origin\": \"user\", \"tags\": [], \"title\": \"Resolved a sample page\"}\n",
+    ),
+    (
+        "work/feed/events.jsonl",
+        "{\"agent_analysis\": {\"needs_user\": false, \"project\": \"\", \"summary\": \"Sample review\"}, \"at\": \"2026-11-27T08:20:00Z\", \"evidence\": true, \"id\": \"e2\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Resolved a sample page\", \"triage\": \"fyi\"}\n",
+    ),
+];
+
+/// A work turn beside kept evidence, feed events, rules and notices.
+#[test]
+fn a_work_turn_reads_kept_records_like_python() {
+    strict(NOW);
+    for (id, kept) in [
+        ("rust29f-kept-all", KEPT),
+        ("rust29f-kept-evidence", &KEPT[..1]),
+        ("rust29f-kept-events", &KEPT[1..3]),
+        ("rust29f-kept-marked", MARKED),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(&h, &[("work/tasks.yaml", TASKS)]);
+        plant(&h, kept);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// An agent's proposed task, which the inbox offers as a plan proposal.
+fn proposed(title: &str) -> String {
+    format!("{TASKS}- id: t2\n  title: {title}\n  status: proposed\n  why: A sample reason\n  source: agent\n")
+}
+
+/// `_merge` hides or marks a proposal that is done elsewhere, and asks no
+/// impact question that a noted result answers.
+#[test]
+fn a_work_turn_checks_what_is_done_elsewhere_like_python() {
+    strict(NOW);
+    let merged = "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"m1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"status\": \"merged\", \"title\": \"sample/demo#1\", \"url\": \"https://example.invalid/pr/1\"}\n";
+    let reviewed = "{\"actor\": \"me\", \"at\": \"2026-11-30T08:00:00Z\", \"id\": \"r1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"sample/demo#1\", \"url\": \"not a web address\"}\n";
+    let closed = "{\"at\": \"2026-11-27T08:20:00-05:00\", \"id\": \"pr:sample/demo#1\", \"kind\": \"pr\", \"origin\": \"user\", \"state\": \"merged\", \"tags\": [], \"title\": \"A sample change\"}\n";
+    let noted = "{\"at\": \"2026-11-27T08:20:00-05:00\", \"id\": \"note:impact\", \"impact\": \"half the time\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"Ship the parser cleanup\"}\n";
+    let results = "day/2026-11-30.jsonl";
+    for (id, title, rel, text, shows, hides) in [
+        (
+            "rust29f-done-feed",
+            "Merge sample/demo#1",
+            "work/feed/events.jsonl",
+            merged,
+            "\"expired\"",
+            "maybe_done",
+        ),
+        (
+            "rust29f-done-review",
+            "Review sample/demo#1",
+            "work/feed/events.jsonl",
+            reviewed,
+            "maybe_done",
+            "\"expired\"",
+        ),
+        (
+            "rust29f-done-evidence",
+            "Merge sample/demo#1",
+            "work/evidence.jsonl",
+            closed,
+            "\"expired\"",
+            "maybe_done",
+        ),
+        (
+            "rust29f-done-noted",
+            "Merge sample/demo#1",
+            "work/evidence.jsonl",
+            noted,
+            "agent-task-",
+            "impact-",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let tasks = proposed(title);
+        plant(&h, &[("work/tasks.yaml", tasks.as_str()), (rel, text)]);
+        if id == "rust29f-done-noted" {
+            plant(&h, &[(results, SHIPPED)]);
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        // A turn rebuilds the inbox when today's log is missing. This goes
+        // before `age_cursors`, which keeps the home each turn starts from.
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+        assert!(inbox.contains(shows), "{id}: {inbox}");
+        assert!(!inbox.contains(hides), "{id}: {inbox}");
+    }
+}
+
+/// An edited settings file is normal use: a missing key reads as its
+/// default, and a key no turn reads changes nothing.
+#[test]
+fn a_work_turn_reads_edited_settings_like_python() {
+    strict(NOW);
+    for (id, settings) in [
+        ("rust29f-settings-empty", "{}\n"),
+        ("rust29f-settings-zone", "timezone: Europe/Berlin\n"),
+        (
+            "rust29f-settings-unread",
+            "work_start: '08:00'\nweb_cache_seconds: 5\nindie_roots: ~/apps\nstt_model: base\nfirst_run_checklist: false\ntelemetry_consent: 'no'\n",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(
+            &h,
+            &[("work/tasks.yaml", TASKS), ("settings.yaml", settings)],
+        );
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// The text `watch._daily_scan` notifies for 0, 1 and 2 new postings. The
+/// pop-up is macOS only, so the native text is compared with these answers in
+/// the unit test beside `scan_notice`.
+#[test]
+fn the_scan_notice_is_recorded() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-scan-notice",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for n in [0, 1, 2] {
+        let said = oracle::answer(&format!("scan-notice/{n}"), serde_json::json!(n), || {
+            let code = format!(
+                "from careerbrew.day import watch\nfrom careerbrew.jobs import career_ops\ncareer_ops.daily_scan = lambda: {{'added': {n}}}\nwatch.notify = lambda text: print(text, end='')\nwatch._daily_scan()"
+            );
+            let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+            cmd.args(["-c", &code]);
+            base(&mut cmd, &h);
+            let output = cmd.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            serde_json::json!(String::from_utf8(output.stdout).unwrap())
+        });
+        let text = said.as_str().unwrap();
+        assert_eq!(text.is_empty(), n == 0, "{n}: {text}");
+    }
+}
+
+/// With `metrics_share` on, a rebuild writes the week's numbers once.
+#[test]
+fn a_work_turn_writes_the_weekly_numbers_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-weekly",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    // A kept machine id, so both sides write the same one.
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "metrics-share.json",
+                "{\"machine_id\": \"0123456789abcdef\"}",
+            ),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    // No log for today, so the turn rebuilds.
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-weekly");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("metrics.weekly")),
+        "{:?}",
+        turn.events
+    );
+    let file = out.join("weekly-2026-W49.json");
+    assert!(file.is_file());
+    // The next turn rebuilds again and leaves the week's file alone.
+    std::fs::write(&file, "kept\n").unwrap();
+    // It holds the measured CPU time, and a turn that owes no file leaves it.
+    std::fs::remove_file(h.data.join("review.jsonl")).unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    let _ = std::fs::remove_file(h.data.join("day/watch.loop.lock"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-weekly-again");
 }
 
 /// A changed ladder re-plans: that start is still Python's.

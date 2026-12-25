@@ -310,6 +310,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
@@ -388,6 +389,7 @@ __pycache__/
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
 !/crates/cbcli/tests/python_need/home.rs
+!/crates/cbcli/tests/python_need/seeded.rs
 !/crates/cbcli/tests/python_need/writers.rs
 !/crates/cbcli/tests/python_need/used-files.txt
 !/crates/cbcli/tests/python_need/used.json

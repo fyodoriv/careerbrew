@@ -434,7 +434,8 @@ fn digits(text: &str, lo: u32, hi: u32) -> bool {
 }
 
 /// A `CAREERBREW_NOW` that `datetime.fromisoformat` reads for sure:
-/// `YYYY-MM-DDTHH:MM[:SS][+HH:MM]` (days up to 28, so every month has it).
+/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` (days up to 28, so every month has it). The
+/// shared clock has added the seconds to a pin to the minute.
 fn simple_now(text: &str) -> bool {
     if !text.is_ascii() {
         return false;
@@ -454,7 +455,7 @@ fn simple_now(text: &str) -> bool {
     let b = stamp.as_bytes();
     let long = b.len() == 19 && b[16] == b':' && digits(&stamp[17..19], 0, 59);
     zone_ok
-        && (b.len() == 16 || long)
+        && long
         && b[4] == b'-'
         && b[7] == b'-'
         && b[10] == b'T'
@@ -964,6 +965,10 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 UPDATE_KINDS.join(", ")
             ),
         );
+    }
+    // Python refuses a second line with its own sentence.
+    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+        return writer_early_error(ctx, "an update is one line of at most 200 characters");
     }
     let value = match label(text, "an update", 200)? {
         Err(message) => return writer_early_error(ctx, &message),
@@ -4456,20 +4461,14 @@ fn pinned_utc(settings: &Pairs) -> Option<i64> {
     if !simple_now(&pinned) {
         return None;
     }
-    let long = if pinned.len() == 16 || pinned.len() == 22 {
-        let (head, zone) = pinned.split_at(16);
-        format!("{head}:00{zone}")
-    } else {
-        pinned.clone()
-    };
-    if long.len() == 25 {
-        return Some(local_secs(&long[..19])? - offset_secs(&long[19..])?);
+    if pinned.len() == 25 {
+        return Some(local_secs(&pinned[..19])? - offset_secs(&pinned[19..])?);
     }
     match get(settings, "timezone") {
         Some(Canon::Str(zone)) if zone == "UTC" || zone == "Etc/UTC" => {}
         _ => return None,
     }
-    local_secs(&long)
+    local_secs(&pinned)
 }
 
 /// Days since 1970-01-01 of a valid proleptic Gregorian day.
@@ -7239,16 +7238,22 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
 }
 
 fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
-    let settings = editable_settings(&ctx.root, store)?;
     let value = Some(Canon::Str(answer.into()));
     let after = || emit(ctx, "config.set", &[("status", "ok")]);
     let open = answer == "yes";
-    match super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)? {
-        Ok(()) => Some(()),
-        // A no is saved, and nothing is sent without a yes.
-        Err(careerbrew_web::consent::Failed::After) if answer == "no" => Some(()),
-        Err(_) => None,
-    }
+    let saved = editable_settings(&ctx.root, store).and_then(|settings| {
+        super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)
+    });
+    // The question fails no command, but a failed save names the file. A
+    // settings file that cannot be read gives no `saved` at all.
+    let text = match saved {
+        Some(Ok(())) => return Some(()),
+        Some(Err(failed)) => failed.text(),
+        None => None,
+    };
+    let text = text.as_deref().unwrap_or(super::rust05::SETTING_RETRY);
+    eprintln!("error: {text}");
+    None
 }
 
 /// `set_consent("yes")`: the refusal of a destination, else the answer, the

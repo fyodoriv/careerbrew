@@ -283,7 +283,7 @@ fn argv_outside_the_pilot_exits_64() {
         let result = native(home.path(), args);
         assert_eq!(result.status.code(), Some(64), "{args:?}");
         assert!(result.stdout.is_empty());
-        assert!(text(&result.stderr).starts_with("native: unsupported "));
+        assert!(text(&result.stderr).contains("native: unsupported "));
     }
     assert!(files(home.path()).is_empty());
 }
