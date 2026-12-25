@@ -123,7 +123,8 @@ fn sync_export_redacts_as_python() {
 /// Open a synthetic bundle with the pairing key installed in this home.
 fn open_bundle(home: &Home, path: &str) -> Vec<u8> {
     let key = std::fs::read_to_string(home.home.join(".config/careerbrew/pair.key")).unwrap();
-    careerbrew_vault::backup::decrypt_archive(&std::fs::read(path).unwrap(), key.trim()).unwrap()
+    let canonical = key.trim().replace('+', "-").replace('/', "_");
+    careerbrew_vault::backup::decrypt_archive(&std::fs::read(path).unwrap(), &canonical).unwrap()
 }
 
 fn probe(
