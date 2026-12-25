@@ -1,0 +1,278 @@
+//! `jobs levels <company>` against a made-up levels.fyi server on 127.0.0.1.
+//! Synthetic data only.
+mod common;
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use common::*;
+use serde_json::{json, Value};
+
+const PLAIN: (&str, &str) = (".plaintext", "");
+const TOKEN: &str = "synthetic-levels-token";
+
+/// One request the server saw: its head and its JSON body.
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
+/// Answers each request with `status` and `body`. The reply is chunked and
+/// closes without the last chunk, as levels.fyi does.
+fn server(status: u16, body: String) -> (String, Seen) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let seen = Seen::default();
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut head, mut length) = (String::new(), 0);
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                head.push_str(&line);
+            }
+            let mut sent = vec![0; length];
+            reader.read_exact(&mut sent).unwrap();
+            log.lock()
+                .unwrap()
+                .push((head, serde_json::from_slice(&sent).unwrap()));
+            write!(
+                stream,
+                "HTTP/1.1 {status} X\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{body}\r\n",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    (url, seen)
+}
+
+/// The event stream of one tool result.
+fn event(result: Value) -> String {
+    format!(
+        "event: message\ndata: {}\n\n",
+        json!({"jsonrpc": "2.0", "id": 1, "result": result})
+    )
+}
+
+fn bands() -> String {
+    let level = |level: &str, name: Value, pay: Value| json!({"level": level, "secondaryLevelName": name, "medianTotalCompensation": pay});
+    let reply = json!({"companies": [
+        {"companySlug": "example-co", "levels": [
+            level("L4", json!("Senior"), json!(212000)),
+            level("L5", Value::Null, json!(301500.5)),
+            level("L6", Value::Null, json!("unknown")),
+        ]},
+        {"companySlug": "empty-co", "levels": []},
+    ]});
+    event(json!({"content": [{"type": "text", "text": reply.to_string()}]}))
+}
+
+fn home(id: &'static str, url: &str, files: &'static [(&'static str, &'static str)]) -> Home {
+    let mut home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    });
+    // No machine secret store is read: the default token is never there.
+    fake_tools(&mut home, &[("security", "exit 44")]);
+    with_env(&mut home, "CAREERBREW_LEVELS_URL", url);
+    with_env(&mut home, "LEVELS_TOKEN", TOKEN);
+    home
+}
+
+/// Run `jobs levels` on the live home: (exit code, stdout).
+fn levels(home: &Home, args: &[&str]) -> (i32, String) {
+    let mut command = Command::new(BIN);
+    command.args(["jobs", "levels"]).args(args);
+    base(&mut command, home);
+    let done = command.output().unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    let code = done.status.code().unwrap();
+    assert_ne!(code, 64, "handed to Python: {error}");
+    (code, String::from_utf8(done.stdout).unwrap())
+}
+
+const WITH_TOKEN: [&str; 2] = ["--token", "env:LEVELS_TOKEN"];
+const SHOWN: &str = "1 company with levels.fyi pay bands\n\
+    example-co (united-states, software-engineer)\n\
+    \x20 L4 Senior: 212,000 USD a year (median total pay)\n\
+    \x20 L5: 301,500 USD a year (median total pay)\n";
+
+fn saved(home: &Home) -> Option<Value> {
+    let text = std::fs::read_to_string(home.data.join("jobs/pay-bands.json")).ok()?;
+    Some(serde_json::from_str(&text).unwrap())
+}
+
+#[test]
+fn bands_are_fetched_saved_cached_and_shown() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-fetch", &url, &[PLAIN]);
+    let args = ["Example Co", "Empty Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
+    {
+        let seen = seen.lock().unwrap();
+        let (head, body) = &seen[0];
+        assert!(
+            head.contains(&format!("Authorization: Bearer {TOKEN}")),
+            "{head}"
+        );
+        assert_eq!(body["params"]["name"], "get-salaries-by-company-level");
+        assert_eq!(
+            body["params"]["arguments"],
+            json!({"jobFamilySlug": "software-engineer", "locationSlug": "united-states",
+                   "companySlugs": ["example-co", "empty-co"]})
+        );
+    }
+    let saved = saved(&home).unwrap();
+    assert_eq!(saved.as_object().unwrap().len(), 1);
+    assert_eq!(saved["example-co"]["levels"][1]["median"], 301500.5);
+
+    assert_eq!(levels(&home, &args).0, 0);
+    assert_eq!(seen.lock().unwrap().len(), 1, "a week's cache answers");
+    let again = [
+        "Example Co",
+        "Empty Co",
+        "--no-cache",
+        WITH_TOKEN[0],
+        WITH_TOKEN[1],
+    ];
+    assert_eq!(levels(&home, &again).0, 0);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+
+    let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
+    assert!(!log.contains(TOKEN), "the token is never logged");
+}
+
+#[test]
+fn six_companies_take_two_calls() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-batches", &url, &[PLAIN]);
+    let args = ["a", "b", "c", "d", "e", "f", WITH_TOKEN[0], WITH_TOKEN[1]];
+    assert_eq!(levels(&home, &args).0, 0);
+    let sizes: Vec<usize> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, body)| {
+            body["params"]["arguments"]["companySlugs"]
+                .as_array()
+                .unwrap()
+                .len()
+        })
+        .collect();
+    assert_eq!(sizes, [5, 1]);
+}
+
+#[test]
+fn a_failed_call_says_why_and_saves_nothing() {
+    let text = |text: &str| event(json!({"content": [{"type": "text", "text": text}]}));
+    for (id, status, body, why) in [
+        (
+            "levels-401",
+            401,
+            "no".to_owned(),
+            "did not accept the sign-in token",
+        ),
+        ("levels-429", 429, "no".to_owned(), "rate limit reached"),
+        (
+            "levels-500",
+            500,
+            "no".to_owned(),
+            "levels.fyi answered HTTP 500",
+        ),
+        (
+            "levels-rpc",
+            200,
+            "data: {\"error\": {\"message\": \"nope\"}}\n".to_owned(),
+            "refused the call: nope",
+        ),
+        (
+            "levels-tool",
+            200,
+            event(
+                json!({"isError": true, "content": [{"type": "text", "text": "Sign in to Levels.fyi"}]}),
+            ),
+            "tool error: Sign in to Levels.fyi",
+        ),
+        (
+            "levels-cut",
+            200,
+            "data: {\"resu".to_owned(),
+            "cut short or is not JSON",
+        ),
+        (
+            "levels-prose",
+            200,
+            text("not json"),
+            "a reply that is not JSON",
+        ),
+        (
+            "levels-silent",
+            200,
+            "event: ping\n".to_owned(),
+            "no JSON-RPC reply",
+        ),
+    ] {
+        let (url, _) = server(status, body);
+        let home = home(id, &url, &[PLAIN]);
+        let (code, out) = levels(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+        assert_eq!(code, 1, "{id}: {out}");
+        assert!(out.contains(why), "{id}: {out}");
+        assert!(!out.contains(TOKEN), "{id}");
+        assert_eq!(saved(&home), None, "{id}");
+    }
+}
+
+#[test]
+fn no_token_and_a_refused_host_send_nothing() {
+    let (url, seen) = server(200, bands());
+    let open = home("levels-no-token", &url, &[PLAIN]);
+    let (code, out) = levels(&open, &["Example Co"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("careerbrew secret set levels-fyi"), "{out}");
+
+    let closed = home(
+        "levels-host",
+        &url,
+        &[
+            PLAIN,
+            ("plugins.lock.json", r#"{"plugins":{"acme":{}}}"#),
+            (
+                "plugins/acme/careerbrew-plugin.yaml",
+                "name: acme\nversion: '1'\npolicy:\n  allowed_hosts: [example.com]\n",
+            ),
+        ],
+    );
+    let (code, out) = levels(&closed, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("host mcp.levels.fyi is not in the plugin policy"),
+        "{out}"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_recorded_reply_answers_without_a_server() {
+    let replies = tempfile::tempdir().unwrap();
+    let folder = replies.path().join("mcp.levels.fyi");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("get-salaries-by-company-level.sse"), bands()).unwrap();
+    let mut home = home("levels-recorded", "http://127.0.0.1:9/", &[PLAIN]);
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        replies.path().to_str().unwrap(),
+    );
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
+}

@@ -750,9 +750,16 @@ fn coverage(
 }
 
 fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if !args.list("company").is_empty() {
-        return None;
+    let companies = args.list("company");
+    if !companies.is_empty() {
+        if let Err(answer) = super::rust19levels::fetch(args, ctx, terms)? {
+            return Some(answer);
+        }
     }
+    let wanted: Vec<_> = companies
+        .iter()
+        .map(|company| Canon::Str(super::rust19levels::slug_of(company)))
+        .collect();
     let dir = ctx.root.join("jobs");
     fs::create_dir_all(&dir).ok()?;
     let vault = Context::from_env().ok()?;
@@ -764,7 +771,7 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Canon::Map(items) => items,
         _ => vec![],
     };
-    pairs.retain(|(_, v)| matches!(v, Canon::Map(_)));
+    pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     let bands = Canon::Map(pairs);
     if args.flag("json") {
         return Some(out(super::say_text(&json_write(&bands).ok()?, terms), 0));

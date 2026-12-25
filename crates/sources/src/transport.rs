@@ -98,7 +98,7 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) = request(
-                    url, &all, None, *deadline, allowed, None, review, false, false,
+                    url, &all, None, *deadline, allowed, None, review, false, false, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -123,6 +123,7 @@ impl Transport {
                     false,
                     false,
                     false,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -138,8 +139,18 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) =
-                    request(url, &[], None, *deadline, allowed, None, false, true, false)?;
+                let (code, reason, body) = request(
+                    url,
+                    &[],
+                    None,
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    true,
+                    false,
+                    false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -155,7 +166,7 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, false,
+                    url, &headers, None, *deadline, allowed, None, false, false, false, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -204,6 +215,7 @@ impl Transport {
                     *deadline,
                     allowed,
                     Some(page),
+                    false,
                     false,
                     false,
                     false,
@@ -260,6 +272,38 @@ impl Transport {
         self.post(url, headers, text, allowed, false)
     }
 
+    /// A live POST whose reply is an event stream that may close without its
+    /// last chunk: what arrived is kept.
+    pub fn post_stream(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        let Self::Network { deadline } = self else {
+            return Err(SourceError::missing());
+        };
+        let mut all = vec![("Content-Type", "application/json".to_owned())];
+        all.extend(headers.iter().cloned());
+        let (code, reason, data) = request(
+            url,
+            &all,
+            Some(text),
+            *deadline,
+            allowed,
+            None,
+            false,
+            false,
+            false,
+            true,
+        )?;
+        if !(200..300).contains(&code) {
+            return Err(status_error(code, &reason));
+        }
+        Ok(data)
+    }
+
     /// `post_json` through the proxy `urllib` takes: `ALL_PROXY` alone names
     /// no proxy for an https address, so the request goes direct.
     pub fn post_json_as_urllib(
@@ -299,6 +343,7 @@ impl Transport {
                     false,
                     false,
                     urllib,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -342,6 +387,7 @@ impl Transport {
                     *deadline,
                     allowed,
                     None,
+                    false,
                     false,
                     false,
                     false,
@@ -843,6 +889,7 @@ fn request(
     no_redirect: bool,
     plain_http: bool,
     urllib: bool,
+    keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -941,11 +988,16 @@ fn request(
             .into_reader()
             .take(public.map_or(http::MAX_RESPONSE_BYTES + 1, |page| page.max_bytes as u64))
             .read_to_end(&mut data)
-            .map_err(|_| {
+            .or_else(|_| {
                 if deadline.is_some_and(|end| Instant::now() >= end) {
-                    timed_out()
+                    Err(timed_out())
+                } else if keep_partial && !data.is_empty() {
+                    Ok(data.len())
                 } else {
-                    SourceError::new("OSError", format!("{host} answer was cut off"))
+                    Err(SourceError::new(
+                        "OSError",
+                        format!("{host} answer was cut off"),
+                    ))
                 }
             })?;
         if data.len() as u64 > http::MAX_RESPONSE_BYTES {
