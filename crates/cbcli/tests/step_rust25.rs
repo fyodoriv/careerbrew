@@ -1628,6 +1628,54 @@ fn changes_matches_python() {
     }
 }
 
+/// `changes --fetch`: the source pages of a pipeline company are fetched,
+/// hashed and compared as Python does it (recorded pages, no network).
+#[test]
+fn changes_fetches_pipeline_pages_like_python() {
+    strict(NOW);
+    let strategy = r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#;
+    let mut home = prepare_setup(&Setup {
+        id: "changes-pages",
+        cli: BASELINE,
+        files: &[PLAIN, ("jobs/strategy.json", strategy)],
+    });
+    let fixtures = home._dir.path().join("page-http");
+    let page = |name: &str, body: &str| {
+        let path = fixtures.join("stripe.com").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    };
+    page("jobs.html", "<h1>Synthetic jobs</h1>");
+    page("jobs_culture.html", "<p>Synthetic culture</p>");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    // The third source has no recorded page: both sides skip it. New pages
+    // only join the snapshot.
+    assert_same(&home, &["changes", "--fetch"], true, "changes first pages");
+    // A stored hash that differs, and a page that is no longer read.
+    let snap = home._dir.path().join("snap").join("data");
+    for root in [home.data.clone(), snap] {
+        let path = root.join("changes/snapshot.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        value["pages"] = serde_json::json!({
+            "stripe-stripe-jobs": "0000000000000000",
+            "gone-source": "1111111111111111",
+        });
+        std::fs::write(&path, value.to_string()).unwrap();
+    }
+    let seen = observe(&home, &["changes", "--fetch"], &Side::Native);
+    assert!(
+        seen.stdout.contains("changed: page stripe-stripe-jobs"),
+        "{}",
+        seen.stdout
+    );
+    assert_same(&home, &["changes", "--fetch"], true, "changes changed page");
+}
+
 /// One refusal case: setup id, setup commands, files, argv, label.
 type Case<'a> = (
     &'a str,
