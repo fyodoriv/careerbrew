@@ -2010,16 +2010,7 @@ impl<'s> Plan<'s> {
             .filter(|c| !c.is_empty())
             .collect();
         let settings = yaml(self.store, &self.root, "settings.yaml")?;
-        let inherited = if get(&settings, "ladder").is_none()
-            && careerbrew_setup::plugins::lock_path(&self.root).exists()
-        {
-            careerbrew_career::strategy::team_layers(&self.root)
-                .ok_or(Stop::Refuse("team settings this reader cannot read"))?
-                .remove("ladder")
-        } else {
-            None
-        };
-        let ladder = match get(&settings, "ladder").or(inherited.as_ref().map(|(value, _)| value)) {
+        let ladder = match get(&settings, "ladder") {
             None => "generic-swe".to_owned(),
             Some(Canon::Str(ladder)) => ladder.clone(),
             Some(_) => return Err(Stop::Refuse("a ladder setting that is not text")),
