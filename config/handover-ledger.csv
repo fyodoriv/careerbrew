@@ -459,6 +459,7 @@ POST /api/tasks/*,Close a saved task with a numeric text estimate and legacy lin
 POST /api/pm/send,"The local proxy or host policy blocks native delivery, so send the saved draft in Slack.",crates/web/src/pm_send.rs::decide,state,refuse,
 POST /api/pm/send,"The Slack credential cannot be read, so reconnect Slack before sending the saved draft.",crates/web/src/pm_send.rs::decide_live,state,refuse,
 POST /api/pm/send,"The saved Slack connection settings are unreadable, so repair the Slack connection before sending the saved draft.",crates/web/src/pm_send.rs::lists_read,rare,refuse,
+POST /api/pm/draft;POST /api/pm/send,"The project_priority setting was written by hand as one text, so set it again with careerbrew config set project_priority.",crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::check_refs,rare,refuse,
 GET /api/work;GET /api/priority,"Project priority is saved as text, so set it again as a ranked list in Settings.",crates/web/src/work_page.rs::view;crates/web/src/work_views.rs::get,rare,refuse,
 GET /api/work;GET /api/work/projects,"A saved quiet date is invalid, so set the project quiet date again.",crates/projects/src/views.rs::Projects::read,rare,refuse,
 GET /api/work,"An evidence timestamp has no offset, so restore the timestamp with its local offset.",crates/web/src/work_page.rs::evidence,rare,refuse,
