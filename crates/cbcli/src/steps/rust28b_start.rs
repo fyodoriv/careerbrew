@@ -698,7 +698,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // A success is not reused while the web pages are gone or cut.
     let pages = repo.join("scripts/build-web.sh");
     let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
-    if !force && discovery_ok && (!pages.is_file() || script_current(&check, &repo)) {
+    // Python runs this check before it looks at the declaration.
+    let whole = force || !pages.is_file() || script_current(&check, &repo);
+    if !force && discovery_ok && whole {
         if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
             if step_file.is_some() {
                 std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
