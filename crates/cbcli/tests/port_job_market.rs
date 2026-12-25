@@ -391,45 +391,30 @@ fn the_owner_sees_private_rows_with_show() {
     assert!(out.contains("canaryco (private)"), "{out}");
 
     // The web app proves its owner with the stored token on stdin.
-    let token = json!({"token": TOKEN, "created": NOW});
-    home.write("day/web-token.json", &token.to_string());
-    let mut child = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .env("HOME", &home.base)
-        .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
-        .env("CAREERBREW_NOW", "2099-01-01T00:00:00+00:00")
-        .env("CAREERBREW_OWNER_PROOF", "stdin")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(format!("{TOKEN}\n").as_bytes()).unwrap();
-    drop(stdin);
-    let out = child.wait_with_output().unwrap();
+    let proven = |created: &str, pinned: Option<&str>| {
+        let token = json!({"token": TOKEN, "created": created});
+        home.write("day/web-token.json", &token.to_string());
+        let mut child = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .env("HOME", &home.base)
+            .env("TZ", "UTC")
+            .env("CAREERBREW_HOME", &home.data)
+            .envs(pinned.map(|now| ("CAREERBREW_NOW", now)))
+            .env("CAREERBREW_OWNER_PROOF", "stdin")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(format!("{TOKEN}\n").as_bytes()).unwrap();
+        drop(stdin);
+        let out = child.wait_with_output().unwrap().stdout;
+        String::from_utf8_lossy(&out).into_owned()
+    };
     // A token that is expired at the pinned time proves nothing.
-    assert!(!String::from_utf8_lossy(&out.stdout).contains("canary"));
-    let mut child = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .env("HOME", &home.base)
-        .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
-        .env("CAREERBREW_OWNER_PROOF", "stdin")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let created = chrono::Utc::now().to_rfc3339();
-    let token = json!({"token": TOKEN, "created": created});
-    home.write("day/web-token.json", &token.to_string());
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(format!("{TOKEN}\n").as_bytes()).unwrap();
-    drop(stdin);
-    let out = child.wait_with_output().unwrap();
-    let out = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(!proven(NOW, Some("2099-01-01T00:00:00+00:00")).contains("canary"));
+    let out = proven(&chrono::Utc::now().to_rfc3339(), None);
     assert!(out.contains("canaryco (private)"), "{out}");
 }
 
