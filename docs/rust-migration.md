@@ -13241,8 +13241,6 @@ The `actions` command and the routes outside `steps` keep their own readers.
 - **Success**: 0 differences in 57,000 generated lists.
 - **Pivot**: 1 accepted value or error text that differs. Keep the ledger row open.
 - **Anchor**: https://docs.python.org/3.12/library/argparse.html (2026).
-||||||| 04378db43
-
 
 ### Project sync note writer parity (#1765)
 
@@ -13262,8 +13260,6 @@ This is true for every native project write, not only for sync (#2006).
 - **Success**: 0 differences from Python in output, memory files, sync state values and event rows, piped and on a terminal.
 - **Pivot**: If 1 or more shape still differs after 2 fix rounds, that shape stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`; [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
-||||||| 04378db43
-
 
 ## Day end with goal records (#1835)
 
