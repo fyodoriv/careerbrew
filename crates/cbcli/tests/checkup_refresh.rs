@@ -486,7 +486,7 @@ fn a_notes_path_or_proposal_list_that_cannot_be_saved_sends_no_request() {
             "memory: work/notes.md",
             "memory: /nonexistent-synth/notes.md",
         ),
-        ("memory: work/notes.md", "proposed: {}\n    memory: ''"),
+        ("memory: work/notes.md", "proposed: {synthetic: 1}\n    memory: ''"),
     ] {
         let (home, _) = stale_repo("[]");
         github(&home, &api);
