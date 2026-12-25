@@ -10,26 +10,23 @@
 //!   HTTP address on 127.0.0.1 with a role that may send) each end with one
 //!   sentence and exit 1.
 //! - `career gains` (`career_gains.gains` and `count`): the whole list, text
-//!   and `--json`, when every row has the plain shape `public` reads.
-//! - `career gain judge`: "no pending gain" and "no such gain" only; a judge
-//!   round calls a model and stays Python.
-//! - `career gain add`: the argument errors that come before any read (an
-//!   empty or too long `--how`, an evidence pointer of no known kind); a
-//!   valid gain is written by Python.
-//! - `indie dashboard` without `--json`, when the `indie/` folder holds no
-//!   file (no bets, no goal): the totals line and its event. Projects read
-//!   gh, git and Stripe and stay Python; `--json` carries the goal block and
-//!   a stamp and stays Python.
+//!   and `--json`.
+//! - `career gain add` and `career gain judge` (`rust28g_gains.rs`): the
+//!   evidence checks, the save, the budget check, the judge models and the
+//!   task after two unconfirmed rounds.
+//! - `indie dashboard`, text and `--json`: the board the web app builds
+//!   (`careerbrew_web::work_rest::indie_dashboard`), with the live `gh`, `git`
+//!   and Stripe reads and `--refresh`.
 //!
-//! Handed over (exit 64, Python runs them): for all but `telemetry users`, a
-//! corporate machine or one with no `machine.yaml`, unreadable redaction
-//! terms, any value outside printable ASCII, and every case not listed above.
-//! Every hand-over comes before any write.
+//! A corporate machine gets Python's role error. A record, folder or role file
+//! that cannot be read ends with one sentence and exit 1 before the first
+//! write.
 use super::Ctx;
 use crate::args::{Parsed, Value};
 use crate::Outcome;
 use careerbrew_sources::transport::Transport;
 use careerbrew_vault::canon::Canon;
+use careerbrew_web::json::J;
 use std::time::Duration;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -51,7 +48,10 @@ pub const STEP: super::Step = super::Step {
 };
 
 const STORY: &str = "US-120";
-const MAX_HOW: usize = 400;
+pub(super) const BAD_GAINS: &str =
+    "career/gains.jsonl holds a row this command cannot read, so check it with `careerbrew data show career/gains.jsonl --keys` and fix it with `careerbrew data edit career/gains.jsonl`.";
+const BAD_INDIE: &str =
+    "a saved Indie record or project cannot be read safely, so check the files in indie/ with `careerbrew data show <file> --keys` and fix the damaged one.";
 const USERS_NOTE: &str = "counts public installs only: distinct installs that sent cli.run to PostHog EU in the window; corporate use never reaches PostHog";
 const READ_NO_KEY: &str = "no read key: set a PostHog personal API key (scope query:read) with `careerbrew secret set posthog_personal_key`";
 const POSTHOG_HOST: &str = "eu.posthog.com";
@@ -69,7 +69,7 @@ const PROXY: &str =
     "the proxy settings cannot be used, so set HTTPS_PROXY to an http proxy address or unset them and retry.";
 const BAD_PLUGINS: &str =
     "the installed plugins cannot be read, so fix or remove the broken plugin and retry.";
-const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>)";
+pub(super) const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>)";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -80,31 +80,45 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() {
         return None;
     }
-    let terms = ctx.say_terms()?;
-    let out = match name {
-        "indie.dashboard" if personal(ctx) && !args.flag("json") => dashboard(args, ctx),
-        "career.gains" if personal(ctx) => return gains(args, ctx, &terms),
-        "career.gain.judge" if personal(ctx) => judge(args, ctx),
-        "career.gain.add" if personal(ctx) => add(args),
-        _ => None,
-    }?;
-    if out.code == 0 && args.flag("json") {
-        return Some(out);
+    match super::rust19::corporate(ctx) {
+        Some(false) => {}
+        Some(true) => {
+            let group = if name == "indie.dashboard" {
+                "indie"
+            } else {
+                "jobs"
+            };
+            let why = careerbrew_setup::machine::guard_decision(group, "corporate")?;
+            // Python names both `career gain` actions by their parent command.
+            let command = if name.starts_with("career.gain.") {
+                "career.gain"
+            } else {
+                name
+            };
+            return ctx.python_error(command, "roleerror", &why);
+        }
+        None => return stopped(BAD_ROLE_FILE),
     }
-    super::said(out, &terms, super::Said::One)
+    let terms = ctx.say_terms()?;
+    match name {
+        "indie.dashboard" => dashboard(args, ctx, &terms),
+        "career.gains" => gains(args, ctx, &terms),
+        "career.gain.judge" => super::rust28g_gains::judge(args, ctx, &terms),
+        "career.gain.add" => super::rust28g_gains::add(args, ctx, &terms),
+        _ => None,
+    }
 }
 
-/// `machine.guard("jobs")` passes (as `rust28f::personal`).
-fn personal(ctx: &Ctx) -> bool {
-    super::rust18::read_map_yaml(&ctx.root.join("machine.yaml")).is_some()
-        && careerbrew_setup::machine::role().is_ok_and(|role| role != "corporate")
+/// Rust ends the command itself: one sentence, exit 1, nothing written.
+pub(super) fn stopped(why: &str) -> Option<Outcome> {
+    out(String::new(), format!("error: {why}\n"), 1)
 }
 
 fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
 }
 
-fn out(stdout: String, stderr: String, code: i32) -> Option<Outcome> {
+pub(super) fn out(stdout: String, stderr: String, code: i32) -> Option<Outcome> {
     Some(Outcome {
         stdout,
         stderr,
@@ -114,7 +128,7 @@ fn out(stdout: String, stderr: String, code: i32) -> Option<Outcome> {
 }
 
 /// `say(f"error: {e} (breaks US-120)")`, exit 2.
-fn gain_error(message: &str) -> Option<Outcome> {
+pub(super) fn gain_error(message: &str) -> Option<Outcome> {
     out(
         format!("error: {message} (breaks {STORY})\n"),
         String::new(),
@@ -122,7 +136,7 @@ fn gain_error(message: &str) -> Option<Outcome> {
     )
 }
 
-fn quote(text: &str) -> String {
+pub(super) fn quote(text: &str) -> String {
     let mut s = String::new();
     crate::render::py_string(text, &mut s);
     s
@@ -295,43 +309,195 @@ fn count(
 
 // ---------- indie dashboard ----------
 
-fn dashboard(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    super::rust18::py_now(ctx)?;
-    let dir = ctx.root.join("indie");
-    if dir.exists() && (!dir.is_dir() || std::fs::read_dir(&dir).ok()?.next().is_some()) {
-        return None;
+/// The owner's numbers: never in an agent's JSON.
+const MONEY: [&str; 3] = ["users", "mrr", "revenue"];
+
+fn dashboard(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return stopped(BAD_INDIE);
+    };
+    let board = careerbrew_web::work_rest::indie_dashboard(&vault, args.flag("refresh"));
+    let body = match board {
+        Some(Ok(board)) => board.body,
+        Some(Err((_, why))) => return stopped(&why),
+        None => {
+            use careerbrew_web::work_rest::{take_proxy_stop, ProxyStop};
+            return match take_proxy_stop() {
+                // Python reads GitHub through the proxy.
+                Some(ProxyStop::RedPullRequest) => None,
+                Some(ProxyStop::Stripe) => stopped(PROXY),
+                None => stopped(BAD_INDIE),
+            };
+        }
+    };
+    if args.flag("json") {
+        let mut body = body;
+        if !show {
+            redact(&mut body);
+        }
+        return out(
+            format!("{}\n", careerbrew_web::json::dumps(&body)),
+            String::new(),
+            0,
+        );
     }
-    let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
-    // `paths.sub("indie", ...)` makes the folder; the reads find no file.
-    std::fs::create_dir_all(&dir).ok()?;
-    let rows = store_ctx
-        .store()
-        .read_jsonl(&dir.join("measures.jsonl"), true)
-        .ok()?;
-    if !rows.is_empty() {
-        return None;
+    let data: serde_json::Value = serde_json::from_str(&careerbrew_web::json::dumps(&body)).ok()?;
+    let mut text = String::new();
+    for project in data["projects"].as_array()? {
+        text.push_str(&super::say_text(&project_line(project, show), terms));
     }
-    let refresh = i64::from(args.flag("refresh"));
-    emit(
-        ctx,
-        "indie.dashboard",
-        &[
-            ("cached", "0".to_owned()),
-            ("projects", "0".to_owned()),
-            ("refresh", refresh.to_string()),
-            ("unknown", "0".to_owned()),
-        ],
+    let totals = &data["totals"];
+    let last = format!(
+        "indie dashboard: {} project(s), {} need you now, {} with green CI, {} open task(s); web: careerbrew open --view indie",
+        totals["projects"], totals["needs_you"], totals["ci_green"], totals["open_tasks"]
     );
-    out(
-        "indie dashboard: 0 project(s), 0 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n".to_owned(),
-        String::new(),
-        0,
+    text.push_str(&super::say_text(&last, terms));
+    out(text, String::new(), 0)
+}
+
+/// Python's `str(value)` for the plain values of one board cell.
+fn shown(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Null => "None".to_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// Python's `f"{x:g}"`.
+pub(super) fn general(value: f64) -> String {
+    careerbrew_career::search::fmt_g(value).unwrap_or_else(|| {
+        let sci = format!("{value:.5e}");
+        let Some((mantissa, exponent)) = sci.split_once('e') else {
+            return sci;
+        };
+        let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+        let exponent: i32 = exponent.parse().unwrap_or(0);
+        let sign = if exponent < 0 { '-' } else { '+' };
+        format!("{mantissa}e{sign}{:02}", exponent.abs())
+    })
+}
+
+fn project_line(p: &serde_json::Value, show: bool) -> String {
+    let number = |field: &str| -> String {
+        let cell = &p[field];
+        let Some(value) = cell["value"].as_f64() else {
+            return "unknown".to_owned();
+        };
+        if !show {
+            return "set".to_owned();
+        }
+        let change = cell["change_pct"].as_f64().map_or(String::new(), |pct| {
+            let sign = if pct.is_sign_negative() { "" } else { "+" };
+            format!(" ({sign}{}%)", general(pct))
+        });
+        format!("{}{change}", general(value))
+    };
+    let word = |value: &serde_json::Value, none: &str| match value {
+        serde_json::Value::Null => none.to_owned(),
+        serde_json::Value::String(text) if text.is_empty() => none.to_owned(),
+        other => shown(other),
+    };
+    let visibility = match p["open_source"]["value"].as_bool() {
+        Some(true) => "open source",
+        Some(false) => "private",
+        None => "visibility unknown",
+    };
+    let ci = &p["ci"];
+    let checks = match word(&ci["value"], "").as_str() {
+        "" => "unknown".to_owned(),
+        value => format!("{value} {}", shown(&ci["status"])),
+    };
+    let open = match &p["tasks"]["open"]["value"] {
+        serde_json::Value::Null => "?".to_owned(),
+        value => shown(value),
+    };
+    let deadline = match word(&p["bet"]["deadline"], "").as_str() {
+        "" => String::new(),
+        day => format!(" (deadline {day})"),
+    };
+    format!(
+        "  {:<13} {:<22} users {}, mrr {}, revenue {}; {visibility}, license {}, CI {checks}, tasks {} {open} open, bet {}{deadline}",
+        shown(&p["attention"]["label"]),
+        shown(&p["id"]),
+        number("users"),
+        number("mrr"),
+        number("revenue"),
+        word(&p["license"]["value"], "none"),
+        word(&p["tasks"]["value"], "-"),
+        shown(&p["bet"]["value"]),
     )
 }
 
+type Fields = Vec<(String, J)>;
+
+fn member<'a>(fields: &'a mut Fields, key: &str) -> Option<&'a mut J> {
+    fields
+        .iter_mut()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value)
+}
+
+fn take(fields: &[(String, J)], key: &str) -> J {
+    fields
+        .iter()
+        .find(|(name, _)| name == key)
+        .map_or(J::Null, |(_, value)| value.clone())
+}
+
+/// `indie_dashboard.redact`: no user count, no money and none of the owner's
+/// words. Presence, source and % change stay.
+fn redact(body: &mut J) {
+    let J::Obj(body) = body else { return };
+    if let Some(J::List(projects)) = member(body, "projects") {
+        for project in projects {
+            let J::Obj(project) = project else { continue };
+            for field in MONEY {
+                let Some(J::Obj(cell)) = member(project, field) else {
+                    continue;
+                };
+                let hidden = careerbrew_web::json::obj(vec![
+                    ("known", J::Bool(take(cell, "value") != J::Null)),
+                    ("source", take(cell, "source")),
+                    ("why", take(cell, "why")),
+                    ("change_pct", take(cell, "change_pct")),
+                ]);
+                if let Some(slot) = member(project, field) {
+                    *slot = hidden;
+                }
+            }
+            if let Some(J::Obj(bet)) = member(project, "bet") {
+                bet.retain(|(name, _)| {
+                    !["hypothesis", "metric", "success", "pivot"].contains(&name.as_str())
+                });
+            }
+            if let Some(goal) = member(project, "goal") {
+                let own = matches!(goal, J::Obj(cell) if take(cell, "source") == careerbrew_web::json::s("indie bet"));
+                if own {
+                    *goal = careerbrew_web::json::obj(vec![
+                        ("known", J::Bool(true)),
+                        ("source", careerbrew_web::json::s("indie bet")),
+                        ("why", careerbrew_web::json::s("")),
+                    ]);
+                }
+            }
+        }
+    }
+    if let Some(J::Obj(totals)) = member(body, "totals") {
+        for field in MONEY {
+            if let Some(slot) = member(totals, field) {
+                *slot = J::Bool(*slot != J::Null);
+            }
+        }
+    }
+}
+
+// ---------- events ----------
+
 /// `events.emit(event, **fields)` with fields already written as JSON, keys
 /// sorted.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
+pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
     use std::io::Write;
     if !ctx.env.caps.events_on {
         return;
@@ -367,7 +533,7 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
 // ---------- career gains ----------
 
 /// One ledger row as `career_gains.public` returns it.
-struct Gain {
+pub(super) struct Gain {
     id: String,
     stage: String,
     tool: String,
@@ -379,7 +545,7 @@ struct Gain {
     task: String,
 }
 
-fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
+pub(super) fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
     pairs
         .iter()
         .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
@@ -407,7 +573,7 @@ fn unique_str_keys(pairs: &[(Canon, Canon)]) -> bool {
     })
 }
 
-fn gain_of(row: &Canon) -> Option<Gain> {
+pub(super) fn gain_of(row: &Canon) -> Option<Gain> {
     let Canon::Map(pairs) = row else {
         return None;
     };
@@ -462,31 +628,6 @@ fn gain_of(row: &Canon) -> Option<Gain> {
     })
 }
 
-/// A real `YYYY-MM-DD` day (the only form both `>=` on text and
-/// `date.fromisoformat` order the same way here).
-fn iso_day(text: &str) -> bool {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
-    if !(digits(0..4) && digits(5..7) && digits(8..10)) {
-        return false;
-    }
-    let year: u32 = text[0..4].parse().unwrap_or(0);
-    let month: u32 = text[5..7].parse().unwrap_or(0);
-    let day: u32 = text[8..10].parse().unwrap_or(0);
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    year >= 1 && (1..=last).contains(&day)
-}
-
 /// The ledger, read as `gains()` reads it (`paths.sub` makes `career/`).
 fn ledger(ctx: &Ctx) -> Option<Vec<Gain>> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -503,22 +644,44 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let tool = args.text("tool").filter(|t| !t.is_empty());
     let confirmed = args.flag("confirmed");
     let since = match args.get("since") {
-        Value::Missing => None,
-        Value::Text(text) if text.is_empty() => None,
-        Value::Text(text) if iso_day(text) => Some(text.as_str()),
-        _ => return None,
+        Value::Text(text) if !text.is_empty() => Some(text.as_str()),
+        _ => None,
     };
-    let all = ledger(ctx)?;
-    if since.is_some() && !all.iter().all(|g| iso_day(&g.day)) {
-        return None;
-    }
+    let Some(all) = ledger(ctx) else {
+        return stopped(BAD_GAINS);
+    };
+    // Python filters the list by the text of the day and counts by the day.
+    let from = match since.map(super::rust28g_gains::day) {
+        None => None,
+        Some(Some(day)) => Some(day),
+        Some(None) => {
+            let text = careerbrew_voice::py_repr_str(since?);
+            return super::said(
+                gain_error(&format!("a day looks like 2026-12-01, not {text}"))?,
+                terms,
+                super::Said::One,
+            );
+        }
+    };
+    let kept =
+        |g: &&Gain| tool.is_none_or(|t| g.tool == t) && (!confirmed || g.state == "confirmed");
     let rows: Vec<&Gain> = all
         .iter()
-        .filter(|g| tool.is_none_or(|t| g.tool == t))
-        .filter(|g| !confirmed || g.state == "confirmed")
+        .filter(kept)
         .filter(|g| since.is_none_or(|s| g.day.as_str() >= s))
         .collect();
-    let n = rows.len();
+    // A saved day is parsed only for `--since`, as in Python.
+    let mut n = 0;
+    for g in all.iter().filter(kept) {
+        let Some(from) = from else {
+            n += 1;
+            continue;
+        };
+        let Some(day) = super::rust28g_gains::day(&g.day) else {
+            return stopped(BAD_GAINS);
+        };
+        n += usize::from(day >= from);
+    }
     if args.flag("json") {
         let items: Vec<String> = rows.iter().map(|g| public_json(g)).collect();
         return out(
@@ -551,7 +714,7 @@ fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 /// `json.dumps(public(g), sort_keys=True)`.
-fn public_json(g: &Gain) -> String {
+pub(super) fn public_json(g: &Gain) -> String {
     let votes: Vec<String> = g
         .votes
         .iter()
@@ -569,61 +732,4 @@ fn public_json(g: &Gain) -> String {
         quote(&g.tool),
         votes.join(", ")
     )
-}
-
-fn judge(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let id = match args.get("id") {
-        Value::Missing => None,
-        Value::Text(text) if text.is_empty() => None,
-        Value::Text(text) if printable(text) => Some(text.clone()),
-        _ => return None,
-    };
-    let all = ledger(ctx)?;
-    if let Some(id) = id {
-        if all.iter().any(|g| g.id == id) {
-            return None;
-        }
-        return gain_error(&format!("no gain {id} (careerbrew career gains)"));
-    }
-    if all.iter().any(|g| g.state == "pending") {
-        return None;
-    }
-    if args.flag("json") {
-        return out("{\"results\": []}\n".to_owned(), String::new(), 0);
-    }
-    out(
-        "judged: 0 gain(s), 0 confirmed\n".to_owned(),
-        String::new(),
-        0,
-    )
-}
-
-fn add(args: &Parsed) -> Option<Outcome> {
-    let how = args.text("how")?;
-    let evidence = args.text("evidence")?;
-    if !printable(how) || !printable(evidence) || !matches!(args.get("spend_usd"), Value::Number(_))
-    {
-        return None;
-    }
-    let how = how
-        .split(' ')
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    if how.is_empty() {
-        return gain_error(
-            "--how says how the tool led to the gain (it stays in your private data)",
-        );
-    }
-    if how.chars().count() > MAX_HOW {
-        return gain_error(&format!("keep --how under {MAX_HOW} characters"));
-    }
-    let evidence = evidence.trim_matches(' ');
-    if ["https://", "event:", "drill:"]
-        .iter()
-        .any(|lead| evidence.starts_with(lead))
-    {
-        return None;
-    }
-    gain_error(BAD_EVIDENCE)
 }

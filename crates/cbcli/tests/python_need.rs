@@ -4,6 +4,8 @@ mod common;
 mod home;
 #[path = "python_need/used.rs"]
 mod used;
+#[path = "python_need/writers.rs"]
+mod writers;
 
 use careerbrew_cli::{args, registry::Registry};
 use careerbrew_web::server::{Owner, ROUTES};
@@ -233,7 +235,7 @@ fn measure(cases: &Cases) -> String {
         let mut usage = Vec::new();
         let mut errors = Vec::new();
         for (name, words) in cases {
-            common::restore(&h);
+            writers::restore(&h);
             let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
             match reason {
                 "exit-2" => usage.push(name.as_str()),
@@ -259,10 +261,10 @@ fn measure(cases: &Cases) -> String {
         }
         // day.watch in the step tests asks for status. Starting the separate
         // loop is the operation in us-23-day-watch.sh.
-        common::restore(&h);
+        writers::restore(&h);
         let reason = watcher(&h, kind);
         let reason = if kind == "plugin" && reason == "ok" {
-            common::restore(&h);
+            writers::restore(&h);
             fs::write(
                 h.data.join("goals.yaml"),
                 "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
@@ -441,6 +443,34 @@ fn refresh(path: &std::path::Path, current: &str) -> Result<(), String> {
         Err(e) => return Err(e.to_string()),
     }
     fs::write(path, current).map_err(|e| e.to_string())
+}
+
+/// A detached child keeps writing into a home after its command returned
+/// (#1946). `restore` must stop it first.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_leftover_writer_is_stopped() {
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("records");
+    fs::create_dir(&data).unwrap();
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", r#"while :; do : > "$CAREERBREW_HOME/late"; done"#])
+        .env("CAREERBREW_HOME", &data)
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let late = data.join("late");
+    for _ in 0..500 {
+        if late.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(late.exists(), "the writer did not start");
+    writers::stop_writers(&data);
+    assert_eq!(writer.wait().unwrap().signal(), Some(libc::SIGKILL));
+    fs::remove_dir_all(&data).unwrap();
 }
 
 #[test]

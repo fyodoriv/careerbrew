@@ -122,6 +122,7 @@ fn main() {
         }
     }
     careerbrew_cli::routed::export_home(&args, &env.caps);
+    careerbrew_cli::steps::claim_owner_ui();
     let outcome = run(&args, &env);
     let mut stdout = std::io::stdout().lock();
     if stdout

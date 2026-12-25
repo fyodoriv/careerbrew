@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || '' }}
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && inputs.suites != '' && inputs.suites != 'all' && format('short native-cli: {0}', inputs.suites) || '' }}"
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -34,7 +34,7 @@ on:
         options: [all, checks, e2e, native, native-cli, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
-        description: Space-separated Cargo test names for record-steps (e.g. step_one_reader)
+        description: Space-separated Cargo test names for record-steps or a short native-cli run (e.g. step_one_reader)
         type: string
         default: ""
       cold:
@@ -234,6 +234,8 @@ jobs:
       os: ubuntu-24.04
       selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == matrix.part.name }}
       rust_group: ${{ matrix.part.rust_group }}
+      # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.
+      suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && inputs.suites || '' }}
       steps: ${{ matrix.part.steps }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}

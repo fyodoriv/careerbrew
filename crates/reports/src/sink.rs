@@ -159,10 +159,20 @@ pub fn hec_body(events: &[Value], install_id: &str, sink: &Hec, keep_error: bool
         .join("\n")
 }
 
+/// Resolve the sink's token reference. A secret tool can take a while, so the
+/// caller runs its consent and policy checks again before `deliver`.
+pub fn token(hec: &Hec) -> Result<String, String> {
+    careerbrew_sources::transport::secret(&hec.token)
+        .map_err(|_| "the telemetry sink token did not resolve".to_owned())
+}
+
 /// Send one HEC batch. A batch is accepted only when HEC returns code 0.
-pub fn deliver(hec: &Hec, body: &str, allowed: Option<&[String]>) -> Result<(), String> {
-    let token = careerbrew_sources::transport::secret(&hec.token)
-        .map_err(|_| "the telemetry sink token did not resolve".to_owned())?;
+pub fn deliver(
+    hec: &Hec,
+    token: &str,
+    body: &str,
+    allowed: Option<&[String]>,
+) -> Result<(), String> {
     let answer = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(10))
         .post_text(

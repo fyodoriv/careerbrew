@@ -486,3 +486,39 @@ fn the_route_hands_a_proxied_send_to_python() {
     assert!(forwarded);
     assert!(!root.join("day").exists());
 }
+
+/// Issue #227 on the save: the ranked projects' patterns say which words are
+/// ticket keys, and a refused text is neither saved nor logged.
+#[test]
+fn a_draft_save_refuses_bare_refs_of_the_ranked_projects() {
+    let ranked = "project_priority: ['billing=BILL-*']\n";
+    let dir = home([("settings.yaml", ranked), (".plaintext", "")]);
+    let saved = dir.path().join("day/pm-2026-10-16.md");
+    let save = |text: &str| {
+        at(dir.path(), "2026-10-16T16:00:00", |ctx| {
+            let body = json!({"day": "2026-10-16", "text": text});
+            let answer = careerbrew_web::acts::post(ctx, "/api/pm/draft", &body);
+            answer.expect("native save").map(|_| ())
+        })
+    };
+    for (text, named) in [
+        (
+            "billing: secret-canary closed the ledger (#12).\ntooling: faster sync (https://github.example.com/o/r/pull/9).",
+            "billing: secret-canary closed the ledger (#12).",
+        ),
+        ("billing: BILL-7 is done.", "billing: BILL-7 is done."),
+    ] {
+        let (status, message) = save(text).unwrap_err();
+        assert_eq!(status, 400);
+        assert!(message.contains("link") && message.contains(named), "{message}");
+        assert!(!message.contains("tooling"), "{message}");
+        assert!(!saved.exists(), "{text}");
+    }
+    let log = std::fs::read_to_string(dir.path().join("logs/events.jsonl")).unwrap();
+    assert!(!log.contains("secret-canary"), "{log}");
+    assert_eq!(events(dir.path())[0]["unlinked"], 1);
+    // OPS names no ticket project, so it is a word.
+    let word = "billing: the OPS-3 runbook is ready.";
+    save(word).unwrap();
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), word);
+}
