@@ -412,7 +412,11 @@ fn tracker_only_pipeline() {
     let week = home.json(NOW, &["jobs", "week", "--json"]);
     assert_eq!(week["weeks"][0]["applied"], 3);
     let open = got["openings"]["rows"].as_array().unwrap();
-    assert_eq!(open.iter().filter(|row| row["spent"] == true).count(), 2);
+    let spent = open.iter().filter(|row| row["spent"] == true);
+    assert_eq!(
+        spent.map(|row| &row["company"]).collect::<Vec<_>>(),
+        ["Contoso"]
+    );
     home.write(
         "jobs/applications.jsonl",
         &stage("TAILSPIN, LLC", "screen", "2026-12-04"),
@@ -515,7 +519,7 @@ fn python_only_views() {
         json!({"version": 1, "weeks": [one]})
     };
     let twice = json!({"week": 1, "date": "2026-12-07", "hours": 5});
-    home.write(SWITCH, r#"{"version": 1, "companies": []}"#);
+    home.write(SWITCH, &bad("company", json!("Fine")).to_string());
     assert!(home.get(NOW, PATH).is_some(), "a valid file is served");
     for file in [
         bad("company", json!("")),
