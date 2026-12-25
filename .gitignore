@@ -303,6 +303,7 @@ __pycache__/
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/board.rs
+!/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/handover_review_parity.rs
@@ -384,6 +385,7 @@ __pycache__/
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
+!/crates/cbcli/tests/z_pin.rs
 !/crates/cbcli/tests/ladder_evidence.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
