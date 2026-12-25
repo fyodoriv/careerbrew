@@ -225,7 +225,7 @@ fn a_review_reaches_both_views_and_leaves_them() {
     let mut proposals = Vec::new();
     find_kind(&kept, "feed-task", &mut proposals);
     assert_eq!(proposals.len(), 1, "{kept}");
-    assert_eq!(proposals[0]["project"], "sample", "{kept}");
+    assert_eq!(proposals[0]["data"]["project"], "sample", "{kept}");
     assert_eq!(
         proposals[0]["data"]["title"], "REVIEWCANARY check the sample",
         "{kept}"
