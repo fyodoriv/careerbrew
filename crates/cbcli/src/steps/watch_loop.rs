@@ -663,6 +663,9 @@ fn plan_work(
 ) -> Option<()> {
     let root = ctx.root.as_path();
     let built = crate::steps::rust28c::task_plan_with(ctx, Some(today), extra)?;
+    // Python's build logs each missing calendar.
+    let (_, notes) = refresh::local_calendar(ctx, store, today.parse().ok()?)?;
+    crate::steps::rust28c::calendar_note_events(ctx, notes.iter().map(String::as_str));
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {

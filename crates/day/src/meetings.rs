@@ -88,6 +88,11 @@ fn configured(store: &Store, root: &Path) -> Option<Vec<Fields>> {
     }
 }
 
+/// True when `calendars.yaml` lists a calendar. None for an unreadable shape.
+pub fn any_configured(store: &Store, root: &Path) -> Option<bool> {
+    Some(!configured(store, root)?.is_empty())
+}
+
 fn ics_path(path: &str, home: &Path) -> Option<PathBuf> {
     let path = match path.strip_prefix("~/") {
         Some(rest) => home.join(rest),

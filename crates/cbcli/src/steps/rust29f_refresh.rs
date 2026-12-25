@@ -500,6 +500,17 @@ pub(super) fn plan(
     plan_as(ctx, store, vault, watch_on, true)
 }
 
+/// `calendar.events_for(day)` for calendars that are local `.ics` files.
+pub(super) fn local_calendar(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
+    let zone = crate::steps::rust18::zone_file_name(ctx)?;
+    careerbrew_day::meetings::local_events(store, &ctx.root, &home, &zone, day)
+}
+
 /// `watch._src_calendar`: one result for each busy meeting that ended today.
 /// None for a calendar or a team roster this cannot read as Python does.
 fn meetings(
@@ -508,9 +519,7 @@ fn meetings(
     day: chrono::NaiveDate,
 ) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
     let root = ctx.root.as_path();
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
-    let zone = crate::steps::rust18::zone_file_name(ctx)?;
-    let (events, notes) = careerbrew_day::meetings::local_events(store, root, &home, &zone, day)?;
+    let (events, notes) = local_calendar(ctx, store, day)?;
     let now = crate::steps::rust18::py_now(ctx)?;
     let ended: Vec<_> = events
         .into_iter()
@@ -604,6 +613,10 @@ fn plan_as(
             }
         }
     }
+    // A home with no work builds its plan without reading a calendar.
+    if quiet && careerbrew_day::meetings::any_configured(store, root)? {
+        return None;
+    }
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
     let yesterday = day.pred_opt()?;
@@ -681,10 +694,6 @@ fn plan_as(
     let mut notice = None;
     let mut added = 0;
     if !meetings.0.is_empty() {
-        // The rebuild of a home with no work does not read a meeting.
-        if quiet {
-            return None;
-        }
         let held = careerbrew_day::results::load(root, day).ok()?;
         for row in &meetings.0 {
             let same = |have: &serde_json::Value| {

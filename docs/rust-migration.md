@@ -13805,7 +13805,7 @@ Python also reads it for a job-search goal with a switch plan, for a pace warnin
 The census home `used` still hands over: its git source, its projects and its `project_priority` need Python.
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
-An Outlook or `url` calendar, a team roster next to an ended meeting, or a meeting in a home with no work still uses Python.
+An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a home with no work still uses Python.
 
 
 ## Four saved inputs (#1835, #1995)
