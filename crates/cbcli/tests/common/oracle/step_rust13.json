@@ -338,6 +338,56 @@
     "day_decisions_match_python#10": {
       "args": [
         "day",
+        "accept",
+        "nothing-1"
+      ],
+      "label": "day.accept: accept unknown",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: unknown item nothing-1 (see `careerbrew day inbox`)\n"
+      },
+      "served": true,
+      "start": "1ff5a49953b6b5decd1bed9c72beccc2f5655beb8711f9c24de7ab33fedda7e5"
+    },
+    "day_decisions_match_python#11": {
+      "args": [
+        "day",
+        "accept",
+        "dismissed-1"
+      ],
+      "label": "day.accept: accept decided",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: dismissed-1 is already dismissed\n"
+      },
+      "served": true,
+      "start": "8dd9ea24c83baabef84e60ba2f4b857656df9040d29263bf0abe876b2ee4f292"
+    },
+    "day_decisions_match_python#12": {
+      "args": [
+        "day",
         "dismiss",
         "agent-task-2"
       ],
@@ -361,7 +411,7 @@
       "served": true,
       "start": "223c24715c6c29f9bfc14c38ad298f469c88c6ce30d51677fb8f82d68dc8e9dc"
     },
-    "day_decisions_match_python#11": {
+    "day_decisions_match_python#13": {
       "args": [
         "day",
         "dismiss",
@@ -386,7 +436,7 @@
       "served": true,
       "start": "ea66bc1ba145bab9bd9a145bfc30d20691d78b10dee368a8ed0b194bcb4c41eb"
     },
-    "day_decisions_match_python#12": {
+    "day_decisions_match_python#14": {
       "args": [
         "day",
         "reopen",
@@ -412,7 +462,7 @@
       "served": true,
       "start": "6c38b50ca1b7adb7fcb8854795614166a69e335005373ab83c57e27b4353809d"
     },
-    "day_decisions_match_python#13": {
+    "day_decisions_match_python#15": {
       "args": [
         "day",
         "reopen",
@@ -437,7 +487,7 @@
       "served": true,
       "start": "431d3bd31b680a98c59e408c1aead62686102582409935be8eb5d881ba4b0b08"
     },
-    "day_decisions_match_python#14": {
+    "day_decisions_match_python#16": {
       "args": [
         "day",
         "answer",
@@ -467,7 +517,7 @@
       "served": true,
       "start": "af47585d78c5f63ddbfd6beec31a884b171d2de409fac2d7325b905cab7112d2"
     },
-    "day_decisions_match_python#15": {
+    "day_decisions_match_python#17": {
       "args": [
         "day",
         "answer",
@@ -496,7 +546,7 @@
       "served": true,
       "start": "3f00d077f1b2c8c523304dd993e52430416289f5f3cfeac4d2dd841bc1c4fe91"
     },
-    "day_decisions_match_python#16": {
+    "day_decisions_match_python#18": {
       "args": [
         "day",
         "answer",
@@ -523,7 +573,7 @@
       "served": true,
       "start": "f193aa99558ffcae4d987638bd32be61e4ea0116058b6955b964b4cac9159c4f"
     },
-    "day_decisions_match_python#17": {
+    "day_decisions_match_python#19": {
       "args": [
         "day",
         "answer",
@@ -548,59 +598,6 @@
       },
       "served": true,
       "start": "a81fa803628bb34025bc0fc5108de9f70a9eebfc2e802aa58784ffffb475e011"
-    },
-    "day_decisions_match_python#18": {
-      "args": [
-        "day",
-        "answer",
-        "memory-1",
-        "/synthetic/notes.md"
-      ],
-      "label": "day.answer: answer memory",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 9257",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 39 aee0dcaf9b67dde7",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/connectors.yaml 78 9808f795436a2e2a",
-          "work/projects.yaml 317",
-          "work/tasks.yaml 517 4dbd74acd850f733"
-        ],
-        "stdout": "memory-1 answered\n"
-      },
-      "served": true,
-      "start": "4876cbfaf5bac282414eafe801548a6a5dea997d153a03ef04ec39f7cb22dff8"
-    },
-    "day_decisions_match_python#19": {
-      "args": [
-        "day",
-        "answer",
-        "memory-1",
-        " "
-      ],
-      "label": "day.answer: answer blank",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 6813 246593dd675a444c",
-          "settings.yaml 39 aee0dcaf9b67dde7",
-          "work/connectors.yaml 78 9808f795436a2e2a",
-          "work/projects.yaml 132 627a2d259622b1cb",
-          "work/tasks.yaml 517 4dbd74acd850f733"
-        ],
-        "stdout": "error: give an answer\n"
-      },
-      "served": true,
-      "start": "353b442512e36989e5f5d2fc0ba72b0337223be16091003fb6237d81b525eeca"
     },
     "day_decisions_match_python#2": {
       "args": [
@@ -632,6 +629,59 @@
       "args": [
         "day",
         "answer",
+        "memory-1",
+        "/synthetic/notes.md"
+      ],
+      "label": "day.answer: answer memory",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "memory-1 answered\n"
+      },
+      "served": true,
+      "start": "4876cbfaf5bac282414eafe801548a6a5dea997d153a03ef04ec39f7cb22dff8"
+    },
+    "day_decisions_match_python#21": {
+      "args": [
+        "day",
+        "answer",
+        "memory-1",
+        " "
+      ],
+      "label": "day.answer: answer blank",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: give an answer\n"
+      },
+      "served": true,
+      "start": "353b442512e36989e5f5d2fc0ba72b0337223be16091003fb6237d81b525eeca"
+    },
+    "day_decisions_match_python#22": {
+      "args": [
+        "day",
+        "answer",
         "goal-1",
         "yes"
       ],
@@ -653,31 +703,6 @@
       },
       "served": true,
       "start": "421d9b1235283e3dc9b8a20272446bc77edbce924318470d622d31cf02c6f9db"
-    },
-    "day_decisions_match_python#21": {
-      "args": [
-        "day",
-        "accept",
-        "feed-task-1"
-      ],
-      "label": "day.accept: accept feed task",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 6813 246593dd675a444c",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 39 aee0dcaf9b67dde7",
-          "work/connectors.yaml 78 9808f795436a2e2a",
-          "work/projects.yaml 132 627a2d259622b1cb",
-          "work/tasks.yaml 517 4dbd74acd850f733"
-        ],
-        "stdout": "error: feed analysis changed; refresh suggestions before accepting\n"
-      },
-      "served": true,
-      "start": "ef89e6b6289ce2b9102df496d67cb0cff5b997098286c21ecdb00cc3ab556854"
     },
     "day_decisions_match_python#3": {
       "args": [
@@ -791,6 +816,60 @@
       "args": [
         "day",
         "accept",
+        "feed-rule-1"
+      ],
+      "label": "day.accept: accept feed rule",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/feed-rules.yaml 189",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "feed-rule-1 accepted\n"
+      },
+      "served": true,
+      "start": "9938154570e357d6c246dfa91d1596d34edfb8f0625363fe050918d55d39c33a"
+    },
+    "day_decisions_match_python#8": {
+      "args": [
+        "day",
+        "accept",
+        "feed-task-1"
+      ],
+      "label": "day.accept: accept feed task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: feed analysis changed; refresh suggestions before accepting\n"
+      },
+      "served": true,
+      "start": "ef89e6b6289ce2b9102df496d67cb0cff5b997098286c21ecdb00cc3ab556854"
+    },
+    "day_decisions_match_python#9": {
+      "args": [
+        "day",
+        "accept",
         "impact-1"
       ],
       "label": "day.accept: accept question",
@@ -811,56 +890,6 @@
       },
       "served": true,
       "start": "425da65f2177b7badb187c7998cf1d5fe58f9df11a67bb9ace8670eb7a3e4734"
-    },
-    "day_decisions_match_python#8": {
-      "args": [
-        "day",
-        "accept",
-        "nothing-1"
-      ],
-      "label": "day.accept: accept unknown",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 6813 246593dd675a444c",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 39 aee0dcaf9b67dde7",
-          "work/connectors.yaml 78 9808f795436a2e2a",
-          "work/projects.yaml 132 627a2d259622b1cb",
-          "work/tasks.yaml 517 4dbd74acd850f733"
-        ],
-        "stdout": "error: unknown item nothing-1 (see `careerbrew day inbox`)\n"
-      },
-      "served": true,
-      "start": "1ff5a49953b6b5decd1bed9c72beccc2f5655beb8711f9c24de7ab33fedda7e5"
-    },
-    "day_decisions_match_python#9": {
-      "args": [
-        "day",
-        "accept",
-        "dismissed-1"
-      ],
-      "label": "day.accept: accept decided",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 6813 246593dd675a444c",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 39 aee0dcaf9b67dde7",
-          "work/connectors.yaml 78 9808f795436a2e2a",
-          "work/projects.yaml 132 627a2d259622b1cb",
-          "work/tasks.yaml 517 4dbd74acd850f733"
-        ],
-        "stdout": "error: dismissed-1 is already dismissed\n"
-      },
-      "served": true,
-      "start": "8dd9ea24c83baabef84e60ba2f4b857656df9040d29263bf0abe876b2ee4f292"
     },
     "day_group_decisions_match_python#1": {
       "args": [

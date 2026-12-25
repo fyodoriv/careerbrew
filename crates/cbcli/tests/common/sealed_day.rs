@@ -6,6 +6,8 @@ pub const QUESTIONS: &str = r#"{"day":"2026-11-20","handled":{},"rows":[],"quest
 
 pub const STAFF_SETTINGS: &str = "target_level: staff\n";
 
+pub const URL_SOURCES: &str = "sources:\n- kind: url\n  ref: https://example.com/s\n";
+
 /// The files `careerbrew init` writes, sealed as it seals them.
 /// The planner, and a second ask with a recheck, hand a seeded day to
 /// Python: those cases seed none.

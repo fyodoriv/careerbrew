@@ -25,16 +25,22 @@ fn url_refs(raw: &str, found: &mut Refs) -> Option<()> {
         return Some(());
     }
     let raw = raw.trim_end_matches(|c| ".,;:!?)]}".contains(c));
+    // As `urlsplit`: these are dropped anywhere in the text.
+    let raw = raw.trim().replace(['\t', '\r', '\n'], "");
+    // Not a web address, or one `urlsplit` cannot read: no refs.
+    if !matches!(crate::inbox::web(&raw), Ok(true)) {
+        return Some(());
+    }
     let (_, rest) = raw.split_once("://")?;
-    if !careerbrew_projects::priorities::is_web(raw) {
-        return None;
-    }
-    let url = rest.split(['?', '#']).next()?.trim_end_matches('/');
-    let host = url.split('/').next()?;
-    if host.is_empty() || host.contains(['@', '[', ']', ':']) {
-        return None;
-    }
-    let path = &url[host.len()..];
+    let url = rest.split(['?', '#']).next()?;
+    let netloc = url.split('/').next()?;
+    let path = url[netloc.len()..].trim_end_matches('/');
+    // `hostname`: no user name, port or brackets.
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let host = match host.split_once('[') {
+        Some((_, inside)) => inside.split(']').next()?,
+        None => host.split(':').next()?,
+    };
     found.insert(format!("url:{}{path}", host.to_lowercase()));
     if let Some(c) = PULL.captures(path) {
         found.insert(format!("pr:{}#{}", c[1].to_lowercase(), &c[2]));

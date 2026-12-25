@@ -1,0 +1,2 @@
+crates/cbcli/tests/goal_rules.rs,keep-native,rust-00,goal queue rules and refusals ported from the Python goal tests
+crates/web/tests/response_cache.rs,keep-native,rust-00,web response cache cases ported from the Python cache tests

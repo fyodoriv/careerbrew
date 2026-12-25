@@ -483,12 +483,7 @@ fn notify_state(ctx: &Context) -> Option<(Vec<Pairs>, Vec<Canon>)> {
 /// fixed offset for a pinned clock with one, else local wall time.
 /// In a gap or fold, use the same offset as Python's zoneinfo.
 fn later(ctx: &Context, now: DateTime<FixedOffset>, minutes: i64) -> Option<DateTime<FixedOffset>> {
-    let fixed = std::env::var("CAREERBREW_NOW")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .and_then(|v| crate::token::parse_iso(&v))
-        .is_some_and(|(_, offset)| offset.is_some());
-    if fixed {
+    if careerbrew_vault::clock::aware().is_some() {
         return Some(now + Duration::minutes(minutes));
     }
     let zone: chrono_tz::Tz = crate::token::zone_name(ctx).parse().ok()?;

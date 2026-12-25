@@ -1,0 +1,1 @@
+crates/cbcli/src/interrupt.rs,keep-native,rust-00,Ctrl-C at a native session prompt (review of #1941)

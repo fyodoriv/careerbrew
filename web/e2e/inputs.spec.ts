@@ -739,6 +739,8 @@ test("Actions: the filter ignores case, and each action in the list opens its ge
   const all = (await get<{ actions: { name: string; terminal_only: string | null }[] }>(page, "/api/actions")).actions;
   const buttons = list.getByRole("listitem").getByRole("button");
   await expect(buttons).toHaveCount(all.length);
+  // One form per action: the limit grows with the list. A fixed 30 s failed on a slow Mac (#1120, #1937).
+  test.setTimeout(30_000 + all.length * 500);
   for (const [i, a] of all.entries()) {
     await buttons.nth(i).click();
     await expect(page.getByRole("heading", { level: 2, name: a.name, exact: true })).toBeVisible();

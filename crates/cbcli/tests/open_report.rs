@@ -76,13 +76,20 @@ fn an_unknown_page_opens_nothing() {
     assert!(!base.join("seen").exists());
 }
 
-/// Python escapes a space in the `file://` address, so it opens such a page.
+/// A space in the data folder is escaped in the `file://` address.
 #[test]
-fn a_data_folder_with_a_space_is_left_to_python() {
+fn a_data_folder_with_a_space_opens_with_an_escaped_address() {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
     let out = open_in(&base, &base.join("Career Reports"), ID);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
-    assert!(!base.join("seen").exists());
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let page = format!("{}/Career Reports/out/reports/{ID}.html", base.display());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("opened run page {ID} in your browser ({page})\n")
+    );
+    assert_eq!(
+        std::fs::read_to_string(base.join("seen")).unwrap(),
+        format!("file://{}\n", page.replace(' ', "%20"))
+    );
 }

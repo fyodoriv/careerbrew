@@ -85,6 +85,13 @@ pub(super) fn open(ctx: &Ctx) -> Option<Pages> {
     if ctx.team_defaults_present() {
         return None;
     }
+    open_for_any_team(ctx)
+}
+
+/// `open` for a command that a team layer cannot change: a layer holds no
+/// `run_pages`, so only unreadable layers stop.
+pub(super) fn open_for_any_team(ctx: &Ctx) -> Option<Pages> {
+    ctx.team_layers()?;
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     if !super::rust28c_ready::pages_on(&serde_json::Value::Object(settings))? {
         return Some(Pages { folder: None });

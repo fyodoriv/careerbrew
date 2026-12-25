@@ -518,6 +518,8 @@ fn graph_mail_selects_the_same_proxy_as_python_when_both_are_set() {
             while requests.len() < 3 && Instant::now() < deadline {
                 match listener.accept() {
                     Ok((mut peer, _)) => {
+                        // An accepted socket can inherit the listener's nonblocking mode.
+                        peer.set_nonblocking(false).unwrap();
                         peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
                         let mut reader = BufReader::new(&peer);
                         let mut request = String::new();

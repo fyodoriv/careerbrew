@@ -398,7 +398,10 @@ fn rust_group(group: &str) -> bool {
         "" => run("cargo", &["test", "--all"]),
         "xtask" => {
             run("cargo", &["build", "--workspace", "--bins"])
-                && run("cargo", &["test", "-p", "careerbrew-xtask"])
+                && run(
+                    "cargo",
+                    &["test", "-p", "careerbrew-xtask", "--no-fail-fast"],
+                )
         }
         "xtask-nextest" => {
             run("cargo", &["build", "--workspace", "--bins"])
@@ -429,7 +432,14 @@ fn rust_group(group: &str) -> bool {
                 )
         }
         group @ ("new-user" | "workspace-rest") => {
-            let mut args = vec!["test", "--workspace", "--exclude", "careerbrew-xtask", "--"];
+            let mut args = vec![
+                "test",
+                "--workspace",
+                "--exclude",
+                "careerbrew-xtask",
+                "--no-fail-fast",
+                "--",
+            ];
             if group == "workspace-rest" {
                 args.push("--skip");
             }
