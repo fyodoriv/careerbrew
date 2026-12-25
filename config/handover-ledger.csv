@@ -652,16 +652,16 @@ learn.list,List the learn projects in a home in daily use (census home used).,cr
 work.feed.transcript,Read a transcript into the feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::feed_transcript,normal,done,#1995
 work.live.status,Show the live feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#1995
 work.live.status,Show the live feed in a home that holds a saved live cycle (work/feed/direct-cycle.json).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2070
-GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,port,#1835
-GET /api/jobs/search,"Read a saved job-switch file nested deeper than 100 levels, with a number of more than 4000 digits, a surrogate escape or the key of the JSON reader.",crates/career/src/center_switch.rs::only_python_judges,state,port,#1835
-GET /api/jobs/search,Read jobs/target.yaml when a week setting holds digits outside ASCII.,crates/career/src/center.rs::py_float,state,port,#1835
+GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,done,#1835
+GET /api/jobs/search,"Read a saved job-switch file nested deeper than 100 levels, with a number of more than 4000 digits, a surrogate escape or the key of the JSON reader.",crates/career/src/center_switch.rs::past_limits,state,refuse,
+GET /api/jobs/search,Read jobs/target.yaml when a week setting holds digits outside ASCII.,crates/career/src/center.rs::py_float,state,refuse,
 work.live.status,"Show the live feed with a direct cycle and a live source whose inbox is relative, missing or behind a link, or whose pull is not lists of text.",crates/cbcli/src/steps/rust14.rs::saved_as_read,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and saved cycle rows or a last cycle in the state.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,port,#1995
 work.live.status,"Show the live feed with a direct cycle and a saved time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset.",crates/cbcli/src/steps/rust14.rs::stamp,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and a live_source_max_age_minutes setting of 0 or above 10080.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and a saved field of a wrong type such as errors set to 0.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and a saved time before the year 2000 or after 2099.,crates/cbcli/src/steps/rust14.rs::stamp,state,port,#1995
-GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,port,#1835
+GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,refuse,
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
 open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2036
@@ -673,4 +673,4 @@ open;notify.open,"The web app cannot open because a saved setting, term list, no
 open;notify.open,"day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
-GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
+GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,

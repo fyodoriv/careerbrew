@@ -540,12 +540,100 @@ fn broken_switch_views() {
     home.write(SWITCH, "{not json CANARY");
     assert!(home.get(NOW, PATH).is_some(), "a broken file is served");
     let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    let got = switch(&home, &json!({"version": 1}));
+    assert_eq!(got["problems"], json!([]));
     home.write(SWITCH, &format!("{{\"version\": 1, \"deep\": {deep}}}"));
-    assert_eq!(home.get(NOW, PATH), None, "nested too deep");
+    let got = center(&home, NOW)["switch"].clone();
+    let said = got["problems"][0].as_str().unwrap();
+    assert!(said.contains("nesting deeper than 100 levels"), "{said}");
+    // A surrogate pair is one character; a half pair is not read.
+    let pair =
+        r#"{"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "main": "\ud83d\ude00"}]}"#;
+    home.write(SWITCH, pair);
+    let got = center(&home, NOW)["switch"].clone();
+    assert_eq!(got["weeks"][0]["main"], "\u{1f600}", "{got}");
+    home.write(SWITCH, r#"{"version": 1, "note": "\ud83d"}"#);
+    let got = center(&home, NOW)["switch"].clone();
+    let said = got["problems"][0].as_str().unwrap();
+    assert!(said.contains("escape"), "{said}");
+    saved_dates(&home);
+    huge_numbers(&home);
+    second_marks();
     for target in ["loop_weeks: 2\n", "loop_weeks: soon\n"] {
         let home = Home::new(&[("jobs/target.yaml", target)]);
         assert!(home.get(NOW, PATH).is_some(), "{target}");
     }
     let home = Home::new(&[("jobs/target.yaml", "loop_weeks: \"\u{662}\"\n")]);
-    assert_eq!(home.get(NOW, PATH), None, "digits outside ASCII");
+    let problem = "loop_weeks must be a number of weeks from 1 to 12";
+    let got = center(&home, NOW)["target"]["problems"].clone();
+    assert_eq!(got, json!([problem]), "digits outside ASCII");
+}
+
+/// The date forms of `date.fromisoformat` in CPython 3.12, on the first ten
+/// characters of a saved value.
+fn saved_dates(home: &Home) {
+    let read = |date: Value| {
+        let weeks = json!([{"week": 1, "date": date, "hours": 5}]);
+        switch(home, &json!({"version": 1, "weeks": weeks}))["weeks"][0]["date"].clone()
+    };
+    for date in [
+        json!("20261207"),
+        json!(20261207),
+        json!(20261207.0),
+        json!("2026120700"),
+        json!("20261207T0900"),
+        json!("2026-W50-1"),
+        json!("2026W501"),
+        json!("2026-W50"),
+        json!("2026W50"),
+    ] {
+        assert_eq!(read(date.clone()), "2026-12-07", "{date}");
+    }
+    assert_eq!(read(json!("2026-W53-7")), "2027-01-03");
+    for date in [
+        "2025-W53-1",
+        "9999-W52-7",
+        "2026-W50x1",
+        "2026W5012",
+        "2026-1207",
+        "202612-07",
+        "2026-12-7",
+        "2026120",
+        "20261301",
+        "00000101",
+    ] {
+        assert_eq!(read(json!(date)), Value::Null, "{date}");
+    }
+}
+
+/// A week or hours integer past `i64` makes its row broken; a huge target
+/// setting is out of range.
+fn huge_numbers(home: &Home) {
+    for key in ["week", "hours"] {
+        let mut week = json!({"week": 1, "date": "2026-12-07", "hours": 5});
+        week[key] = json!(u64::MAX);
+        let got = switch(home, &json!({"version": 1, "weeks": [week]}));
+        assert_eq!(got["weeks"], json!([]), "{key}");
+    }
+    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: 9223372036854775807\n")]);
+    let problem = "loop_weeks must be a number of weeks from 1 to 12";
+    let got = center(&home, NOW)["target"]["problems"].clone();
+    assert_eq!(got, json!([problem]));
+}
+
+/// A second byte-order mark: the page names the file and does not read it.
+fn second_marks() {
+    let marked = "\u{feff}\u{feff}loop_weeks: 2\n";
+    for (file, name) in [
+        ("jobs/target.yaml", "jobs/target.yaml"),
+        ("goals.yaml", "goals.yaml"),
+    ] {
+        let home = Home::new(&[(file, marked)]);
+        let got = center(&home, NOW)["target"]["problems"].clone();
+        let said = got[0].as_str().unwrap();
+        assert!(said.starts_with(name), "{said}");
+    }
+    let home = Home::new(&[("jobs/preferences-2027.yaml", marked)]);
+    let got = center(&home, NOW)["hours"]["income_per_hour"].clone();
+    assert!(got.to_string().contains("second byte-order mark"), "{got}");
 }

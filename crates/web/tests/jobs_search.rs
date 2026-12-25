@@ -201,11 +201,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "queue: [{kind: job-search, date: 2027-01-01}]\n",
         ),
         (
-            "a target in digits outside ASCII",
-            "jobs/target.yaml",
-            "notice_weeks: '\u{662}'\n",
-        ),
-        (
             "a row with no company",
             "jobs/applications.jsonl",
             "{\"stage\": \"applied\"}\n",
@@ -295,12 +290,17 @@ fn switch_files_that_python_refuses(recorded: &Value) {
     fs::create_dir(folder.data.join(newest)).unwrap();
     assert_eq!(ask(&front(recorded, now, &folder)), None, "a folder");
 
-    // Python fails on a second byte-order mark; the reader drops only one.
+    // A second byte-order mark is named on the page; the reader drops only one.
+    let says_mark = |home: &Home, label: &str| {
+        let (status, body, _) = ask(&front(recorded, now, home)).expect(label);
+        assert_eq!(status, 200, "{label}");
+        assert!(body.contains("second byte-order mark"), "{label}: {body}");
+    };
     let marked = home(recorded, case("target text weeks after a byte-order mark"));
     let target = marked.data.join("jobs/target.yaml");
     let text = fs::read_to_string(&target).unwrap();
     fs::write(&target, format!("\u{feff}{text}")).unwrap();
-    assert_eq!(ask(&front(recorded, now, &marked)), None, "two marks");
+    says_mark(&marked, "two marks");
 
     // A mark at the start of a later line, or before one setting.
     for file in [
@@ -317,7 +317,7 @@ fn switch_files_that_python_refuses(recorded: &Value) {
             let path = home.data.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, text).unwrap();
-            assert_eq!(ask(&front(recorded, now, &home)), None, "{file}: {name}");
+            says_mark(&home, &format!("{file}: {name}"));
         }
     }
 
