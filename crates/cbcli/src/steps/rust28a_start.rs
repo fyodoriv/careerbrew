@@ -878,6 +878,10 @@ const START_KEYS: &[&str] = &[
     "watch_weekends",
     "telemetry_consent",
     "telemetry",
+    "pm_send_via",
+    "pm_email",
+    "work_steps",
+    "feed_tool_sources",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -913,6 +917,10 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             // The saved answer of the one-time question.
             ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
             ("telemetry", Canon::Bool(_)) => true,
+            // Saved by daily use; a start reads none of them.
+            ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
+            ("pm_email", Canon::Str(_)) => true,
+            ("work_steps" | "feed_tool_sources", value) => watch_loop::text_list(value),
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {

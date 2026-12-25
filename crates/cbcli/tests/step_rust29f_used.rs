@@ -310,3 +310,23 @@ fn a_start_that_turns_a_paused_watcher_on_is_like_python() {
     );
     same(&h, &["start", "--no-web"], true, "used resumed");
 }
+
+/// Settings that daily use saves and that neither a turn nor a start reads.
+const DAILY_SETTINGS: &[&[&str]] = &[
+    &["init"],
+    &["config", "set", "pm_send_via", "email"],
+    &["config", "set", "pm_email", "pm@example.invalid"],
+    &["config", "set", "work_steps", "/sample-step"],
+    &["config", "set", "feed_tool_sources", "mcp__chat__*=chat"],
+];
+
+#[test]
+fn a_start_with_daily_settings_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-settings",
+        DAILY_SETTINGS,
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "used settings");
+}
