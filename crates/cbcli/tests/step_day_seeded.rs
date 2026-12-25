@@ -12,7 +12,9 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/seed.rs"]
 mod seed;
-use common::{assert_refused, day_tools, native_checkout, strict, with_env, Home, Setup};
+use common::{
+    assert_refused, day_tools, native_checkout, observe, strict, with_env, Home, Setup, Side,
+};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -78,11 +80,38 @@ fn day_commands_run_natively_in_a_seeded_home() {
 #[test]
 fn day_run_start_and_end_run_natively_in_a_seeded_home() {
     strict(NOW);
-    for args in [&["day", "run"][..], &["day", "start"], &["day", "end"]] {
-        let mut home = day_tools(prepare_setup(&HOME));
-        with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
-        assert_same(&home, args, true, &args.join(" "));
+    for args in [&["day", "run"][..], &["day", "start"]] {
+        assert_same(&tools_home(), args, true, &args.join(" "));
     }
+    let h = tools_home();
+    let start = oracle::start(&h, &["day", "end"]);
+    let want = oracle::answer("day-end", start, || end_result(&h, &Side::Python));
+    assert_eq!(end_result(&h, &Side::Native), want, "day end");
+}
+
+fn tools_home() -> Home {
+    let mut home = day_tools(prepare_setup(&HOME));
+    with_env(&mut home, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
+    home
+}
+
+/// `day end` saves when the PM update's file last changed, by the real
+/// clock. So the saved day file is compared as text with that time masked.
+fn end_result(h: &Home, side: &Side) -> serde_json::Value {
+    const WORK: &str = "day/work-2026-11-20.json";
+    let mut got = oracle::result(&observe(h, &["day", "end"], side));
+    for row in got["files"].as_array_mut().unwrap() {
+        if row.as_str().unwrap().starts_with(WORK) {
+            *row = WORK.into();
+        }
+    }
+    let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
+    let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(work["end"]["pm"]["updated_at"].is_string(), "{text}");
+    work["end"]["pm"]["updated_at"] = "<file time>".into();
+    work["end"]["page"] = "<page>".into();
+    got["work"] = work;
+    got
 }
 
 /// Where no calendar is fetched, an Outlook connector is still Python's.
