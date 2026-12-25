@@ -1170,11 +1170,86 @@ fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
 
 /// Report only states determined by the saved record. A checked local
 /// file needs a stat, and a terminal may need to call an external reader.
+/// `secrets.resolve`, before any request: the plugin policy's
+/// `secret_backends`, then env, keychain or op. Err is what Python records.
+fn source_token(kind: &str, reference: &str) -> Result<String, String> {
+    careerbrew_sources::transport::secret(reference).map_err(|error| read_error(kind, &error))
+}
+
+/// The reason `research.read` records for a failed read.
+fn read_error(kind: &str, error: &careerbrew_sources::SourceError) -> String {
+    if let Some(code) = error.status {
+        return format!("{kind} answered {code}");
+    }
+    let class = match error.class {
+        "ConnectorError" | "SecretError" | "MissingSecretError" => return error.message.clone(),
+        "ValueError" if error.message == "invalid JSON" => "JSONDecodeError",
+        class => class,
+    };
+    format!("{kind} could not be read ({class})")
+}
+
+/// One request at a time, each with its own time limit.
+struct Api {
+    transport: careerbrew_sources::transport::Transport,
+    allowed: Option<Vec<String>>,
+    auth: String,
+}
+
+impl Api {
+    /// None when only Python can send to this address.
+    fn new(address: &str, auth: String) -> Option<Self> {
+        let transport = careerbrew_sources::transport::Transport::from_env();
+        let parsed = careerbrew_sources::http::parse_url(address).ok()?;
+        if parsed.scheme != "https" || transport.proxied(&parsed.host) {
+            return None;
+        }
+        let allowed = careerbrew_sources::allowed_hosts().ok()?;
+        Some(Self {
+            transport,
+            allowed,
+            auth,
+        })
+    }
+
+    fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
+        self.transport
+            .within(std::time::Duration::from_secs(30))
+            .get_json(
+                url,
+                &[("Authorization", self.auth.clone())],
+                self.allowed.as_deref(),
+            )
+            .map_err(|error| read_error(kind, &error))
+    }
+}
+
+/// A repository read, ready to send.
+pub(super) struct RepoTarget {
+    api: Api,
+    url: String,
+}
+
+impl RepoTarget {
+    pub(super) fn send(&self) -> Result<Vec<serde_json::Value>, String> {
+        let pulls = self.api.get("repo", &self.url)?;
+        pulls
+            .as_array()
+            .cloned()
+            .ok_or_else(|| "repo could not be read (TypeError)".to_owned())
+    }
+}
+
 /// Read pull requests from the configured GitHub connector.
 pub(super) fn repo_pulls(
     vault: &Context,
     reference: &str,
 ) -> Option<Result<Vec<serde_json::Value>, String>> {
+    Some(repo_target(vault, reference)?.and_then(|target| target.send()))
+}
+
+/// Everything [`repo_pulls`] decides before its request.
+pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<RepoTarget, String>> {
     let valid_part = |part: &str| {
         !part.is_empty()
             && part != "."
@@ -1200,21 +1275,14 @@ pub(super) fn repo_pulls(
         return None;
     }
     let api = api.trim_end_matches('/');
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
-    let transport = careerbrew_sources::transport::Transport::from_env()
-        .within(std::time::Duration::from_secs(30));
-    let parsed = careerbrew_sources::http::parse_url(api).ok()?;
-    if parsed.scheme != "https" || transport.proxied(&parsed.host) {
-        return None;
-    }
-    let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    let auth = format!("Bearer {token}");
+    let token = match source_token("repo", config.get("token")?.as_str()?) {
+        Ok(token) => token,
+        Err(reason) => return Some(Err(reason)),
+    };
+    let sender = Api::new(api, format!("Bearer {token}"))?;
     let url =
         format!("{api}/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50");
-    match transport.get_json(&url, &[("Authorization", auth)], allowed.as_deref()) {
-        Ok(pulls) => Some(Ok(pulls.as_array()?.clone())),
-        Err(error) => Some(Err(format!("repo answered {}", error.status?))),
-    }
+    Some(Ok(RepoTarget { api: sender, url }))
 }
 
 /// One pull request or issue, as `research.read` sees it.
@@ -1224,19 +1292,27 @@ pub(super) struct GithubItem {
     pub(super) updated: String,
 }
 
-/// Why no GitHub item may be read, when Python records a reason.
-pub(super) fn github_refusal(vault: &Context) -> Option<Option<String>> {
-    if let Some(reason) = denied_connector("github")? {
-        return Some(Some(reason));
-    }
-    Some(
-        user_connector(vault, "github")?
-            .is_none()
-            .then(|| no_connector("github")),
-    )
+/// A pull request or issue read, ready to send.
+pub(super) struct ItemTarget {
+    api: Api,
+    url: String,
+    kind: String,
+    number: String,
+    reference: String,
 }
 
-pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<GithubItem> {
+pub(super) fn github_item_notes(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<GithubItem, String>> {
+    Some(github_item_target(vault, reference)?.and_then(|target| target.send()))
+}
+
+/// Everything [`github_item_notes`] decides before its request.
+pub(super) fn github_item_target(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<ItemTarget, String>> {
     let item = super::rust28absorb::refs::github_item(reference)??;
     let [owner, repo, kind, number] = item.as_slice() else {
         return None;
@@ -1250,10 +1326,12 @@ pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<Gith
     }) {
         return None;
     }
-    if denied_connector("github")?.is_some() {
-        return None;
+    if let Some(reason) = denied_connector("github")? {
+        return Some(Err(reason));
     }
-    let config = user_connector(vault, "github")??;
+    let Some(config) = user_connector(vault, "github")? else {
+        return Some(Err(no_connector("github")));
+    };
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
@@ -1263,54 +1341,58 @@ pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<Gith
     let api = api.trim_end_matches('/');
     let target = careerbrew_sources::http::parse_url(api).ok()?;
     let original = careerbrew_sources::http::parse_url(reference).ok()?;
-    if target.scheme != "https"
-        || (target.host != original.host
-            && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com"))
-    {
-        return None;
-    }
-    let transport = careerbrew_sources::transport::Transport::from_env()
-        .within(std::time::Duration::from_secs(30));
-    if transport.proxied(&target.host) {
-        return None;
-    }
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     careerbrew_sources::http::check_host(reference, allowed.as_deref()).ok()?;
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
-    let (endpoint, label) = if kind == "pull" {
-        ("pulls", "PR")
-    } else {
-        ("issues", "issue")
-    };
-    let url = format!("{api}/repos/{owner}/{repo}/{endpoint}/{number}");
-    let data = transport
-        .get_json(
-            &url,
-            &[("Authorization", format!("Bearer {token}"))],
-            allowed.as_deref(),
-        )
-        .ok()?;
-    let state = if kind == "pull"
-        && data["merged_at"]
-            .as_str()
-            .is_some_and(|stamp| !stamp.is_empty())
+    if target.host != original.host
+        && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com")
     {
-        "merged"
-    } else {
-        data["state"].as_str().unwrap_or("unknown")
+        return Some(Err(
+            "the GitHub connector host does not match this item host".to_owned(),
+        ));
+    }
+    let token = match source_token("url", config.get("token")?.as_str()?) {
+        Ok(token) => token,
+        Err(reason) => return Some(Err(reason)),
     };
-    let title = data["title"].as_str().unwrap_or(reference);
-    let short = data["title"]
-        .as_str()
-        .unwrap_or("")
-        .chars()
-        .take(120)
-        .collect::<String>();
-    Some(GithubItem {
-        title: title.to_owned(),
-        notes: vec![format!("{label} #{number} {state}: {short}")],
-        updated: data["updated_at"].as_str().unwrap_or("").to_owned(),
-    })
+    let sender = Api::new(api, format!("Bearer {token}"))?;
+    let endpoint = if kind == "pull" { "pulls" } else { "issues" };
+    let url = format!("{api}/repos/{owner}/{repo}/{endpoint}/{number}");
+    Some(Ok(ItemTarget {
+        api: sender,
+        url,
+        kind: kind.clone(),
+        number: number.clone(),
+        reference: reference.to_owned(),
+    }))
+}
+
+impl ItemTarget {
+    pub(super) fn send(&self) -> Result<GithubItem, String> {
+        let data = self.api.get("url", &self.url)?;
+        let (kind, number, reference) = (&self.kind, &self.number, self.reference.as_str());
+        let label = if kind == "pull" { "PR" } else { "issue" };
+        let state = if kind == "pull"
+            && data["merged_at"]
+                .as_str()
+                .is_some_and(|stamp| !stamp.is_empty())
+        {
+            "merged"
+        } else {
+            data["state"].as_str().unwrap_or("unknown")
+        };
+        let title = data["title"].as_str().unwrap_or(reference);
+        let short = data["title"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(120)
+            .collect::<String>();
+        Ok(GithubItem {
+            title: title.to_owned(),
+            notes: vec![format!("{label} #{number} {state}: {short}")],
+            updated: data["updated_at"].as_str().unwrap_or("").to_owned(),
+        })
+    }
 }
 
 fn user_connector(vault: &Context, kind: &str) -> Option<Option<serde_json::Value>> {
@@ -1386,7 +1468,28 @@ pub(super) fn project_network_read(
     reference: &str,
     stamp: Option<&str>,
 ) -> Option<Result<ProjectReading, String>> {
-    use careerbrew_sources::connectors::{jira_auth, urlencode};
+    match network_target(vault, kind, reference)? {
+        Ok(target) => target.read(stamp),
+        Err(reason) => Some(Err(reason)),
+    }
+}
+
+/// A tracker, chat or doc read, ready to send.
+pub(super) struct NetworkTarget {
+    api: Api,
+    kind: String,
+    reference: String,
+    /// The tracker's `base_url`; empty for a chat or a doc.
+    base: String,
+}
+
+/// Everything [`project_network_read`] decides before its first request.
+pub(super) fn network_target(
+    vault: &Context,
+    kind: &str,
+    reference: &str,
+) -> Option<Result<NetworkTarget, String>> {
+    use careerbrew_sources::connectors::jira_auth;
     use serde_json::Value;
     let connector = match kind {
         "tracker" => "jira",
@@ -1409,195 +1512,213 @@ pub(super) fn project_network_read(
     let Some(config) = user_connector(vault, connector)? else {
         return Some(Err(no_connector(connector)));
     };
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = match source_token(kind, config.get("token")?.as_str()?) {
+        Ok(token) => token,
+        Err(reason) => return Some(Err(reason)),
+    };
     let auth = if kind == "tracker" {
         jira_auth(config.get("email").map_or(Some(""), Value::as_str)?, &token)
     } else {
         format!("Bearer {token}")
     };
-    let transport = careerbrew_sources::transport::Transport::from_env()
-        .within(std::time::Duration::from_secs(30));
-    let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    let fetch = |url: &str| -> Option<Result<Value, String>> {
-        let parsed = careerbrew_sources::http::parse_url(url).ok()?;
-        if parsed.scheme != "https" || transport.proxied(&parsed.host) {
+    let base = if kind == "tracker" {
+        let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
+        if base.contains(['?', '#']) {
             return None;
         }
-        match transport.get_json(url, &[("Authorization", auth.clone())], allowed.as_deref()) {
-            Ok(value) => Some(Ok(value)),
-            Err(error) => Some(Err(format!("{kind} answered {}", error.status?))),
-        }
+        base.to_owned()
+    } else {
+        String::new()
     };
-    macro_rules! fetch {
-        ($url:expr) => {
-            match fetch(&$url)? {
-                Ok(answer) => answer,
-                Err(reason) => return Some(Err(reason)),
-            }
-        };
-    }
-    let since = stamp.and_then(source_time);
-    let after = |time: Option<&str>| match (since, time.and_then(source_time)) {
-        (Some(since), Some(time)) => time > since,
-        _ => true,
+    let address = match kind {
+        "tracker" => base.as_str(),
+        "chat" => "https://slack.com/",
+        _ => "https://www.googleapis.com/",
     };
-    let search_day =
-        |days| since.and_then(|date| date.date_naive().checked_sub_days(chrono::Days::new(days)));
-    let mut proposed = Vec::new();
-    let (title, notes, changed) = match kind {
-        "tracker" => {
-            let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
-            if base.contains(['?', '#']) {
-                return None;
-            }
-            let issue = fetch!(format!(
-                "{base}/rest/api/3/issue/{reference}?fields=summary,status,updated,duedate"
-            ));
-            let fields = &issue["fields"];
-            let updated = fields["updated"].as_str().unwrap_or("");
-            let status = fields["status"]["name"].as_str().unwrap_or("?");
-            let mut note = format!(
-                "status: {status}; updated {}",
-                updated.chars().take(10).collect::<String>()
-            );
-            if let Some(due) = fields["duedate"].as_str().filter(|due| !due.is_empty()) {
-                note.push_str(&format!("; due {due}"));
-            }
-            let mut notes = vec![note];
-            let jql = match search_day(1) {
-                Some(day) => {
-                    format!("parent = {reference} AND updated >= '{day}' ORDER BY updated DESC")
-                }
-                None => format!("parent = {reference}"),
-            };
-            let data = fetch!(format!(
-                "{base}/rest/api/3/search/jql?jql={}&fields=summary,status,updated&maxResults=50",
-                urlencode(&jql)
-            ));
-            let mut count = 0;
-            for child in data["issues"].as_array()? {
-                if after(child["fields"]["updated"].as_str()) {
-                    proposed.push((
-                        child["key"].as_str()?.to_owned(),
-                        child["fields"]["summary"].as_str().unwrap_or("").to_owned(),
-                    ));
-                    count += 1;
-                    if count <= 8 {
-                        notes.push(format!(
-                            "child {}: {}",
-                            child["key"].as_str()?,
-                            child["fields"]["status"]["name"].as_str().unwrap_or("?")
-                        ));
-                    }
-                }
-            }
-            (
-                fields["summary"].as_str().unwrap_or(reference).to_owned(),
-                notes,
-                usize::from(after(fields["updated"].as_str()))
-                    + if stamp.is_some() { count } else { 0 },
-            )
-        }
-        "chat" => {
-            let query = match search_day(2) {
-                Some(day) => format!("in:{reference} after:{day}"),
-                None => format!("in:{reference}"),
-            };
-            let data = fetch!(format!(
-                "https://slack.com/api/search.messages?query={}&count=50&sort=timestamp",
-                urlencode(&query)
-            ));
-            if data["ok"].as_bool() != Some(true) {
-                return Some(Err(format!(
-                    "slack error: {}",
-                    data["error"].as_str().unwrap_or("unknown")
-                )));
-            }
-            let matched = data["messages"]["matches"]
-                .as_array()?
-                .iter()
-                .filter(|message| {
-                    let when = message["ts"]
-                        .as_str()
-                        .and_then(|value| value.parse::<f64>().ok())
-                        .and_then(|value| {
-                            chrono::DateTime::from_timestamp_micros(
-                                (value * 1_000_000.0).round_ties_even() as i64,
-                            )
-                        });
-                    match (since, when) {
-                        (Some(since), Some(when)) => when > since,
-                        _ => true,
-                    }
-                })
-                .collect::<Vec<_>>();
-            let mut notes = vec![format!("{} message(s) since the last check", matched.len())];
-            notes.extend(
-                matched
-                    .iter()
-                    .take(7)
-                    .filter_map(|message| message["permalink"].as_str())
-                    .filter(|url| !url.is_empty())
-                    .map(str::to_owned),
-            );
-            (reference.to_owned(), notes, matched.len())
-        }
-        "doc" => {
-            let base = format!("https://www.googleapis.com/drive/v3/files/{reference}");
-            let meta = fetch!(format!("{base}?fields=name,modifiedTime"));
-            let data = fetch!(format!(
-                "{base}/comments?fields=comments(content,modifiedTime,resolved)&pageSize=50"
-            ));
-            let fresh = data
-                .get("comments")
-                .map_or(Some(&[][..]), |comments| {
-                    Some(comments.as_array()?.as_slice())
-                })?
-                .iter()
-                .filter(|comment| {
-                    stamp.is_none_or(|stamp| comment["modifiedTime"].as_str().unwrap_or("") > stamp)
-                })
-                .collect::<Vec<_>>();
-            let open = fresh
-                .iter()
-                .filter(|comment| comment["resolved"].as_bool() != Some(true))
-                .collect::<Vec<_>>();
-            let date = meta["modifiedTime"]
-                .as_str()
-                .unwrap_or("")
-                .chars()
-                .take(10)
-                .collect::<String>();
-            let mut notes = vec![format!(
-                "modified {date}; {} new comment(s), {} open",
-                fresh.len(),
-                open.len()
-            )];
-            notes.extend(open.iter().take(7).map(|comment| {
-                format!(
-                    "comment: {}",
-                    comment["content"]
-                        .as_str()
-                        .unwrap_or("")
-                        .chars()
-                        .take(160)
-                        .collect::<String>()
-                )
-            }));
-            (
-                meta["name"].as_str().unwrap_or(reference).to_owned(),
-                notes,
-                usize::from(after(meta["modifiedTime"].as_str())) + fresh.len(),
-            )
-        }
-        _ => return None,
-    };
-    Some(Ok(ProjectReading {
-        title,
-        notes,
-        changed,
-        proposed,
+    Some(Ok(NetworkTarget {
+        api: Api::new(address, auth)?,
+        kind: kind.to_owned(),
+        reference: reference.to_owned(),
+        base,
     }))
+}
+
+impl NetworkTarget {
+    /// None when the answer has a shape only Python reads.
+    pub(super) fn read(&self, stamp: Option<&str>) -> Option<Result<ProjectReading, String>> {
+        use careerbrew_sources::connectors::urlencode;
+        let (kind, reference) = (self.kind.as_str(), self.reference.as_str());
+        macro_rules! fetch {
+            ($url:expr) => {
+                match self.api.get(kind, &$url) {
+                    Ok(answer) => answer,
+                    Err(reason) => return Some(Err(reason)),
+                }
+            };
+        }
+        let since = stamp.and_then(source_time);
+        let after = |time: Option<&str>| match (since, time.and_then(source_time)) {
+            (Some(since), Some(time)) => time > since,
+            _ => true,
+        };
+        let search_day = |days| {
+            since.and_then(|date| date.date_naive().checked_sub_days(chrono::Days::new(days)))
+        };
+        let mut proposed = Vec::new();
+        let (title, notes, changed) = match kind {
+            "tracker" => {
+                let base = self.base.as_str();
+                let issue = fetch!(format!(
+                    "{base}/rest/api/3/issue/{reference}?fields=summary,status,updated,duedate"
+                ));
+                let fields = &issue["fields"];
+                let updated = fields["updated"].as_str().unwrap_or("");
+                let status = fields["status"]["name"].as_str().unwrap_or("?");
+                let mut note = format!(
+                    "status: {status}; updated {}",
+                    updated.chars().take(10).collect::<String>()
+                );
+                if let Some(due) = fields["duedate"].as_str().filter(|due| !due.is_empty()) {
+                    note.push_str(&format!("; due {due}"));
+                }
+                let mut notes = vec![note];
+                let jql = match search_day(1) {
+                    Some(day) => {
+                        format!("parent = {reference} AND updated >= '{day}' ORDER BY updated DESC")
+                    }
+                    None => format!("parent = {reference}"),
+                };
+                let data = fetch!(format!(
+                    "{base}/rest/api/3/search/jql?jql={}&fields=summary,status,updated&maxResults=50",
+                    urlencode(&jql)
+                ));
+                let mut count = 0;
+                for child in data["issues"].as_array()? {
+                    if after(child["fields"]["updated"].as_str()) {
+                        proposed.push((
+                            child["key"].as_str()?.to_owned(),
+                            child["fields"]["summary"].as_str().unwrap_or("").to_owned(),
+                        ));
+                        count += 1;
+                        if count <= 8 {
+                            notes.push(format!(
+                                "child {}: {}",
+                                child["key"].as_str()?,
+                                child["fields"]["status"]["name"].as_str().unwrap_or("?")
+                            ));
+                        }
+                    }
+                }
+                (
+                    fields["summary"].as_str().unwrap_or(reference).to_owned(),
+                    notes,
+                    usize::from(after(fields["updated"].as_str()))
+                        + if stamp.is_some() { count } else { 0 },
+                )
+            }
+            "chat" => {
+                let query = match search_day(2) {
+                    Some(day) => format!("in:{reference} after:{day}"),
+                    None => format!("in:{reference}"),
+                };
+                let data = fetch!(format!(
+                    "https://slack.com/api/search.messages?query={}&count=50&sort=timestamp",
+                    urlencode(&query)
+                ));
+                if data["ok"].as_bool() != Some(true) {
+                    return Some(Err(format!(
+                        "slack error: {}",
+                        data["error"].as_str().unwrap_or("unknown")
+                    )));
+                }
+                let matched = data["messages"]["matches"]
+                    .as_array()?
+                    .iter()
+                    .filter(|message| {
+                        let when = message["ts"]
+                            .as_str()
+                            .and_then(|value| value.parse::<f64>().ok())
+                            .and_then(|value| {
+                                chrono::DateTime::from_timestamp_micros(
+                                    (value * 1_000_000.0).round_ties_even() as i64,
+                                )
+                            });
+                        match (since, when) {
+                            (Some(since), Some(when)) => when > since,
+                            _ => true,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let mut notes = vec![format!("{} message(s) since the last check", matched.len())];
+                notes.extend(
+                    matched
+                        .iter()
+                        .take(7)
+                        .filter_map(|message| message["permalink"].as_str())
+                        .filter(|url| !url.is_empty())
+                        .map(str::to_owned),
+                );
+                (reference.to_owned(), notes, matched.len())
+            }
+            "doc" => {
+                let base = format!("https://www.googleapis.com/drive/v3/files/{reference}");
+                let meta = fetch!(format!("{base}?fields=name,modifiedTime"));
+                let data = fetch!(format!(
+                    "{base}/comments?fields=comments(content,modifiedTime,resolved)&pageSize=50"
+                ));
+                let fresh = data
+                    .get("comments")
+                    .map_or(Some(&[][..]), |comments| {
+                        Some(comments.as_array()?.as_slice())
+                    })?
+                    .iter()
+                    .filter(|comment| {
+                        stamp.is_none_or(|stamp| {
+                            comment["modifiedTime"].as_str().unwrap_or("") > stamp
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                let open = fresh
+                    .iter()
+                    .filter(|comment| comment["resolved"].as_bool() != Some(true))
+                    .collect::<Vec<_>>();
+                let date = meta["modifiedTime"]
+                    .as_str()
+                    .unwrap_or("")
+                    .chars()
+                    .take(10)
+                    .collect::<String>();
+                let mut notes = vec![format!(
+                    "modified {date}; {} new comment(s), {} open",
+                    fresh.len(),
+                    open.len()
+                )];
+                notes.extend(open.iter().take(7).map(|comment| {
+                    format!(
+                        "comment: {}",
+                        comment["content"]
+                            .as_str()
+                            .unwrap_or("")
+                            .chars()
+                            .take(160)
+                            .collect::<String>()
+                    )
+                }));
+                (
+                    meta["name"].as_str().unwrap_or(reference).to_owned(),
+                    notes,
+                    usize::from(after(meta["modifiedTime"].as_str())) + fresh.len(),
+                )
+            }
+            _ => return None,
+        };
+        Some(Ok(ProjectReading {
+            title,
+            notes,
+            changed,
+            proposed,
+        }))
+    }
 }
 
 fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {

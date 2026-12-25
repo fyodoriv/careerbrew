@@ -156,28 +156,31 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             let read_notes = || {
                 if local_doc {
-                    return Some((
+                    return Some(Ok((
                         std::path::Path::new(&norm)
                             .file_name()?
                             .to_str()?
                             .to_owned(),
                         local_notes(&store, &ctx.root, &norm)?,
-                    ));
+                    )));
                 }
                 if reading.reader(kind, &norm)? != "careerbrew" {
                     return None;
                 }
                 fetched
                     .get_or_init(|| match kind {
-                        "repo" => Some((norm.clone(), read_repo_notes(&vault, &norm)?)),
-                        "url" => super::rust24::github_item_notes(&vault, &norm)
-                            .map(|item| (item.title, item.notes)),
-                        "tracker" | "chat" | "doc" => {
-                            let read =
-                                super::rust24::project_network_read(&vault, kind, &norm, None)?
-                                    .ok()?;
-                            Some((read.title, read.notes))
-                        }
+                        "repo" => Some(match super::rust24::repo_pulls(&vault, &norm)? {
+                            Ok(pulls) => Ok((norm.clone(), pull_notes(&pulls)?)),
+                            Err(reason) => Err(reason),
+                        }),
+                        "url" => Some(
+                            super::rust24::github_item_notes(&vault, &norm)?
+                                .map(|item| (item.title, item.notes)),
+                        ),
+                        "tracker" | "chat" | "doc" => Some(
+                            super::rust24::project_network_read(&vault, kind, &norm, None)?
+                                .map(|read| (read.title, read.notes)),
+                        ),
                         _ => None,
                     })
                     .clone()
@@ -330,7 +333,7 @@ fn add_and_check(
     stamp: &str,
     terminal: bool,
     unavailable: String,
-    read_notes: impl FnOnce() -> Option<(String, Vec<String>)>,
+    read_notes: impl FnOnce() -> Option<Result<(String, Vec<String>), String>>,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -392,7 +395,27 @@ fn add_and_check(
         });
     }
     let (notes, memory) = if terminal {
-        let (title, notes) = read_notes()?;
+        let (title, notes) = match read_notes()? {
+            Ok(read) => read,
+            // `research.absorb` records the reason: `mark_unreadable`.
+            Err(reason) => {
+                let kept = reason.chars().take(200).collect::<String>();
+                for source in list.iter_mut() {
+                    let Canon::Map(pairs) = source else {
+                        return None;
+                    };
+                    if get(pairs, "ref") == Some(&Canon::Str(norm.into())) {
+                        put(pairs, "stale_reason", Canon::Str(kept.clone()));
+                    }
+                }
+                return Some(Plan::Save {
+                    yaml: save_yaml(&every)?,
+                    out: lines(&reason),
+                    events,
+                    memory: None,
+                });
+            }
+        };
         let count = notes.len();
         let memory = if notes.is_empty() || memory_path.is_empty() {
             None
@@ -555,13 +578,6 @@ fn save_memory(
             "could not confirm the source notes and stamp; check project memory before retrying",
         ),
     }
-}
-
-fn read_repo_notes(
-    vault: &careerbrew_vault::transfer::Context,
-    reference: &str,
-) -> Option<Vec<String>> {
-    pull_notes(&super::rust24::repo_pulls(vault, reference)?.ok()?)
 }
 
 /// The note lines `research.read` makes of a list of pull requests.

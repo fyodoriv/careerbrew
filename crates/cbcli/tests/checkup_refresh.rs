@@ -132,3 +132,173 @@ fn a_url_the_agent_reads_passes_checkup_and_is_never_fetched() {
     assert!(reason.contains("the agent reads url sources"), "{reason}");
     assert_ne!(rows[0]["reference"].as_bool(), Some(true));
 }
+
+#[test]
+fn a_refresh_does_not_trip_over_its_own_note_and_runs_once() {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    let design = home.base.join("design.txt");
+    std::fs::write(&design, "Decision: ship the synthetic plan\n").unwrap();
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "source",
+            "billing",
+            "doc",
+            design.to_str().unwrap(),
+        ],
+    );
+    let ledger = home
+        .read(LEDGER)
+        .replace("memory: ''", "memory: work/notes.md");
+    home.write(LEDGER, &ledger);
+    // Not read yet: the first append imports it, which writes the records.
+    home.write(
+        "work/notes.md",
+        "status: on track\n- https://github.com/acme/other/pull/3\n",
+    );
+    let out = checkup(&home, &["checkup"]);
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+    checkup(&home, &["checkup"]);
+    let notes = home.read("work/notes.md");
+    assert_eq!(
+        notes.matches("ship the synthetic plan").count(),
+        1,
+        "{notes}"
+    );
+    let rows = sources(&home, "billing");
+    assert!(rows[0]["checked_at"].is_string(), "{rows:?}");
+    assert!(rows.len() > 1, "the notes file was imported: {rows:?}");
+    // The import saves keys sorted; the refresh puts the file's order back.
+    let saved = home.read(LEDGER);
+    assert!(saved.contains("- kind: doc\n      ref: "), "{saved}");
+    assert!(
+        saved.find("incarnation_id:") < saved.find("created_at:")
+            && saved.find("created_at:") < saved.find("memory:"),
+        "{saved}"
+    );
+}
+
+/// A github connector with a synthetic token at `api`.
+fn github(home: &Home, api: &str) {
+    home.write(
+        "work/sources.yaml",
+        &format!("sources:\n- {{kind: github, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+}
+
+#[test]
+fn a_change_made_while_a_source_is_read_is_kept() {
+    use std::io::Write;
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    github(&home, "https://api.github.com");
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "source",
+            "billing",
+            "repo",
+            "acme/billing",
+        ],
+    );
+    // The recorded answer is a pipe: the run waits in its read until the
+    // other writer has changed the file.
+    let answers = home.base.join("http");
+    std::fs::create_dir_all(answers.join("api.github.com")).unwrap();
+    let pipe = answers.join("api.github.com/repos_acme_billing_pulls.json");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let ledger = home.data.join(LEDGER);
+    let writer = std::thread::spawn(move || {
+        let mut answer = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
+        let other = std::fs::read_to_string(&ledger).unwrap();
+        std::fs::write(
+            &ledger,
+            other + "  added:\n    sources: []\n    tasks: []\n",
+        )
+        .unwrap();
+        answer
+            .write_all(br#"[{"number": 7, "state": "open", "title": "Synthetic", "updated_at": "2030-01-01T00:00:00Z"}]"#)
+            .unwrap();
+    });
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("CAREERBREW_HTTP_FIXTURES", answers.to_str().unwrap()),
+            ("SYNTH_TOKEN", "synthetic"),
+        ],
+        &["checkup"],
+    );
+    assert!(out.contains("refreshed 1"), "exit {code}: {out}{err}");
+    writer.join().unwrap();
+    let saved = home.read(LEDGER);
+    assert!(saved.contains("\n  added:"), "{saved}");
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[0]["status"], "refreshed: 2 note(s)", "{rows:?}");
+}
+
+#[test]
+fn a_secret_backend_the_policy_forbids_sends_no_request() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = format!("https://{}", server.local_addr().unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&count);
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            seen.fetch_add(1, Ordering::SeqCst);
+            drop(link);
+        }
+    });
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let absorb = ["work", "project", "absorb", "billing", "acme/billing"];
+    let source = [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "repo",
+        "acme/billing",
+    ];
+    for command in [&["checkup"][..], &absorb[..]] {
+        let home = Home::new(&[SETTINGS]);
+        plugin(
+            &home,
+            "policy:\n  agent_may_read_business: true\n  secret_backends: [keychain]\n",
+        );
+        github(&home, &api);
+        home.ok(NOW, &["work", "project", "add", "billing"]);
+        if command == ["checkup"] {
+            home.ok(NOW, &source);
+        }
+        let (code, out, err) = home.run_with(NOW, &env, command);
+        let rows = sources(&home, "billing");
+        let reason = rows[0]["stale_reason"].as_str().unwrap_or_default();
+        assert!(
+            reason.contains("secret backend env is not allowed"),
+            "{command:?} exit {code}: {out}{err}{rows:?}"
+        );
+    }
+    assert_eq!(count.load(Ordering::SeqCst), 0);
+    // The control: an allowed backend does reach the server.
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    github(&home, &api);
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(NOW, &source);
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(count.load(Ordering::SeqCst) > 0, "exit {code}: {out}{err}");
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[0]["stale_reason"], "repo could not be read (URLError)");
+}
