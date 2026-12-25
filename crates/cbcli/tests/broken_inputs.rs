@@ -21,6 +21,9 @@ const SERVERS: &[&str] = &["open", "notify.open"];
 
 const OPEN_QUESTION: &str = r#"{"day": "2026-12-03", "handled": {}, "questions": [{"closed": "", "closedAt": "", "createdAt": "2026-12-03T10:00:00-05:00", "id": "q-missing", "options": [], "pick": "", "recheck": "https://example.invalid/check", "source": "agent", "step": "/careerbrew", "text": "Synthetic question"}], "rows": []}"#;
 
+/// `OPEN_QUESTION` with a live stamp of the pinned time.
+const STAMPED_QUESTION: &str = r#"{"day": "2026-12-03", "handled": {}, "questions": [{"closed": "", "closedAt": "", "createdAt": "2026-12-03T10:00:00-05:00", "checkedAt": "2026-12-03T10:00:00-05:00", "evidence": "https://example.invalid/evidence/1", "id": "q-missing", "options": [], "pick": "", "recheck": "https://example.invalid/check", "source": "agent", "step": "/careerbrew", "text": "Synthetic question"}], "rows": []}"#;
+
 /// The commands, each in the used home. Add a command here when its used-home
 /// row in `config/handover-ledger.csv` turns `done`.
 const CASES: &[Case] = &[
@@ -138,7 +141,8 @@ const CASES: &[Case] = &[
     Case {
         name: "day.question.check-text",
         args: &["day", "question", "check-text", "Synthetic question"],
-        files: &[],
+        // The used home's recheck is a command the test home cannot start.
+        files: &[("day/work-2026-12-03.json", STAMPED_QUESTION)],
         only: "",
     },
     Case {
