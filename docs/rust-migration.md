@@ -12385,6 +12385,13 @@ to a pipe. Conflicting terminal hints and terminal input with redirected
 output hand off before writing. Tests compare the last line with the generated file
 and mask it before comparing the three outputs.
 
+### Recorded terminal and sealed day inputs (#2247)
+
+The focus, promise and update suites replay pinned terminal answers. The
+terminal pairing comparison checks each generated key before masking it.
+The sealed day suite compares opened test records as well as the CLI output.
+The blocked run-page test prepares its home with native `init`.
+
 ## One answer for business text on a terminal (#1420)
 
 Python's `may_show_business()` is true on a terminal.
@@ -13958,10 +13965,3 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
-
-### Recorded terminal and sealed day inputs (#2247)
-
-The focus, promise and update suites replay pinned terminal answers. The
-terminal pairing comparison checks each generated key before masking it.
-The sealed day suite compares opened test records as well as the CLI output.
-The blocked run-page test prepares its home with native `init`.
