@@ -193,6 +193,7 @@
           "day/work-2026-10-28.json": "{\n  \"day\": \"2026-10-28\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"the row no longer waits on you\",\n      \"closedAt\": \"2026-10-28T09:00:00+00:00\",\n      \"createdAt\": \"2026-10-28T09:00:00+00:00\",\n      \"id\": \"b-<id0>\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"\",\n      \"source\": \"row\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"Pick a reviewer today\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-10-28T09:00:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"2026-10-28T09:00:00+00:00\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"\",\n      \"status\": \"done\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
           "day/work-history.json": "{\n  \"days\": {\n    \"2026-10-28\": {\n      \"/careerbrew\": {\n        \"seconds\": null,\n        \"status\": \"done\"\n      }\n    }\n  }\n}",
           "mail.yaml": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n",
+          "plugins.lock.json": "{\"plugins\":{\"acme\":{\"commands\":[],\"exec_allowed\":false,\"extends\":null,\"first_installed_at\":\"2026-10-01T09:00:00+00:00\",\"installed_at\":\"2026-10-01T09:00:00+00:00\",\"local_path\":\"/synthetic/p\",\"name\":\"acme\",\"origin\":\"plugin:acme\",\"source\":\"local-folder\",\"tree_sha256\":\"<id1>\",\"version\":\"0.1.0\"}}}",
           "profile.yaml": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n",
           "sensitive-terms.txt": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n",
           "settings.yaml": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n",
@@ -209,7 +210,7 @@
           ],
           [
             0,
-            "  b-<id0>  /careerbrew  0 min old  (text hidden)\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
+            "  b-<id0>  /careerbrew  0 min old  Pick a reviewer\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
           ],
           [
             0,
@@ -217,7 +218,7 @@
           ],
           [
             0,
-            "  b-<id0>  /careerbrew  0 min old  (text hidden)\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
+            "  b-<id0>  /careerbrew  0 min old  Pick a reviewer today\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
           ],
           [
             0,
@@ -229,7 +230,7 @@
           ]
         ]
       },
-      "start": "5cd129a902d01d8063c3c8369390997cee2c93fefd603922f446f07e24cbbc6a"
+      "start": "cb9f74f6ce6464155a84a556ba15f74e088fa5792b73fbca18a1f1187da4968e"
     },
     "flow/ask-business": {
       "answer": {
@@ -342,6 +343,7 @@
         "files": {
           ".plaintext": "",
           "day/calendars.yaml": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n",
+          "day/work-2026-10-27.json": "{\n  \"day\": \"2026-10-27\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"recheck: closed (exit 1)\",\n      \"closedAt\": \"2026-10-28T09:00:00+00:00\",\n      \"createdAt\": \"2026-10-27T17:00:00+00:00\",\n      \"id\": \"q-<id0>\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"sh -c 'test ! -e <root>/live/done'\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"yesterday's ask\"\n    }\n  ],\n  \"rows\": []\n}",
           "mail.yaml": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n",
           "profile.yaml": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n",
           "sensitive-terms.txt": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n",
@@ -354,20 +356,20 @@
             "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
           ],
           [
-            2,
-            "error: question q-<id0> already closed: recheck: closed (exit 1) (breaks US-104)\n"
+            0,
+            "question q-<id0> saved for /careerbrew (command recheck); ask it after the last step: careerbrew day question recheck\n"
           ],
           [
             0,
-            "questions: 0 open\n"
+            "  q-<id0>  /careerbrew  16 h old  (text hidden)\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
           ],
           [
             0,
-            "{\"checked\": 0, \"ask\": [], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
+            "{\"checked\": 1, \"ask\": [], \"dropped\": [{\"id\": \"q-<id0>\", \"step\": \"/careerbrew\", \"age\": \"16 h\", \"why\": \"recheck: closed (exit 1)\"}], \"agent\": [], \"deferred\": []}\n"
           ]
         ]
       },
-      "start": "2cf4a813d4b3d165bf170bba92697bfa5721e2f366516d28628b86c22eab6a1d"
+      "start": "56cc15dcb9eb6995b5180c92dbb0e08cf6fbcd431a633d436e3688ac4fd35785"
     },
     "flow/ask-consent": {
       "answer": {
@@ -988,6 +990,27 @@
         ]
       },
       "start": "cd504d5a4dc9858183901aa37b9385ab5bc7266d35b471e3afa7466a8d9f4d23"
+    },
+    "flow/defaults-jira": {
+      "answer": {
+        "events": [],
+        "files": {
+          ".plaintext": "",
+          "plugins.lock.json": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-10-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-10-20T09:00:00+00:00\",\n      \"local_path\": \"<root>/live/p\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"<id0>\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}",
+          "work/connectors.yaml": "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: me@example.com\n  token: env:CB_T\n"
+        },
+        "said": [
+          [
+            0,
+            "added plugin acme 0.1.0 (plugin:acme), exec_allowed=False\n"
+          ],
+          [
+            0,
+            "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: token works on the site URL\nconnector jira saved with secret reference env (no token stored in files)\n"
+          ]
+        ]
+      },
+      "start": "dfff03daa25a7c39f247ff92be3bbd1c94438e8638adabfae089c1895cb71230"
     },
     "flow/metrics-days": {
       "answer": {
@@ -2244,6 +2267,34 @@
       },
       "start": "64010903733a198329f6779d94ef2915cfabe2be89a71bc41899e0a5eb424e8c"
     },
+    "flow/standup-dropped": {
+      "answer": {
+        "events": [],
+        "files": {
+          "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Mon Oct 19, 10:00</title></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Mon Oct 19 standup: since Mon Oct 19, 10:00 until Tue Oct 20, 11:00 (Etc/GMT+4) · 0 actions of yours · updated Mon Oct 19, 09:40</p>\n<p class=\"note\">3 rows with no update hidden.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+          "work/standup.json": "<sealed>"
+        },
+        "said": [
+          [
+            0,
+            "standup since Fri Oct 16, 10:00 (Etc/GMT+4), until Mon Oct 19, 09:40; compares against the Fri Oct 16 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 2 with no update hidden, updated 09:40\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+          ],
+          [
+            0,
+            "agent notes: 0 talking points, 0 extra actions, 1 proof check (kept until the next standup)\nstandup since Fri Oct 16, 10:00 (Etc/GMT+4), until Mon Oct 19, 09:40; compares against the Fri Oct 16 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 2 with no update hidden, updated 09:40\nproof check: 1 passed, 0 failed (failed rows stay off the page; standup_proof_minutes 60)\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+          ],
+          [
+            0,
+            "agent notes: 1 talking point, 0 extra actions, 1 proof check (kept until the next standup)\nstandup since Fri Oct 16, 10:00 (Etc/GMT+4), until Mon Oct 19, 09:40; compares against the Fri Oct 16 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 2 with no update hidden, updated 09:40\nproof check: 1 passed, 0 failed (failed rows stay off the page; standup_proof_minutes 60)\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+          ],
+          [
+            0,
+            "standup since Mon Oct 19, 10:00 (Etc/GMT+4), until Tue Oct 20, 11:00; compares against the Mon Oct 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 3 with no update hidden, updated Mon Oct 19, 09:40\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+          ]
+        ]
+      },
+      "start": "afbca2ae3060c23a4c50c37535a33280b73c3b5cf178b21459ca1e9b280e60aa"
+    },
     "flow/standup-failed-0": {
       "answer": {
         "events": [],
@@ -2567,7 +2618,8 @@
       "answer": {
         "events": [],
         "files": {
-          "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Mon Oct 19, 10:00</title></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Mon Oct 19 standup: since Mon Oct 19, 10:00 until Tue Oct 20, 11:00 (Etc/GMT+4) · 0 actions of yours · updated Mon Oct 19, 09:40</p>\n<p class=\"note\">3 rows with no update hidden.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+          "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Fri Oct 16, 10:00</title></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Fri Oct 16 standup: since Fri Oct 16, 10:00 until Mon Oct 19, 09:40 (Etc/GMT+4) · 1 action of yours · updated 09:40</p>\n<section class=\"row mine\"><h2>Order export<span class=\"key\">PROJ-21</span></h2><p class=\"talk\">Shipped it. <span class=\"by\">written by an agent</span></p><p class=\"status\"><b>Status:</b> In review · <b>Owner:</b> you</p><ul class=\"evidence\"><li class=\"action\" data-kinds=\"pr\"><time datetime=\"2026-10-16T14:00:00-04:00\">Fri Oct 16, 14:00</time> <span class=\"kinds\">PR</span> <a href=\"https://github.example.com/acme/shop/pull/12\" rel=\"noreferrer noopener\">PROJ-21 add the export endpoint</a> <span class=\"repo\">acme/shop</span><span class=\"key\">PROJ-21</span> <span class=\"via\">via ticket PROJ-21</span></li></ul><ul class=\"proofs\"><li class=\"proof\"><span class=\"source\">Checked Mon Oct 19, 09:30 in github:</span> <a href=\"https://github.example.com/acme/shop/pull/12\" rel=\"noreferrer noopener\">PROJECTZEBRA merged</a></li></ul></section>\n<p class=\"note\">2 rows with no update hidden.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+          "work/standup-notes.json": "<sealed>",
           "work/standup.json": "<sealed>"
         },
         "said": [
@@ -2582,14 +2634,10 @@
           [
             0,
             "agent notes: 1 talking point, 0 extra actions, 1 proof check (kept until the next standup)\nstandup since Fri Oct 16, 10:00 (Etc/GMT+4), until Mon Oct 19, 09:40; compares against the Fri Oct 16 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 2 with no update hidden, updated 09:40\nproof check: 1 passed, 0 failed (failed rows stay off the page; standup_proof_minutes 60)\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
-          ],
-          [
-            0,
-            "standup since Mon Oct 19, 10:00 (Etc/GMT+4), until Tue Oct 20, 11:00; compares against the Mon Oct 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 3 with no update hidden, updated Mon Oct 19, 09:40\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
           ]
         ]
       },
-      "start": "afbca2ae3060c23a4c50c37535a33280b73c3b5cf178b21459ca1e9b280e60aa"
+      "start": "7a95d2391e4f8cc8da2670056c1fb8e4c0817ef3a07f5f2015a608c7d60d3171"
     },
     "flow/standup-show": {
       "answer": {

@@ -1029,8 +1029,11 @@ fn notes_paths_and_connector_defaults() {
     );
 
     let defaults = "connector_defaults:\n  jira: {base_url: 'https://jira.example.com', email: me@example.com}\n  github: {api: 'https://github.example.com/api/v3'}\n";
-    let script = "connect jira --ref env:CB_T\n!business\ndata show work/connectors.yaml\nconnect github --ref env:CB_T --user me --no-verify\nconnect jira --ref env:CB_T --base-url https://scoped.atlassian.example.com --no-verify";
+    let script = "connect jira --ref env:CB_T\nconnect github --ref env:CB_T --user me --no-verify\nconnect jira --ref env:CB_T --base-url https://scoped.atlassian.example.com --no-verify";
     same(online(acme("defaults", defaults, script)));
+    // Alone, so the saved file shows both values of the plugin before the flag wins.
+    let first = "connect jira --ref env:CB_T";
+    same(online(acme("defaults-jira", defaults, first)));
     let override_page =
         "connector_defaults:\n  jira: {token_page: 'https://sso.example.com/tokens'}\n";
     let script = "connect github --ref env:CB_T --user me --api https://ghe.example.com/api/v3 --no-verify\nconnect github --ref env:CB_T --user me --api https://api.github.com --no-verify\nconnect jira --ref env:CB_T --base-url https://jira.example.com --email me@example.com --no-verify";
