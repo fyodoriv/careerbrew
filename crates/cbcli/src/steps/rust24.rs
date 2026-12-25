@@ -1927,6 +1927,41 @@ fn project_write_event(
     }
 }
 
+/// `projects.mark_unreadable` for each source a refresh may not read, and
+/// the `work.project` row `research.refresh` ends with. None when the
+/// records could not be saved.
+pub(super) fn mark_unread(ctx: &Ctx, unread: &[(String, String)]) -> Option<()> {
+    const WHY: &str = "reading business data is off here (run checkup in your terminal)";
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        for (name, reference) in unread {
+            let Canon::List(sources) = get_mut(record_mut(&mut every, name)?, "sources")? else {
+                return None;
+            };
+            for source in sources {
+                if super::rust28absorb::kind_ref(source)?.1 != reference.as_str() {
+                    continue;
+                }
+                let Canon::Map(source) = source else {
+                    return None;
+                };
+                put(source, "stale_reason", Canon::Str(WHY.into()));
+            }
+        }
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: String::new(),
+            event: Some(vec![
+                ("action", quoted("refresh")),
+                ("count", "0".into()),
+                ("status", quoted("ok")),
+            ]),
+        })
+    })
+    .filter(|outcome| outcome.code == 0)
+    .map(|_| ())
+}
+
 /// One `say` per entry. A gate and its fix share one redaction call.
 fn prep_lines(name: &str, readiness: &Canon) -> Option<Vec<String>> {
     let readiness = careerbrew_setup::value::from_canon(readiness);

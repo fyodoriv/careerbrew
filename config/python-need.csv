@@ -1096,7 +1096,7 @@ career.gain.judge,used,native,handled
 career.gains,used,native,handled
 changes,used,native,handled
 checklist,used,native,handled
-checkup,used,python,python-exec
+checkup,used,native,handled
 config.set,used,native,handled
 config.show,used,native,handled
 config.unset,used,native,handled

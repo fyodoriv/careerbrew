@@ -56,7 +56,11 @@ fn stored_projects_and_goals_match_the_python_report() {
     let (out, _) = compare_live(&h, &["checkup"], true, "lock is a folder");
     assert!(out.stdout.contains("FAIL  collect  -> IsADirectoryError"));
     let h = home(&[PLAIN, SETTINGS, ("work/projects.yaml", STALE)]);
-    assert_refused_unwritten(&h, &["checkup"], "refresh belongs to Python");
+    // Outside a terminal Python reads no source: it marks each one and says so.
+    let (out, _) = compare_live(&h, &["checkup"], true, "sources not read");
+    assert!(out
+        .stdout
+        .contains("unseen; refreshed 0, proposed 0 new source(s))"));
     let (out, _) = compare_live(&h, &["checkup", "--offline"], true, "oldest source");
     assert!(out.stdout.contains("2 stale; stalest: sample doc unseen"));
     let h = home(&[
@@ -68,6 +72,15 @@ fn stored_projects_and_goals_match_the_python_report() {
         ),
     ]);
     assert_same(&h, &["checkup", "--offline"], true, "index as notes");
+    let h = home(&[
+        PLAIN,
+        SETTINGS,
+        (
+            "work/projects.yaml",
+            "projects: {sample: {sources: [{kind: chat, ref: '#C0123'}]}}",
+        ),
+    ]);
+    assert_refused_unwritten(&h, &["checkup"], "the refresh repairs this ref");
     let h = home(&[PLAIN, SETTINGS, ("goals.yaml", "long_term: [broken]")]);
     assert_refused_unwritten(&h, &["checkup"], "bad goal");
 }

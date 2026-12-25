@@ -215,6 +215,12 @@ and `notify.open` have open ledger rows under #1952, and the other 31 under
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
+**Checkup with a stale source.** The online `checkup` refreshes stale project
+sources first. In a terminal, or with a company plugin, that reads each source
+and stays in Python. In any other run Python reads nothing: it marks each
+source as not read. Rust does the same, after every other input is checked. A
+ref that the refresh would repair still hands over.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
