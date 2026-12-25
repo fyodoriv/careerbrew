@@ -430,6 +430,8 @@ pub(super) fn watch_scan(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>, 
         return;
     };
     if record_scan(ctx, store, due, notify).is_none() {
+        // The turn goes on, so a row that the scan named must not stay.
+        crate::handover::clear_blame();
         super::unowned::emit_fields(
             &ctx.root,
             "day.source.error",

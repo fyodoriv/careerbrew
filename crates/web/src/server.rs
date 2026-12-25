@@ -1473,7 +1473,8 @@ pub fn serve_one(state: &State, stream: TcpStream) {
 /// The error for a request that only Python could answer, with no Python. A
 /// read also names why this server may have refused the data (#2148). A
 /// write gets its own sentence and no cause: some rows say what an action
-/// did, and none ran. A write that was sent to a handler may have run.
+/// did, and none ran. Only a checkout without Python gets the write sentence.
+/// A write that was sent to a handler may have run.
 fn no_python(method: &str, path: &str, sent: bool) -> String {
     if method != "GET" && !sent {
         return WRITE_REFUSED.to_owned();

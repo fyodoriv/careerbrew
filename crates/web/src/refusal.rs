@@ -24,7 +24,6 @@ fn rows() -> &'static [Row] {
 pub const GENERAL: &[(&str, &str)] = &[
     ("home", "data folder is unavailable"),
     ("home", "doubled or trailing slash"),
-    ("home", "has a `.` step"),
     ("registry", "command list is incomplete"),
     ("policy", "plugin policy cannot be read"),
     ("policy", "machine file holds an unknown role"),
