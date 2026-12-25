@@ -258,7 +258,8 @@ stays open in #2166.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
 `learn list` hands over a card deck that Python cannot count. `work feed
-transcript` hands over a damaged team roster or feed lock before it stores
+transcript` names a team roster on which Python stops (see "Damaged learn and
+feed files") and hands over any other odd roster or feed lock before it stores
 anything (#2086).
 It reads each transcript line, each reply of a mapped tool and each saved-output
 file it names by one rule, and hands over on: a text Python reads and serde does
@@ -6032,7 +6033,8 @@ Beside the files of the promotion case, a re-plan takes the shared rule of the
 day commands (`shared_home_file` in `rust15.rs`, which holds `other_record`).
 So an `init` home, the census's used home and a home with a local calendar
 re-plan in Rust. A file that no day command reads is ignored (#2168), so it does not stop a re-plan.
-A ladder may write `window_months`, `expect` and `effort` as plain digits in text, as Python reads them.
+A ladder may write `window_months` as plain digits in text (`'6'`), and `expect` and `effort` as plain digits with or without one decimal point (`'3'`, `'1.5'`), as Python reads them.
+`work promo` reads ladders the same way.
 A run with `--fetch` builds the plan once, before
 the first request.
 A ladder or level name may hold any printable ASCII text, such as spaces and
@@ -13797,6 +13799,12 @@ A second web token in `day/web.json` still stops the native start; Python starts
 - Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+Settings that daily use saves and that neither a start nor a turn reads keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
+A start and a watcher turn serve `jobs/search.json`, the file of an active job search.
+The census home `used` still hands over: its git source, its `.ics` calendar, its projects and its `project_priority` need Python.
+
+
 ## Four saved inputs (#1835, #1995)
 
 Four inputs no longer hand over to Python.
@@ -13851,9 +13859,10 @@ These are still handed over:
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
-- A proxy the native client cannot use: native stops with exit 2 before the token is read. Python ignores `ALL_PROXY` and connects directly.
-- A saved `jobs/pay-bands.json` or cache file that cannot be read, or a `jobs` or `cache` folder that cannot be written: native names it, exits 2 and sends nothing.
+- A saved `jobs/pay-bands.json` or cache file that is not valid JSON: native names it, exits 2 and sends nothing. Python stops on it only after the request.
 - A company name with vowel signs in a non-Latin script may get a different slug.
+
+These inputs go to Python before the token is read: a proxy the native client cannot use, a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
 
 ## Plugin command rows the native collect refuses (#2162)
 
@@ -13912,3 +13921,21 @@ Only damage or a hand edit leaves a field of the wrong type, a time in another f
 These end with exit 2 and one sentence that names the file, the fault and the fix.
 Python prints a status for some of them; the port does not copy that.
 A `pull` with a date or a decimal number, an inbox that starts with `~name`, an inbox file time outside 2000 to 2099, and a file that does not parse still hand over.
+
+## Damaged files of the day commands (#1995)
+
+`day next`, `day plan`, `day log` and `day end` stop on a saved file that stops Python.
+They print one line that names the file, and they write nothing.
+`day start` and `day run` do the same for a goals queue that is not a list of goals.
+A search start that is not a date counts as no start, as in Python.
+
+Where native differs from Python:
+
+- `day end` writes its handoff and work records before Python fails; native stops before them.
+  Python exits 1 or 2; native exits 2 (`day log`: 1).
+- `day next` on a day with a meeting goes to Python when the damaged file is not the project file.
+  Python may not read it there.
+- With an unknown ladder or level, a damaged note or `long_term` goes to Python, which does not read them then.
+- Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
+- Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
+  a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.

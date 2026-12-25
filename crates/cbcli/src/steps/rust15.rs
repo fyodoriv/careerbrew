@@ -1366,8 +1366,11 @@ fn goals_ok(root: &Path) -> bool {
             None | Some(Canon::Null) => {
                 get(&goals, "upcoming").is_none_or(|goal| empty(goal) || goal_ok(goal))
             }
+            Some(Canon::Str(text)) => text.is_empty(),
+            Some(Canon::Map(rows)) => rows.is_empty(),
             Some(_) => false,
         },
+        Canon::List(items) => items.is_empty(),
         _ => false,
     }
 }

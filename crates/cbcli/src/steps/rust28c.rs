@@ -87,6 +87,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
+pub(super) use inputs::{goals_queue_reads, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
@@ -1265,6 +1266,7 @@ fn tasks_ok(data: &Canon) -> bool {
         && match entry(data, "tasks") {
             None => true,
             Some(Canon::List(rows)) => rows.iter().all(|row| matches!(row, Canon::Map(_))),
+            Some(Canon::Map(rows)) => rows.is_empty(),
             Some(_) => false,
         }
 }
@@ -1310,15 +1312,64 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     };
     match goals {
         Canon::Null => true,
+        Canon::List(items) => items.is_empty(),
         Canon::Map(_) => match entry(goals, "queue") {
             Some(Canon::List(queue)) => queue.iter().all(goal_ok),
             None | Some(Canon::Null) => {
                 entry(goals, "upcoming").is_none_or(|goal| falsy(goal) || goal_ok(goal))
             }
+            Some(Canon::Str(text)) => text.is_empty(),
+            Some(Canon::Map(rows)) => rows.is_empty(),
             Some(_) => false,
         },
         _ => false,
     }
+}
+
+/// The answer of a day command when a saved file would stop Python: one line
+/// that names the file, before the first write. `Some(None)` goes on, and
+/// `None` hands over: Python may not read that file.
+pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
+        return Some(None);
+    };
+    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
+        return None;
+    }
+    let story = match command {
+        DayCommand::Log | DayCommand::End => "US-59",
+        _ => "US-24",
+    };
+    Some(Some(super::rust16::fail(&unread_input(&rel), story)))
+}
+
+fn unread_input(rel: &str) -> String {
+    format!("cannot read {rel}; fix it with `careerbrew data edit {rel}` or restore it from a good backup")
+}
+
+/// A damaged file that `day next` does not read after hours, in a home with no
+/// project source, whose age Python would name first.
+pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return false;
+    };
+    inputs::python_stops_on(&vault.store(), &ctx.root, day, DayCommand::Next).is_some()
+        && !ctx.root.join("work/projects.yaml").exists()
+}
+
+/// True from the end of work on, when `day next` has nothing to plan.
+pub(super) fn after_work_hours(ctx: &Ctx) -> Option<bool> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let cfg = careerbrew_day::loader::day_planning_settings(
+        &vault.store(),
+        &ctx.root,
+        Some(ctx.team_layers()?),
+    )?;
+    let now = wall_now(ctx)?;
+    let end = DayPlan::new(now).day.0 * 86_400_000_000 + cfg.inputs.end_min * 60_000_000;
+    Some((end - now).div_euclid(60_000_000) <= 0)
 }
 
 /// The shapes the app writes in the files `day next`, `plan`, `log` and `end`
@@ -1555,12 +1606,11 @@ fn home(
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
-    let Canon::Map(pairs) = ctx.store().read_json(&path, Canon::Null, false).ok()? else {
-        return None;
+    let pairs = match ctx.store().read_json(&path, Canon::Null, false).ok()? {
+        Canon::Map(pairs) => pairs,
+        Canon::List(items) if items.is_empty() => Vec::new(),
+        _ => return None,
     };
-    if pairs.is_empty() {
-        return None;
-    }
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
     let mut study_ends = Vec::new();
@@ -1569,8 +1619,10 @@ fn home(
         if !matches!(key, Canon::Str(k) if k == "schedule") {
             continue;
         }
-        let Canon::List(items) = value else {
-            return None;
+        let items: &[Canon] = match value {
+            Canon::List(items) => items,
+            Canon::Map(rows) if rows.is_empty() => &[],
+            _ => return None,
         };
         for item in items {
             let Canon::Map(fields) = item else {
@@ -1585,8 +1637,8 @@ fn home(
             let Some(Canon::Str(task)) = get("task") else {
                 return None;
             };
-            reasons.push(match get("reason")? {
-                Canon::Str(reason) => Some(reason.clone()),
+            reasons.push(match get("reason") {
+                Some(Canon::Str(reason)) => Some(reason.clone()),
                 _ => None,
             });
             if (task.starts_with("goal:") && !extra(GOALS))
@@ -1714,11 +1766,6 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    let today = wall_day(wall_now(ctx)?);
-    day_inputs_ok(
-        &ctx.root,
-        date.filter(|date| !date.is_empty()).unwrap_or(&today),
-    )?;
     task_plan_with(ctx, date, &|rel| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     })
@@ -1986,7 +2033,6 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    day_inputs_ok(&ctx.root, &wall_day(wall_now(ctx)?))?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
@@ -2266,7 +2312,13 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    day_inputs_ok(&ctx.root, &day)?;
+    if let Some(rel) = inputs::python_stops_on(&context.store(), &ctx.root, &day, DayCommand::Log) {
+        if inputs::python_may_skip(&context.store(), &ctx.root, &day, &rel, DayCommand::Log) {
+            return None;
+        }
+        let line = format!("error: {} (breaks US-59)", unread_input(&rel));
+        return Some((super::say_text(&line, terms), false));
+    }
     log_level_ok(ctx)?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
@@ -2333,6 +2385,7 @@ fn focus_writes(
     calendar: &meetings::Calendar,
     parts: &focus::Build,
     day_locked: bool,
+    today_row: bool,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2360,8 +2413,10 @@ fn focus_writes(
         calendar_errors_on(ctx, calendar, [day]);
         plan_event(ctx, meetings, *n);
     }
-    calendar_errors_on(ctx, calendar, [day]);
-    plan_event(ctx, meetings, parts.today_n);
+    if today_row {
+        calendar_errors_on(ctx, calendar, [day]);
+        plan_event(ctx, meetings, parts.today_n);
+    }
     Some(())
 }
 
@@ -2473,6 +2528,7 @@ fn focus_tasks(
         &planner.inputs.calendar,
         &parts,
         false,
+        true,
     )
     .is_none()
     {
@@ -3018,6 +3074,7 @@ fn save_core(
         &meetings::Calendar::default(),
         parts,
         false,
+        true,
     )?;
     store
         .write_text_if_changed(

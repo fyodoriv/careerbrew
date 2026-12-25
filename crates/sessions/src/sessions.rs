@@ -191,6 +191,12 @@ fn prune(root: &Path, state: &mut Value) -> Result<()> {
 pub fn changing<T>(root: &Path, f: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
     with_lock(root, || {
         let mut state = load(root)?;
+        // Python adds a missing list on load, so that alone is no change.
+        if let Some(map) = state.as_object_mut() {
+            for key in ["sessions", "claims"] {
+                map.entry(key).or_insert_with(|| json!([]));
+            }
+        }
         let before = state.clone();
         let out = f(&mut state)?;
         prune(root, &mut state)?;
@@ -861,7 +867,8 @@ pub fn request_wrap(root: &Path, request_id: &str) -> Result<Vec<String>> {
     }
     changing(root, |state| {
         let mut requested_ids = Vec::new();
-        for session in state["sessions"].as_array_mut().expect("sessions") {
+        let sessions = state.get_mut("sessions").and_then(Value::as_array_mut);
+        for session in sessions.into_iter().flatten() {
             if !text(field(session, "ended")).is_empty()
                 || (!text(field(session, "wrap_requested_at")).is_empty()
                     && (request_id.is_empty()
