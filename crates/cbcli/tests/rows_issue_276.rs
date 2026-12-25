@@ -48,20 +48,11 @@ fn world() -> World {
     env::remove_var("CAREERBREW_NATIVE_REPO");
     env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
     fs::write(root.join(".plaintext"), "").unwrap();
-    // What `careerbrew init` writes: `day plan` is served only from such a home.
-    for (name, text) in [
-        (
-            "settings.yaml",
-            "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nrun_pages: false\nwork_checkouts: []\n",
-        ),
-        ("day/calendars.yaml", "calendars: []\n"),
-        ("mail.yaml", "accounts: []\n"),
-        ("work/sources.yaml", "sources: []\n"),
-    ] {
-        let path = root.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nrun_pages: false\n",
+    )
+    .unwrap();
     World {
         _dir: dir,
         base,
@@ -126,24 +117,19 @@ fn done(w: &World, gate: &str) -> bool {
     gate_row(w, gate)["done"].as_bool().unwrap()
 }
 
-/// The data files of a home, named when a command hands over.
-fn listing(dir: &std::path::Path, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            listing(&path, out);
-        } else {
-            out.push(path.display().to_string());
-        }
-    }
-}
-
 /// `day plan --date`, read back from the plan it keeps.
 fn plan(w: &World, date: &str) -> Value {
-    let (code, text) = run(&["day", "plan", "--date", date]);
-    let mut files = Vec::new();
-    listing(&w.root, &mut files);
-    assert_eq!(code, Some(0), "{text} {files:?}");
+    // The native `day plan` serves a pin with no offset only. The zone is
+    // UTC, so the plain form names the same time.
+    let now = env::var("CAREERBREW_NOW").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["day", "plan", "--date", date])
+        .env("CAREERBREW_NOW", now.trim_end_matches("+00:00"))
+        .output()
+        .unwrap();
+    let text = [out.stdout, out.stderr].concat();
+    let text = String::from_utf8_lossy(&text);
+    assert_eq!(out.status.code(), Some(0), "{text}");
     let kept = fs::read_to_string(w.root.join(format!("day/plan-{date}.json"))).unwrap();
     serde_json::from_str(&kept).unwrap()
 }
