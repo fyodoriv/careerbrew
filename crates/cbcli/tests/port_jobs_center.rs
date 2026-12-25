@@ -622,3 +622,19 @@ fn python_only_views() {
         "a text value in the target settings"
     );
 }
+
+// #2136 review: a link with no host handed the whole strategy to Python.
+#[test]
+fn a_web_link_with_no_host_marks_nothing() {
+    let verdicts = "https://\t2026-12-02\texpired\nhttp://:80/x\t2026-12-02\texpired\n";
+    for link in ["https://", "http://?q=1", "https://:443/a"] {
+        let report =
+            format!("# Evaluation: Northwind — Staff\n\n**Score:** 4.5/5\n**URL:** {link}\n");
+        let home = Home::new(&[
+            ("career-ops/reports/001-a.md", &report),
+            ("career-ops/data/liveness-checks.tsv", verdicts),
+        ]);
+        let said = home.ok(NOW, &["jobs", "strategy"]);
+        assert!(said.contains("1 (Want 90.0)"), "{link}: {said}");
+    }
+}

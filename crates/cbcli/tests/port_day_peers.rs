@@ -54,6 +54,10 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
     );
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("1 interview or recruiter email"), "{out}{err}");
+    assert!(
+        !format!("{out}{err}").contains("account error"),
+        "{out}{err}"
+    );
 }
 
 const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\n");
@@ -246,6 +250,9 @@ fn the_doctor_names_venv_scripts_from_an_old_folder() {
     let doctor = |shebang: &str| {
         std::fs::write(repo.join(".venv/bin/pytest"), format!("#!{shebang}\n")).unwrap();
         let mut bash = std::process::Command::new("bash");
+        bash.env_clear() // nothing of the runner's own setup
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", tmp.path());
         let out = bash.arg("scripts/doctor.sh").current_dir(&repo).output();
         String::from_utf8_lossy(&out.unwrap().stdout).into_owned()
     };

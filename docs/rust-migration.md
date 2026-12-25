@@ -1069,6 +1069,13 @@ base-60 ints, `1_000`, `.inf`, dates and timestamps with offsets, anchors,
 repeated keys, block scalars, one document) and `yaml-roundtrip` (each side
 writes and reads its own text).
 
+**Byte-order mark (#2089):** the YAML reader drops one mark at the start, as
+PyYAML does, because `yaml-rust2` keeps it in the first key.
+The JSON and JSON lines readers refuse it, as `json.loads` does.
+UTF-16 files stop both sides at the UTF-8 decode.
+A caller of the YAML reader must not strip the mark first: two strips drop a
+second mark, and `cards publish` would then delete a file Python keeps.
+
 **Set `calendar` (22 vectors):** `day` runs `calendar.parse_ics` for one
 local day: weekly `BYDAY` workday series, `UNTIL` and `COUNT` ends, EXDATE,
 a daily series, the US daylight-saving end (2026-11-01) and the EU one
@@ -4173,6 +4180,40 @@ no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).
 
 `day watch once` still runs only the quiet cycle.
+
+#### `day inbox` in a used home (#1835)
+
+`day inbox` runs in Rust in the census `used` home. It reads the settings keys
+the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
+unread notifications, decided items and `work/projects.yaml`. It asks where
+the notes of each project tree go, as Python does.
+
+It still hands over with results of today, feed rules, connectors, signal
+resets, a home Jira source, a dismissed feed ask, a proposed project source,
+or three skipped questions when it has a question to ask.
+
+It also hands over, before any write, each saved shape Python stops on (#1835):
+
+- `work/projects.yaml`: a project that is not a map or has a name that is not
+  text; a project, archived or not, with no `sources` list of maps with a text
+  `ref`, a `parent` or `memory` that is not text, or `tasks` that are not a
+  list; on a project that is not archived, any `proposed` but an empty list;
+- `work/sources.yaml`: a file that is not a map, or `sources` that is null or
+  text;
+- `goals.yaml`: a `long_term` that is not a list of maps, or any queue entry
+  that is not a map or has a date that is not text;
+- `day/notifications.json`: an item that is not a map;
+- `settings.yaml`: a `project_priority` that is a number, `true` or a date;
+- `work/evidence.jsonl`: a row that is not a map, a `title` that is not text,
+  `tags` that are not a list of text, or an `at` that is not a time with a
+  zone;
+- `work/tasks.yaml`: a recorded impact Python cannot read.
+
+A source `kind` or a dismissed notification `key` that is not text also hands
+over. Python answers some of these shapes, such as a number as a `ref`, so
+they cost only time.
+
+The watcher shares the `goals.yaml` rule.
 
 #### Native promise add (#291, 2026-12-15)
 
@@ -10810,6 +10851,7 @@ native control, a path mismatch or a single failure in isolated replay.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 A pinned `CAREERBREW_NOW` without a zone is local time.
+A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
 `work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
@@ -13141,7 +13183,7 @@ When more than one plugin is installed, new-user setup uses the first plugin in 
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
-**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. The board reads saved metric samples from a fresh cache. A cold command runs in the checkout without a shell wrapper and stores the last decimal it prints together with its cache entry. The Stripe reader adds active subscription items using monthly prices through the shared host policy. The red pull request picker checks ownership, repository, and the latest check state through the configured GitHub source. Both readers hand over before a request when the transport requires a proxy. The populated feed and active checkout with a saved income goal have separate Python comparisons. The ledger records the special proxy state for the live Stripe and GitHub readers.
+**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. The board reads saved metric samples from a fresh cache. A cold command runs in the checkout without a shell wrapper and stores the last decimal it prints together with its cache entry. The Stripe reader adds active subscription items using monthly prices through the shared host policy. The red pull request picker checks ownership, repository, and the latest check state through the configured GitHub source. Both readers send their request through an HTTP proxy, and stop with a clear message when the proxy settings cannot be used (#1838). The red pull request read looks only at the proxy for api.github.com over https: NO_PROXY applies, and ALL_PROXY alone is read directly, as urllib does. The populated feed and active checkout with a saved income goal have separate Python comparisons. The ledger records the special proxy state for the live Stripe and GitHub readers.
 
 **Indie saved inputs (#1894).** The board adds MRR, users, revenue and hours with the same compensated sum as Python, so a half cent rounds the same way. It reads every deadline form of `date.fromisoformat`, ISO weeks included. It keeps a saved checkout under a relative `indie_roots` folder, resolved against the working folder as in Python. A bet with an empty path still goes to Python. `web_indie_saved_inputs.json` holds Python's answer for each of the three cases.
 
