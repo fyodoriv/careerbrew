@@ -293,6 +293,7 @@ __pycache__/
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*
 !/crates/cbcli/src/bin/checkup-runs.rs
+!/crates/cbcli/src/bin/careerbrew-sponsors-count.rs
 !/crates/cbcli/src/bin/review-github-inventory.rs
 !/crates/cbcli/src/review_inventory.rs
 !/crates/cbcli/src/registry.rs
@@ -315,6 +316,7 @@ __pycache__/
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
+!/crates/cbcli/tests/sponsors_count.rs
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/handover_review_parity.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
