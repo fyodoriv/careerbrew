@@ -610,7 +610,7 @@ career.gain.add;career.gain.judge,"logs/events.jsonl or the drill scores cannot 
 career.gain.judge,"The job-search hours cannot be read, so check the files in jobs/ with careerbrew data show <file> --keys and fix the damaged one.",crates/cbcli/src/steps/rust28g_gains.rs::judge,rare,refuse,
 career.gain.judge,"The model routes or the plugin policy cannot be read, so check config/models.yaml and careerbrew plugin list and retry.",crates/cbcli/src/steps/rust28g_gains.rs::judge,rare,refuse,
 career.gain.judge,"The task list cannot be saved, so fix work/tasks.yaml with careerbrew data edit work/tasks.yaml and judge the gain again.",crates/cbcli/src/steps/rust28g_gains.rs::judge,rare,refuse,
-indie.dashboard,"The red pull request is read first, a bet has a GitHub origin, and a proxy applies to api.github.com",crates/web/src/work_rest/indie/local.rs::red_pull_request,state,port,#1838
+indie.dashboard,"The red pull request is read first, a bet has a GitHub origin, and a proxy applies to api.github.com",crates/web/src/work_rest/indie/local.rs::red_pull_request,state,done,#2035
 indie.dashboard,"The proxy settings cannot be used, so set HTTPS_PROXY to an http proxy address or unset them and retry.",crates/cbcli/src/steps/rust28g.rs::dashboard,state,refuse,
 work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
