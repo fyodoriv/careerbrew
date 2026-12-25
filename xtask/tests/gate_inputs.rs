@@ -5,10 +5,14 @@
 //! reads a path its inputs leave out. So these tests grep all code a step
 //! runs for the left-out paths, and for walks over the whole repo, and fail
 //! on any hit that is not on a reviewed list with its reason.
+//!
+//! The last tests guard another gate input, the recorded answer files: a
+//! merge can leave two cases under one key, and JSON readers keep the last.
 
 use regex::Regex;
-use std::collections::{BTreeMap, BTreeSet};
-use std::{fs, path::Path, process::Command};
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::{fmt, fs, path::Path, process::Command};
 
 const CODE: &str = r"\.(py|sh|ts|tsx|js|mjs|cjs|json|ya?ml|toml)$|^hooks/|^lefthook";
 /// A walk, search or copy of a folder: a hit when the line names the repo
@@ -460,4 +464,132 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     assert!(!re(CD_ROOT).is_match(r#"cd "$ROOT/web""#));
     let run = run.unwrap_or_default();
     assert!(run.contains("conftest") && run.contains("test_server"));
+}
+
+/// Any JSON value, read only to fail on an object that repeats a key.
+struct UniqueKeys;
+
+impl<'de> Deserialize<'de> for UniqueKeys {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        input.deserialize_any(UniqueKeys)
+    }
+}
+
+impl<'de> Visitor<'de> for UniqueKeys {
+    type Value = Self;
+
+    fn expecting(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        out.write_str("a JSON value")
+    }
+    fn visit_unit<E>(self) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_str<E>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Self, A::Error> {
+        while items.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self, A::Error> {
+        let mut seen = HashSet::new();
+        while let Some(key) = entries.next_key::<String>()? {
+            if !seen.insert(key.clone()) {
+                return Err(A::Error::custom(format!("duplicate key {key:?}")));
+            }
+            entries.next_value::<Self>()?;
+        }
+        Ok(self)
+    }
+}
+
+/// Recorded answers sit in many folders, so read every JSON file under a
+/// folder named `tests`: a new folder is covered too.
+fn is_test_json(rel: &str) -> bool {
+    rel.ends_with(".json") && Path::new(rel).iter().rev().skip(1).any(|p| p == "tests")
+}
+
+/// One line for each of `files` that repeats a key or is not JSON.
+fn bad_records<'a>(base: &Path, files: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    files
+        .into_iter()
+        .filter_map(|rel| {
+            let error =
+                serde_json::from_slice::<UniqueKeys>(&fs::read(base.join(rel)).unwrap()).err()?;
+            Some(format!("{rel}: {error}"))
+        })
+        .collect()
+}
+
+#[test]
+fn test_json_files_repeat_no_key() {
+    let files: Vec<String> = git_files()
+        .into_iter()
+        .filter(|f| is_test_json(f) && root().join(f).is_file())
+        .collect();
+    assert!(!files.is_empty(), "no JSON file under a tests folder");
+    let bad = bad_records(root(), files.iter().map(String::as_str));
+    assert!(
+        bad.is_empty(),
+        "a JSON file under a tests folder is invalid or repeats a key. A merge can leave two \
+         copies of a case, and readers keep only the last one: delete the stale copy.\n{}",
+        bad.join("\n")
+    );
+}
+
+#[test]
+fn a_repeated_case_key_is_named_with_its_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "good.json",
+            r#"{"a#0": {"code": 0}, "a#1": [{"code": 1.5}, null, true]}"#,
+        ),
+        ("top.json", r#"{"case#0": 1, "case#1": 2, "case#0": 3}"#),
+        (
+            "nested.json",
+            r#"{"cases": [{"one#0": {"code": 0, "code": 1}}]}"#,
+        ),
+        ("escaped.json", r#"{"a": 1, "\u0061": 2}"#),
+        ("broken.json", "{"),
+    ];
+    for (name, body) in cases {
+        fs::write(folder.path().join(name), body).unwrap();
+    }
+    let bad = bad_records(folder.path(), cases.map(|(name, _)| name));
+    assert_eq!(bad.len(), 4, "{bad:?}");
+    for (line, start) in bad.iter().zip([
+        r#"top.json: duplicate key "case#0""#,
+        r#"nested.json: duplicate key "code""#,
+        r#"escaped.json: duplicate key "a""#,
+        "broken.json: EOF",
+    ]) {
+        assert!(line.starts_with(start), "{bad:?}");
+    }
+}
+
+#[test]
+fn every_tests_folder_is_covered() {
+    for rel in [
+        "crates/web/tests/fixtures/web_inbox.json",
+        "crates/new/tests/answers.json",
+        "tests/fixtures/x.json",
+    ] {
+        assert!(is_test_json(rel), "{rel}");
+    }
+    for rel in ["config/a.json", "web/src/tests.json", "tests/a.py"] {
+        assert!(!is_test_json(rel), "{rel}");
+    }
 }
