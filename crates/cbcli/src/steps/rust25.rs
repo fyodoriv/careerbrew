@@ -3004,8 +3004,10 @@ fn prepare_replan(
     }
     // Last: the full planner reads the calendar and Outlook, which a
     // hand-over after it would make Python read again.
-    let (path, plan) = if super::rust16::has_planner_inputs(ctx) {
-        full_plan(ctx, &related)?
+    let (path, plan) = if let Some(plan) = full_plan(ctx, &related) {
+        plan
+    } else if super::rust16::has_planner_inputs(ctx) {
+        return None;
     } else {
         // The rows this pivot appends measure coverage, so they do not
         // affect the empty plan's estimate calibration.
@@ -3033,7 +3035,15 @@ fn prepare_replan(
 
 /// `planner.build` for a home with tasks, goals, meetings or a calendar.
 fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayRecord)> {
-    let also = |rel: &str| related(rel) || super::rust16::plugin_file(rel);
+    // Turned around (#1835): refuse only for a file that `changes` reads and
+    // cannot serve. `out/` holds written pages, and the planner reads none of
+    // the three files.
+    let also = |rel: &str| {
+        related(rel)
+            || rel.starts_with("out/")
+            || matches!(rel, "mail.yaml" | "review.jsonl" | "metrics-share.json")
+            || super::rust15::shared_home_file(&ctx.root, rel)
+    };
     let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);
@@ -3779,6 +3789,7 @@ fn apply_pivots(
     snapshot: &str,
     changes: Vec<Pivot<'_>>,
     ladders: &Ladders,
+    prepared: Option<LadderPivot>,
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_setup::value::to_canon;
@@ -3830,7 +3841,12 @@ fn apply_pivots(
             careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
                 .ok()?;
         }
-        Some(ladder_pivot(ctx, files, ladders)?)
+        // A run with pages built the plan before its first request: Python
+        // reads the calendar once.
+        match prepared {
+            Some(pivot) => Some(pivot),
+            None => Some(ladder_pivot(ctx, files, ladders)?),
+        }
     } else {
         None
     };
@@ -4082,7 +4098,8 @@ fn ready_to_fetch(
     ladders: &Ladders,
     companies: &Companies,
     targets: &[(String, String)],
-) -> Option<()> {
+) -> Option<Option<LadderPivot>> {
+    let mut prepared = None;
     for (path, directory) in [
         ("research", true),
         ("research/pages", true),
@@ -4146,14 +4163,14 @@ fn ready_to_fetch(
                 )
                 .ok()?;
             }
-            ladder_pivot(ctx, files, ladders)?;
+            prepared = Some(ladder_pivot(ctx, files, ladders)?);
         }
     }
     // Last: this creates the key, as Python's first sealed write does.
     if store.encryption_enabled() {
         careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true).ok()?;
     }
-    Some(())
+    Some(prepared)
 }
 
 /// Fetches each page as `research.page` does: the hash of each one that
@@ -4214,9 +4231,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         return None;
     }
     // Last, so every check of the saved files comes before the fetches.
-    if !targets.is_empty() {
-        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?;
-    }
+    let prepared = if targets.is_empty() {
+        None
+    } else {
+        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?
+    };
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),
@@ -4241,7 +4260,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
-            return apply_pivots(ctx, files, &text, changes, &ladders, terms);
+            return apply_pivots(ctx, files, &text, changes, &ladders, prepared, terms);
         }
         // The first sealed write creates the key in Python; load (or create)
         // it first so a key error refuses before the snapshot is written.

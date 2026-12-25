@@ -1231,9 +1231,17 @@ pub(super) fn init_zone_ok(settings: &Value) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, None, &|rel| {
-        plugin_file(rel) || used_day_file(rel) || other_record(root, rel)
-    })
+    plan_home_with(root, dir, None, &|rel| shared_home_file(root, rel))
+}
+
+/// The files a home in daily use may hold beside the inputs of `plan.build`:
+/// none of them sends a planning command to Python.
+pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
+    plan_file_ok(rel)
+        || initial_list_ok(root, rel)
+        || plugin_file(rel)
+        || used_day_file(rel)
+        || other_record(root, rel)
 }
 
 /// What a home in daily use holds beside the work day (#1995). `plan.build`

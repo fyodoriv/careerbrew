@@ -259,3 +259,161 @@ fn changes_replan_with_a_remote_route_goes_to_python() {
     assert_eq!(served.code, Some(0), "{}", served.stdout);
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+const INIT: &[&str] = &["init"];
+const ADD_TASK: &[&str] = &[
+    "work",
+    "task",
+    "Write the synthetic doc",
+    "--impact",
+    "3",
+    "--hours",
+    "1",
+    "--why",
+    "synthetic reason",
+];
+const ICS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:s1\nSUMMARY:Sample sync\nDTSTART:20261120T150000Z\nDTEND:20261120T153000Z\nEND:VEVENT\nEND:VCALENDAR\n";
+
+/// Adds the ladder after the first snapshot, so the next run re-plans.
+fn add_ladder(home: &Home) {
+    let folder = home._dir.path().join("snap/data/ladders");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("synthetic.yaml"), LADDER.1).unwrap();
+}
+
+/// A home that `init` wrote holds files the planner does not read, such as
+/// the mail accounts. They do not send the re-plan to Python.
+#[test]
+fn changes_replan_in_an_init_home_matches_python() {
+    strict(NOW);
+    let mut task = prepare_setup(&Setup {
+        id: "replan-init-task",
+        cli: &[INIT, ADD_TASK, &["changes"]],
+        files: &[],
+    });
+    add_ladder(&task);
+    offline(&mut task);
+    assert_same(&task, &["changes"], true, "an init home with a task");
+
+    let mut calendar = prepare_setup(&Setup {
+        id: "replan-init-calendar",
+        cli: &[INIT, &["changes"]],
+        files: &[],
+    });
+    add_ladder(&calendar);
+    let data = calendar._dir.path().join("snap/data");
+    std::fs::write(
+        data.join("day/calendars.yaml"),
+        "calendars: [{kind: ics, path: ~/sample.ics}]\n",
+    )
+    .unwrap();
+    std::fs::write(calendar._dir.path().join("snap/home/sample.ics"), ICS).unwrap();
+    offline(&mut calendar);
+    assert_same(&calendar, &["changes"], true, "a local calendar");
+}
+
+/// The used home of the Python need count: a file of every kind the app
+/// writes in daily use.
+#[test]
+fn changes_replan_in_a_used_home_matches_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "replan-used",
+        cli: &[INIT, &["changes"]],
+        files: &[],
+    });
+    let files: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("python_need/used.json")).unwrap();
+    let data = home._dir.path().join("snap/data");
+    for (rel, text) in &files {
+        let path = data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    add_ladder(&home);
+    std::fs::write(home._dir.path().join("snap/home/sample.ics"), ICS).unwrap();
+    offline(&mut home);
+    assert_same(&home, &["changes"], true, "the used home");
+}
+
+fn edit_snapshot(home: &common::Home, edit: impl FnOnce(&mut serde_json::Value)) {
+    let path = home._dir.path().join("snap/data/changes/snapshot.json");
+    let key = std::fs::read_to_string(&home.key).ok();
+    let key = key.as_deref().map(str::trim);
+    let raw = std::fs::read(&path).unwrap();
+    let plain = careerbrew_vault::open(key, &raw).unwrap();
+    let mut prev: serde_json::Value = serde_json::from_slice(&plain).unwrap();
+    edit(&mut prev);
+    let edited = prev.to_string().into_bytes();
+    let bytes = match key {
+        Some(key) => careerbrew_vault::seal(key, &edited).unwrap(),
+        None => edited,
+    };
+    std::fs::write(path, bytes).unwrap();
+}
+
+// ---------- changes: fetched source pages ----------
+
+const PIPELINE: (&str, &str) = (
+    "jobs/strategy.json",
+    r#"{"tiers": {"a": [{"company": "Datadog"}]}}"#,
+);
+const DATADOG_PAGES: [&str; 3] = [
+    "careers.datadoghq.com/candidate-experience.html",
+    "careers.datadoghq.com/root.html",
+    "interviewing.io/datadog-interview-questions.html",
+];
+
+/// The recorded answer of each source page, outside the data root.
+fn record_pages(folder: &std::path::Path, marker: &str) {
+    for name in DATADOG_PAGES {
+        let path = folder.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let body = format!("<h1>Loop &eacute; {marker}</h1>\x1c<p>&lt;b&gt;{name}&lt;/b&gt;</p>");
+        std::fs::write(path, body).unwrap();
+    }
+}
+
+/// `--fetch` downloads, hashes and saves each source page of the pipeline:
+/// a first run, an unchanged one, then a changed and a removed page.
+#[test]
+fn changes_fetched_pages_match_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-fetch-pages",
+        cli: &[],
+        files: &[PLAIN, PIPELINE],
+    });
+    let folder = home._dir.path().join("pages");
+    record_pages(&folder, "one");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        folder.to_str().unwrap(),
+    );
+    let args: &[&str] = &["changes", "--fetch"];
+    assert_same(&home, args, true, "a first fetch");
+
+    // A saved hash that differs, a page that is gone and one no company cites.
+    let mut later = prepare_setup(&Setup {
+        id: "changes-fetch-pivot",
+        cli: BASELINE,
+        files: &[PLAIN, PIPELINE],
+    });
+    edit_snapshot(&later, |snapshot| {
+        snapshot["pages"] = serde_json::json!({
+            "careers-datadog-careers": "0000000000000000",
+            "careers-datadog-the-candidate-experience": "0000000000000000",
+            "retired-source": "0000000000000000",
+        });
+    });
+    let folder = later._dir.path().join("pages");
+    record_pages(&folder, "two");
+    std::fs::remove_file(folder.join(DATADOG_PAGES[1])).unwrap();
+    common::with_env(
+        &mut later,
+        "CAREERBREW_HTTP_FIXTURES",
+        folder.to_str().unwrap(),
+    );
+    assert_same(&later, args, true, "a changed and a removed page");
+}
