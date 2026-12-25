@@ -526,7 +526,15 @@ fn web_owner_actions_match_python() {
     let home = prepare_setup(&Setup {
         id: "web-owner",
         cli: &[&["web", "rotate-token", "--yes"]],
-        files: &[("settings.yaml", "timezone: Etc/UTC\n"), (".plaintext", "")],
+        // The token is made at the pinned time and checked against the wall
+        // clock, so it lives long enough for any run date.
+        files: &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nweb_token_max_days: 36500\n",
+            ),
+            (".plaintext", ""),
+        ],
     });
     for (name, body) in [
         ("goals.show", r#"{"values":{}}"#),
@@ -534,11 +542,12 @@ fn web_owner_actions_match_python() {
         ("work.claim.list", r#"{"values":{}}"#),
         ("work.priority.show", r#"{"values":{}}"#),
         ("work.promise.list", r#"{"values":{}}"#),
-        ("day.history", r#"{"values":{}}"#),
+        ("work.session.list", r#"{"values":{}}"#),
+        ("work.team.list", r#"{"values":{}}"#),
         ("signals", r#"{"values":{}}"#),
         (
             "work.task",
-            r#"{"values":{"text":"Synthetic task"},"confirm":true}"#,
+            r#"{"values":{"title":"Synthetic task"},"confirm":true}"#,
         ),
         (
             "connect",
@@ -556,21 +565,28 @@ fn web_owner_actions_match_python() {
     let stored = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
     let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
     let line = format!("{}\n", stored["token"].as_str().unwrap());
+    let mut old = stored.clone();
+    old["created"] = "1800-01-01T00:00:00+00:00".into();
     let now = "2026-12-01T10:00:00";
-    let later = "2027-12-01T10:00:00";
-    for (proof, at, exit) in [
-        (None, now, 3),
-        (Some("not-the-token\n"), now, 3),
-        (Some(line.as_str()), later, 3),
-        (Some(line.as_str()), now, 0),
+    let back_then = "1800-01-02T00:00:00";
+    for (proof, expired, at, exit) in [
+        (None, false, now, 3),
+        (Some("not-the-token\n"), false, now, 3),
+        (Some(line.as_str()), true, now, 3),
+        // A pin in the token's lifetime does not revive it.
+        (Some(line.as_str()), true, back_then, 3),
+        (Some(line.as_str()), false, now, 0),
     ] {
         restore(&home);
+        if expired {
+            std::fs::write(home.data.join("day/web-token.json"), old.to_string()).unwrap();
+        }
         let mut command = std::process::Command::new(BIN);
         command.args(["work", "task", "Synthetic task", "--source", "user"]);
         base(&mut command, &home);
         command
             .env("CAREERBREW_NATIVE_VIA", "ui")
-            .env("CAREERBREW_TEST_NOW", at)
+            .env("CAREERBREW_NOW", at)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped());
         if proof.is_some() {
