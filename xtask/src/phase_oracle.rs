@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(crate) const PIN: &str = "052adb15d37989595a497aee50b01e8b91de3679";
+pub(crate) const PIN: &str = "f4e800289b8556a26c5b68950cc01d2144983de0";
 const FILE: &str = "xtask/tests/fixtures/oracle/verify.json";
 
 #[derive(Serialize, Deserialize)]

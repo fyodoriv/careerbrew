@@ -1042,26 +1042,18 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
                 // The start renews it, so no ping can prove the server yet:
-                // `running_url` proves it with the new token. Only a switch
-                // to the native server happens here.
+                // `running_url` proves it with the new token.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-                    let kind = get_pair(&pairs, "kind");
-                    if super::other_server(vault, ctx, kind, sport, spid)?
-                        && !super::wanted_native(vault, ctx)?
-                    {
-                        return None;
-                    }
-                    super::background_serve_command(vault, ctx, port16)?;
+                    super::background_serve_command(ctx, port16)?;
                     return Some(false);
                 }
             } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
-                let kind = get_pair(&pairs, "kind");
-                if !super::other_server(vault, ctx, kind, sport, spid)? {
-                    return Some(false);
+                // A server an older version started is replaced, which needs
+                // one that can start.
+                if super::other_server(get_pair(&pairs, "kind"), sport, spid) {
+                    super::background_serve_command(ctx, port16)?;
                 }
-                // Python cannot launch the CLI's own server, so the switch to it
-                // happens here; every other switch is Python's, before any write.
-                return super::wanted_native(vault, ctx)?.then_some(false);
+                return Some(false);
             }
             false
         }
@@ -1072,7 +1064,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             true
         }
     };
-    super::background_serve_command(vault, ctx, port16)?;
+    super::background_serve_command(ctx, port16)?;
     Some(first)
 }
 

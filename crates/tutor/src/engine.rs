@@ -558,6 +558,10 @@ pub fn record_locked(
     };
     let next = fsrs::fuzz(fsrs::next_drill_state(old, rating, at)?, at)?;
     cards.insert(item_id.to_owned(), next);
+    // Read before the first write: a broken team file must not leave half an attempt.
+    let mut settings = read_yaml(root, "settings.yaml", json!({}))?;
+    careerbrew_setup::team_settings::under_saved(root, &mut settings)
+        .map_err(|_| TutorError::value("cannot read the team settings"))?;
     save_cards(root, &cards)?;
     let row = json!({
         "item": item_id,
@@ -580,7 +584,6 @@ pub fn record_locked(
         "origin": field(item, "origin").cloned().unwrap_or_else(|| json!("base")),
     });
     append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
-    let settings = read_yaml(root, "settings.yaml", json!({}))?;
     let topics = target_topics(&text(field(&settings, "target_level")));
     let readiness = readiness(
         root,

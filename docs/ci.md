@@ -15,8 +15,8 @@ documentation, source, story, leak, secret, task and merge checks. Only then
 can the matrix be skipped. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
-and `e2e-2`. It skips `native`, `native-cli`, and `xtask`. A mixed or
-empty diff runs all six parts. Pushes to `main`, scheduled CI, manual
+and `e2e-2`. It skips `native`, the three `native-cli` jobs, and `xtask`. A mixed or
+empty diff runs all eight jobs. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
@@ -73,7 +73,7 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares); `native-cli` takes [`suites`](#run-only-some-suites) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its three jobs); `native-cli` takes [`suites`](#run-only-some-suites) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -95,7 +95,8 @@ gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="$(scripts/na
 
 ### Run only some suites
 
-A whole `native-cli` part takes about 32 minutes. `suites` names test programs
+A whole `native-cli` part is three jobs that run at the same time: the replay without Python
+and two shares of the tests. `suites` names test programs
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
 spaces:
 
@@ -103,6 +104,8 @@ spaces:
 gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a step_rust20"
 ```
 
+- A short run is one job, `native-cli-1`. It replays and then tests the named suites.
+  Its nextest `Summary [` line is in that job's log.
 - The replay without Python runs the named suites that have recorded answers.
   It still fails on a recorded answer that no test of such a suite read.
 - The gate part runs only the named programs. It skips doc tests and library
@@ -400,7 +403,7 @@ A changed argument must fail the planted stale-record test. See the
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native` and `native-cli` and macOS `native-2` set
+Linux `native`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 `SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
 each part builds its test binaries. Normal setup and all other gate parts
 build the release CLI.
@@ -410,7 +413,8 @@ build the release CLI.
 | `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
-| `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
+| `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
+| `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user, in two shares; doc tests in share 1 |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
@@ -418,7 +422,16 @@ Both checkup suites use one synthetic architecture probe. They compare the
 check name and outcome and replace only the matching CPU names in its detail.
 A missing probe or a failed check still changes the result.
 
-Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay --trace`.
+`native-cli` was one job of 40 minutes, the longest of the gate (issue #2061).
+Its two halves do not need each other, so they run at the same time.
+`NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
+[`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
+nextest puts each test in one share by its name, so the shares add up to the whole run.
+To compare, add the counts of the two `Summary [` lines.
+The two shares use one Rust cache key.
+`native-cli-replay` reads that key and never saves it.
+
+`native-cli-replay` runs `scripts/step-oracle.sh replay --trace`.
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
 each test executable and its CLI children run with only `cat`, `dirname` and
 `git` on PATH for speech and repository fixtures. The required replay checks
@@ -429,11 +442,11 @@ The trace matches direct executable names such as `python`, `python3` or
 the parent ignores the result. A planted child tests this rule. A script
 that selects Python through a shebang appears under the script's own name
 and can escape this check. A renamed interpreter can also escape it. If either the
-traced Rust replay or the YAML emitter replay fails, the ordinary nextest run
-can still report its results. The final step checks the original replay outcomes
-and fails the part even if a later step fails or is skipped. Cancelling the job
-also prevents a pass. If plain replay fails to refuse on CI, the part stops
-before the traced replay or nextest starts.
+traced Rust replay or the YAML emitter replay fails, the other one still runs,
+and in a short run so does nextest. The final step checks the original replay
+outcomes and fails the job even if a later step fails or is skipped. Cancelling
+the job also prevents a pass. If plain replay fails to refuse on CI, the job
+stops before the traced replay or nextest starts.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 A former refusal may become native only when the result matches the recorded Python answer.

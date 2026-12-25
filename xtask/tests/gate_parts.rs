@@ -22,7 +22,18 @@ const PR_PATH: [&str; 3] = ["pull_request", "push", "merge_group"];
 // dotfiles 09.
 const MACOS_START_HOUR: &str = "7";
 const MACOS_MAX_SLOTS: i64 = 2;
-const HEAVY: [&str; 6] = ["checks", "e2e-1", "e2e-2", "native", "native-cli", "xtask"];
+const HEAVY: [&str; 8] = [
+    "checks",
+    "e2e-1",
+    "e2e-2",
+    "native",
+    "native-cli-1",
+    "native-cli-2",
+    "native-cli-replay",
+    "xtask",
+];
+/// The jobs that one `part=native-cli` dispatch starts without `suites`.
+const NATIVE_CLI: [&str; 3] = ["native-cli-1", "native-cli-2", "native-cli-replay"];
 const OSES: [&str; 2] = ["linux", "macos"];
 
 // ---------- reading workflows ----------
@@ -469,13 +480,15 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
         Some(false)
     );
     assert_eq!(text(&cache["with"]["env-vars"]), "ImageOS ImageVersion");
+    // The CLI test shares use one key; the replay part reads it and saves nothing.
     assert_eq!(
         text(&cache["with"]["key"]),
-        "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
+        "${{ inputs.rust_group == 'cli-replay' && 'rust-test-cli-nextest-' || \
+         format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
         text(&cache["with"]["save-if"]),
-        "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+        "${{ inputs.rust_group != 'cli-replay' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     );
 }
 
@@ -530,7 +543,10 @@ fn only_workspace_test_parts_skip_the_release_build() {
             .map(part_name)
             .collect()
     };
-    assert_eq!(skipping("linux"), set(&["native", "native-cli"]));
+    assert_eq!(
+        skipping("linux"),
+        set(&["native", "native-cli-1", "native-cli-2"])
+    );
     assert_eq!(skipping("macos"), set(&["native-2"]));
     let flag = "${{ matrix.part.skip_release == true }}";
     let job = &workflow(CI)["jobs"]["linux-rust"];
@@ -651,7 +667,9 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
             .collect()
     };
     assert_eq!(names("linux"), set(&["checks", "e2e-1", "e2e-2"]));
-    assert_eq!(names("linux-rust"), set(&["native", "native-cli", "xtask"]));
+    let mut rust = set(&["native", "xtask"]);
+    rust.extend(set(&NATIVE_CLI));
+    assert_eq!(names("linux-rust"), rust);
 }
 
 #[test]
@@ -1153,6 +1171,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
     for part in &options[1..] {
         let expected = match *part {
             "e2e" => set(&["e2e-1", "e2e-2"]),
+            "native-cli" => set(&NATIVE_CLI),
             // The repeats are no gate part: the dispatch starts none of them.
             "transport-repeat" => BTreeSet::new(),
             other => set(&[other]),
@@ -1199,7 +1218,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     let gate = position("name", "Gate part (scripts/check.sh)");
 
     assert!(plain < rust && rust < yaml && yaml < gate && gate < steps.len() - 1);
-    let cli_only = Some("inputs.rust_group == 'cli-nextest'");
+    let cli_only = Some("inputs.rust_group == 'cli-replay' || inputs.suites != ''");
     assert_eq!(steps[plain]["if"].as_str(), cli_only);
     assert!(steps[plain]["continue-on-error"].is_badvalue());
     let guard = text(&steps[plain]["run"]);
@@ -1214,7 +1233,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         ),
         (
             &steps[yaml],
-            Some("inputs.rust_group == 'cli-nextest' && (inputs.suites == '' || contains(inputs.suites, 'pyyaml_emitter'))"),
+            Some("inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter')"),
             "scripts/yaml-oracle.sh replay",
         ),
     ] {
@@ -1222,7 +1241,14 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         assert_eq!(step["continue-on-error"].as_bool(), Some(true));
         assert!(text(&step["run"]).lines().any(|line| line == command));
     }
-    assert!(steps[gate]["if"].is_badvalue());
+    // The replay part needs no setup and runs no gate step.
+    let setup = position("name", "Setup (scripts/setup.sh)");
+    for step in [setup, gate] {
+        assert_eq!(
+            steps[step]["if"].as_str(),
+            Some("inputs.rust_group != 'cli-replay'")
+        );
+    }
     assert!(steps[gate]["continue-on-error"].is_badvalue());
     assert!(ends_with_replay_check(steps));
     assert!(!ends_with_replay_check(&steps[..steps.len() - 1]));
@@ -1248,6 +1274,83 @@ fn only_a_native_cli_dispatch_can_be_short() {
         assert_eq!(got.as_str(), Some(expected), "{part:?} {named}");
     }
     assert!(ci["jobs"]["linux"]["with"]["suites"].is_badvalue());
+}
+
+#[test]
+fn a_short_native_cli_run_starts_one_job() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["linux-rust"];
+    let started = |suites: &str| -> Vec<String> {
+        list(&job["strategy"]["matrix"]["part"])
+            .iter()
+            .filter(|part| {
+                let context = json!({
+                    "inputs": {"part": "native-cli", "suites": suites},
+                    "matrix": {"part": to_json(part)},
+                });
+                truthy(&expr(text(&job["with"]["selected"]), &context))
+            })
+            .map(part_name)
+            .collect()
+    };
+    assert_eq!(started("parity cli"), ["native-cli-1"]);
+    for whole in ["", "all"] {
+        assert_eq!(
+            started(whole),
+            ["native-cli-replay", "native-cli-1", "native-cli-2"],
+            "{whole}"
+        );
+    }
+}
+
+#[test]
+fn the_replay_part_saves_no_shared_cache() {
+    // It runs no setup, so what it downloads is only a part of each cache.
+    let flow = workflow("gate-part.yml");
+    let steps = list(&flow["jobs"]["part"]["steps"]);
+    let uv = steps
+        .iter()
+        .find(|s| {
+            s["uses"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("astral-sh/setup-uv@"))
+        })
+        .unwrap();
+    assert!(text(&uv["with"]["enable-cache"]).contains("inputs.rust_group != 'cli-replay'"));
+    let save = named_step(&flow["jobs"]["part"], "name", "Save locked Cargo downloads");
+    assert!(text(&save["if"]).starts_with("inputs.rust_group != 'cli-replay' &&"));
+}
+
+#[test]
+fn the_cli_test_shares_name_every_share_once() {
+    let shares: Vec<String> = parts("linux")
+        .iter()
+        .filter(|p| p["rust_group"].as_str() == Some("cli-nextest"))
+        .map(|p| text(&p["shard"]).to_owned())
+        .collect();
+    assert_eq!(shares, ["1/2", "2/2"]);
+}
+
+#[test]
+fn a_wrong_cli_share_fails_before_any_test() {
+    let (_temp, repo) = check_repo();
+    write(&repo.join("Cargo.toml"), "");
+    executable(
+        &repo.join("cargo"),
+        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+    );
+    for share in ["0/2", "3/2", "2", "1/2 "] {
+        let status = gate_command(&repo)
+            .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+            .env("CHECK_STEPS", "rust-test")
+            .env("CHECK_EVALS", "0")
+            .env("RUST_TEST_GROUP", "cli-nextest")
+            .env("NATIVE_SHARD", share)
+            .status()
+            .unwrap();
+        assert!(!status.success(), "{share}");
+        assert!(!repo.join("ran").exists(), "{share}");
+    }
 }
 
 #[test]
@@ -1520,13 +1623,14 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             .into_iter()
             .filter(|p| part_steps(p).contains(&"rust-test"))
             .collect();
-        assert_eq!(rust.len(), if os == "linux" { 3 } else { 2 });
+        assert_eq!(rust.len(), if os == "linux" { 4 } else { 2 });
         for part in rust {
             let status = gate_command(&repo)
                 .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
                 .env("CHECK_STEPS", "rust-test")
                 .env("CHECK_EVALS", "0")
                 .env("RUST_TEST_GROUP", part["rust_group"].as_str().unwrap_or(""))
+                .env("NATIVE_SHARD", part["shard"].as_str().unwrap_or(""))
                 .status()
                 .unwrap();
             assert!(status.success(), "{os} {}", part_name(&part));
@@ -1535,7 +1639,8 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             vec![
                 "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
-                "nextest run -p careerbrew-cli --no-fail-fast",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2",
                 "test --doc -p careerbrew-cli",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
             ]

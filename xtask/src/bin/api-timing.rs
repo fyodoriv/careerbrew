@@ -197,7 +197,8 @@ impl Seed {
             )
             .env("CAREERBREW_LLM", "off")
             .env("CAREERBREW_NOTIFY", "off")
-            .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
+            // Time the planner views the Rust server builds, as on a real machine.
+            .env("CAREERBREW_E2E_ALL_KNOWLEDGE", "1")
             .env("CAREERBREW_POSTHOG_KEY", "")
             .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
             .env("CAREERBREW_SERVE_TOKEN", &self.token);

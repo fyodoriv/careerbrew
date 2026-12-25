@@ -219,6 +219,32 @@ fn a_refusal_inside_the_check_writes_no_data() {
     assert_eq!(data_of(&root), before);
 }
 
+/// Records of other features do not make the web day log hand over (#1952).
+#[test]
+fn records_the_day_log_never_reads_do_not_hand_it_over() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({
+        "settings.yaml": "timezone: America/New_York\n",
+        "career-ops/reports/001-sample.md": "sample\n",
+        "jobs/notion-board.json": "{}",
+        "library/notion/index.json": "{}",
+        "out/standup.html": "<p>sample</p>",
+        "prep/sample.json": "{}",
+        "review.jsonl": "{}\n",
+        "tutor/decks/sample.yaml": "cards: []\n",
+        "work/standup-notes.json": "{}",
+        "work/standup.json": "{}",
+    });
+    let (root, _) = home_of(&json!({ "files": files }), &base);
+    let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+        .env("CAREERBREW_ENCRYPT", "off")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(stored(&root, None, "day/log-2026-11-05.md").is_some());
+}
+
 #[test]
 fn the_web_child_exits_one_when_the_draft_saves_but_the_log_cannot() {
     let temp = tempfile::tempdir().unwrap();

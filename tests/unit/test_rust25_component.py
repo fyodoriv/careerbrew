@@ -1,4 +1,4 @@
-"""rust-25: the native web front answers like the Python server, and stays opt-in."""
+"""rust-25: the native web front answers like the Python server."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+import yaml
 
 from careerbrew import __version__
 
@@ -171,35 +172,33 @@ def _built_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(server, "DIST", dist)
 
 
-def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from careerbrew import config, server
+def test_the_rust_server_is_the_default_and_the_only_choice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from careerbrew import config, paths, server
 
     _built_app(monkeypatch, tmp_path)
     default, check, _help = config.DEFAULTS["web_server"]
-    assert default == "python"
-    assert check("native") == "native"
+    assert default == "native"
     with pytest.raises(ValueError):
-        check("go")
-    monkeypatch.setattr(config, "get", lambda key: "python" if key == "web_server" else config.DEFAULTS[key][0])
+        check("python")
+    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
     command, extra = server.serve_command(8999)
     assert command[1:] == ["-m", "careerbrew", "serve", "--port", "8999"]
     assert extra == {}
-    monkeypatch.setattr(config, "get", lambda key: "native" if key == "web_server" else config.DEFAULTS[key][0])
-    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
-    with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
-        server.serve_command(8999)
+    fake = tmp_path / "careerbrew-native"
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(fake))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "data"))
+    command, extra = server.serve_command(8999)
+    assert command == [str(fake), "serve", "--port", "8999"]
+    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data"), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(tmp_path / "missing"))
     with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
         server.serve_command(8999)
-    fake = tmp_path / "web-component"
-    fake.write_text("#!/bin/sh\nexit 0\n")
-    fake.chmod(0o755)
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(fake))
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "data"))
-    command, extra = server.serve_command(8999)
-    assert command[:4] == [str(fake), "serve", "--port", "8999"]
+    command, _extra = server.serve_command(8999)
     assert command[command.index("--python") + 1] == sys.executable
-    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data")}
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:
@@ -248,14 +247,14 @@ needs_lsof = pytest.mark.skipif(not shutil.which("lsof"), reason="needs lsof to 
 
 @needs_lsof
 @pytest.mark.parametrize("name", ["web-component", "my-front"])
-def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], name: str) -> None:
-    """Real processes, both directions, and a server whose kind was never saved (#1499)."""
-    from careerbrew import config, server, store
+def test_a_start_replaces_a_python_server_with_the_built_one(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], capsys: pytest.CaptureFixture[str], name: str) -> None:
+    """Real processes: an unbuilt checkout's Python server, then the built one, then a kind never saved (#1499, #1952)."""
+    from careerbrew import server, store
 
     _built_app(monkeypatch, tmp_path)
     front = tmp_path / name
     shutil.copy2(candidate, front)
-    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
     port = _oracle_module()._free_port()
     pids: list[int] = []
 
@@ -268,23 +267,30 @@ def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, ho
         assert (str(front) if kind == "native" else "-m careerbrew serve") in command, command
         pids.append(pid)
 
-    for kind in ("python", "native", "python"):
-        config.set_value("web_server", kind)
-        now_serves(kind)
-    store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
+    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
     now_serves("python")
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    now_serves("native")
+    assert "fix: unset CAREERBREW_WEB_BIN" in capsys.readouterr().err
+    store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
+    now_serves("native")
+    # With the build gone, a start keeps the Rust server that still answers.
+    monkeypatch.delenv("CAREERBREW_WEB_BIN")
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
+    assert int(_start(port, started)["pid"]) == pids[-1]
 
 
 @needs_lsof
 def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
-    from careerbrew import config, server
+    from careerbrew import server
 
     _built_app(monkeypatch, tmp_path)
     oracle = _oracle_module()
     port = oracle._free_port()
+    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
     old = int(_start(port, started)["pid"])
     token = server.web_token()
-    config.set_value("web_server", "native")
     front = tmp_path / "web-component"
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
 
@@ -315,29 +321,6 @@ def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Pat
     old_still_serves()
 
 
-def test_a_team_plugin_keeps_one_python_server_over_two_starts(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
-    """The Rust CLI starts python under a team plugin; a start from Python must keep that server (#1499)."""
-    from careerbrew import config, plugins, server
-    from careerbrew.cli import main
-
-    plugin = tmp_path / "example-plugin"
-    plugin.mkdir()
-    (plugin / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n")
-    (plugin / "teams.yaml").write_text("team-a: {}\n")
-    assert main(["plugin", "add", str(plugin)]) == 0
-    _built_app(monkeypatch, tmp_path)
-    front = tmp_path / "web-component"
-    front.write_text("#!/bin/sh\nexit 1\n")
-    front.chmod(0o755)
-    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
-    config.set_value("web_server", "native")
-    assert server.wanted_kind() == "python"
-    port = _oracle_module()._free_port()
-    first = _start(port, started)
-    assert first["kind"] == "python"
-    assert _start(port, started)["pid"] == first["pid"]
-
-
 def test_a_start_stops_only_the_process_that_holds_the_answering_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A stale pid that now listens on the port over IPv6 is another program: the ping proves nothing about it."""
     from careerbrew import server, store
@@ -361,7 +344,7 @@ def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home:
 
     port = _oracle_module()._free_port()
     holders = [4242]
-    store.write_json(server.web_state_path(), {"pid": 4242, "port": port, "kind": "native"})
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": port})  # an older start saved no kind
     monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
     monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
     monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial
@@ -1897,3 +1880,245 @@ def test_a_review_rust_cannot_measure_is_refused_with_nothing_written(candidate:
     _teach_files(env, {"metrics.jsonl": '{"metric": "promo_coverage", "value": true, "at": "2026-11-19T09:00:00+00:00"}\n'})
     assert _review_native(candidate, env)[0] != "200"
     assert _review_rows(env) == []
+
+
+# #1979: one request for each ported GET route of `ROUTES` in crates/web/src/server.rs.
+TEAM_GETS = (
+    "/api/checks",
+    "/api/overview",
+    "/api/today",
+    "/api/week",
+    "/api/daylog",
+    "/api/daylog/2026-11-20",
+    "/api/inbox",
+    "/api/jobs",
+    "/api/jobs/search",
+    "/api/jobs/profession",
+    "/api/interviews",
+    "/api/interviews/example",
+    "/api/work",
+    "/api/work/projects",
+    "/api/standup",
+    "/api/priority",
+    "/api/focus",
+    "/api/focus/now",
+    "/api/focus/today",
+    "/api/focus/week",
+    "/api/focus/month",
+    "/api/focus/quarter",
+    "/api/focus/year",
+    "/api/focus/company",
+    "/api/focus/tomorrow",
+    "/api/focus/stale",
+    "/api/promises",
+    "/api/agents",
+    "/api/feed/asks",
+    "/api/feed/health",
+    "/api/notifications",
+    "/api/checklist",
+    "/api/review",
+    "/api/reports",
+    "/api/reports/no-such-report",
+    "/api/time-saved",
+    "/api/config",
+    "/api/actions",
+    "/api/setup",
+    "/api/cards",
+    "/api/library",
+    "/api/library/no-such-page",
+    "/api/teach",
+    "/api/teach/improvements",
+    "/api/drill",
+    "/api/goals",
+    "/api/growth",
+    "/api/mistakes",
+    "/api/exercises",
+    "/api/indie",
+)
+
+
+# Every value differs from the built-in one, so a reader that skips the team answers differently.
+TEAM_DEFAULTS = {
+    "work_start": "08:00",
+    "work_end": "11:30",
+    "work_wrap_minutes": 45,
+    "feed_ask_overdue_hours": 2,
+    "target_level": "staff",
+    "ladder": "demo-eng",
+    "pm_report_title": "Team update",
+    "notify_min_priority": 2,
+    "standup_time": "08:30",
+    "standup_days": [0, 2, 4],
+    "standup_minutes": 20,
+    "standup_proof_minutes": 5,
+    "standup_window": "since-last",
+    "standup_me": ["sam"],
+    "standup_tz": "Europe/Paris",
+}
+
+
+def _team_home(root: Path, extra: dict[str, str] | None = None) -> None:
+    """A synthetic home whose plugin defaults and saved team change the views."""
+    asks = [
+        {"id": f"slack:{n}", "source": "slack", "kind": "dm", "at": "2026-11-19T09:00:00+00:00", "title": title, "actor": "sam", "to_me": True, "triage": "act", "personal": False}
+        for n, title in ((1, "alpha task question"), (2, "beta question"))
+    ]
+    files = {
+        ".plaintext": "",
+        "settings.yaml": "selected_team: team-a\n",
+        "plugins.lock.json": json.dumps({"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": False}}}),
+        "plugins/demo/careerbrew-plugin.yaml": f"name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {json.dumps(TEAM_DEFAULTS)}\n",
+        "plugins/demo/teams.yaml": "team-a: {project_priority: ['beta', 'alpha'], work_days: [0, 1, 2, 3, 4, 5]}\n",
+        # The built-in ladder with one competency renamed, so a view that skips the team `ladder` differs.
+        "ladders/demo-eng.yaml": (ROOT / "knowledge/ladders/generic-swe.yaml").read_text().replace("id: generic-swe", "id: demo-eng").replace("- id: delivery", "- id: shipping"),
+        "work/tasks.yaml": "tasks:\n- id: t001\n  status: open\n  title: alpha task\n- id: t002\n  status: open\n  title: beta fix\n",
+        "work/feed/events.jsonl": "".join(f"{json.dumps(row)}\n" for row in asks),
+    }
+    for name, text in (files | (extra or {})).items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+
+
+def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, str]], extra: dict[str, str] | None = None, read: tuple[str, ...] = ()) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
+    """Send each request to a native front with no interpreter, then to Python, in one team home.
+
+    Return the answers by path and side, and the `read` files each side left.
+    """
+    oracle = _oracle_module()
+    env = synthetic_env(base)
+    token = "synthetic-team-token"
+    env |= {"CAREERBREW_SERVE_TOKEN": token, "CAREERBREW_ENCRYPT": "off"}
+    data = Path(env["CAREERBREW_HOME"])
+    # Outside the data root: the native day log refuses a file it does not know.
+    dist = data.parent / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
+    answers: dict[str, dict[str, tuple[int, Any]]] = {}
+    left: dict[str, dict[str, str]] = {}
+    commands = {
+        "native": lambda port: [str(candidate), "serve", "--port", str(port), "--python", "/nonexistent", "--dist", str(dist)],
+        "python": lambda port: [sys.executable, "-I", "-B", str(ORACLE), "--serve-python", str(port)],
+    }
+    # One server at a time, each on the same new home at the same path.
+    for side, command in commands.items():
+        shutil.rmtree(data)
+        _team_home(data, extra)
+        if side == "python":  # `--serve-python` serves the dist the oracle names, inside the home.
+            shutil.copytree(dist, data / oracle.DIST)
+        port = oracle._free_port()
+        with subprocess.Popen(command(port), cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:  # noqa: S603
+            try:
+                oracle._wait(port, token, proc)
+                for method, path, sent in requests:
+                    case = {"method": method, "path": path, "body": sent, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+                    head, _, body = oracle.send_raw(port, oracle.request_bytes(case, port, token)).partition(b"\r\n\r\n")
+                    answer = json.loads(body)
+                    if path == "/api/teach":  # the wall clock of the request, in both servers
+                        answer.get("step", {}).pop("started", None)
+                    answers.setdefault(path, {})[side] = (int(head.split()[1]), answer)
+            finally:
+                proc.terminate()
+        left[side] = {name: (data / name).read_text() if (data / name).exists() else "" for name in read}
+    return answers, left
+
+
+@pytest.fixture(scope="module")
+def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, tuple[int, Any]]]:
+    return _ask_team_home(candidate, tmp_path_factory.mktemp("team"), [("GET", path, "") for path in TEAM_GETS])[0]
+
+
+TEAM_POSTS = (
+    ("POST", "/api/drill/voice", json.dumps({"item": "arrays-two-pointers-1", "confirm": True, "met": ["clarify", "approach", "correct", "complexity"], "source": "typed", "seconds": 90})),
+    ("POST", "/api/notifications/n1/accept", "{}"),
+)
+TEAM_WRITES = ("tutor/readiness.jsonl", "goals.yaml", "day/plan-2026-11-20.json")
+
+
+@pytest.fixture(scope="module")
+def team_writes(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
+    created = "2026-11-19T09:00:00+00:00"
+    proposals = [
+        {
+            "id": "goal-1",
+            "type": "proposal",
+            "kind": "goal",
+            "status": "open",
+            "text": "synthetic goal",
+            "why": "synthetic why",
+            "created_at": created,
+            "data": {"kind": "promotion", "title": "Close the synthetic gap", "date": "2027-02-01", "minutes_per_day": 30},
+        },
+    ]
+    notice = {
+        "id": "n1",
+        "kind": "suggestion",
+        "sub": "goal",
+        "item": "goal-1",
+        "key": "inbox:goal-1",
+        "status": "new",
+        "priority": 3,
+        "priority_why": "synthetic",
+        "why": "synthetic why",
+        "headline": "synthetic goal",
+        "next": "synthetic next",
+        "source": "inbox",
+        "at": created,
+        "count": 1,
+        "refs": [],
+        "popup": "sent",
+        "popup_id": "p1",
+        "resolved": None,
+        "snooze_until": None,
+    }
+    extra = {"day/inbox.json": json.dumps({"items": proposals}), "day/notifications.json": json.dumps({"items": [notice], "popups": []})}
+    return _ask_team_home(candidate, tmp_path_factory.mktemp("team-writes"), list(TEAM_POSTS), extra, TEAM_WRITES)
+
+
+@pytest.mark.parametrize("path", [path for _, path, _ in TEAM_POSTS])
+def test_a_team_home_action_answers_like_python_with_no_interpreter(team_writes: tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]], path: str) -> None:
+    native = team_writes[0][path]["native"]
+    assert native[0] == 200, native
+    assert native == team_writes[0][path]["python"]
+
+
+@pytest.mark.parametrize("name", TEAM_WRITES)
+def test_a_team_home_action_saves_what_python_saves(team_writes: tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]], name: str) -> None:
+    def parsed(text: str) -> Any:
+        if name.endswith(".jsonl"):
+            return [json.loads(line) for line in text.splitlines()]
+        return yaml.safe_load(text)
+
+    native, python = team_writes[1]["native"][name], team_writes[1]["python"][name]
+    assert native
+    assert parsed(native) == parsed(python)
+
+
+def test_the_team_values_reach_the_saved_rows(team_writes: tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]) -> None:
+    """The team work hours decide the replanned day; the drill row is covered by the comparison."""
+    saved = team_writes[1]["native"]
+    assert all(entry["end"][11:16] <= "11:30" for entry in json.loads(saved["day/plan-2026-11-20.json"])["schedule"])
+
+
+@pytest.mark.parametrize("path", TEAM_GETS)
+def test_a_team_home_view_answers_like_python_with_no_interpreter(team_answers: dict[str, dict[str, tuple[int, Any]]], path: str) -> None:
+    native = team_answers[path]["native"]
+    assert native[0] != 502, native
+    assert native == team_answers[path]["python"]
+
+
+def test_the_team_home_reaches_the_views(team_answers: dict[str, dict[str, tuple[int, Any]]]) -> None:
+    """The comparison is not vacuous: the team values change what the views say."""
+    rows = {row["key"]: (row["value"], row["source"]) for row in team_answers["/api/config"]["native"][1]["settings"]}
+    assert rows["work_start"] == ("08:00", "plugin")
+    assert rows["project_priority"] == (["beta", "alpha"], "team")
+    asks = team_answers["/api/feed/asks"]["native"][1]
+    assert asks["overdue_hours"] == 2
+    assert [p["name"] for p in team_answers["/api/priority"]["native"][1]["projects"]] == ["beta", "alpha"]
+
+
+def test_the_team_routes_are_every_ported_get_route() -> None:
+    source = (ROOT / "crates/web/src/server.rs").read_text()
+    exact = set(re.findall(r'\bget\("(/api/[^"]+)", Ported', source))
+    prefixes = set(re.findall(r'\bget_prefix\("(/api/[^"]+)", Ported', source))
+    assert exact <= set(TEAM_GETS)
+    assert all(any(path.startswith(prefix) for path in TEAM_GETS) for prefix in prefixes)
