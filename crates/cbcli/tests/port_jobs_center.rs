@@ -69,6 +69,7 @@ fn the_command_center_cases() {
     ranking_and_weeks();
     job_switch_checks();
     tracker_only_pipeline();
+    follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
     python_only_views();
 }
@@ -433,6 +434,63 @@ fn tracker_only_pipeline() {
     );
 }
 
+fn follow_ups_and_spent_marks() {
+    let started = ("jobs/search.json", "{\"started\": \"2026-11-02\"}");
+    let home = Home::new(&[started]);
+    let head = "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n";
+    let tracker = format!("{head}| 1 | 2026-11-10 | Northwind | Staff | 4.6/5 | Applied | x | - | a |\n| 2 | 2026-11-21 | ? | Staff | 4.6/5 | Applied | x | - | b |\n");
+    home.write("career-ops/data/applications.md", &tracker);
+    home.write(
+        "jobs/applications.jsonl",
+        &stage("Contoso", "applied", "2026-12-07"),
+    );
+    let got = center(&home, "2026-12-20T10:00:00");
+    let command = |id| action(&got, id)["command"].clone();
+    assert_eq!(
+        command("follow-up-northwind"),
+        "careerbrew ops mode followup"
+    );
+    assert_eq!(
+        command("follow-up-contoso"),
+        "careerbrew jobs log 'Contoso' target <stage>"
+    );
+    let live = &got["pipeline"]["live"];
+    let companies = column(live, "company");
+    assert!(companies.contains(&"? #2"), "{companies:?}");
+    let origin = |name| {
+        let rows = live.as_array().unwrap();
+        let row = rows.iter().find(|row| row["company"] == name);
+        row.expect(name)["origin"].clone()
+    };
+    assert_eq!(origin("Northwind"), "career-ops");
+    assert_eq!(origin("Contoso"), "user");
+    report(&home, 1, "Example Shop", "4.6/5");
+    for (at, spent) in [("applied", false), ("screen", true)] {
+        let rows = stage("Example Shop", at, "2026-12-01")
+            + &stage("Example Shop", "rejected", "2026-12-02");
+        home.write("jobs/applications.jsonl", &rows);
+        let open = center(&home, NOW)["openings"]["rows"][0].clone();
+        assert_eq!(open["spent"], spent, "{at}");
+    }
+}
+
+fn files(home: &Home) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let (mut found, mut folders) = (Vec::new(), vec![home.data.clone()]);
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !path.starts_with(home.data.join("logs")) {
+                let bytes = std::fs::read(&path).unwrap();
+                found.push((path, bytes));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 fn stale_strategy_and_closed_postings() {
     let home = Home::new(&[(
         "profile.yaml",
@@ -469,8 +527,12 @@ fn stale_strategy_and_closed_postings() {
         "career-ops/data/liveness-checks.tsv",
         "url\tchecked_at\tresult\nhttps://jobs.example.com/1\t2026-11-01\tactive\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\tactive\nhttps://jobs.example.com/2\t2026-12-01\tactive\nhttps://jobs.example.com/3\tnot-a-date\texpired\nhttps://jobs.example.com/3\t2026-12-05\tuncertain\nhttps://jobs.example.com/3?id=9\t2026-12-03\texpired\nlocal:jds/e\t2026-12-01\texpired\nhttps://jobs.example.com/f\n",
     );
-    let saved = home.read("jobs/strategy.json");
+    let saved = files(&home);
     let plan = jobs(&home);
+    assert_eq!(
+        plan["suggested"]["dream"][0]["company"],
+        "Northwind Example"
+    );
     let suggested: Vec<&str> = plan["suggested"]
         .as_object()
         .unwrap()
@@ -492,11 +554,14 @@ fn stale_strategy_and_closed_postings() {
     let order = column(&got["openings"]["rows"], "id");
     assert_eq!(order, ["4", "3", "1", "2"], "closed postings go last");
     assert_eq!(got["companies"][0]["expired"], true, "only the chosen one");
-    assert_eq!(
-        home.read("jobs/strategy.json"),
-        saved,
-        "a read writes nothing"
-    );
+    let marks: Vec<&Value> = got["openings"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["expired"])
+        .collect();
+    assert_eq!(marks, [false, false, true, true]);
+    assert_eq!(files(&home), saved, "a read writes nothing");
     home.write("jobs/chosen.json", "{}");
     let ranked = center(&home, NOW)["companies"].clone();
     assert!(column(&ranked, "company").contains(&"Northwind Example"));
@@ -504,6 +569,10 @@ fn stale_strategy_and_closed_postings() {
     home.ok(NOW, &["jobs", "strategy"]);
     let page = home.read("out/strategy.md");
     assert!(page.contains("Synthetic Labs (posting closed)"), "{page}");
+    let mut fresh: Value = serde_json::from_str(&home.read("jobs/strategy.json")).unwrap();
+    fresh["phase"] = json!("saved-marker");
+    home.write("jobs/strategy.json", &fresh.to_string());
+    assert_eq!(jobs(&home)["phase"], "saved-marker", "read as saved");
 }
 
 fn python_only_views() {

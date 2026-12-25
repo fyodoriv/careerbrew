@@ -12,7 +12,7 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
         format!("- {{name: {name}, kind: graph, token: 'env:CB_MAIL', api: 'https://{host}'}}\n")
     };
     let mail = format!(
-        "accounts:\n{}{}",
+        "accounts:\n{}{}- {{name: fastmail, kind: jmap, token: 'env:CB_MAIL'}}\n",
         account("nulls", "one.example.com"),
         account("work", "two.example.com")
     );
@@ -32,6 +32,17 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
         )
         .unwrap();
     }
+    let session = json!({"primaryAccounts": {"urn:ietf:params:jmap:mail": "acc-1"},
+        "apiUrl": "https://api.fastmail.com/jmap/api/"});
+    let answers = json!({"methodResponses": [
+        ["Mailbox/query", {"ids": ["box1"]}, "0"],
+        ["Email/query", {"ids": ["j1"], "total": 1}, "0"],
+        ["Email/get", {"list": [{"id": "j1", "messageId": null, "from": null,
+            "subject": null, "receivedAt": null}]}, "1"]]});
+    let dir = fixtures.join("api.fastmail.com");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("jmap_session.json"), session.to_string()).unwrap();
+    std::fs::write(dir.join("jmap_api.json"), answers.to_string()).unwrap();
     let envs = [
         ("CB_MAIL", "synthetic-value"),
         ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
@@ -188,7 +199,37 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         let (code, out, err) = home.run_with(now, &owner, &["day", decision, id]);
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(planned(), decision == "accept", "{decision}");
+        let status = home.read("work/tasks.yaml");
+        assert_eq!(
+            status.contains("status: dismissed"),
+            decision == "dismiss",
+            "{status}"
+        );
     }
+}
+
+#[test]
+fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
+    let now = "2026-10-16T17:45:00"; // after work hours: both are Monday's
+    let owner = [("CAREERBREW_TEST_OWNER", "1")];
+    let home = Home::new(&[SETTINGS]);
+    let task = ["work", "task", "Write the design doc", "--hours", "1"];
+    let (code, out, err) = home.run_with(now, &owner, &task);
+    assert_eq!(code, 0, "{out}{err}");
+    let tasks = home.read("work/tasks.yaml");
+    assert!(
+        tasks.contains("status: open") && tasks.contains("source: user"),
+        "{tasks}"
+    );
+    let asked = ["work", "task", "Fix flaky test", "--why", "CI failed twice"];
+    let said = home.ok(now, &asked);
+    let id = said.split("(inbox ").nth(1).unwrap().split(';').next();
+    let (code, out, err) = home.run_with(now, &owner, &["day", "accept", id.unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+    home.ok(now, &["day", "log"]);
+    let log = home.read("day/log-2026-10-16.md");
+    assert!(log.contains("added by agent: CI failed twice"), "{log}");
+    assert!(log.contains("Write the design doc"), "{log}");
 }
 
 fn history(days: &[(u32, u32)]) -> String {

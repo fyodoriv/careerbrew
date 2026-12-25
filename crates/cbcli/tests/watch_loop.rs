@@ -2,6 +2,7 @@
 //! recorded by `tests/oracles/day_watch_loop.py`. Every home is synthetic,
 //! and the only "Python" is a script that counts its starts.
 use careerbrew_day::watch::{in_work_hours, next_wait};
+use careerbrew_workexec::watch::day_watcher_running;
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -627,7 +628,11 @@ fn a_second_watcher_is_refused_and_signals_stop_the_first() {
         let home = Home::new();
         home.write("day/watch.json", "{\"state\": \"paused\"}");
         let mut first = start(&home, &[]);
+        assert!(day_watcher_running(&home.data()).unwrap());
+        let began = Instant::now();
         let second = home.run(&["__day-watch"]);
+        // A watcher refuses at once; only a probe is waited out, for 2 s.
+        assert!(began.elapsed() < Duration::from_secs(2));
         assert_eq!(second.status.code(), Some(1));
         assert_eq!(
             String::from_utf8(second.stdout).unwrap(),
@@ -638,6 +643,7 @@ fn a_second_watcher_is_refused_and_signals_stop_the_first() {
             first.0.try_wait().unwrap().is_some()
         });
         assert!(first.0.wait().unwrap().success(), "{stop}");
+        assert!(!day_watcher_running(&home.data()).unwrap());
         assert_eq!(home.state()["pid"], Value::Null);
         assert_eq!(home.events().last().unwrap()["event"], "day.watch.stop");
     }
@@ -1074,8 +1080,6 @@ fn start_without_a_clock_leaves_the_watcher_to_python() {
 
 #[test]
 fn concurrent_status_probes_do_not_report_a_watcher() {
-    use careerbrew_workexec::watch::day_watcher_running;
-
     let home = Home::new();
     home.write("day/watch.json", "{\"state\": \"paused\"}");
     let root = home.data();
@@ -1092,4 +1096,57 @@ fn concurrent_status_probes_do_not_report_a_watcher() {
         }
     });
     assert!(home.state()["pid"].is_null());
+}
+
+#[test]
+fn a_probe_in_flight_does_not_stop_a_start() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let probe = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    probe.lock_shared().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(probe);
+        });
+        let _watcher = start(&home, &[]);
+        assert!(day_watcher_running(&home.data()).unwrap());
+    });
+}
+
+#[test]
+fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
+    let goal = "queue:\n- {id: g1, kind: interview, title: Onsite, company: Datadog, date: '2026-12-07'}\n";
+    let task = "- {id: t001, title: Refactor a synthetic module, impact: 3, urgency: 3, estimate_h: 2, status: open}\n";
+    let urgent = "- {id: t002, title: Send a synthetic thank-you, impact: 5, urgency: 5, estimate_h: 0.5, due: '2026-12-03', status: open, source: user}\n";
+    for (goals, later, said) in [(goal, "", "study:goal:"), ("queue: []\n", urgent, ":t002")] {
+        let home = Home::new();
+        let at_nine = |args: &[&str]| {
+            let mut cmd = home.command(args);
+            let out = cmd
+                .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+        };
+        let turn = || at_nine(&["__day-watch", "--interval=1", "--turns=1"]);
+        let read = |name: &str| fs::read_to_string(home.data().join(name)).unwrap_or_default();
+        home.write(
+            "day/watch.json",
+            r#"{"state":"on","last_plan_day":"2026-12-03"}"#,
+        );
+        home.write("goals.yaml", goals);
+        home.write("work/tasks.yaml", &format!("tasks:\n{task}"));
+        at_nine(&["day", "plan"]);
+        let plan = read("day/plan-2026-12-03.json");
+        home.write("work/tasks.yaml", &format!("tasks:\n{task}{later}"));
+        turn();
+        let last = home.state()["last_suggestion"].clone();
+        assert!(last.as_str().unwrap().contains(said), "{last}");
+        let rows = read("day/suggestions.jsonl");
+        turn();
+        assert_eq!(home.state()["last_suggestion"], last);
+        assert_eq!(read("day/suggestions.jsonl"), rows);
+        assert_eq!(read("day/plan-2026-12-03.json"), plan);
+    }
 }

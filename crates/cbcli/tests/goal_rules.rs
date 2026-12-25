@@ -132,6 +132,22 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     let said = set("2026-10-19T09:00", &["remove", "g"]);
     assert!(said.contains("There is no upcoming goal."), "{said}");
 
+    // An interview goal studies what the company's loop asks for.
+    let onsite = json!({"kind": "interview", "company": "Datadog"});
+    let focus = goals::focus(&ctx, Some(&onsite)).unwrap();
+    let holds = |key: &str, word: &str| focus[key].as_array().unwrap().contains(&json!(word));
+    assert!(holds("activities", "exercise") && holds("activities", "system-design"));
+    assert!(holds("card_topics", "system design"), "{focus}");
+
+    // Under an AI goal the first new card is an AI one.
+    let ai = json!({"kind": "job-search", "topics": ["ai engineering"]});
+    let topics = goals::focus(&ctx, Some(&ai)).unwrap()["card_topics"].clone();
+    let topics: Vec<String> = serde_json::from_value(topics).unwrap();
+    let at = careerbrew_tutor::now();
+    let deck = repo.join("knowledge/cards");
+    let cards = careerbrew_tutor::cards::queue(&root, &deck, at, None, 1, &topics).unwrap();
+    assert_eq!(cards[0]["topic"], "ai engineering", "{cards:?}");
+
     // A `grow` goal teaches the AI track.
     let grow = json!({"kind": "grow", "topics": ["ai engineering"]});
     let focus = goals::focus(&ctx, Some(&grow)).unwrap();
