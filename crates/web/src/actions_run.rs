@@ -606,9 +606,9 @@ mod tests {
         assert!(!launch_with("work.task-set", off));
         let other = set("CAREERBREW_ROUTE_WORK_TASK_SET", "yes");
         assert!(launch_with("work.task-set", other));
-        let back = set("CAREERBREW_ROUTE_JOBS_MARKET", "native");
-        assert!(launch_with("jobs.market", back));
-        assert!(!launch_with("jobs.market", |_| None));
+        let back = set("CAREERBREW_ROUTE_JOBS_PROFESSION", "native");
+        assert!(launch_with("jobs.profession", back));
+        assert!(!launch_with("jobs.profession", |_| None));
     }
 
     /// The expected argv is what Python's `argv_for` builds for these values.

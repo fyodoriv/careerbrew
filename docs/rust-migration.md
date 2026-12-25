@@ -6106,7 +6106,7 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. These actions still go to Python
-  after their checks: `jobs.market` and `jobs.profession` (their route is
+  after their checks: `jobs.profession` (its route is
   Python), and a run the CLI refuses with exit 64. The child gets the argv
   that Python's `argv_for` builds, `--flag=value` and `--` included, and
   reads it with the native copy of argparse, so a value that starts with
@@ -6123,6 +6123,9 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   text field. The output is all of stdout, then all of stderr. A step that
   prints on both streams can show its lines in another order than Python
   does.
+- **`jobs market` (#1838):** `crates/cbcli/src/steps/jobs_market.rs` reads the
+  public and private market files and prints what `jobs/market.py` prints.
+  `jobs.market` is native; `step_rust19ops` compares both programs.
 - **Browser stories on the native front (rust-25, #1073):**
   pre-registered before implementation.
   - **Hypothesis:** The browser seed can use `web_server native` with the same

@@ -251,6 +251,57 @@ fn ops_status_reads_the_zone_as_python_does() {
     }
 }
 
+const MARKET: &str = r#"pay:
+  - {id: "mine", city: "toronto", role: "ai-engineer", level: "staff", currency: "CAD", company: "canary-corp", low: 1.5, mid: 250000, high: 300000.5, source: "offer letter"}
+  - {id: "toronto-ai-engineer-senior", city: "toronto", role: "ai-engineer", level: "senior", currency: "CAD", low: 1, mid: 2, high: 3, basis: "postings", salary_only: true}
+hiring:
+  - {id: "h", role: "web", fact: "Synthetic fact é.", source: "https://example.com/h", noted: 2026-11-01}
+"#;
+
+#[test]
+fn market_reads_like_python() {
+    let home = setup(&[(".plaintext", ""), ("jobs/market.yaml", MARKET)]);
+    for args in [
+        &["jobs", "market"][..],
+        &["jobs", "market", "--json"],
+        &["jobs", "market", "--show"],
+        &["jobs", "market", "--role", "AI Engineer", "--city=toronto"],
+        &["jobs", "market", "--level", "staff", "--json"],
+        &["jobs", "market", "--city", "nowhere"],
+    ] {
+        oracle::job_case(&home, args, true, "jobs.market");
+    }
+    let mut owner = setup(&[(".plaintext", ""), ("jobs/market.yaml", MARKET)]);
+    with_env(&mut owner, "CAREERBREW_READER", "cashcast");
+    oracle::job_case(
+        &owner,
+        &["jobs", "market", "--json", "--show"],
+        true,
+        "jobs.market",
+    );
+}
+
+#[test]
+fn market_refuses_a_file_it_cannot_use() {
+    for text in [
+        "pay: [\n",
+        "- 1\n",
+        "canary: 1\n",
+        "pay: canary\n",
+        "pay: [canary]\n",
+        "pay: [{id: canary}]\n",
+        "postings: [{id: a, city: b, role: c, level: d, currency: e, low: true, high: 2}]\n",
+    ] {
+        let home = setup(&[(".plaintext", ""), ("jobs/market.yaml", "")]);
+        std::fs::write(home.data.join("jobs/market.yaml"), text).unwrap();
+        // `observe` restores the empty file that `setup` wrote.
+        let result = observe_current(&home, &["jobs", "market"], &Side::Native);
+        assert_eq!(result.code, Some(2), "{text}");
+        assert!(result.stdout.contains("jobs/market.yaml"), "{text}");
+        assert!(!result.stdout.contains("canary"), "{text}");
+    }
+}
+
 /// A web run is captured: a page server is refused, and both streams keep
 /// their order.
 #[test]
