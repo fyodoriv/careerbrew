@@ -610,34 +610,11 @@ fn only_a_new_home_takes_a_first_count() {
 #[test]
 fn the_used_home_keeps_its_kinds_of_data() {
     let files = used::files();
-    for rel in [
-        "approvals.json",
-        "career/gains.jsonl",
-        "day/calendars.yaml",
-        "day/handoff-2026-12-03.json",
-        "day/inbox.json",
-        "day/pm-shown-2026-12-03.json",
-        "day/web-token.json",
-        "day/work-history.json",
-        "goals.yaml",
-        "growth/days.jsonl",
-        "indie/bets.yaml",
-        "indie/goal.yaml",
-        "indie/income.jsonl",
-        "indie/measures.jsonl",
-        "jobs/applications.jsonl",
-        "out/reports/latest.json",
-        "settings.yaml",
-        "teach/steps.jsonl",
-        "tutor/attempts.jsonl",
-        "work/evidence.jsonl",
-        "work/feed/events.jsonl",
-        "work/projects.yaml",
-        "work/sessions.json",
-        "work/sources.yaml",
-        "work/tasks.yaml",
-    ] {
-        assert!(files.get(rel).is_some_and(|text| !text.is_empty()), "{rel}");
+    let listed: Vec<&str> = include_str!("python_need/used-files.txt").lines().collect();
+    let held: Vec<&str> = files.keys().map(String::as_str).collect();
+    assert_eq!(held, listed, "used.json and used-files.txt differ");
+    for (rel, text) in &files {
+        assert!(!text.is_empty() || rel.ends_with(".lock"), "{rel}");
     }
     assert!(files["work/sessions.json"].contains("\"resource\": \"file:sample\""));
 }

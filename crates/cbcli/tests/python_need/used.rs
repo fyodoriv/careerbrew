@@ -6,6 +6,7 @@ use crate::common::{self, Home};
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::process::Command;
 
 /// The calendar `day/calendars.yaml` names. It sits in the home folder.
 const CALENDAR: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:sample-1\nSUMMARY:Sample sync\nDTSTART:20261203T190000Z\nDTEND:20261203T193000Z\nEND:VEVENT\nEND:VCALENDAR\n";
@@ -27,12 +28,53 @@ pub fn fill(h: &Home) {
         if text.is_empty() {
             std::fs::write(&path, "").unwrap();
         } else {
+            // A replay reads this repository by its full path.
+            let text = if path.ends_with("learn/alpha/manifest.json") {
+                let repo = h.home.join("sample-repo");
+                text.replace("~/sample-repo", repo.to_str().unwrap())
+            } else {
+                text
+            };
             store.write_text(&path, &text).unwrap();
         }
     }
     std::fs::write(h.home.join("sample.ics"), CALENDAR).unwrap();
+    // The draft, proof and lesson cases name this file.
+    std::fs::write(h.home.join("sample"), "{\"channels\": []}\n").unwrap();
+    // A paired machine keeps its key outside the data folder. A copy of the
+    // home's own key has the right shape.
+    let config = h.home.join(".config/careerbrew");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::copy(&h.key, config.join("pair.key")).unwrap();
+    repository(&h.home.join("sample-repo"));
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     common::copy_tree(live, &snap);
+}
+
+/// The repository that the git source, the bets and the learn project name.
+fn repository(dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(
+        dir.join("deploy.py"),
+        "def deploy():\n    return 'synthetic'\n",
+    )
+    .unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "deploy.py"],
+        &["commit", "-qm", "feat: synthetic deploy"],
+    ] {
+        let status = Command::new("/usr/bin/git")
+            .current_dir(dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(["-c", "user.name=fixture"])
+            .args(["-c", "user.email=sample@example.invalid"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
 }
