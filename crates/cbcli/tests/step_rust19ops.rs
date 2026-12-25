@@ -40,7 +40,10 @@ fn route302_cached_bands() {
     for args in [&["jobs", "levels"][..], &["jobs", "levels", "--json"]] {
         oracle::job_case(&h, args, true, "jobs.levels");
     }
-    assert_refused(&h, &["jobs", "levels", "demo"], "live lookup");
+    // A live lookup with no token is answered natively (`step_jobs_levels`).
+    let live = observe(&h, &["jobs", "levels", "demo"], &Side::Native);
+    assert_eq!(live.code, Some(1), "{}", live.stdout);
+    assert!(live.stdout.contains("careerbrew secret set levels-fyi"));
     let corp = setup(&[("machine.yaml", "role: corporate\n")]);
     for args in [
         &["jobs", "levels"][..],
