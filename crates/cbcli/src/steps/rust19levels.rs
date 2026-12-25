@@ -50,14 +50,26 @@ fn server_from(named: Option<String>) -> String {
         .unwrap_or_else(|| ENDPOINT.to_owned())
 }
 
+/// A run that stops before anything is read or sent further.
+fn refused_run(message: String, terms: &[String]) -> Option<Result<(), Outcome>> {
+    Some(Err(Outcome {
+        stdout: String::new(),
+        stderr: super::say_text(&format!("error: {message}; nothing was sent"), terms),
+        code: 2,
+        emit_event: false,
+    }))
+}
+
 /// Fetch and save the bands of the named companies. `Some(Err)` is the answer
-/// to print. `None` leaves the command to Python, and comes only before the
-/// first request: every file the answer needs is read and checked first.
+/// to print. Every file the answer needs is read and checked before the first
+/// request, and a proxy or file this client cannot use stops the run there.
+/// `None` leaves the command to Python, also only before the first request.
 pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result<(), Outcome>> {
     let stop = |message: &str| Some(Err(out(super::say_text(message, terms), 1)));
-    // As the other network steps: before the token is read.
+    // Before the token is read.
     if Transport::from_env().requires_proxy_handoff() {
-        return None;
+        let why = "levels.fyi cannot be reached through this proxy setting: set the proxy variables to an http:// address or unset them";
+        return refused_run(why.into(), terms);
     }
     let reference = args.text("token")?;
     let token = match secret(reference) {
@@ -95,8 +107,12 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         .iter()
         .map(|company| Canon::Str(slug_of(company)))
         .collect();
-    let saved = saved_bands(&vault, ctx)?;
-    super::rust19ops::show_bands(saved, &wanted, json_out, terms)?;
+    let shown = saved_bands(&vault, ctx)
+        .and_then(|saved| super::rust19ops::show_bands(saved, &wanted, json_out, terms));
+    if shown.is_none() {
+        let why = "jobs/pay-bands.json cannot be read: correct it with careerbrew data edit jobs/pay-bands.json";
+        return refused_run(why.into(), terms);
+    }
     let cache_key = |batch: &[&str]| {
         [
             Canon::Str("levels".into()),
@@ -108,11 +124,21 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     if !no_cache {
         for batch in slugs.chunks(BATCH) {
             let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
-            if path.exists() {
-                let entry = vault.store().read_json(&path, Canon::Null, true).ok()?;
-                field(&entry, "value")?;
-                matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
-                    .then_some(())?;
+            let readable = |entry: Canon| {
+                field(&entry, "value").is_some()
+                    && matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
+            };
+            if path.exists()
+                && !vault
+                    .store()
+                    .read_json(&path, Canon::Null, true)
+                    .is_ok_and(readable)
+            {
+                let name = path.file_name()?.to_str()?;
+                let why = format!(
+                    "the saved reply cache/{name} cannot be read: delete it, or run again with --no-cache"
+                );
+                return refused_run(why, terms);
             }
         }
     }
@@ -121,11 +147,15 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     let name = format!(".write-probe-{}.json", std::process::id());
     for folder in ["jobs", "cache"] {
         let probe = ctx.root.join(folder).join(&name);
-        std::fs::create_dir_all(probe.parent()?).ok()?;
-        vault.store().write_text(&probe, "{}").ok()?;
-        match std::fs::remove_file(&probe) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return None,
-            _ => {}
+        let wrote = std::fs::create_dir_all(probe.parent()?).is_ok()
+            && vault.store().write_text(&probe, "{}").is_ok()
+            && match std::fs::remove_file(&probe) {
+                Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+                Ok(()) => true,
+            };
+        if !wrote {
+            let why = format!("cannot write to the {folder} folder in your data folder");
+            return refused_run(why, terms);
         }
     }
     // From here on every outcome is answered natively.

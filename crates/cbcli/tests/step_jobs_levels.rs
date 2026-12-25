@@ -285,20 +285,22 @@ fn a_recorded_reply_answers_without_a_server() {
     assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
 }
 
-/// (exit code, stdout) of a run that may hand over to Python.
-fn any(home: &Home, args: &[&str]) -> (i32, String) {
+/// The message of a run that stops with nothing sent: exit 2, no output.
+#[track_caller]
+fn stopped(home: &Home, args: &[&str]) -> String {
     let mut command = Command::new(BIN);
     command.args(["jobs", "levels"]).args(args);
     base(&mut command, home);
     let done = command.output().unwrap();
-    (
-        done.status.code().unwrap(),
-        String::from_utf8(done.stdout).unwrap(),
-    )
+    let error = String::from_utf8(done.stderr).unwrap();
+    assert_eq!(done.status.code(), Some(2), "{error}");
+    assert!(done.stdout.is_empty(), "{error}");
+    assert!(error.ends_with("; nothing was sent\n"), "{error}");
+    error
 }
 
 #[test]
-fn a_file_only_python_can_read_stops_the_run_before_any_request() {
+fn a_damaged_band_file_is_named_before_any_request() {
     let (url, seen) = server(200, bands());
     for (id, text) in [
         ("levels-damaged", "{"),
@@ -311,8 +313,11 @@ fn a_file_only_python_can_read_stops_the_run_before_any_request() {
         let home = home(id, &url, &[PLAIN]);
         std::fs::create_dir_all(home.data.join("jobs")).unwrap();
         std::fs::write(home.data.join("jobs/pay-bands.json"), text).unwrap();
-        let (code, out) = any(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
-        assert_eq!((code, out.as_str()), (64, ""), "{id}");
+        let said = stopped(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+        assert!(
+            said.contains("data edit jobs/pay-bands.json"),
+            "{id}: {said}"
+        );
     }
     assert!(seen.lock().unwrap().is_empty());
 }
@@ -332,20 +337,39 @@ fn a_damaged_cache_of_the_second_batch_stops_the_first_request() {
     // Which file is the second batch is not known: damage each in turn.
     for damaged in &entries {
         let good = std::fs::read(damaged).unwrap();
-        std::fs::write(damaged, "{").unwrap();
-        assert_eq!(any(&home, &args).0, 64);
+        let name = damaged.file_name().unwrap().to_str().unwrap();
+        for text in ["{", r#"{"value": 1}"#, r#"{"at": "soon", "value": 1}"#] {
+            std::fs::write(damaged, text).unwrap();
+            let said = stopped(&home, &args);
+            assert!(said.contains(&format!("cache/{name}")), "{text}: {said}");
+        }
         std::fs::write(damaged, good).unwrap();
     }
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
 #[test]
-fn a_proxy_this_client_cannot_use_hands_over_before_the_token() {
+fn a_proxy_this_client_cannot_use_stops_before_the_token() {
     let (url, seen) = server(200, bands());
     let mut home = home("levels-proxy", &url, &[PLAIN]);
     with_env(&mut home, "ALL_PROXY", "socks5://127.0.0.1:9");
-    let (code, out) = any(&home, &["Example Co"]);
-    assert_eq!((code, out.as_str()), (64, ""));
+    // No token is named and none is stored: the answer is about the proxy.
+    let said = stopped(&home, &["Example Co"]);
+    assert!(said.contains("proxy setting"), "{said}");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_folder_that_cannot_be_written_is_named_before_any_request() {
+    let (url, seen) = server(200, bands());
+    for (folder, id) in [("jobs", "levels-no-jobs"), ("cache", "levels-no-cache")] {
+        let home = home(id, &url, &[PLAIN]);
+        // A file stands where the folder goes.
+        std::fs::write(home.data.join(folder), "").unwrap();
+        let said = stopped(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+        // With a file at `jobs`, the band file under it cannot be read first.
+        assert!(said.contains(folder), "{said}");
+    }
     assert!(seen.lock().unwrap().is_empty());
 }
 
