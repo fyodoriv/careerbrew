@@ -64,6 +64,14 @@ pub fn set(ctx: &Context, pair: &str) -> Result<String, Stop> {
     .map_err(|_| Stop::Refuse)?
 }
 
+/// A number with a digit of another script has no plain value here. A run
+/// asks this of every pair before it saves the first one.
+pub fn foreign_number(pair: &str) -> bool {
+    pair.split_once('=').is_some_and(|(key, value)| {
+        NUMBERS.contains(&strip(key)) && value.chars().any(|c| !c.is_ascii() && c.is_numeric())
+    })
+}
+
 fn cleaned(key: &str, value: &str) -> Result<Canon, Stop> {
     let clean = if key == "country" || key == "currency" {
         upper(value)
@@ -110,6 +118,16 @@ pub struct Question<'a> {
     pub fresh: bool,
 }
 
+/// The page reads an empty country or place as its default. Python's command
+/// refuses it, so it goes to the check as a value that no list holds.
+fn or_refused(value: &str) -> &str {
+    if value.is_empty() {
+        "-"
+    } else {
+        value
+    }
+}
+
 /// `profession.check`: reads the public sources, keeps your labels and saves
 /// one report. Returns its id.
 pub fn check(ctx: &Context, repo: &Path, question: &Question<'_>) -> Result<String, Stop> {
@@ -117,8 +135,8 @@ pub fn check(ctx: &Context, repo: &Path, question: &Question<'_>) -> Result<Stri
     let body = vec![
         ("from".to_owned(), text(question.from)),
         ("to".to_owned(), text(question.to)),
-        ("country".to_owned(), text(question.country)),
-        ("place".to_owned(), text(question.place)),
+        ("country".to_owned(), text(or_refused(question.country))),
+        ("place".to_owned(), text(or_refused(question.place))),
         (
             "meanings".to_owned(),
             J::List(question.meanings.iter().map(|m| text(m)).collect()),
@@ -141,6 +159,11 @@ pub fn check(ctx: &Context, repo: &Path, question: &Question<'_>) -> Result<Stri
         &terms,
     )
     .map_err(|error| Stop::Said("privacyerror", error.message))?;
+    // One saved report that does not load would stop the save halfway, or the
+    // print after it. Python takes the whole command, before any read.
+    if !careerbrew_career::profession::all_load(&ctx.root, ctx) {
+        return Err(Stop::Refuse);
+    }
     match check_saved(ctx, repo, &body) {
         None if public::reader_missing(ctx, repo) => Err(Stop::Said(
             "careeropserror",

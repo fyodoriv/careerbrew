@@ -1851,6 +1851,13 @@ pub fn load(root: &Path, vault: &Context, reference: &str) -> Option<Loaded> {
     printed(&report).map(|p| Loaded::Report(Box::new(p)))
 }
 
+/// Every saved report loads and prints.
+pub fn all_load(root: &Path, vault: &Context) -> bool {
+    saved(root)
+        .and_then(|(folder, ids)| all_reports(vault, &folder, &ids))
+        .is_some_and(|reports| reports.iter().all(|report| printed(report).is_some()))
+}
+
 fn printed(report: &Report) -> Option<Printed> {
     let result = compute(report)?;
     let stored = |key: &str| crate::stored::get(&report.stored, key).cloned();

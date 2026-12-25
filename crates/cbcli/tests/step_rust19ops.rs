@@ -2,6 +2,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+use careerbrew_vault::canon::Canon;
 use common::*;
 use oracle::{assert_same, prepare_setup};
 
@@ -415,6 +416,144 @@ fn profession_page_links_companies() {
         "{page}"
     );
     assert!(page.contains("Sample for education:"), "{page}");
+}
+
+/// A home whose public sources are cached, so a `check` reads nothing from
+/// the network. `extra` is added to it.
+fn cached_home(extra: &[(&'static str, &'static str)]) -> Home {
+    let pin = include_str!("../../../config/career-ops.yaml");
+    let commit = pin
+        .lines()
+        .find_map(|line| line.strip_prefix("commit: "))
+        .unwrap();
+    let text = |value: &str| Canon::Str(value.to_owned());
+    let request = serde_json::json!({"entries": [], "phrases": ["développeur IA"], "hn_months": 1});
+    let posting = serde_json::json!({"source": "greenhouse", "company": "Société Exemple",
+        "title": "Développeur IA", "url": "https://example.com/1", "location": "New York, NY",
+        "text": "Bachelor's degree required. $150,000 - $180,000 per year."});
+    let reply = serde_json::json!({"boards": [{"name": "exemple", "provider": "greenhouse",
+        "read": 1, "error": ""}], "postings": [posting], "hn": []});
+    let empty = serde_json::json!({});
+    let caches = [
+        (
+            vec![
+                text("profession-onet"),
+                text("https://www.onetcenter.org/dl_files/database/db_31_1_csv/"),
+                Canon::Int(1.into()),
+            ],
+            &empty,
+        ),
+        (
+            vec![
+                text("profession-rates"),
+                text("https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1"),
+            ],
+            &empty,
+        ),
+        (
+            vec![
+                text("profession-postings"),
+                text(commit),
+                careerbrew_setup::value::to_canon(&request),
+            ],
+            &reply,
+        ),
+    ];
+    let mut files: Vec<(&'static str, &'static str)> = vec![
+        (".plaintext", ""),
+        ("checkout/package.json", "{}"),
+        (
+            "checkout/templates/portals.example.yml",
+            "tracked_companies: []\n",
+        ),
+    ];
+    for (key, value) in caches {
+        let path = careerbrew_vault::helpers::cache_path(std::path::Path::new(""), &key).unwrap();
+        // Written far in the future, so no time to live ends it.
+        let body = serde_json::json!({"at": 4_102_444_800.0_f64, "value": value}).to_string();
+        files.push((&*path.to_str().unwrap().to_owned().leak(), &*body.leak()));
+    }
+    files.extend_from_slice(extra);
+    setup(files.leak())
+}
+
+const CHECK: [&str; 11] = [
+    "jobs",
+    "profession",
+    "check",
+    "--from",
+    "développeur",
+    "--to",
+    "AI engineer",
+    "--country",
+    "US",
+    "--meaning",
+    "Ingénieur IA=développeur IA",
+];
+
+/// A saved report and a saved label have Python's bytes.
+#[test]
+fn profession_saves_like_python() {
+    let home = cached_home(&[]);
+    oracle::job_case(&home, &CHECK, true, "jobs.profession");
+    let home = filled_home();
+    let args = [
+        "jobs",
+        "profession",
+        "label",
+        "--rule",
+        "pay",
+        "--labels",
+        "rrrw-",
+    ];
+    oracle::job_case(&home, &args, true, "jobs.profession");
+}
+
+/// Python refuses an empty country and an empty place.
+#[test]
+fn profession_refuses_an_empty_place_like_python() {
+    let home = cached_home(&[]);
+    for flag in ["--country", "--place"] {
+        let args = [
+            "jobs",
+            "profession",
+            "check",
+            "--from",
+            "tester",
+            "--to",
+            "analyst",
+            flag,
+            "",
+        ];
+        oracle::job_case(&home, &args, true, "jobs.profession");
+    }
+}
+
+/// What Rust cannot finish goes to Python before the first write: a saved
+/// report that does not load, and a number with digits of another script.
+#[test]
+fn profession_hands_over_before_a_write() {
+    for extra in [
+        ("jobs/profession/2025-01-01-deadbeef.json", "{"),
+        (
+            "jobs/profession/2025-01-01-deadbeef.json",
+            "{\"at\": \"2025-01-01T00:00:00+00:00\"}",
+        ),
+    ] {
+        let home = cached_home(vec![extra].leak());
+        oracle::job_case(&home, &CHECK, false, "jobs.profession");
+    }
+    let home = setup(&[(".plaintext", "")]);
+    let args = [
+        "jobs",
+        "profession",
+        "set",
+        "--set",
+        "weeks=3",
+        "--set",
+        "weeks=\u{661}\u{662}",
+    ];
+    oracle::job_case(&home, &args, false, "jobs.profession");
 }
 
 /// Python names the missing checkout and saves nothing.

@@ -709,8 +709,10 @@ fn save(
     let computed = compute::compute(&report).map_err(|message| bad_input(&message, true))?;
     let path = report_path(folder, &report.id)?;
     value["result"] = computed.stored_result();
-    let stored = serde_json::to_string_pretty(&value)
-        .map_err(|_| server_error("invalid profession report"))?;
+    // `store.write_json`'s bytes: non-ASCII text is escaped.
+    let stored =
+        careerbrew_vault::json_yaml::json_write(&careerbrew_setup::value::to_canon(&value))
+            .map_err(|_| server_error("invalid profession report"))?;
     let store = ctx.store();
     match inputs {
         Some((input_path, inputs)) => {

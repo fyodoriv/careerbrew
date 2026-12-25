@@ -58,7 +58,31 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
             Err(message) => return ctx.python_error(NAME, "professionerror", &message),
         };
     }
-    let report = match profession::load(&ctx.root, &vault, &reference)? {
+    let saved = action == "check" || (action == "label" && labels.is_some());
+    let shown = show(ctx, &vault, &reference, pages, listed, rule, terms);
+    if shown.is_none() && saved {
+        // A second run in Python would read and save again.
+        return ctx.python_error(
+            NAME,
+            "oserror",
+            "the report is saved, but it could not be shown; run `careerbrew jobs profession`",
+        );
+    }
+    shown
+}
+
+/// Prints one saved report, or its sample rows.
+#[allow(clippy::too_many_arguments)]
+fn show(
+    ctx: &Ctx,
+    vault: &Context,
+    reference: &str,
+    pages: Option<super::run_page::Pages>,
+    listed: bool,
+    rule: &str,
+    terms: &[String],
+) -> Option<Outcome> {
+    let report = match profession::load(&ctx.root, vault, reference)? {
         Loaded::Report(report) => report,
         Loaded::Refused(message) => {
             return ctx.python_error(NAME, "professionerror", &message);
@@ -90,8 +114,15 @@ fn stopped(ctx: &Ctx, stop: Stop) -> Option<Outcome> {
 
 /// One saved line for each pair, up to the first that is refused.
 fn set(args: &Parsed, ctx: &Ctx, vault: &Context, terms: &[String]) -> Option<Outcome> {
+    let pairs = args.list("set");
+    if pairs
+        .iter()
+        .any(|pair| profession_cli::foreign_number(pair))
+    {
+        return None;
+    }
     let mut stdout = String::new();
-    for pair in args.list("set") {
+    for pair in pairs {
         match profession_cli::set(vault, pair) {
             Ok(key) => stdout.push_str(&say_text(&format!("saved {key}"), terms)),
             Err(stop) => {
