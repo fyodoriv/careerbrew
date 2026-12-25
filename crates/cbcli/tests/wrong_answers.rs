@@ -1,5 +1,5 @@
 //! Native answers for bad hours and dates, promotion gaps, a corporate-role
-//! machine, the team-setting web note, and the shared session rules.
+//! machine, the web server setting, and the shared session rules.
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -109,11 +109,8 @@ fn the_public_card_check_runs_on_a_corporate_machine() {
 }
 
 #[test]
-fn a_team_plugin_says_that_python_still_serves_the_web_app() {
-    const NOTE: &str = "(python serves now: team settings are on)";
-    let settings = ("settings.yaml", "web_server: native\n");
-    let team = [
-        settings,
+fn the_web_server_setting_takes_native_alone() {
+    let team: &[(&str, &str)] = &[
         (
             "plugins.lock.json",
             r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0"}}}"#,
@@ -124,15 +121,26 @@ fn a_team_plugin_says_that_python_still_serves_the_web_app() {
         ),
         ("plugins/sample/teams.yaml", "team-a: {}\n"),
     ];
-    for (files, noted) in [(&team[..1], false), (&team[..], true)] {
+    let saved: &[(&str, &str)] = &[("settings.yaml", "web_server: python\n")];
+    for (files, value, source) in [
+        (&[][..], "native", "default"),
+        (team, "native", "default"),
+        (saved, "python", "settings.yaml"),
+    ] {
         let temp = home(files);
         let out = native(temp.path(), &["config", "show"]);
         assert_eq!(out.status.code(), Some(0), "{}", said(&out));
         let text = said(&out);
         let row = text.lines().find(|l| l.starts_with("web_server ")).unwrap();
-        assert_eq!(row.ends_with(NOTE), noted, "{text}");
-        assert_eq!(text.contains(NOTE), noted, "{text}");
+        let words: Vec<_> = row.split_whitespace().take(3).collect();
+        assert_eq!(words, ["web_server", value, source], "{row}");
+        assert!(row.contains("(a saved `python` value is ignored)"), "{row}");
     }
+    let temp = home(&[]);
+    let out = native(temp.path(), &["config", "set", "web_server", "python"]);
+    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    assert!(said(&out).contains("web_server: use one of native\n"));
+    assert!(!temp.path().join("data/settings.yaml").exists());
 }
 
 /// Why the shared sessions block is not one block in both skills.
