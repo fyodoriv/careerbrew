@@ -6,7 +6,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, compare_live, prepare_setup};
 
 use common::{fake_tools, strict, synthetic_index, with_env, Home, Setup};
 
@@ -89,8 +89,8 @@ fn a_task_link_that_is_not_a_plain_web_address_matches_python() {
 
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
 
-/// The push address of the checkout's `origin`, given to git in the
-/// environment: `GIT_DIR` names the synthetic index, which has no remote.
+/// The home of a corporate checkup. `push` is the push address of `origin`
+/// in the synthetic repository that `GIT_DIR` names for the scan.
 fn corporate(id: &'static str, push: &str, files: &'static [(&'static str, &'static str)]) -> Home {
     let mut h = home(id, &[], files);
     oracle::checkup_fixture(&mut h);
@@ -104,15 +104,12 @@ fn corporate(id: &'static str, push: &str, files: &'static [(&'static str, &'sta
             "case \"$*\" in *build-native.sh\\ --check) exit 0 ;; esac\nexec /bin/bash \"$@\"",
         )],
     );
-    for (key, value) in [
-        ("GIT_CONFIG_COUNT", "2"),
-        ("GIT_CONFIG_KEY_0", "remote.origin.url"),
-        ("GIT_CONFIG_VALUE_0", "https://example.com/synthetic.git"),
-        ("GIT_CONFIG_KEY_1", "remote.origin.pushurl"),
-        ("GIT_CONFIG_VALUE_1", push),
-    ] {
-        with_env(&mut h, key, value);
-    }
+    let config = h._dir.path().join("scan/.git/config");
+    let mut saved = std::fs::read_to_string(&config).unwrap();
+    saved.push_str(&format!(
+        "[remote \"origin\"]\n\turl = https://example.com/synthetic.git\n\tpushurl = {push}\n"
+    ));
+    std::fs::write(config, saved).unwrap();
     h
 }
 
@@ -132,11 +129,10 @@ fn checkup_on_a_corporate_machine_matches_python() {
         ),
     ];
     let h = corporate("h2171-checkup-fail", "git@example.com:synthetic.git", FILES);
-    assert_same(
-        &h,
-        &["checkup", "--offline"],
-        true,
-        "corporate checkup fails",
+    let (failed, _) = compare_live(&h, &["checkup", "--offline"], true, "corporate fails");
+    assert!(
+        failed.stdout.contains("FAIL  pull-only clone"),
+        "{failed:?}"
     );
     assert_same(&h, &["checkup"], true, "corporate checkup online");
 }
