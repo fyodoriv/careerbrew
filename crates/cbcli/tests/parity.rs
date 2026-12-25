@@ -697,12 +697,16 @@ fn separator_before_action_values_matches_python() {
     }
     for args in [
         &["actions", "--", "--json"][..],
-        &["machine", "set", "--label", "--", "personal"],
         &["work", "priority", "set", "--", "tools", "--rank", "1"],
         &["ops", "run", "--", "scan", "--help"],
     ] {
         assert_refused(&home, args, "ambiguous separator");
     }
+    // A separator cannot be a flag's value: argparse's usage error.
+    let args = ["machine", "set", "--label", "--", "personal"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.is_empty() && got.events.is_empty(), "{got:?}");
 }
 
 #[test]

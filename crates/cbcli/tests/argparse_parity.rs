@@ -10,10 +10,17 @@ mod common;
 
 /// Parses each argument list as `cli.main` does, without running a handler.
 const ORACLE: &str = r#"
-import contextlib, io, json, sys
+import contextlib, io, json, math, sys
 from careerbrew import cli
 
 parser = cli.build_parser()
+
+
+def plain(value):
+    # JSON has no NaN or infinity.
+    return str(value) if isinstance(value, float) and not math.isfinite(value) else value
+
+
 out = []
 for argv, names in json.load(sys.stdin):
     said, shown = io.StringIO(), io.StringIO()
@@ -24,7 +31,7 @@ for argv, names in json.load(sys.stdin):
                 if args.cmd == "data" and getattr(args, "sub", "") == "set":
                     parser.error("invalid data set arguments")
                 parser.error("unrecognized arguments: " + " ".join(unknown))
-        out.append({"ok": {name: getattr(args, name, None) for name in names}})
+        out.append({"ok": {name: plain(getattr(args, name, None)) for name in names}})
     except SystemExit as stop:
         if stop.code == 0:
             out.append({"help": shown.getvalue()})
@@ -34,6 +41,25 @@ json.dump(out, sys.stdout)
 "#;
 
 const CASES: usize = 200;
+
+/// Lists that other suites send to a handler, so Python's reading of each
+/// one is compared here.
+const NAMED: &[(&str, &[&str])] = &[
+    ("approvals.decide", &["aaaa0001", "maybe"]),
+    ("pair.join", &["KEY", "extra"]),
+    ("notify.act", &["n-0004", "open"]),
+    (
+        "day.handoff",
+        &["add", "--link", "u", "lessons", "synthetic"],
+    ),
+    (
+        "day.handoff",
+        &["add", "lessons", "--link", "u", "synthetic"],
+    ),
+    ("work.promise.step", &["promise-aaaa1111", "review", "x"]),
+    ("jobs.log", &["Synthetic Co", "practice", "lunch"]),
+    ("machine.set", &["--label", "--", "personal"]),
+];
 
 const WORDS: &[&str] = &[
     "x", "7", "0", "-1", "+3", " 4", "1_000", "007", "1e3", ".5", "2.50", "-.5", "nan", "a b", "",
@@ -97,6 +123,10 @@ fn same(native: &Value, python: &J) -> bool {
         (Value::Flag(a), J::Bool(b)) => a == b,
         (Value::Int(a), J::Number(b)) => b.as_i64() == Some(*a),
         (Value::Number(a), J::Number(b)) => a.trim().parse::<f64>().ok() == b.as_f64(),
+        (Value::Number(a), J::String(b)) => a
+            .trim()
+            .parse::<f64>()
+            .is_ok_and(|a| !a.is_finite() && a.to_string().eq_ignore_ascii_case(b)),
         (Value::Text(a), J::String(b)) => a == b,
         (Value::Text(a), J::Number(b)) => *a == b.to_string(),
         (Value::List(a), J::Array(b)) => {
@@ -138,6 +168,10 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             .collect();
         for _ in 0..CASES {
             cases.push((name, list(&mut rng, &flags, &choices), names.clone()));
+        }
+        for (_, rest) in NAMED.iter().filter(|(command, _)| *command == name) {
+            let rest = rest.iter().map(|&word| word.to_owned()).collect();
+            cases.push((name, rest, names.clone()));
         }
     }
     let asked: Vec<_> = cases

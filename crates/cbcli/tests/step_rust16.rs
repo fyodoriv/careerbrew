@@ -2068,9 +2068,10 @@ fn work_promise_writers_refuse_what_they_cannot_match() {
         assert_same(&prepare_setup(&PROMISES_SEALED), args, true, label);
     }
     // argparse's choices.
-    refuses(
+    assert_same(
         &prepare_setup(&PROMISES),
         &["work", "promise", "step", "promise-aaaa1111", "review", "x"],
+        true,
         "work.promise.step",
     );
 }
@@ -2736,11 +2737,10 @@ fn the_promise_add_and_scan_comparison_detects_a_planted_difference() {
     assert_ne!(empty.stdout, tracked.stdout);
 }
 
-/// "day.handoff" with a positional word after a flag stays with Python:
-/// argparse may split that chunk another way, so the argument reader
-/// refuses it before a handler could run.
+/// "day.handoff" with a positional word after a flag: the argument reader
+/// splits the words as argparse does (`argparse_parity` compares the two).
 #[test]
-fn day_handoff_is_refused_before_any_handler() {
+fn day_handoff_reads_positionals_around_a_flag() {
     strict(NOW);
     let home = prepare_setup(&PLAIN);
     for args in [
@@ -2764,7 +2764,7 @@ fn day_handoff_is_refused_before_any_handler() {
         ],
     ] {
         let got = observe(&home, args, &Side::Native);
-        assert_eq!(got.code, Some(64), "{args:?}");
+        assert_eq!(got.code, Some(0), "{args:?}");
     }
 }
 
