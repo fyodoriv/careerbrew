@@ -3006,7 +3006,15 @@ fn work_live_status_with_a_saved_direct_cycle_matches_python() {
             files: Box::leak(files.into_boxed_slice()),
         });
         let identity = if bound {
-            careerbrew_live::health::declared(&home.data).unwrap().2
+            // `health::declared`'s binding for these settings; calling it
+            // would need `CAREERBREW_HOME` in this test process.
+            careerbrew_live::json_digest(&serde_json::json!({
+                "tools": ["mcp__chat__*=chat"],
+                "sources": [],
+                "required": ["chat"],
+                "max_age_minutes": 15,
+            }))
+            .unwrap()
         } else {
             "0000000000000000".to_owned()
         };
@@ -3030,11 +3038,13 @@ fn work_live_status_with_a_saved_direct_cycle_matches_python() {
             )
             .unwrap();
         }
-        for args in [
-            &["work", "live", "status"][..],
-            &["work", "live", "status", "--json"],
-        ] {
-            assert_same(&home, args, true, &format!("{LIVE_STATUS} {id} {args:?}"));
-        }
+        let label = format!("{LIVE_STATUS} {id}");
+        let (seen, _) = compare_live(&home, &["work", "live", "status"], true, &label);
+        assert_eq!(
+            seen.stdout.contains("; 1 of 1 required"),
+            bound && settings.is_some(),
+            "{label}: {seen:?}"
+        );
+        assert_same(&home, &["work", "live", "status", "--json"], true, &label);
     }
 }
