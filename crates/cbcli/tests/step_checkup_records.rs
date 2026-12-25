@@ -80,7 +80,7 @@ fn stored_projects_and_goals_match_the_python_report() {
             "projects: {sample: {sources: [{kind: chat, ref: '#C0123'}]}}",
         ),
     ]);
-    assert_refused_unwritten(&h, &["checkup"], "the refresh repairs this ref");
+    compare_live(&h, &["checkup"], true, "the refresh repairs this ref");
     let h = home(&[
         PLAIN,
         SETTINGS,
@@ -89,7 +89,8 @@ fn stored_projects_and_goals_match_the_python_report() {
             "projects: {sample: {sources: [{kind: memory, ref: 'notes.md '}]}}",
         ),
     ]);
-    assert_refused_unwritten(&h, &["checkup"], "the refresh trims this ref");
+    // Project memory sync is on by default, so this source is Python's.
+    assert_refused_unwritten(&h, &["checkup"], "a synced memory source");
     // Encryption on (no `.plaintext`): Python seals the file as it marks it.
     let h = home(&[SETTINGS, ("work/projects.yaml", STALE)]);
     assert_refused_unwritten(&h, &["checkup"], "a plaintext file Python seals");
@@ -98,7 +99,7 @@ fn stored_projects_and_goals_match_the_python_report() {
 }
 
 #[test]
-fn an_unchecked_repository_with_an_agent_reader_stays_in_python() {
+fn an_unchecked_repository_with_an_agent_reader_is_left_to_the_agent() {
     strict("2026-11-30T09:00:00");
     let mut h = prepare_setup(&Setup {
         id: "checkup-agent-reader",
@@ -116,9 +117,8 @@ fn an_unchecked_repository_with_an_agent_reader_stays_in_python() {
     fake_tools(&mut h, &[("sysctl", "echo 0")]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let args = ["checkup", "--offline"];
-    assert_refused_unwritten(&h, &args, "plugin handles the stale repository");
-    let python = observe(&h, &args, &Side::Python);
-    assert!(python.stdout.contains(
+    let (out, _) = compare_live(&h, &args, true, "plugin handles the stale repository");
+    assert!(out.stdout.contains(
         "pass  project sources fresh (0 stale; 1 more the agent reads itself (agent_reads))"
     ));
 }
@@ -176,7 +176,6 @@ fn an_unchecked_url_outside_allowed_hosts_is_a_reference() {
     fake_tools(&mut h, &[("sysctl", "echo 0")]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let args = ["checkup", "--offline"];
-    assert_refused_unwritten(&h, &args, "URL subject to host policy");
-    let out = observe(&h, &args, &Side::Python);
+    let (out, _) = compare_live(&h, &args, true, "URL subject to host policy");
     assert!(out.stdout.contains("pass  project sources fresh (0 stale)"));
 }

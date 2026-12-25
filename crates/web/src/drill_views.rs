@@ -200,6 +200,19 @@ fn seconds(value: Option<&Value>) -> Option<Result<Option<i64>, ()>> {
     }
 }
 
+const NOT_BASE64: &str = "Only base64 data is allowed";
+
+/// True when Python's strict decoder stops at a character outside base64:
+/// plain ASCII, and no `=` before that character.
+fn foreign_character(audio: &str) -> bool {
+    let inside = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/');
+    audio.is_ascii()
+        && audio
+            .chars()
+            .find(|c| !inside(*c))
+            .is_some_and(|c| c != '=')
+}
+
 fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     let item = text(body, "item")?;
     let practice = practice(ctx)?;
@@ -239,10 +252,10 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
             "audio/mp4" => ".m4a",
             _ => ".webm",
         };
-        // Python words its own base64 refusal.
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(audio)
-            .ok()?;
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(audio) else {
+            // Python words its other base64 refusals.
+            return foreign_character(audio).then(|| Err((400, NOT_BASE64.to_owned())));
+        };
         let folder = tempfile::Builder::new()
             .prefix("careerbrew-voice-")
             .tempdir()
