@@ -209,13 +209,16 @@ Backups lie outside the data folder, so the home holds none. A command that need
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
 The first count on 24 December 2026 was 26 commands. It was 34 after the
-home got records under the ids that the census arguments use. `serve`, `open`
-and `notify.open` have open ledger rows under #1952, and the other 31 under
+home got records under the ids that the census arguments use. The rows of
+`serve`, `open` and `notify.open` closed under #1952; the other 31 went to
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
+For `serve`, `open` and `notify.open` the census also supplies a built web app,
+a free port and a fake browser, and fails unless each one really starts:
+a refusal to start would count as native too (#1952).
 
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
