@@ -265,8 +265,9 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
-const RECEIPT: &str = r#"mkdir -p "$CAREER_OPS_ROOT"
-echo "$*" >>"$CAREER_OPS_ROOT/asked"
+const RECEIPT: &str = r#"mkdir -p "$CAREER_OPS_ROOT" 2>>"$HOME/npm.log"
+echo "$*" >>"$CAREER_OPS_ROOT/asked" 2>>"$HOME/npm.log"
+echo "root=$CAREER_OPS_ROOT wrote=$?" >>"$HOME/npm.log"
 echo 'scanning'
 echo '{"version":"careerops.scan.receipt@1","scanned":3,"found":5,"filtered":2,"duplicates":1,"added":2,"errors":[],"failed_boards":["x"]}'"#;
 
@@ -306,6 +307,16 @@ fn a_work_turn_runs_the_daily_scan_like_python() {
             state.insert("state".into(), "on".into());
         });
         age_cursors(&h);
+        let probe = one_turn(&h, &Side::Native);
+        eprintln!(
+            "{id} npm: {:?} {:?}",
+            std::fs::read_to_string(h.home.join("npm.log")),
+            probe
+                .files
+                .iter()
+                .filter(|f| f.contains("career"))
+                .collect::<Vec<_>>()
+        );
         same_turn(&h, id);
         let first = one_turn(&h, &Side::Native);
         assert!(
