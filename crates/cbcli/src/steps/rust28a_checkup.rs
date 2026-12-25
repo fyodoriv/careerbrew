@@ -769,6 +769,29 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
+    // The refresh sends requests, so these rows and their hand-overs come first.
+    let repo = repo_root()?;
+    let (pull_only, cloud, ready) = if corporate {
+        (
+            pull_only_row(&repo)?,
+            cloud_row(ctx, &context)?,
+            ready_row(ctx)?,
+        )
+    } else {
+        (
+            row("pull-only clone (personal role: not required)", true, ""),
+            row(
+                "no cloud-synced data or backups (personal role: not required)",
+                true,
+                "",
+            ),
+            row(
+                "corporate readiness (personal role: not required)",
+                true,
+                "",
+            ),
+        )
+    };
     let (projects, planned) = projects_step(ctx, &context, offline)?;
     if !absent(&ctx.root.join("goals.yaml")) {
         super::super::rust21::goals_readable(&context)?;
@@ -821,28 +844,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
-    let repo = repo_root()?;
-    let (pull_only, cloud, ready) = if corporate {
-        (
-            pull_only_row(&repo)?,
-            cloud_row(ctx, &context)?,
-            ready_row(ctx)?,
-        )
-    } else {
-        (
-            row("pull-only clone (personal role: not required)", true, ""),
-            row(
-                "no cloud-synced data or backups (personal role: not required)",
-                true,
-                "",
-            ),
-            row(
-                "corporate readiness (personal role: not required)",
-                true,
-                "",
-            ),
-        )
-    };
     let collecting = !offline && !collect_free(&store, ctx, &repo, &plugins);
     if !offline && !collecting {
         stored_ids_ok(&store, &ctx.root.join("work").join("evidence.jsonl"))?;

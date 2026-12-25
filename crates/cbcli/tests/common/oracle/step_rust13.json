@@ -48,6 +48,27 @@
       },
       "start": "130ac6a03cd5b3dd8f24eceb72ba7c9917f44976df02f40e45e15a5ae351ea52"
     },
+    "a_group_decision_with_null_signal_resets_matches_python#0": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-nothing"
+      ],
+      "label": "null signal resets",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 496 59eafee779922301",
+          "day/signal-resets.json 4 5b9bc4ba528108e4"
+        ],
+        "stdout": "no open group grp-nothing (see: careerbrew day inbox)\n"
+      },
+      "served": true,
+      "start": "b6614e06d446207f7fe06332c2844a3a8ba2f4a3212bc5cd48d2269c8807aad7"
+    },
     "a_group_with_failing_members_matches_python#1": {
       "args": [
         "day",

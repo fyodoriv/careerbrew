@@ -2717,11 +2717,9 @@ fn inbox_values_python_reads_another_way_refuse() {
         r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "dismissed", "decided_at": 20261101, "data": {}}]}"##,
     )];
     const LIST_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "[1]")];
-    const NULL_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "null")];
     for (id, files) in [
         ("inbox-decided-number", DECIDED_NUMBER),
         ("inbox-resets-list", LIST_RESETS),
-        ("inbox-resets-null", NULL_RESETS),
     ] {
         let home = prepare_setup(&Setup {
             id,
@@ -2730,6 +2728,19 @@ fn inbox_values_python_reads_another_way_refuse() {
         });
         assert_refused(&home, &["day", "accept-all", "grp-nothing"], id);
     }
+}
+
+/// Python reads `null` resets as none (`read_json(...) or {}`).
+#[test]
+fn a_group_decision_with_null_signal_resets_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-resets-null",
+        cli: &[],
+        files: &[GONE_PROJECT, ("day/signal-resets.json", "null")],
+    });
+    let args = ["day", "accept-all", "grp-nothing"];
+    assert!(assert_same(&home, &args, true, "null signal resets"));
 }
 
 #[test]
