@@ -1916,6 +1916,14 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
                 "{shown:?}"
             );
             assert!(!shown[1].contains("-actions"), "{shown:?}");
+            // The retry says how to repair this state.
+            let retry = run(&h, &browser, &["notify", "open", nid], true);
+            assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
+            assert!(
+                retry.stdout.contains("delete day/web.json"),
+                "{}",
+                retry.stdout
+            );
         } else {
             assert_eq!(links.len(), 1, "{id}: {links:?}");
             assert!(
