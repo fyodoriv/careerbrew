@@ -711,7 +711,8 @@ open;notify.open,"The key is missing but data files are encrypted, so restore th
 changes,"A source page to fetch needs a proxy",crates/cbcli/src/steps/rust25.rs::fetch_pages,normal,port,#1835
 changes,"A plugin is installed and the job strategy has a source page to fetch, or lost one",crates/cbcli/src/steps/rust25.rs::changes,normal,port,#1835
 changes,"A promotion replan in a home the native planner cannot read, such as an unknown file or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
-changes,"A promotion replan with a linked output file, a saved day file in a shape the app does not write, or a saved row on which Python stops with an error (an evidence time without a zone, a metrics row that is not a map)",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
+changes,"A promotion replan with a linked output file or a saved day file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
+changes,"A promotion replan reads an evidence time without a time zone or a metrics row that is not a map, so repair that row with careerbrew data edit and run the command again.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A promotion replan with a model route, ladder name or plugin file outside the native checks",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
 changes,"A promotion replan with a remote business model route that has no host grant or sits behind a proxy, or a ladder name or ladder file that the native checks refuse",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
 changes,"A promotion replan whose ladder or level name holds spaces or brackets",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
