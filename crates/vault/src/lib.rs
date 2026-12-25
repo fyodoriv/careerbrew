@@ -132,8 +132,13 @@ mod tests {
     /// must still open after Python is gone, noisy tokens included.
     #[test]
     fn the_fixed_vectors_open_to_their_plaintext() {
-        let file = include_str!("../../../xtask/tests/fixtures/depvec/fernet.json");
-        let set: serde_json::Value = serde_json::from_str(file).unwrap();
+        // Read at run time: an embedded file must be an input of the native build.
+        let vectors = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../xtask/tests/fixtures/depvec/fernet.json"
+        );
+        let file = std::fs::read_to_string(vectors).unwrap();
+        let set: serde_json::Value = serde_json::from_str(&file).unwrap();
         let text = "caf\u{e9} \u{2603}";
         let rust_text = format!("{text} rust");
         let expected = [
