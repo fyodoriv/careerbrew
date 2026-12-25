@@ -1,8 +1,8 @@
 //! A byte-order mark at the start of a saved work file (#2175).
 //!
-//! PyYAML drops one mark, so one mark changes no answer. With two it stops,
-//! or reads the second mark into the first key. The native reader then hands
-//! over before the first write.
+//! PyYAML drops one mark, so one mark changes no answer. With two, what
+//! PyYAML does depends on its loader and on the shape of the text. The native
+//! command then hands over before the first write.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -215,4 +215,28 @@ fn two_marks_do_not_throw_away_an_edit() {
     let seen = native_terminal(&home, &["data", "edit", "work/projects.yaml"]);
     assert_eq!(seen.code, Some(64), "{}", seen.stdout);
     assert_eq!(seen.files, saved, "data edit wrote");
+}
+
+/// The time zone check before every `notify` command reads the settings and
+/// hands over. This case keeps it so.
+#[test]
+fn two_marks_do_not_refuse_a_notification_action() {
+    let settings = marked!("marked-notify", "settings.yaml", "timezone: Europe/Paris\n");
+    hands_over(&settings, &[&["notify", "act", "n1", "read"]]);
+}
+
+#[test]
+fn two_marks_on_the_agentbrew_registry_hand_over_a_connector_repair() {
+    strict(NOW);
+    let home = prepare_setup(&TASKS_ONE);
+    let folder = home.home.join(".config/agentbrew");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("state.yaml"),
+        "\u{feff}\u{feff}mcpServers: []\n",
+    )
+    .unwrap();
+    let seen = observe_current(&home, &["day", "start", "--fix", "--yes"], &Side::Native);
+    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
+    assert_eq!(seen.stdout, "");
 }
