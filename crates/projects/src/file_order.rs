@@ -18,10 +18,10 @@ const RECORD: &[&str] = &[
     "title",
     "group",
     "parent",
-    "links",
     "kind",
     "event_on",
     "proposed",
+    "links",
     "updates",
     "archived_at",
 ];

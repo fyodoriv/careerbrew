@@ -2222,7 +2222,7 @@ const ORDER_PROJECTS: (&str, &str) = (
   alpha:
     parent: zeta
     sources: []
-    memory: ''
+    memory: few.md
 ",
 );
 
@@ -2251,7 +2251,12 @@ fn project_writers_keep_the_order_of_the_file() {
         files: &[
             (".plaintext", ""),
             ORDER_PROJECTS,
-            ("notes.md", "# Synthetic working notes\n"),
+            // More than 20 new references and a link, then one new reference.
+            (
+                "notes.md",
+                "# Synthetic working notes\n- links: sample\n- trackers: SYN-2 SYN-3 SYN-4 SYN-5 SYN-6 SYN-7 SYN-8 SYN-9 SYN-10 SYN-11 SYN-12 SYN-13 SYN-14 SYN-15 SYN-16 SYN-17 SYN-18 SYN-19 SYN-20 SYN-21 SYN-22 SYN-23 SYN-24\n",
+            ),
+            ("few.md", "- tracker: ABC-1\n"),
             (
                 "day/pm-shown-2026-11-20.json",
                 "{\"raw\": \"Synthetic: one\", \"shown\": \"Synthetic: one\"}",
