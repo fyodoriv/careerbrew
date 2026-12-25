@@ -1,25 +1,18 @@
-"""The `web_server` row says when team settings keep Python serving (#1499)."""
+"""The Rust server is the only web server: `web_server` takes `native` alone (#1952)."""
 
 from pathlib import Path
 
 import pytest
 
-from careerbrew import config, plugins, team_settings
-
-NOTE = "(python serves now: team settings are on)"
+from careerbrew import config
 
 
-def _help() -> str:
-    return next(row["help"] for row in config.effective() if row["key"] == "web_server")
-
-
-def test_the_row_says_that_team_settings_keep_python(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    config.set_value("web_server", "native")
-    assert NOTE not in _help()
-    lock = tmp_path / "plugins.lock.json"
-    lock.write_text("{}")
-    # A team plugin with no default value: the launcher picks Python, so the row says it.
-    monkeypatch.setattr(team_settings, "layers", lambda *_a, **_k: {})
-    monkeypatch.setattr(plugins, "lock_path", lambda: lock)
-    monkeypatch.setattr(plugins, "installed", lambda *_a, **_k: [{"manifest": {"team_settings": "team.yaml"}}])
-    assert _help().endswith(NOTE)
+def test_python_is_no_longer_a_value_and_a_saved_one_still_reads(tmp_path: Path) -> None:
+    assert config.get("web_server") == "native"
+    with pytest.raises(ValueError, match="use one of native"):
+        config.set_value("web_server", "python")
+    (tmp_path / "data").mkdir(exist_ok=True)
+    (tmp_path / "data" / "settings.yaml").write_text("web_server: python\n")
+    row = next(row for row in config.effective() if row["key"] == "web_server")
+    assert (row["value"], row["source"]) == ("python", "settings.yaml")
+    assert "ignored" in row["help"]

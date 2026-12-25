@@ -321,6 +321,7 @@ __pycache__/
 !/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs
+!/crates/cbcli/tests/day_plan_phase.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
 !/crates/cbcli/tests/argparse_parity.rs
@@ -769,3 +770,5 @@ __pycache__/
 !/crates/tutor/tests/wrong_answers.rs
 !/crates/voice/tests/wrong_answers.rs
 !/crates/cbcli/tests/wrong_answers.rs
+!/crates/cbcli/tests/teach_flow.rs
+!/crates/cbcli/tests/pinned_outputs.rs

@@ -1,6 +1,6 @@
 //! careerbrew-web (rust-25): the native localhost HTTP front for the
-//! unchanged web UI. Opt-in only: `careerbrew config set web_server native`.
-//! The Python server stays the default.
+//! unchanged web UI, and the only web server (#1952). A route with no Rust
+//! code goes to a private Python handler.
 
 pub mod actions_run;
 pub mod acts;
