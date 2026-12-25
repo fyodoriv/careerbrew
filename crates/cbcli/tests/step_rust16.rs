@@ -510,6 +510,13 @@ const HISTORY_FILE: &str = concat!(
     "\"/beta\": {\"seconds\": 1.5, \"status\": \"running\"}, \"junk\": 3}, \"2026-11-16\": []}}"
 );
 
+/// A home after a web app sign-in: `day/web-token.json` and its lock.
+const SIGNED_IN: Setup = Setup {
+    id: "history-signed-in",
+    cli: &[&["web", "rotate-token", "--yes"]],
+    files: &[(".plaintext", "")],
+};
+
 const HISTORY: Setup = Setup {
     id: "history",
     cli: &[],
@@ -1895,7 +1902,7 @@ fn day_loop_refuses_what_it_cannot_match() {
 fn day_history_matches_python() {
     strict(NOW);
     let label = "day.history";
-    for setup in [&PLAIN, &HISTORY] {
+    for setup in [&PLAIN, &HISTORY, &SIGNED_IN] {
         let home = prepare_setup(setup);
         for args in [
             &["day", "history"][..],
