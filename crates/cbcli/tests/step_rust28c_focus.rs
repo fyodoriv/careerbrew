@@ -144,7 +144,6 @@ fn serve(id: &'static str, files: &'static [(&'static str, &'static str)], forms
 #[test]
 fn the_focus_build_matches_python() {
     strict("2026-11-30T10:00:00");
-    serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
     serve("focus-tasks", &[PLAIN, SETTINGS, TASKS], ALL);
     serve("focus-ratios", &[PLAIN, SETTINGS, TASKS, RATIOS], ALL);
     serve("focus-carry", &[PLAIN, SETTINGS, TASKS, YESTERDAY], ALL);
@@ -226,6 +225,7 @@ fn the_focus_build_matches_python() {
         &[PLAIN, ZONE, TASKS, LEARN],
         FOCUS,
     );
+    serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
 }
 
 /// A home `init` made holds `mail.yaml` and `work/sources.yaml`; `work focus`
