@@ -4181,7 +4181,7 @@ are new, as `career_ops.daily_scan` does. A damaged record hands over.
 A work turn also serves the records a home in daily use keeps:
 `work/evidence.jsonl`, `work/feed/events.jsonl` and its originals,
 `work/feed-rules.yaml`, an empty `work/connectors.yaml`,
-`day/notifications.json` and `day/signal-resets.json`. It checks each one
+and `day/notifications.json`. It checks each one
 before its first write and hands over for another shape:
 
 - an evidence row with no text `id` or `title`, or no `at` with a zone;
@@ -4190,7 +4190,10 @@ before its first write and hands over for another shape:
 - a feed event with no text `id`, or one marked as evidence that
   `work/evidence.jsonl` does not hold yet (Python's evidence source adds it);
 - a feed rule Python does not take;
-- a notification list or signal resets of another shape.
+- a notification list of another shape.
+
+A home with `day/signal-resets.json` hands over: the native inbox merge of a
+turn does not read the resets yet.
 
 With `metrics_share: true` a turn that rebuilds the day log writes the week's
 numbers file once, with the same builder as `metrics weekly`.

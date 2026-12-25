@@ -422,13 +422,12 @@ fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
 
 /// The kept work records a turn serves: each one absent, or in the shape
 /// Python writes. A broken one hands the turn over before its first write.
-const WORK_RECORDS: [&str; 6] = [
+const WORK_RECORDS: [&str; 5] = [
     "work/evidence.jsonl",
     "work/feed/events.jsonl",
     "work/feed-rules.yaml",
     "work/connectors.yaml",
     "day/notifications.json",
-    "day/signal-resets.json",
 ];
 
 fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
@@ -514,13 +513,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .iter()
             .all(|item| text(field(item, "id")) && text(field(item, "key")))
             .then_some(())?;
-    }
-    if there("day/signal-resets.json") {
-        let saved = store
-            .read_json(&root.join("day/signal-resets.json"), Canon::Null, false)
-            .ok()?;
-        let listed = map(&saved) && matches!(field(&saved, "resets"), None | Some(Canon::Map(_)));
-        listed.then_some(())?;
     }
     Some(())
 }

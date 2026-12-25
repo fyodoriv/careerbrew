@@ -403,7 +403,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 1] = ["work/projects.yaml"];
+const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
 
 /// The work turn's plan. `also`: the files the caller checks itself.
 pub(super) fn plan_work(

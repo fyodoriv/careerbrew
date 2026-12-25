@@ -359,7 +359,6 @@ const KEPT: &[(&str, &str)] = &[
     ),
     ("work/connectors.yaml", "connectors: []\n"),
     ("day/notifications.json", NOTIFICATIONS),
-    ("day/signal-resets.json", "{\"resets\": {}}\n"),
 ];
 
 fn plant(h: &Home, files: &[(&str, &str)]) {
