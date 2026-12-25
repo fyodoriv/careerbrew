@@ -92,6 +92,9 @@ pub(super) struct Refresh {
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
     noted: Vec<crate::steps::rust25::Noted>,
+    /// The noted changes today's results do not hold yet: a row's id has no
+    /// time, so the same change again adds nothing.
+    added: usize,
     /// The redacted pop-up about the noted changes.
     notice: Option<String>,
     rebuild: Option<Inbox>,
@@ -454,12 +457,18 @@ pub(super) fn plan(
         (None, Vec::new())
     };
     let mut notice = None;
+    let mut added = 0;
     if !noted.is_empty() {
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
         store.read_text(&events, None, false).ok()?;
         if !pivot_results(root, &format!("day/{day}.jsonl")) {
             return None;
+        }
+        let held = careerbrew_day::results::load(root, day).ok()?;
+        for change in &noted {
+            let id = change.result("")?["id"].take();
+            added += usize::from(!held.iter().any(|row| row["id"] == id));
         }
         if pops_up() {
             which("osascript")?;
@@ -471,7 +480,7 @@ pub(super) fn plan(
         }
     }
     let log = root.join(format!("day/log-{day}.md"));
-    let (rebuild, goal) = if absent(&log) || !noted.is_empty() {
+    let (rebuild, goal) = if absent(&log) || added > 0 {
         let (inbox, items) = regenerate(ctx, store, root, &at, day)?;
         let goal = open_goal(&items)?;
         // A notice may pop up: `watch.notify` runs `osascript` from PATH.
@@ -490,6 +499,7 @@ pub(super) fn plan(
         cursors,
         snapshot,
         noted,
+        added,
         notice,
         rebuild,
         backend: backend(),
@@ -580,7 +590,7 @@ pub(super) struct CycleStats {
 impl Refresh {
     /// The result rows the cycle adds.
     pub(super) fn added(&self) -> usize {
-        self.noted.len()
+        self.added
     }
 
     /// The writes of a noted change: its events, the pop-up, and the day's
