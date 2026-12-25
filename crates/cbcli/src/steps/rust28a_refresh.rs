@@ -3,11 +3,9 @@
 //!
 //! [`plan`] writes nothing. It first prepares every read, so a source it
 //! cannot read as Python does hands the run over before the first request,
-//! with the home as it was:
-//! - a web page that is no GitHub pull request or issue;
-//! - a memory source while project memory sync is on;
-//! - a connector over plain HTTP, a proxy or an `api` with a query;
-//! - a notes file or a connector setting the shared readers refuse.
+//! with the home as it was: an address or a proxy setting this client cannot
+//! use as `urllib` does, or a notes file or a connector setting the shared
+//! readers refuse.
 //!
 //! [`Refresh::apply`] then writes the notes, and under the locks loads the
 //! records again and puts the marks, the stamps and the proposals on them,
@@ -40,6 +38,8 @@ pub(super) struct Stale {
 #[derive(Default)]
 struct Read {
     notes: Vec<String>,
+    /// The memory synchronizer reads this source, at the time of the write.
+    synced: bool,
     /// (kind, ref, title) of each related source the read found.
     proposed: Vec<(String, String, String)>,
 }
@@ -56,7 +56,7 @@ enum Change {
     Check {
         project: String,
         reference: String,
-        status: String,
+        status: Option<String>,
     },
     /// `projects.add_proposals` for one found source.
     Propose {
@@ -74,6 +74,8 @@ pub(super) struct Refresh {
     /// The `checked_at` of each check.
     stamp: String,
     memory: Vec<(String, String, Vec<String>)>,
+    /// A synced memory file is among the reads.
+    synced: bool,
     pub(super) refreshed: usize,
     pub(super) proposed: usize,
 }
@@ -198,6 +200,10 @@ enum Job {
     Repo(super::super::rust24::RepoTarget),
     Item(super::super::rust24::ItemTarget),
     Network(super::super::rust24::NetworkTarget),
+    Page(super::super::rust24::PageTarget),
+    /// A memory file while project memory sync is on: the synchronizer reads
+    /// it into the project, so there are no notes to copy.
+    Synced,
 }
 
 /// `research.read` up to its first request: the job, or the reason Python
@@ -221,7 +227,7 @@ fn prepare(
     }
     let root = &vault.root;
     if kind == "memory" && careerbrew_memory::memory_sync::enabled(root).ok()? {
-        return None;
+        return Some(Ok(Job::Synced));
     }
     if let Some(changed) = careerbrew_memory::research::file_change(root, kind, reference, since) {
         if !changed {
@@ -237,10 +243,10 @@ fn prepare(
         "tracker" | "chat" | "doc" => {
             Some(rust24::network_target(vault, kind, reference)?.map(Job::Network))
         }
-        "url" => {
-            absorb::refs::github_item(reference)??;
-            Some(rust24::github_item_target(vault, reference)?.map(Job::Item))
-        }
+        "url" => match absorb::refs::github_item(reference)? {
+            Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
+            None => Some(rust24::page_target(reference)?.map(Job::Page)),
+        },
         _ => Some(Err(format!("no reader for {kind}"))),
     }
 }
@@ -253,6 +259,11 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String
     };
     Some(match job {
         Job::Done(found) => Ok(notes(found)),
+        Job::Synced => Ok(Read {
+            synced: true,
+            ..Read::default()
+        }),
+        Job::Page(target) => target.send().map(|text| notes(absorb::key_lines(&text))),
         Job::Repo(target) => match target.send() {
             Ok(pulls) => {
                 let updated = |pull: &serde_json::Value| {
@@ -284,6 +295,7 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String
                     .into_iter()
                     .map(|(key, title)| ("tracker".to_owned(), key, title))
                     .collect(),
+                synced: false,
             }),
             None => Err(format!("{kind} could not be read (KeyError)")),
         },
@@ -380,6 +392,7 @@ pub(super) fn plan(
     let today = stamp.get(..10)?.to_owned();
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
+    let mut checked_sync = false;
     for stale in stale_sources(ctx, reading, now, &every, false)? {
         let checked = checked_at(&every, &stale)?;
         if checked.get(..10) == Some(today.as_str()) {
@@ -391,9 +404,14 @@ pub(super) fn plan(
         } else {
             Err(READING_OFF.to_owned())
         };
+        if matches!(job, Ok(Job::Synced)) && !checked_sync {
+            super::super::rust24::sync_ready(ctx, false)?;
+            checked_sync = true;
+        }
         jobs.push((stale, since, job));
     }
     let mut memory = Vec::new();
+    let mut synced = false;
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let mut done = Vec::new();
@@ -439,10 +457,12 @@ pub(super) fn plan(
             }
             memory.push((path, header, got.notes.clone()));
         }
+        synced |= got.synced;
         changes.push(Change::Check {
             project: stale.project.clone(),
             reference: stale.reference.clone(),
-            status: format!("refreshed: {} note(s)", got.notes.len()),
+            // A synced file's status comes from its own `status:` line.
+            status: (!got.synced).then(|| format!("refreshed: {} note(s)", got.notes.len())),
         });
         for item in got.proposed {
             let is_known = known
@@ -462,7 +482,7 @@ pub(super) fn plan(
     }
     changes.extend(found);
     change_all(&mut every, &changes, &stamp)?;
-    if !memory.is_empty() {
+    if !memory.is_empty() || synced {
         super::super::rust16::pin_clock(&ctx.root)?;
     }
     Some(Refresh {
@@ -470,6 +490,7 @@ pub(super) fn plan(
         changes,
         stamp,
         memory,
+        synced,
         refreshed,
         proposed,
     })
@@ -504,7 +525,9 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                 let hits = stamp_sources(every, project, reference, |source| {
                     put(source, "checked_at", Canon::Str(stamp.to_owned()));
                     pop(source, "stale_reason");
-                    put(source, "status", Canon::Str(status.clone()));
+                    if let Some(status) = status {
+                        put(source, "status", Canon::Str(status.clone()));
+                    }
                 })?;
                 if hits > 0 {
                     checks.push(hits);
@@ -566,9 +589,15 @@ impl Refresh {
         let store = vault.store();
         let failed = || careerbrew_memory::error("OSError", "could not save the source states");
         let load = || load_projects(&store, &ctx.root).ok_or_else(failed);
+        // Python reads a synced memory file before it stamps the source. The
+        // synchronizer takes its own locks, so it runs before these.
+        let order = whole(load().ok()?);
+        if self.synced {
+            let read = careerbrew_memory::memory_sync::sync_in(&ctx.root).ok()?;
+            super::super::rust24::emit_memory_in(ctx, &read);
+        }
         let write = || {
             careerbrew_projects::projects::with_lock(&ctx.root, || {
-                let order = whole(load()?);
                 // Each append first imports what the notes file holds, which
                 // writes the records.
                 for (path, header, notes) in &self.memory {

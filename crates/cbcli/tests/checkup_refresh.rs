@@ -358,3 +358,148 @@ fn a_stale_local_file_with_a_space_stays_in_the_row() {
     assert!(out.contains(&row), "{out}");
     assert!(!out.contains("the agent reads itself"), "{out}");
 }
+
+type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+/// A loopback server that stands for an HTTP proxy, so a plain HTTP request
+/// to any name reaches it. It keeps each request line and answers with the
+/// body `answer` gives for it.
+fn proxy(answer: fn(&str) -> &'static str) -> (String, Asked) {
+    use std::io::{BufRead, BufReader, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    let asked = Asked::default();
+    let seen = std::sync::Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            let mut link = link.unwrap();
+            let mut lines = BufReader::new(link.try_clone().unwrap()).lines();
+            let first = lines.next().unwrap().unwrap();
+            while !lines.next().unwrap().unwrap().is_empty() {}
+            let body = answer(&first);
+            seen.lock().unwrap().push(first);
+            let _ = write!(
+                link,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (address, asked)
+}
+
+/// A home with one project that holds one source.
+fn with_source(kind: &str, reference: &str) -> Home {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", kind, reference],
+    );
+    home
+}
+
+const PAGE: &str = "<html><head><title>Plan</title></head><body>\n<p>Decision: ship the synthetic plan</p>\n<p>Nothing here</p>\n<p>Caf\u{e9} launch</p>\n</body></html>\n";
+
+#[test]
+fn a_plain_web_page_is_read_through_the_proxy() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let ledger = home
+        .read(LEDGER)
+        .replace("memory: ''", "memory: work/notes.md");
+    home.write(LEDGER, &ledger);
+    home.write("work/notes.md", "");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "GET http://pages.example.net/plan HTTP/1.1"
+    );
+    let notes = home.read("work/notes.md");
+    assert!(
+        notes.contains("Decision: ship the synthetic plan"),
+        "{notes}"
+    );
+    assert!(notes.contains("Caf\u{e9} launch"), "{notes}");
+    assert!(!notes.contains("Nothing here"), "{notes}");
+    assert_eq!(
+        sources(&home, "billing")[0]["status"],
+        "refreshed: 2 note(s)"
+    );
+}
+
+#[test]
+fn a_connector_over_plain_http_with_a_query_is_read_through_the_proxy() {
+    let (address, asked) = proxy(|first| {
+        if first.contains("/pulls?") {
+            r#"[{"number": 7, "state": "open", "title": "Synthetic", "updated_at": "2030-01-01T00:00:00Z"}]"#
+        } else {
+            "[]"
+        }
+    });
+    let home = with_source("repo", "acme/billing");
+    github(&home, "http://git.example.invalid/api?k=1");
+    let env = [
+        ("http_proxy", address.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let line = "GET http://git.example.invalid/api?k=1/repos/acme/billing/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1";
+    assert!(
+        asked.lock().unwrap().iter().any(|first| first == line),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+    assert_eq!(
+        sources(&home, "billing")[0]["status"],
+        "refreshed: 2 note(s)"
+    );
+}
+
+#[test]
+fn a_synced_memory_source_is_read_into_the_project_and_stamped() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = dir.path().canonicalize().unwrap().join("billing.md");
+    std::fs::write(&memory, "status: on track\n- Decision: synthetic\n").unwrap();
+    let home = with_source("memory", memory.to_str().unwrap());
+    let out = checkup(&home, &["checkup"]);
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+    let rows = sources(&home, "billing");
+    assert!(rows[0]["checked_at"].is_string(), "{rows:?}");
+    // A synced file gets no "refreshed: N note(s)" status.
+    assert!(
+        !rows[0]["status"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("refreshed"),
+        "{rows:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&memory).unwrap(),
+        "status: on track\n- Decision: synthetic\n"
+    );
+}
+
+#[test]
+fn a_hand_over_after_the_source_list_sends_no_request() {
+    let (address, asked) = proxy(|_| PAGE);
+    let env = [("http_proxy", address.as_str())];
+    let home = with_source("url", "http://pages.example.net/plan");
+    home.write("goals.yaml", "long_term:\n- {text: 1}\n");
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(
+        asked.lock().unwrap().is_empty(),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+    // The control: without that goal the same home does ask.
+    home.write("goals.yaml", "long_term: []\n");
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
