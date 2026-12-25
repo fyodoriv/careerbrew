@@ -1559,9 +1559,11 @@ fn changed(mut card: Value, key: &str, value: Value) -> Value {
     card
 }
 
-/// A flow with a public deck of its own and one publish input per list.
+/// A flow with a public deck of its own, outside the data folder, and one
+/// publish input per list.
 fn cards(name: &str, inputs: &[Vec<Value>], files: &[(&str, &str)], script: &str) -> Flow {
-    let mut flow = flow(name, files, script).env(DECK, "$D/public-cards");
+    let mut flow = flow(name, files, script).env(DECK, "$R/public-cards");
+    flow.beside = vec!["public-cards"];
     for (n, rows) in inputs.iter().enumerate() {
         flow.files
             .push((format!("in{n}.json"), json!({"cards": rows}).to_string()));
@@ -1641,7 +1643,7 @@ fn public_cards() {
     same(sealed);
 
     let old = json!({"cards": [{"id": format!("kb-{}", source_id(HEAP)), "question": HEAP, "answer": "A tree where each parent is ordered before its children.", "topic": "computer science", "tags": ["heap"], "explanation": explanation(), "match": [], "prompt": "older000"}]});
-    let files = [("public-cards/computer-science.yaml", old.to_string())];
+    let files = [("$R/public-cards/computer-science.yaml", old.to_string())];
     let owner = owner_card(HEAP, "x", "Computer Science");
     let script = format!("{owner}cards explain-queue --json");
     same(cards(
@@ -1726,13 +1728,13 @@ fn public_cards() {
     same(cards(
         "cards-planted",
         &[],
-        &[("public-cards/behavioural.yaml", &zentrovia)],
+        &[("$R/public-cards/behavioural.yaml", &zentrovia)],
         "cards public-check",
     ));
     let named = planted("kb-q", "What does Quillbox ship?", "general");
     let log = jsonl(&[json!({"company": "Quillbox", "stage": "applied"})]);
     let files = [
-        ("public-cards/general.yaml", named.as_str()),
+        ("$R/public-cards/general.yaml", named.as_str()),
         ("jobs/applications.jsonl", log.as_str()),
     ];
     same(cards("cards-gate", &[], &files, "cards public-check"));
@@ -1790,7 +1792,7 @@ fn public_cards() {
 fn a_reader_report_sends_the_card_back_and_a_rewrite_clears_it() {
     let mut home = made_up_home();
     let data = home.data.clone();
-    let deck = data.join("public-cards");
+    let deck = data.parent().unwrap().join("public-cards");
     with_env(&mut home, DECK, deck.to_str().unwrap());
     let input = data.join("in.json");
     let publish = |row: Value| {
@@ -2299,4 +2301,39 @@ fn the_days_artifact_link_is_saved_and_read_back() {
     assert_eq!((code, out.trim()), (Some(0), link));
     let bad = "http://not-https.example";
     assert_eq!(day_page(&home, &["--save-url", bad], "").0, Some(2));
+}
+
+// --- test_issue_423_metrics_output.py ---
+
+#[test]
+fn weekly_numbers_never_land_in_protected_data() {
+    for sealed in [false, true] {
+        let mut home = made_up_home();
+        if sealed {
+            fs::remove_file(home.data.join(".plaintext")).unwrap();
+        }
+        let shared = ["config", "set", "metrics_share", "true"];
+        assert_eq!(native(&home, ASK, &shared).0, Some(0));
+        let protected = home.data.join("work");
+        fs::create_dir_all(&protected).unwrap();
+        let original = protected.join("existing.json");
+        fs::write(&original, "synthetic original").unwrap();
+        let link = home.home.join("linked-work");
+        std::os::unix::fs::symlink(&protected, &link).unwrap();
+        let external = home.home.join("external");
+        fs::create_dir(&external).unwrap();
+        std::os::unix::fs::symlink(&original, external.join("weekly-2026-W44.json")).unwrap();
+        for dir in [protected.join("metrics"), link.join("metrics"), external] {
+            with_env(&mut home, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
+            let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
+            assert!(
+                code == Some(1) && out.starts_with("error: The weekly metrics"),
+                "{sealed} {dir:?}: {code:?} {out}"
+            );
+            assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+            assert!(!protected.join("metrics").exists());
+            // The collection writes the machine id, so it did not run.
+            assert!(!home.data.join("metrics-share.json").exists());
+        }
+    }
 }
