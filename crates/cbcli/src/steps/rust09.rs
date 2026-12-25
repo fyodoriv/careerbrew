@@ -365,6 +365,8 @@ fn estimate(t: &Pairs) -> Option<f64> {
 }
 
 fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_vault::atomic::StoreError;
+
     let id = args.text("id")?;
     let Value::Number(raw) = args.get("hours") else {
         return None;
@@ -436,8 +438,18 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Ok(_metrics_lock) = careerbrew_vault::lock::acquire_exact(&metrics_lock) else {
         return refused();
     };
-    let Ok(old) = store.read_text(&metrics, None, false) else {
-        return refused();
+    let old = match store.read_text(&metrics, None, false) {
+        Ok(old) => old,
+        // Another key sealed the metrics: Python's message and `cli.error`
+        // row, with the task left unsaved.
+        Err(StoreError::Vault) => {
+            let key = tasks.vault.key_file.display();
+            let message = format!("cannot decrypt a data file: the key at {key} is not the one it was written with (fix: restore the key from your password manager)");
+            return ctx
+                .python_error("work.done", "vaulterror", &message)
+                .or_else(refused);
+        }
+        Err(_) => return refused(),
     };
     let mut body = old.unwrap_or_default();
     if (!body.is_empty() && !body.ends_with('\n'))
