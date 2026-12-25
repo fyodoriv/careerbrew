@@ -603,6 +603,28 @@ fn differs(
         if other != saved {
             what.push(format!("files[{}]", apart(&other, &saved)));
         }
+        // A difference of the good home hides every other one: show it whole.
+        if matches!(damage, Damage::Nothing) && !what.is_empty() {
+            println!(
+                "control Python:\n{}control Rust:\n{}",
+                python.stdout, rust.stdout
+            );
+            for name in saved.keys().chain(other.keys()).collect::<BTreeSet<_>>() {
+                let (was, is) = (saved.get(name), other.get(name));
+                if was != is {
+                    let text = |node: Option<&Node>| match node {
+                        Some(Node::File(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+                        Some(_) => "(folder or unreadable)".into(),
+                        None => "(absent)".into(),
+                    };
+                    println!(
+                        "control {name}\n Python: {}\n Rust: {}",
+                        text(is),
+                        text(was)
+                    );
+                }
+            }
+        }
         if what.is_empty() {
             return None;
         }
