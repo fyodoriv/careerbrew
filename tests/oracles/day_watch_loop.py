@@ -115,6 +115,26 @@ RECORDED = (
 )
 # Every saved goal date has passed: the turn proposes a new goal.
 PASSED_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'queue': [{'id': 'graphs', 'kind': 'learn', 'title': 'Learn graph search', 'date': '2026-01-05'}], 'history': []})"
+# Two tasks an agent proposed at once.
+TWO_PROPOSED = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('work', 'tasks.yaml'), {'tasks': ["
+    "{'id': 't3', 'title': 'Trace the slow start', 'status': 'proposed', 'source': 'agent', 'why': 'seen twice in the logs'}, "
+    "{'id': 't4', 'title': 'Cache the parser', 'status': 'proposed', 'source': 'agent', 'why': 'it runs on each start'}]})"
+)
+# The owner accepted one proposal: its task is open, and the next one waits.
+DECIDED = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('work', 'tasks.yaml'), {'tasks': ["
+    "{'id': 't3', 'title': 'Trace the slow start', 'status': 'open', 'source': 'agent', 'why': 'seen twice in the logs'}, "
+    "{'id': 't4', 'title': 'Cache the parser', 'status': 'proposed', 'source': 'agent', 'why': 'it runs on each start'}]}); "
+    "store.write_json(paths.sub('day', 'inbox.json'), {'items': [{'id': 'agent-task-91bd8eea', 'type': 'proposal', 'kind': 'agent-task', "
+    "'status': 'accepted', 'data': {'source': 'agent', 'task': 't3'}, 'created_at': '2026-12-02T09:00:00-05:00', "
+    "'decided_at': '2026-12-02T10:00:00-05:00'}]})"
+)
+TWO_PASSED = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'queue': ["
+    "{'id': 'graphs', 'kind': 'learn', 'title': 'Learn graph search', 'date': '2026-01-05'}, "
+    "{'id': 'trees', 'kind': 'learn', 'title': 'Learn tree search', 'date': '2026-03-09'}], 'history': []})"
+)
 WORK = {
     "tasks": (("work/tasks.yaml",), TASKS),
     "goals": (("goals.yaml",), GOALS),
@@ -125,6 +145,9 @@ WORK = {
     "proposed": (("work/tasks.yaml",), PROPOSED),
     "recorded": (("work/tasks.yaml", "day/2026-12-03.jsonl"), RECORDED),
     "passed_goal": (("goals.yaml",), PASSED_GOAL),
+    "two_proposed": (("work/tasks.yaml",), TWO_PROPOSED),
+    "decided_proposal": (("work/tasks.yaml", "day/inbox.json"), DECIDED),
+    "two_passed_goals": (("goals.yaml",), TWO_PASSED),
     "earlier_results": (("day/2026-12-02.jsonl",), EARLIER),
     "earlier_shipped": (("work/tasks.yaml", "day/2026-12-02.jsonl"), f"{TASKS}; {EARLIER}"),
 }
