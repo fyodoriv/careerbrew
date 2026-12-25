@@ -80,24 +80,23 @@ fn shell(case: &str) -> tempfile::TempDir {
     temp
 }
 
-macro_rules! cases {
-    ($($name:ident: $case:expr,)*) => {$(
-        #[test]
-        fn $name() {
-            shell($case);
-        }
-    )*};
-}
-
-cases! {
-    a_whole_program_is_put_in_place_and_a_current_one_is_left_alone: r#"
+#[test]
+fn a_whole_program_is_put_in_place_and_a_current_one_is_left_alone() {
+    shell(
+        r#"
         old; build  # no program yet, then one
         [ ! $P -ef target/native-build/fixture-host/release/careerbrew-native ]  # a copy, never cargo's file
         no_partial_file; build --check
         touch -t 210001010000 Cargo.lock  # a new time, the same content
         ln $P "$HOME/first"; old_rust  # a machine with no usable cargo keeps a current program
         build; builds 1; [ $P -ef "$HOME/first" ]"#,
-    the_libraries_of_the_doctor_checks_are_downloaded_and_tried_again: r#"
+    );
+}
+
+#[test]
+fn the_libraries_of_the_doctor_checks_are_downloaded_and_tried_again() {
+    shell(
+        r#"
         touch "$HOME/no-network"; says 0 'run: cargo fetch --locked'
         build --check  # a failed download never costs the program
         rm "$HOME/no-network"
@@ -105,48 +104,121 @@ cases! {
         [ "$(cat "$HOME/fetches")" = "$(printf 'fetch --locked\n%.0s' 1 2)" ]; builds 1
         pull; build  # a new Cargo.lock is downloaded again
         [ "$(cat "$HOME/fetches")" = "$(printf 'fetch --locked\n%.0s' 1 2 3)" ]"#,
-    a_changed_file_with_an_old_time_is_old_and_compiled_again: r#"
+    );
+}
+
+#[test]
+fn a_changed_file_with_an_old_time_is_old_and_compiled_again() {
+    shell(
+        r#"
         build; pull
         touch -t 200001010000 crates/cbcli/src/lib.rs Cargo.lock; touch -t 200101010000 "$HOME/later"
         old; build
         [ crates/cbcli/src/lib.rs -nt "$HOME/later" ]  # a new time, so cargo compiles the crate
         build --check; builds 2"#,
-    a_missing_input_or_key_means_old: r#"
+    );
+}
+
+#[test]
+fn a_missing_input_or_key_means_old() {
+    shell(
+        r#"
         build; mv $P.key "$HOME/key"; old; mv "$HOME/key" $P.key; build --check
         rm Cargo.lock; old"#,
-    a_source_that_changes_during_the_build_is_not_published: r#"
+    );
+}
+
+#[test]
+fn a_source_that_changes_during_the_build_is_not_published() {
+    shell(
+        r#"
         touch "$HOME/pull-during-build"; says 1 'changed during the build'; [ ! -e $P ]"#,
-    a_build_target_setting_cannot_move_the_program: r#"
+    );
+}
+
+#[test]
+fn a_build_target_setting_cannot_move_the_program() {
+    shell(
+        r#"
         export CARGO_BUILD_TARGET=some-other-target; build; [ -x $P ]; build --check"#,
-    a_build_that_leaves_no_program_is_not_a_success: r#"
+    );
+}
+
+#[test]
+fn a_build_that_leaves_no_program_is_not_a_success() {
+    shell(
+        r#"
         touch "$HOME/no-output"; says 1 'no program that runs'; [ ! -e $P.key ]"#,
-    a_failed_copy_leaves_no_partial_file: r#"
+    );
+}
+
+#[test]
+fn a_failed_copy_leaves_no_partial_file() {
+    shell(
+        r#"
         tool cp 'case "$2" in */.careerbrew-native.*) printf half >"$2"; exit 1 ;; esac
 exec /bin/cp "$@"'
         says 1 ''; no_partial_file; [ ! -e $P ]"#,
-    // Root can write a read-only folder, so there is nothing to see then.
-    a_read_only_folder_is_reported_with_its_fix: r#"
+    );
+}
+
+// Root can write a read-only folder, so there is nothing to see then.
+#[test]
+fn a_read_only_folder_is_reported_with_its_fix() {
+    shell(
+        r#"
         build; pull; chmod 500 target/release
         if ! touch target/release/probe; then
             says 1 'chmod u+w target/release' 2>"$HOME/err"
             grep -qi 'denied' "$HOME/err"  # the real error is printed too
         fi
         chmod 755 target/release"#,
-    a_failed_build_never_leaves_an_old_program_in_use: r#"
+    );
+}
+
+#[test]
+fn a_failed_build_never_leaves_an_old_program_in_use() {
+    shell(
+        r#"
         build; touch "$HOME/break-build"; pull; says 1 'Python answers'; [ ! -e $P ]
         rm "$HOME/break-build"; build; [ ! -e $P.old ]"#,
-    the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit: r#"
+    );
+}
+
+#[test]
+fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
+    shell(
+        r#"
         build; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
         [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; [ ! -e $P ]"#,
-    install_builds_the_program_with_the_pinned_rust: r#"
+    );
+}
+
+#[test]
+fn install_builds_the_program_with_the_pinned_rust() {
+    shell(
+        r#"
         install; [ -x $P ]; [ -z "$(grep 'run scripts/build-native.sh' <<<"$last")" ]"#,
-    install_says_what_is_missing_with_an_old_rust: r#"
+    );
+}
+
+#[test]
+fn install_says_what_is_missing_with_an_old_rust() {
+    shell(
+        r#"
         old_rust; install; [ ! -e $P ]; grep -q 'run scripts/build-native.sh' <<<"$last""#,
-    the_guides_give_the_same_time_limit: r#"
+    );
+}
+
+#[test]
+fn the_guides_give_the_same_time_limit() {
+    shell(
+        r#"
         cd "$REPO"
         for path in skills/careerbrew-work-day/tracks.md skills/careerbrew-work-day/SKILL.md docs/corporate-machine.md; do
             grep -q 'up to 30 minutes' "$path"; [ -z "$(grep '10 minutes' "$path")" ]
         done"#,
+    );
 }
 
 /// The daily refresh after a pull runs the script through `preflight::repair_detail`. That the later
