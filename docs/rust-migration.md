@@ -16,7 +16,7 @@ during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
 This train includes the registry flag check and the new teaching catalog.
 
 **Measurement.** Use `part=record-steps` for two recordings and a byte
-comparison. The hosted `native-cli` part replays all suites before
+comparison. The hosted `native-cli-replay` job replays all suites before
 environment setup in a clean checkout. Count step test files that can start
 Python in their default run, including calls through the common harness.
 
@@ -131,7 +131,7 @@ in each test. For a case that needs another time, set `CAREERBREW_NOW`
 with `common::with_env` on its home. Changing the process clock can
 invalidate another test's input digest during replay.
 
-The hosted `native-cli` part runs `scripts/step-oracle.sh replay --trace`. It
+The hosted `native-cli-replay` job runs `scripts/step-oracle.sh replay --trace`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
