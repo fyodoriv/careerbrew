@@ -631,7 +631,7 @@ day.end,End the day in a home in daily use (census home used).,crates/cbcli/src/
 day.start;day.run,Start or run the work day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b_day.rs::day_start;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,normal,port,#1995
 day.inbox,List the inbox in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::inbox_suggestions;crates/cbcli/src/steps/rust16_suggest.rs::run,normal,port,#1995
 day.log,Show the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust18.rs::day_log,normal,port,#1995
-indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,port,#1995
+indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995
 work.feed.pull,Pull the work feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust09.rs::pull,normal,done,#1995

@@ -1355,6 +1355,8 @@ fn indie_run_reads_declared_issue_queues_as_python_does() {
         plant(&home, &format!("repos/{bet}/note.txt"), "x");
     }
     bets.push_str("  gone:\n    path: /nonexistent/gone\n    state: active\n");
+    // Python does not expand `~` here, so the folder is gone.
+    bets.push_str("  away:\n    path: ~/away-repo\n    state: proposed\n");
     plant(&home, "indie/bets.yaml", &bets);
     plant(&home, "indie/goal.yaml", "monthly: 100\nby: '2999-12-31'\n");
     assert_same(&home, &["indie", "run"], true, "indie.run issue queues");

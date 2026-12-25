@@ -224,6 +224,10 @@ source as not read. Rust does the same, after every other input is checked. A
 ref that the refresh would repair still hands over. So does a home with
 encryption on and a plaintext `work/projects.yaml`, which Python seals first.
 
+**Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
+path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
+folder has that literal name. Other odd paths still go to Python.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
