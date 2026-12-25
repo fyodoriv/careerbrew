@@ -793,7 +793,7 @@ fn verify(
             Err(error) if error.status.is_some() => Got::Http(i64::from(error.status?)),
             Err(error) if error.class == "ConnectorError" => Got::Connector(error.message),
             Err(error) if error.class == "TimeoutError" => Got::Os("TimeoutError"),
-            Err(error) if error.class == "OSError" => Got::Os("URLError"),
+            Err(error) if matches!(error.class, "OSError" | "URLError") => Got::Os("URLError"),
             Err(_) => return None,
         })
     };
