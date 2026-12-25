@@ -1548,6 +1548,16 @@ fn record(root: &Path, rel: &str) -> Option<Canon> {
 /// the shapes that both readers judge alike. None hands over.
 fn direct_status_inputs(root: &Path) -> Option<()> {
     let stamp_or_null = |value: &Canon| matches!(value, Canon::Null) || stamp(value);
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    for rel in ["settings.yaml", "work/live-sources.yaml"] {
+        let text = context
+            .store()
+            .read_text(&root.join(rel), None, false)
+            .ok()?;
+        if text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {
+            return None;
+        }
+    }
     let settings = read_yaml(root, "settings.yaml")?;
     let tools_ok = optional(&settings, "feed_tool_sources", |tools| {
         matches!(tools, Canon::List(items) if items

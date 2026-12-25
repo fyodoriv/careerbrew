@@ -182,6 +182,11 @@ fn config_set_job_rankings_match_python() {
     // A settings file that the native editor cannot keep: exit 64, no write.
     let damaged = home("damaged-settings", "jobs_weakest_first: [coding\n");
     let listed = home("list-settings", "- coding\n");
+    let marked = home("two-marks", "\u{feff}\u{feff}ladder: generic-swe\n");
+    let later = home(
+        "later-mark",
+        "ladder: generic-swe\n\u{feff}serve_port: 9000\n",
+    );
     let locked = home("locked-settings", RANKING_SETTINGS);
     let path = locked.data.join("settings.yaml");
     let mode = |bits| {
@@ -189,7 +194,7 @@ fn config_set_job_rankings_match_python() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits)).unwrap();
     };
     let args = ["config", "set", "jobs_last_funnel", "4,3,2,1"];
-    for home in [&damaged, &listed, &locked] {
+    for home in [&damaged, &listed, &marked, &later, &locked] {
         // `observe` rebuilds the home, so lock the file after that step.
         restore(home);
         if std::ptr::eq(home, &locked) {

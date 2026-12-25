@@ -219,12 +219,17 @@ struct Target {
     json: J,
 }
 
+/// Only Python reads a saved YAML file with a second byte-order mark.
+fn one_mark(source: &Io, path: &std::path::Path) -> Option<()> {
+    let text = source.store().read_text(path, None, true).ok()?;
+    (!text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text))).then_some(())
+}
+
 /// `target_settings()`: the values in weeks, and the keys that were not valid.
 fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
-    let raw = source
-        .store()
-        .read_yaml(&source.jobs("target.yaml")?, Canon::Null, true)
-        .ok()?;
+    let path = source.jobs("target.yaml")?;
+    one_mark(source, &path)?;
+    let raw = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let raw = match raw {
         Canon::Map(pairs) if unique(&pairs) => pairs,
         Canon::Map(_) => return None,
@@ -277,10 +282,9 @@ fn py_float(text: &str) -> Option<Option<f64>> {
 
 /// `target_goal(today)`: the title and date of the job-search goal.
 fn target_goal(source: &Io, today: i64) -> Option<Option<(J, Option<i64>)>> {
-    let data = source
-        .store()
-        .read_yaml(&source.root.join("goals.yaml"), Canon::Null, true)
-        .ok()?;
+    let path = source.root.join("goals.yaml");
+    one_mark(source, &path)?;
+    let data = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let data = or_map(Some(&data))?;
     let queue = match get(&data, "queue") {
         None | Some(Canon::Null) => match get(&data, "upcoming") {
@@ -975,6 +979,7 @@ fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
 /// keys, never values. None where the file is not valid YAML.
 fn income(source: &Io) -> Option<Result<f64, String>> {
     let path = source.jobs("preferences-2027.yaml")?;
+    one_mark(source, &path)?;
     let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let set = "set current_pay_cad_year and current_hours_week there";
     let prefs = match prefs {

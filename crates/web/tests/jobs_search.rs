@@ -302,6 +302,25 @@ fn switch_files_that_python_refuses(recorded: &Value) {
     fs::write(&target, format!("\u{feff}{text}")).unwrap();
     assert_eq!(ask(&front(recorded, now, &marked)), None, "two marks");
 
+    // A mark at the start of a later line, or before one setting.
+    for file in [
+        "jobs/target.yaml",
+        "goals.yaml",
+        "jobs/preferences-2027.yaml",
+    ] {
+        let case = case("target text weeks after a byte-order mark");
+        for (name, text) in [
+            ("a later line", "a: 1\n\u{feff}b: 2\n"),
+            ("two marks", "\u{feff}\u{feff}a: 1\nb: 2\n"),
+        ] {
+            let home = home(recorded, case);
+            let path = home.data.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            assert_eq!(ask(&front(recorded, now, &home)), None, "{file}: {name}");
+        }
+    }
+
     let sealed = home(recorded, case("switch encrypted"));
     fs::write(sealed.data.join(newest), b"CBV1\ndamaged").unwrap();
     assert_eq!(

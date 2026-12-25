@@ -514,6 +514,15 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
+    // The rankings came from Python: keep a file with a second mark there.
+    if key.starts_with("jobs_") {
+        let text = store
+            .read_text(&ctx.root.join("settings.yaml"), None, false)
+            .ok()?;
+        if text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {
+            return None;
+        }
+    }
     if edit_setting_checked(&ctx.root, store, None, key, Some(value))?.is_err() {
         return Some(super::rust14::cli_error(
             ctx,

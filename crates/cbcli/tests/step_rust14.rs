@@ -3191,6 +3191,16 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
         ("settings-cut", "settings.yaml", "feed_tool_sources: [\n"),
         ("sources-wrong", "work/live-sources.yaml", "sources: 3\n"),
         (
+            "settings-two-marks",
+            "settings.yaml",
+            "\u{feff}\u{feff}feed_tool_sources:\n- mcp__chat__*=chat\n",
+        ),
+        (
+            "sources-later-mark",
+            "work/live-sources.yaml",
+            "sources:\n\u{feff}- name: chat\n",
+        ),
+        (
             "limit-large",
             "settings.yaml",
             "live_source_max_age_minutes: 10081\n",
