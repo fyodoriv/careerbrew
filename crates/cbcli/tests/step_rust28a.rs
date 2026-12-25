@@ -2032,8 +2032,8 @@ fn open_replaces_the_python_server_after_the_token_expired_and_the_port_moved() 
 fn a_clicked_open_reports_a_failed_web_launch_once() {
     const SETTINGS: &str = "timezone: Etc/UTC\nweb_server: native\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_min_priority: 1\n";
     const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
-    // An old per-run token with no token file: only Python adopts it.
-    const LEGACY: &str = r#"{"token":"synthetic-legacy-token-0123456789"}"#;
+    // A damaged web state: no start can read it.
+    const DAMAGED: &str = "{";
     for (id, args, legacy) in [
         ("open-fail-detached", &["notify", "check"][..], true),
         ("open-fail-wait", &["notify", "check", "--wait"][..], true),
@@ -2043,7 +2043,7 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
         let port = free_port();
         let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
         let token = if legacy {
-            ("day/web.json", LEGACY)
+            ("day/web.json", DAMAGED)
         } else {
             NATIVE_TOKEN
         };

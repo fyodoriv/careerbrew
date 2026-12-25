@@ -222,7 +222,11 @@ fn open_checks_error_redaction_before_starting_a_server() {
                 .env("CAREERBREW_NATIVE_PYTHON", h.home.join("missing")),
             2,
         );
-        assert!(String::from_utf8_lossy(&out.stdout).starts_with("error: The web app cannot open"));
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            said.starts_with("error: ") && said.contains("sensitive-terms.txt"),
+            "{said}"
+        );
         assert!(!h.data.join("day/web.lock").exists());
         assert!(case.events().is_empty());
     }
