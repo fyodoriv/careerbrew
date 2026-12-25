@@ -38,9 +38,9 @@ node	vault.encode	rust-05	src/careerbrew/vault.py
 node	vault.open_bytes	rust-05	src/careerbrew/vault.py
 node	vault.seal_bytes	rust-05	src/careerbrew/vault.py
 cross	config._file	config_io.read_settings	1	config_io.read_settings(
-cross	config.set_value	config_io.write_settings	10	config_io.write_settings(
-cross	config.set_value	events.emit	11	events.emit("config.set"
-cross	config.unset	config_io.write_settings	4	config_io.write_settings(
+cross	config.set_value	config_io.write_settings	14	config_io.write_settings(
+cross	config.set_value	events.emit	15	events.emit("config.set"
+cross	config.unset	config_io.write_settings	8	config_io.write_settings(
 cross	vault._fernet	keyfile.load_key	3	keyfile.load_key(create=True, path=Path(key_file))
 cross	vault._key	keyfile.key_path	3	keyfile.key_path()
 cross	vault.open_bytes	keyfile.key_path	14	keyfile.key_path()
@@ -65,8 +65,8 @@ cross	config_io.read_settings	store.read_yaml	2	store.read_yaml(
 cross	config_io.write_settings	store.write_yaml	1	store.write_yaml(
 local	config.get	config._file	5	_file()
 local	config.effective	config._file	1	_file()
-local	config.set_value	config._file	8	_file()
-local	config.unset	config._file	2	_file()
+local	config.set_value	config._file	10	_file()
+local	config.unset	config._file	4	_file()
 local	vault._key	vault._fernet	8	_fernet(str(path))
 local	vault.encode	vault.seal_bytes	2	seal_bytes(raw)
 local	vault.decode	vault.open_bytes	2	open_bytes(raw, create_key=create_key)
