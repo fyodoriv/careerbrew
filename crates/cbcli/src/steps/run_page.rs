@@ -223,7 +223,13 @@ pub(super) fn prune(folder: &Path, kept: &[Summary], run: &str) {
 }
 
 /// `report._new_id`.
-pub(super) fn new_id(kept: &[Summary], folder: &Path, run: &str, at: &str, seq: i64) -> Option<String> {
+pub(super) fn new_id(
+    kept: &[Summary],
+    folder: &Path,
+    run: &str,
+    at: &str,
+    seq: i64,
+) -> Option<String> {
     let digits: String = at.chars().take(19).filter(char::is_ascii_digit).collect();
     if digits.len() != 14 {
         return None;
