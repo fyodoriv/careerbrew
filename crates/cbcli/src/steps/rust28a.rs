@@ -46,6 +46,7 @@ use std::time::Duration;
 
 #[path = "rust28a_start.rs"]
 mod start;
+pub(in crate::steps) use start::evidence_source;
 pub use start::run_watcher;
 pub(super) use start::{watch_on, watch_once};
 
