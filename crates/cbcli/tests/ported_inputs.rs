@@ -100,31 +100,22 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
             ),
         ],
     );
-    let repo = h.home.join("sample-repo");
-    std::fs::create_dir_all(&repo).unwrap();
-    for args in [
-        &["init", "--quiet"][..],
-        &[
-            "commit",
-            "--quiet",
-            "--allow-empty",
-            "-m",
-            "feat: synthetic change",
-        ],
-    ] {
-        let done = Command::new("git")
-            .arg("-C")
-            .arg(&repo)
-            .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
-            .args(args)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
-            .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
-            .status()
-            .unwrap();
-        assert!(done.success(), "git {args:?}");
-    }
+    // Every side reads git history from the synthetic index's repository
+    // (`GIT_DIR`), so the commit to collect goes there.
+    let repo = h._dir.path().join("scan");
+    let done = Command::new("git")
+        .arg("--git-dir")
+        .arg(repo.join(".git"))
+        .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
+        .args(["commit", "--quiet", "--no-verify", "--allow-empty"])
+        .args(["-m", "feat: synthetic change"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
+        .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
+        .status()
+        .unwrap();
+    assert!(done.success(), "git commit");
     std::fs::create_dir_all(h.data.join("work")).unwrap();
     std::fs::write(
         h.data.join("work/sources.yaml"),
@@ -138,7 +129,12 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    assert_same(&h, &["checkup"], true, "checkup rounding tie");
+    let (python, _) = compare_live(&h, &["checkup"], true, "checkup rounding tie");
+    assert!(
+        python.stdout.contains("promo coverage 12% (first run)"),
+        "{}",
+        python.stdout
+    );
 }
 
 /// The repo scan reads a staged picture, and an index it cannot read is a
