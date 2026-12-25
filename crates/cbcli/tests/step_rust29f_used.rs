@@ -28,7 +28,7 @@ const USED_QUESTION: (&str, &str) = (
 );
 const USED_GOALS: (&str, &str) = (
     "goals.yaml",
-    "goals:\n- id: g1\n  title: Synthetic goal\n  status: active\n",
+    "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
 );
 
 /// The pinned Python runs from another checkout than the built program.
