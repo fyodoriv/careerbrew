@@ -13774,3 +13774,15 @@ A plugin command row whose `title` is not text, or whose `tags` are not a list, 
 The native collect stores no row of that source, keeps the other sources and counts one source error.
 `careerbrew work collect` prints the reason.
 Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
+
+## The first-run telemetry question is native (#1835)
+
+The native start already asked the question. `ported_inputs.rs` compared a "no" and an empty line with Python; a yes and an unclear answer had no test.
+`crates/cbcli/tests/step_start_question.rs` now compares the screen, the saved consent and the events for a yes, a no, an empty line and an unclear answer.
+A yes is saved before any count is sent, and the test points the send at a closed local port.
+
+- Hypothesis: the question and its four answers need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_start_question`.
+- Success: 0 differences from Python over 4 answers in a synthetic fresh home.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
