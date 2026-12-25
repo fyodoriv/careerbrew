@@ -382,6 +382,8 @@ pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
 /// why the command ends here; it is set before the first write, so a later
 /// failure cannot retry.
 fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i64, String)> {
+    // Another writer can leave a token file readable (#2063).
+    careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
     // Every refusal that can be known comes before the first write. A token
@@ -1006,6 +1008,7 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
+    careerbrew_vault::store::keep_token_files_private(&ctx.root);
     if !front_named() {
         serve_here(port, ctx);
     } else if let Some(mut front) = native_serve_command(port, ctx) {
@@ -1066,9 +1069,7 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     }
     let listener = server::bind(u16::try_from(port).ok()?).ok()?;
     let port = listener.local_addr().ok()?.port();
-    let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
-        .ok()
-        .filter(|t| !t.is_empty());
+    let pinned = server::take_pinned_token();
     // A background start holds day/web.lock while it waits for this server:
     // read the token it wrote, and take the lock only to make a new one.
     let stored = token::stored_token(&vault)

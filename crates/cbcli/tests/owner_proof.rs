@@ -8,6 +8,7 @@ use common::{base, prepare_setup, Home, Setup, BIN};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -46,6 +47,10 @@ fn store_token(home: &Home, created: &str) {
 
 /// `careerbrew serve` with a pinned token and no Python to hand over to.
 fn serve(home: &Home, now: Option<&str>) -> Server {
+    serve_with(home, now, &[])
+}
+
+fn serve_with(home: &Home, now: Option<&str>, envs: &[(&str, &std::path::Path)]) -> Server {
     let checkout = home.home.join("checkout");
     std::fs::create_dir_all(checkout.join("web/dist")).unwrap();
     std::fs::write(checkout.join("web/dist/index.html"), "").unwrap();
@@ -59,6 +64,7 @@ fn serve(home: &Home, now: Option<&str>) -> Server {
         .env("CAREERBREW_SERVE_TOKEN", PINNED)
         .env("CAREERBREW_NATIVE_REPO", &checkout)
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+        .envs(envs.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped());
     let mut server = Server(command.spawn().unwrap(), 0);
@@ -90,7 +96,7 @@ fn request(server: &Server, method: &str, path: &str, body: &str) -> (String, Va
     let length = body.len();
     write!(
         stream,
-        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {PINNED}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}"
+        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {PINNED}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}"
     )
     .unwrap();
     let mut answer = Vec::new();
@@ -190,4 +196,114 @@ fn the_variable_alone_or_a_wrong_line_is_refused() {
         assert_eq!(done.status.code(), Some(3), "{said}");
         assert!(said.contains(REFUSAL), "{said}");
     }
+}
+
+/// A made-up program that writes its environment to `$SEEN`.
+fn recorder(home: &Home, name: &str, then: &str) -> std::path::PathBuf {
+    let script = home.home.join(name);
+    let text = format!(
+        "#!/bin/sh\n/usr/bin/env > \"$SEEN.part\"\n/bin/mv \"$SEEN.part\" \"$SEEN\"\n{then}\n"
+    );
+    std::fs::write(&script, text).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[test]
+fn a_configured_command_does_not_get_the_pinned_token() {
+    let home = plain();
+    let browser = recorder(&home, "browser", "");
+    let seen = home.home.join("seen");
+    let server = serve_with(&home, None, &[("BROWSER", &browser), ("SEEN", &seen)]);
+    let (status, body) = request(&server, "POST", "/api/session/open", r#"{"view":"today"}"#);
+    assert_eq!(status, "200", "{body}");
+    let env = std::fs::read_to_string(seen).unwrap();
+    assert!(env.contains("CAREERBREW_HOME="), "{env}");
+    assert!(!env.contains("CAREERBREW_SERVE_TOKEN"), "{env}");
+    assert!(!env.contains(PINNED), "{env}");
+}
+
+/// The server's own request handler checks forwarded requests with it.
+#[test]
+fn the_request_handler_still_gets_the_pinned_token() {
+    let home = plain();
+    let handler = recorder(&home, "handler", "exit 0");
+    let seen = home.home.join("seen");
+    let server = serve_with(
+        &home,
+        None,
+        &[("CAREERBREW_NATIVE_PYTHON", &handler), ("SEEN", &seen)],
+    );
+    // A body that is not JSON is the handler's to answer.
+    request(&server, "POST", "/api/config", "x");
+    let env = std::fs::read_to_string(seen).unwrap();
+    let line = format!("CAREERBREW_SERVE_TOKEN={PINNED}");
+    assert!(env.lines().any(|l| l == line), "the handler did not get it");
+}
+
+fn mode(path: &std::path::Path) -> u32 {
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+fn widen(path: &std::path::Path) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).unwrap();
+}
+
+#[test]
+fn token_files_are_private_after_a_write_and_after_serve() {
+    let home = plain();
+    // First write.
+    let server = serve(&home, None);
+    add_task(&server);
+    assert_eq!(mode(&token_file(&home)), 0o600);
+    drop(server);
+    // Replace.
+    store_token(&home, "2020-01-01T00:00:00+00:00");
+    widen(&token_file(&home));
+    let server = serve(&home, None);
+    add_task(&server);
+    assert_eq!(mode(&token_file(&home)), 0o600);
+    drop(server);
+    // Rotate.
+    widen(&token_file(&home));
+    let mut rotate = Command::new(BIN);
+    rotate.args(["web", "rotate-token", "--yes"]);
+    base(&mut rotate, &home);
+    let done = rotate.output().unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(mode(&token_file(&home)), 0o600);
+    // A start narrows what another writer left, through a link too.
+    let kept = home.home.join("kept-token.json");
+    std::fs::rename(token_file(&home), &kept).unwrap();
+    std::os::unix::fs::symlink(&kept, token_file(&home)).unwrap();
+    let state = home.data.join("day/web.json");
+    std::fs::write(&state, "{}").unwrap();
+    widen(&kept);
+    widen(&state);
+    let _server = serve(&home, None);
+    assert_eq!(mode(&kept), 0o600);
+    assert_eq!(mode(&state), 0o600);
+    assert!(std::fs::symlink_metadata(token_file(&home))
+        .unwrap()
+        .is_symlink());
+}
+
+#[test]
+fn open_narrows_the_token_files_even_when_no_server_starts() {
+    let home = plain();
+    store_token(&home, "2026-12-01T10:00:00+00:00");
+    let state = home.data.join("day/web.json");
+    std::fs::write(&state, "{}").unwrap();
+    widen(&token_file(&home));
+    widen(&state);
+    let mut open = Command::new(BIN);
+    open.arg("open");
+    base(&mut open, &home);
+    open.env("CAREERBREW_NATIVE_REPO", &home.home)
+        .env("CAREERBREW_WEB_BIN", "/nonexistent")
+        .env("BROWSER", "/usr/bin/true")
+        .output()
+        .unwrap();
+    assert_eq!(mode(&token_file(&home)), 0o600);
+    assert_eq!(mode(&state), 0o600);
 }
