@@ -9,6 +9,7 @@ use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::path::Path;
 
 pub const KINDS: &[&str] = &[
     "interview",
@@ -28,6 +29,15 @@ const CODING_STEPS: &[&str] = &[
     "take-home",
 ];
 const PATH: &str = "goals.yaml";
+/// Stages of a job-switch week that send applications or follow them up.
+const APPLICATION_STAGES: &[&str] = &[
+    "warm-up",
+    "applications",
+    "top pick",
+    "stretch",
+    "interview loops",
+    "negotiation",
+];
 
 fn goal_error(message: impl Into<String>) -> crate::TutorError {
     err("GoalError", message)
@@ -613,6 +623,54 @@ fn minutes_of(goal: &Value) -> i64 {
         .unwrap_or(DEFAULT_MINUTES)
 }
 
+/// True before the first application week of the saved job-switch plan: the
+/// newest `out/reports/job-switch-<date>.json`, its weeks taken from the newest
+/// older file when it has none, as the Command center reads it. No plan, or no
+/// week of an application stage, is false.
+fn before_applications(root: &Path, on: NaiveDate) -> bool {
+    let Ok(entries) = std::fs::read_dir(root.join("out/reports")) else {
+        return false;
+    };
+    let mut files = entries
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name();
+            let label = name
+                .to_str()?
+                .strip_prefix("job-switch-")?
+                .strip_suffix(".json")?;
+            (label.len() == 10 && parse_date(label).is_some())
+                .then(|| (label.to_owned(), entry.path()))
+        })
+        .collect::<Vec<_>>();
+    files.sort();
+    for (age, (_, path)) in files.iter().rev().enumerate() {
+        let plan = careerbrew_tutor::read_json_abs(path, Value::Null)
+            .ok()
+            .filter(|plan| field(plan, "version").and_then(Value::as_i64) == Some(1));
+        let Some(plan) = plan else {
+            if age == 0 {
+                return false;
+            }
+            continue;
+        };
+        let weeks = list(field(&plan, "weeks"));
+        if weeks.is_empty() {
+            continue;
+        }
+        return weeks
+            .iter()
+            .filter(|week| {
+                let stage = careerbrew_tutor::casefold(&text(field(week, "stage")));
+                APPLICATION_STAGES.contains(&one_space(&stage).as_str())
+            })
+            .filter_map(|week| parse_date(&text(field(week, "date"))))
+            .min()
+            .is_some_and(|first| on < first);
+    }
+    false
+}
+
 /// `study_blocks`: today's study blocks for the upcoming goal.
 pub fn study_blocks(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Vec<Value>> {
     study_blocks_for(ctx, &list(field(&load(ctx)?, "queue")), on)
@@ -621,7 +679,8 @@ pub fn study_blocks(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Vec<Value>> {
 /// `study_blocks` for a queue that is not saved yet, so a caller can build
 /// the day plan before its first write.
 pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Result<Vec<Value>> {
-    let Some(goal) = pick_study_goal(queue, on.unwrap_or_else(|| today(&ctx.root)))? else {
+    let day = on.unwrap_or_else(|| today(&ctx.root));
+    let Some(goal) = pick_study_goal(queue, day)? else {
         return Ok(Vec::new());
     };
     let kind = text(field(&goal, "kind"));
@@ -639,7 +698,10 @@ pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Re
             json!({"id": "goal:review", "title": format!("Goal day: {}. Light review only, then rest.", text(field(&goal, "title"))), "minutes": minutes.min(30), "goal": true, "reason": "the goal is today"}),
         ]);
     }
-    let acts = careerbrew_tutor::strings(field(&f, "activities"));
+    let mut acts = careerbrew_tutor::strings(field(&f, "activities"));
+    if kind == "job-search" && before_applications(&ctx.root, day) {
+        acts.retain(|act| act != "applications"); // study first, as the plan says
+    }
     let share = |act: &str| if act == "exercise" { 2 } else { 1 };
     let total = acts.iter().map(|act| share(act)).sum::<i64>();
     let patterns = careerbrew_tutor::strings(field(&f, "patterns"));

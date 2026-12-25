@@ -24,6 +24,7 @@ KINDS = ("interview", "learn", "job-search", "promotion", "custom", "grow")
 JOB_HUNT_KINDS = ("interview", "job-search")  # job-hunt data: never saved on a corporate machine
 DEFAULT_MINUTES = 90
 CODING_STEPS = {"technical-phone-screen", "coding-onsite", "online-assessment", "pair-programming", "take-home"}
+APPLICATION_STAGES = {"warm-up", "applications", "top pick", "stretch", "interview loops", "negotiation"}  # job-switch weeks
 
 
 class GoalError(ValueError):
@@ -304,6 +305,15 @@ def _focus_by_kind(goal: dict[str, Any] | None) -> dict[str, Any]:
     return {"patterns": all_patterns, "card_topics": topics, "activities": ["exercise", "cards", "lesson"], "why": "your goal"}
 
 
+def _before_applications(day: date) -> bool:
+    """True before the first application week of the saved job-switch plan (goals.rs `before_applications`)."""
+    from .jobs import center
+
+    weeks = (center.switch(day) or {}).get("weeks", [])
+    starts = [date.fromisoformat(w["date"]) for w in weeks if w["stage"].casefold() in APPLICATION_STAGES]
+    return bool(starts) and day < min(starts)
+
+
 def study_blocks(today: date | None = None) -> list[dict[str, Any]]:
     """Today's study blocks for the upcoming goal, sized to its daily budget and the days left."""
     from . import machine
@@ -319,6 +329,8 @@ def study_blocks(today: date | None = None) -> list[dict[str, Any]]:
         return [{"id": "goal:review", "title": f"Goal day: {goal['title']}. Light review only, then rest.", "minutes": min(minutes, 30), "goal": True, "reason": "the goal is today"}]
     blocks: list[dict[str, Any]] = []
     acts = f["activities"]
+    if goal["kind"] == "job-search" and _before_applications(today or calendar.now().date()):
+        acts = [a for a in acts if a != "applications"]  # study first, as the plan says
     share = {a: 1 for a in acts}
     if "exercise" in share:
         share["exercise"] = 2

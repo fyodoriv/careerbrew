@@ -2,8 +2,8 @@
 //! requests and the warmer share them until that server stops.
 
 use crate::{
-    day_views, focus_views, jobs_views, json, plan_views, today_view, token, version, work_page,
-    work_rest, work_views,
+    day_views, focus_views, jobs_views, json, plan_views, reads, today_view, token, version, views,
+    work_page, work_rest, work_views,
 };
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
@@ -35,6 +35,10 @@ pub(crate) enum View {
     Plan(&'static str),
     /// One of `focus_views::BLOCKS`.
     Focus(&'static str),
+    Priority,
+    Agents,
+    Jobs,
+    Actions,
 }
 
 impl View {
@@ -46,6 +50,10 @@ impl View {
     const WEEK: &str = "/api/week";
     const TODAY: &str = "/api/today";
     const DASHBOARD: &str = "/api/focus";
+    const PRIORITY: &str = "/api/priority";
+    const AGENTS: &str = "/api/agents";
+    const JOBS: &str = "/api/jobs";
+    const ACTIONS: &str = "/api/actions";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
@@ -57,6 +65,10 @@ impl View {
             Self::WEEK => Some(Self::Week),
             Self::TODAY => Some(Self::Today),
             Self::DASHBOARD => Some(Self::Dashboard),
+            Self::PRIORITY => Some(Self::Priority),
+            Self::AGENTS => Some(Self::Agents),
+            Self::JOBS => Some(Self::Jobs),
+            Self::ACTIONS => Some(Self::Actions),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
                 if let Some(planned) = plan_views::BLOCKS.iter().find(|b| **b == block) {
@@ -76,10 +88,15 @@ impl View {
             | Self::Week
             | Self::Today
             | Self::Dashboard
-            | Self::Plan(_) => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
-            Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
-                now.date_naive().to_string()
-            }
+            | Self::Plan(_)
+            | Self::Priority
+            | Self::Agents => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
+            Self::Projects
+            | Self::Work
+            | Self::Search
+            | Self::Focus(_)
+            | Self::Jobs
+            | Self::Actions => now.date_naive().to_string(),
         }
     }
 
@@ -108,10 +125,38 @@ impl View {
                 Some(block.body)
             }
             Self::Focus(block) => focus_views::block(ctx, block),
+            Self::Priority => return encoded(work_views::get(ctx, Self::PRIORITY)?),
+            Self::Agents => views::agents_get(ctx),
+            Self::Jobs => return encoded(jobs_views::read(ctx, dist, Self::JOBS)?),
+            Self::Actions => reads::actions_get(),
         }?;
         Some(Ok(json::dumps(&data).into_bytes()))
     }
 }
+
+/// A view that may answer an API error, as the bytes the cache keeps.
+fn encoded(answer: reads::Answer) -> Option<BuildResult> {
+    Some(answer.map(|data| json::dumps(&data).into_bytes()))
+}
+
+/// Python's `WARM_WRITERS` and `WARM_READERS`: the work views a page opens
+/// first (issue #142). A writer's rebuild can write new results, which moves
+/// the version every other key holds, so the writers go first.
+pub(crate) const WARM_WRITERS: &[&str] = &[View::DAY_LOG, View::TODAY];
+pub(crate) const WARM_READERS: &[&str] = &[
+    View::ASKS,
+    "/api/week?days=7",
+    View::WORK,
+    "/api/focus/now",
+    "/api/focus/today",
+    "/api/focus/week",
+    "/api/focus/month",
+    "/api/focus/quarter",
+    "/api/focus/year",
+    "/api/focus/company",
+    "/api/focus/tomorrow",
+    "/api/focus/stale",
+];
 
 #[derive(Default)]
 pub(crate) struct ResponseCache {
@@ -128,6 +173,10 @@ pub(crate) struct ResponseCache {
     today_rebuild: Mutex<()>,
     shared: Mutex<Option<FocusBuild>>,
     focus_rebuild: Mutex<()>,
+    priority_rebuild: Mutex<()>,
+    agents_rebuild: Mutex<()>,
+    jobs_rebuild: Mutex<()>,
+    actions_rebuild: Mutex<()>,
 }
 
 /// Python's one `focus.Build` for a minute and data version: when its first
@@ -178,6 +227,10 @@ impl ResponseCache {
             View::Today => &self.today_rebuild,
             View::Dashboard | View::Plan(_) => &self.focus_rebuild,
             View::Focus(_) => &self.focus_rebuild,
+            View::Priority => &self.priority_rebuild,
+            View::Agents => &self.agents_rebuild,
+            View::Jobs => &self.jobs_rebuild,
+            View::Actions => &self.actions_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
         let version = version::cache_version(&ctx.root);
@@ -204,6 +257,51 @@ impl ResponseCache {
         if let Ok(mut warmed) = self.warmed.lock() {
             *warmed = Some(version);
         }
+    }
+
+    /// Builds each warm view for data that is new since `last`: how many it
+    /// rebuilt and how many failed. A view the front cannot answer is left to
+    /// its request. `None` when nothing was to do.
+    pub(crate) fn warm_views_if_changed(
+        &self,
+        ctx: &Context,
+        dist: &Path,
+        last: &mut Option<String>,
+    ) -> Option<(i64, i64)> {
+        let mut version = version::cache_version(&ctx.root);
+        if last.as_ref() == Some(&version) {
+            return None;
+        }
+        let (mut rebuilt, mut failed) = (0, 0);
+        let on = token::cache_seconds(ctx) != 0;
+        if on {
+            let mut build = |target: &str| {
+                let path = target.split('?').next().unwrap_or(target);
+                if let Some(view) = View::from_path(path) {
+                    match self.respond(ctx, view, dist, target) {
+                        Some(Ok((_, hit))) => rebuilt += i64::from(!hit),
+                        Some(Err(_)) => failed += 1,
+                        None => {}
+                    }
+                }
+            };
+            // Until the writers write nothing more.
+            for _ in 0..3 {
+                WARM_WRITERS.iter().for_each(|target| build(target));
+                let after = version::cache_version(&ctx.root);
+                let settled = after == version;
+                version = after;
+                if settled {
+                    break;
+                }
+            }
+            WARM_READERS.iter().for_each(|target| build(target));
+        }
+        *last = Some(version.clone());
+        if let Ok(mut warmed) = self.warmed.lock() {
+            *warmed = Some(version);
+        }
+        on.then_some((rebuilt, failed))
     }
 
     pub(crate) fn warmer_starts(&self) {

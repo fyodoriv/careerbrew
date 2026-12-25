@@ -80,6 +80,8 @@ pub struct Home {
     pub aliases: Vec<(String, &'static str)>,
     /// Extra environment for every side (`with_env`).
     pub env: Vec<(String, String)>,
+    /// Names of variables that are no input of a recorded case.
+    pub unrecorded: Vec<&'static str>,
 }
 
 /// Puts stub tools (`git`, `gh`) first on `PATH` for the Python, console and
@@ -505,6 +507,7 @@ fn prepare_with(
         fixture: serde_json::to_string(&(scenario.id, scenario.files, scenario.cli)).unwrap(),
         aliases: Vec::new(),
         env: Vec::new(),
+        unrecorded: Vec::new(),
         _dir: dir,
     };
     std::fs::create_dir_all(&home.home).unwrap();

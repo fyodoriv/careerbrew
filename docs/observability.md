@@ -215,7 +215,7 @@ A line holds the command, the caller (`terminal`, `pipe`, `web`, `watcher`) and 
 Nothing sends it anywhere, and `CAREERBREW_EVENTS=off` stops it.
 
 Run `target/release/careerbrew-native __handovers` for the last 7 days, most frequent first.
-The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (`web_server: native`).
+The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (a home without team settings).
 `scripts/doctor.sh` prints the summary line.
 
 The count does not include these calls:

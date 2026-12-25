@@ -10,7 +10,9 @@ pub const STRONG: usize = 2;
 
 /// `target()`: the `ladder` and `target_level` settings.
 pub fn target() -> Result<(String, String)> {
-    let settings = crate::settings()?;
+    let mut settings = crate::settings()?;
+    careerbrew_setup::team_settings::under_saved(&crate::root()?, &mut settings)
+        .map_err(|_| Error::value("cannot read the team settings"))?;
     let get = |key: &str, default: &str| match settings.get(key) {
         Some(value) => py_str(Some(value)),
         None => default.to_owned(),
