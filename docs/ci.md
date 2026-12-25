@@ -73,7 +73,7 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares); `native-cli` takes [`suites`](#run-only-some-suites) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -86,7 +86,44 @@ which `cargo fmt` cannot see. Fix a failure with
 it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train
 stays a draft. For one hosted answer about your branch, run one part, not the
-whole gate: `gh workflow run ci.yml --ref <branch> -f part=native-cli`.
+whole gate. For `native-cli`, name the suites you changed
+([below](#run-only-some-suites)):
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="$(scripts/native-suites.sh changed)"
+```
+
+### Run only some suites
+
+A whole `native-cli` part takes about 32 minutes. `suites` names test programs
+of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
+spaces:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a step_rust20"
+```
+
+- The replay without Python runs the named suites that have recorded answers.
+  It still fails on a recorded answer that no test of such a suite read.
+- The gate part runs only the named programs. It skips doc tests and library
+  tests. The YAML emitter comparison runs only with `pyyaml_emitter`.
+- A wrong name fails before setup and lists the near names.
+- An empty value or `all` runs the whole part. Every other part ignores `suites`.
+- A short run reports no `local-gate`. The whole gate still runs for a ready
+  pull request and for each train.
+
+`scripts/native-suites.sh changed [base]` prints the suites of the files that
+the branch changes since `origin/main`: a test file, its recorded answers, or
+a step module (`src/steps/<name>.rs` gives `step_<name>*`). It prints `all`
+for any other code, and `none` when no suite can see the change; start no run
+then. It guesses from file names, so a suite it leaves out can still fail in
+the whole gate.
+
+- **Hypothesis**: Most drafts change at most four suites, so a short run ends in under 12 minutes.
+- **Measurement**: `gh run list -R fyodoriv/careerbrew --event workflow_dispatch --workflow CI --limit 40 --json databaseId,startedAt,updatedAt`, and the wait of the first job of each train.
+- **Success**: The median short run takes 12 minutes or less in the first 20 runs, and at most 1 of 10 trains turns red in a suite that a short run of a member skipped.
+- **Pivot**: Split the part by package if the median is over 15 minutes after 10 runs, or 2 of 10 trains turn red for a skipped suite.
+- **Anchor**: [nextest filtersets](https://nexte.st/docs/filtersets/).
 
 **A draft cannot pass the required check.** GitHub counts a skipped required
 check as passed, so on a draft and on a one-part run the summary job is skipped

@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# The test programs of careerbrew-cli that a short `native-cli` run names (docs/ci.md, "Run only some suites").
+#   check SUITE...   fail with near names when a name is no suite
+#   replay SUITE...  print the named suites that replay recorded answers
+#   changed [BASE]   print the suites this branch changes since BASE (origin/main), `all` or `none`
+# Run from the repository root.
+set -euo pipefail
+export LC_ALL=C
+tests=crates/cbcli/tests
+steps=crates/cbcli/src/steps
+
+usage() { echo "usage: $0 check SUITE... | replay SUITE... | changed [BASE]" >&2; exit 2; }
+
+all_suites() {
+    local file
+    for file in "$tests"/*.rs; do
+        file=${file##*/}
+        echo "${file%.rs}"
+    done
+}
+
+# The five suites with the smallest edit distance, or holding the typed name.
+near() {
+    all_suites | awk -v want="$1" '
+        {
+            n = length(want); m = length($0)
+            for (j = 0; j <= m; j++) d[j] = j
+            for (i = 1; i <= n; i++) {
+                diag = d[0]; d[0] = i
+                for (j = 1; j <= m; j++) {
+                    cost = diag + (substr(want, i, 1) != substr($0, j, 1))
+                    diag = d[j]
+                    if (d[j] + 1 < cost) cost = d[j] + 1
+                    if (d[j - 1] + 1 < cost) cost = d[j - 1] + 1
+                    d[j] = cost
+                }
+            }
+            print (index($0, want) ? 0 : d[m]), $0
+        }' | sort -k1,1n -k2 | awk 'NR <= 5 { printf " %s", $2 }'
+}
+
+# Set `names` from the arguments, each of which may hold several names.
+names=()
+read_names() {
+    local text="$*" name bad=0
+    [[ $text != *$'\n'* ]] || { echo 'Use one line of suite names' >&2; exit 2; }
+    read -r -a names <<< "$text"
+    (( ${#names[@]} > 0 )) || { echo 'Name at least one suite' >&2; exit 2; }
+    for name in "${names[@]}"; do
+        if [[ ! $name =~ ^[a-zA-Z0-9_]+$ || ! -f $tests/$name.rs ]]; then
+            echo "No test program '$name' in $tests. Near names:$(near "$name")" >&2
+            bad=1
+        fi
+    done
+    (( bad == 0 )) || exit 2
+}
+
+# The suites one changed file belongs to, or `all` when it can reach more.
+suites_of() {
+    local path=$1 name file found=false
+    case "$path" in
+        "$tests"/*/*)
+            name=${path#"$tests"/common/oracle/}
+            if [[ $name != "$path" && $name != */* && $name == step_*.json ]]; then
+                name=${name%.json}
+                [[ ! -f $tests/$name.rs ]] || echo "$name"
+            else
+                echo all
+            fi
+            ;;
+        "$tests"/*.rs)
+            [[ ! -f $path ]] || { name=${path##*/}; echo "${name%.rs}"; }
+            ;;
+        "$steps"/*.rs)
+            # A step module belongs to the suites named after it. Its own unit
+            # tests are in the library, which no suite runs.
+            name=${path##*/}
+            name=${name%.rs}
+            if [[ $name != mod && -f $path ]] && ! grep -q '#\[cfg(test)\]' "$path"; then
+                for file in "$tests/step_$name.rs" "$tests/step_${name}"_*.rs; do
+                    [[ -f $file ]] || continue
+                    file=${file##*/}
+                    echo "${file%.rs}"
+                    found=true
+                done
+            fi
+            [[ $found == true ]] || echo all
+            ;;
+        # A CLI test reads these only when it names them.
+        *.md | docs/* | xtask/* | .github/*)
+            ! grep -rqF -- "$path" "$tests" || echo all
+            ;;
+        *) echo all ;;
+    esac
+}
+
+changed() {
+    local base=${1:-origin/main} paths path found
+    paths="$(git -c core.quotePath=false diff --name-only --no-renames "$base...HEAD" &&
+        git -c core.quotePath=false diff --name-only --no-renames HEAD &&
+        git -c core.quotePath=false ls-files --others --exclude-standard)" || exit 2
+    found="$(while IFS= read -r path; do
+        [[ -z $path ]] || suites_of "$path"
+    done <<< "$paths" | sort -u)"
+    if [[ -z $found ]]; then
+        echo none
+    elif grep -qx all <<< "$found"; then
+        echo all
+    else
+        paste -sd ' ' - <<< "$found"
+    fi
+}
+
+mode=${1:-}
+[[ $# == 0 ]] || shift
+case "$mode" in
+    check) read_names "$@" ;;
+    replay)
+        read_names "$@"
+        replayed=()
+        for name in "${names[@]}"; do
+            # The same rule as step_suites in scripts/step-oracle.sh.
+            if [[ $name == step_* ]] && grep -Eq '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$tests/$name.rs"; then
+                replayed+=("$name")
+            fi
+        done
+        echo "${replayed[*]-}"
+        ;;
+    changed)
+        (( $# <= 1 )) || usage
+        changed "$@"
+        ;;
+    *) usage ;;
+esac

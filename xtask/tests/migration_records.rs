@@ -365,7 +365,8 @@ fn only_manual_measurement_and_step_recording_can_upload() {
 
     let ci = fs::read_to_string(workflows.join("ci.yml")).unwrap();
     assert_eq!(ci.matches("upload-artifact").count(), 1);
-    assert_eq!(ci.matches("inputs.suites").count(), 1);
+    // The recorder, and twice in the one expression that makes a native-cli run short.
+    assert_eq!(ci.matches("inputs.suites").count(), 3);
     let docs = YamlLoader::load_from_str(&ci).unwrap();
     let job = &docs[0]["jobs"]["record-steps"];
     assert_eq!(
