@@ -53,7 +53,9 @@ export default defineConfig({
     timeout: 180_000,
     gracefulShutdown: { signal: "SIGINT", timeout: 3_000 },
   }, {
-    command: 'cd .. && cargo build --quiet --offline --locked -p careerbrew-xtask --bin live-health-fixture && exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C "${CARGO_TARGET_DIR:-target}/debug/live-health-fixture"',
+    // A story hands over a built helper (`browser_story`). A cargo build here waits for any other build in this
+    // checkout, and one of 3 minutes used up the limit below (#2003). Only a direct run builds the helper itself.
+    command: 'cd .. && helper="${CAREERBREW_LIVE_HEALTH_BIN:-}" && if [ -z "$helper" ]; then cargo build --quiet --offline --locked -p careerbrew-xtask --bin live-health-fixture && helper="${CARGO_TARGET_DIR:-target}/debug/live-health-fixture"; fi && exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C "$helper"',
     wait: { stdout: /careerbrew live health fixture: http:\/\/127\.0\.0\.1:(?<careerbrew_live_health_port>[0-9]+)\/ root=(?<careerbrew_live_health_root>[^\r\n]+)/ },
     reuseExistingServer: false,
     timeout: 180_000,
