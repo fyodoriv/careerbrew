@@ -15,6 +15,7 @@
 !/AGENTS.md
 !/CLAUDE.md
 !/CHANGELOG.md
+!/clippy.toml
 !/CONTRIBUTING.md
 !/INSTALL.md
 !/LICENSE
@@ -220,6 +221,11 @@ __pycache__/
 !/crates/vault/src/synthetic_transfer.rs
 !/crates/vault/src/write_mark.rs
 !/crates/vault/src/bin/
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/map_component.rs
+!/crates/vault/tests/saved_time.rs
+!/crates/vault/tests/saved_time.json
 !/crates/depvec/
 /crates/depvec/*
 !/crates/depvec/Cargo.toml
@@ -281,6 +287,7 @@ __pycache__/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/interrupt.rs
+!/crates/cbcli/src/linkedin_mcp.rs
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*
@@ -312,6 +319,8 @@ __pycache__/
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
+!/crates/cbcli/tests/rows_2075_teach_drills.rs
+!/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
@@ -339,6 +348,7 @@ __pycache__/
 !/crates/cbcli/tests/day_plan_phase.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
+!/crates/cbcli/tests/consent_covers_after.rs
 !/crates/cbcli/tests/argparse_parity.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
@@ -812,6 +822,4 @@ __pycache__/
 !/crates/cbcli/tests/port_home/mod.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
-!/crates/vault/tests/
-/crates/vault/tests/*
-!/crates/vault/tests/map_component.rs
+!/crates/cbcli/tests/bare_promise_due.rs

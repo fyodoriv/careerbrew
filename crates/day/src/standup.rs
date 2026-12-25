@@ -271,7 +271,7 @@ pub fn live_due(root: &Path, state: &Value, fresh: &[Value]) -> Option<Option<&'
         return Some(Some("match"));
     }
     let last = state["standup_at"].as_str().unwrap_or_default();
-    let previous = chrono::DateTime::parse_from_rfc3339(last).ok();
+    let previous = careerbrew_vault::clock::aware_at(last);
     if previous.is_none_or(|last| now - last > Duration::minutes(60)) {
         return Some(Some("stale"));
     }

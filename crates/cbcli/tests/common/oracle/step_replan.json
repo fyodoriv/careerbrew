@@ -1,0 +1,812 @@
+{
+  "cases": {
+    "changes_fetched_pages_match_python#0": {
+      "args": [
+        "changes",
+        "--fetch"
+      ],
+      "label": "a first fetch",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"research.page\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"research.page\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"research.page\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 473 fd672bfd167692c8",
+          "jobs/strategy.json 42 c94bf9ca36938c9a",
+          "research/pages/0ecdef474e7b42e21de3fee6.json 266 8519dcbdb451a74c",
+          "research/pages/2480b541dc5328d015f0983f.json 304 b8140ba2739972a3",
+          "research/pages/ff688581afff78ba1b6a9c71.json 303 f62fea4de0fbc27d"
+        ],
+        "stdout": "no changes since the last check (the first run only records a baseline)\n"
+      },
+      "served": true,
+      "start": "ba254c4daa29838edbd32ef18a615d3950ad568f912638d240e77c8984b4ec0c"
+    },
+    "changes_fetched_pages_match_python#1": {
+      "args": [
+        "changes",
+        "--fetch"
+      ],
+      "label": "a changed and a removed page",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"research.page\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"research.page\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 578 cce4260683a666b4",
+          "changes/snapshot.json 422 6a994f469dfa6d80",
+          "jobs/strategy.json 42 c94bf9ca36938c9a",
+          "prep/stale.json 101 06e03f7ef8932294",
+          "research/pages/2480b541dc5328d015f0983f.json 304 9236bbe55ccd5c28",
+          "research/pages/ff688581afff78ba1b6a9c71.json 303 f0a35f101ebc1fa0"
+        ],
+        "stdout": "changed: page careers-datadog-the-candidate-experience -> job strategy rebuilt; prep marked stale for Datadog; re-check sources\nremoved: page careers-datadog-careers -> job strategy rebuilt; prep marked stale for Datadog; re-check sources\nremoved: page retired-source -> job strategy rebuilt; prep marked stale for no company; re-check sources\n"
+      },
+      "served": true,
+      "start": "e16e062606c41e061cf830a12301446ca3c4632743a4f580eb26783fe2ec9ef1"
+    },
+    "changes_full_replan_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "full replan",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 441 c9e10f35feba465d",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "c2781266491faf5557bd5bf52cf25158566bef20d64677552ca0a40234d73153"
+    },
+    "changes_full_replan_matches_python#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "full replan",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 441 b90325284c4e8b13",
+          "goals.yaml 51 efe66d52213b9c64",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 451 200c61d006c5bd93",
+          "out/promo-generic-swe-senior.md 2154 6a85049c10f875c8",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "e26bdcc08bd9cb4b5ef6ba6cdfc4a0f71a289461342fc4c4fef2038541794a0e"
+    },
+    "changes_full_replan_matches_python#2": {
+      "args": [
+        "changes"
+      ],
+      "label": "full replan",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "goals.yaml 51 efe66d52213b9c64",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2154 6a85049c10f875c8"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "ad3e7a209f73459dd3ad7491978d94d73634c72dd86eef5bd147c0251f8bbb97"
+    },
+    "changes_full_replan_matches_python#3": {
+      "args": [
+        "changes"
+      ],
+      "label": "full replan",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 204 92c5b12a7b5c86cb",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 451 200c61d006c5bd93",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "057b5109bb3ad168d7f44bccc3b3e6a18e4c12eb40349cb6422a75e01aa080ea"
+    },
+    "changes_full_replan_sealed_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "sealed full replan",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.333;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 809",
+          "changes/snapshot.json 529",
+          "day/plan-2026-11-20.json 657",
+          "ladders/synthetic.yaml 381",
+          "metrics.jsonl 593",
+          "out/promo-synthetic-ladder-two.md 410 e1dc57f214dde54a",
+          "settings.yaml 145",
+          "work/evidence.jsonl 233",
+          "work/tasks.yaml 273"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "83dccee2b5746eeced500419f9b2659a1e316ecfe9b935d144c271a62a467e51"
+    },
+    "changes_plugin_pivot_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "an added plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 346 1839ecf7948461a5",
+          "changes/snapshot.json 354 b7dbfd6389806176",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "metrics.jsonl 244 3b10251be080c1fd",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "added: ladder acme-eng -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: plugin acme -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "c8bd2535389b07aae5280546f0cbc0b97fdfd3a5f6ee4c916034404aacf90cea"
+    },
+    "changes_plugin_pivot_matches_python#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "a removed plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 2;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 350 b20a41aca51071d5",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "metrics.jsonl 244 3b10251be080c1fd",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 14 f9c60baaa876147f"
+        ],
+        "stdout": "removed: ladder acme-eng -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: plugin acme -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "24b2dfc9f8ef0d304ffa105ee5e8b3aafc1937f317ae7ca84546fef1292d99a7"
+    },
+    "changes_plugin_pivot_matches_python#2": {
+      "args": [
+        "changes"
+      ],
+      "label": "a changed plugin folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 1;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 173 99c9d11e4248d13e",
+          "changes/snapshot.json 354 d3e8f701739f4b6d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "metrics.jsonl 122 90f697fba74433d2",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/note.txt 17 6986d150d0b375be",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "changed: plugin acme -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "15c05c41fb17b87258203f4d3332a1735a597dc7277f57f5530b21fc02390110"
+    },
+    "changes_plugin_pivot_matches_python#3": {
+      "args": [
+        "changes"
+      ],
+      "label": "a changed plugin with a team",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 1;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 173 99c9d11e4248d13e",
+          "changes/snapshot.json 354 886131e981f764a2",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "metrics.jsonl 115 e6fe6ed483cf50fc",
+          "out/promo-acme-eng-e5.md 712 14b4abbb70132784",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 577 848b4386c50b6139",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "plugins/acme/teams.yaml 45 7695f5a8cb16d74c",
+          "settings.yaml 21 a0754b9810f03dba"
+        ],
+        "stdout": "changed: plugin acme -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "a85e177172015a8a1f1453a8ab893527ccdff222d9ec2f05d6b5b20cd4eda8c9"
+    },
+    "changes_plugin_pivot_matches_python#4": {
+      "args": [
+        "changes"
+      ],
+      "label": "a team with work hours",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"changes.pivot\";items\": 1;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 159 759d79648de7707e",
+          "changes/snapshot.json 354 c127c37e1725cf88",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 577 848b4386c50b6139",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "plugins/acme/teams.yaml 46 58ea80edcfe32baa",
+          "settings.yaml 21 a0754b9810f03dba"
+        ],
+        "stdout": "changed: plugin acme -> ladder needs attention: level senior not in ['e4', 'e5']\n"
+      },
+      "served": true,
+      "start": "24a7c8573f4ee4056f1c716578501a56861eb67f53e2035cb2aab426ba49015b"
+    },
+    "changes_replan_after_work_promo_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "replan after work promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 536 1ce22f0acc3064de",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 372 eb08953c2bf7f1db",
+          "out/promo-generic-swe-senior.html 23 0f97b63f786e9ed4",
+          "out/promo-synthetic-ladder-two.html 25 915602dc0e6ab207",
+          "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+          "settings.yaml 43 484d5cb9d54d1cdf"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "85df14a1f3267c44cdc3a1f5d856035b9cc5b2cd87cb43f882418c17e58abb44"
+    },
+    "changes_replan_after_work_promo_matches_python#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "replan after work promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 536 1ce22f0acc3064de",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 372 eb08953c2bf7f1db",
+          "out/promo-generic-swe-senior.html 23 0f97b63f786e9ed4",
+          "out/promo-synthetic-ladder-two.html 25 915602dc0e6ab207",
+          "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+          "settings.yaml 43 484d5cb9d54d1cdf",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "f844d8a3b154f85ed37aff705a4f5d33b02403e11a69d15aff7776d642493ff7"
+    },
+    "changes_replan_in_a_used_home_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "the used home",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.007;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 1;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "approvals.json 357 42acb6cced895c9f",
+          "career/gains.jsonl 271 1e24276f797b3638",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 337",
+          "changes/snapshot.json 529",
+          "checkup.json 2 08f44b07b5901a25",
+          "day/.handoff-2026-12-02.json.lock 0 cbf29ce484222325",
+          "day/.handoff-2026-12-03.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-28.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-29.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-30.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-12-01.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-12-02.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+          "day/.work-history.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 75 d339d7c4a2b3f2b0",
+          "day/cursors.json 2 08f44b07b5901a25",
+          "day/handoff-2026-12-02.json 139 78561e682047ad6e",
+          "day/handoff-2026-12-03.json 138 6c4057cbcd56cfed",
+          "day/inbox.json 1792 b2a97607732eb157",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-12-02.md 316 9dfc421b01c3d691",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/loops.json 892 89ad202d8957ecbb",
+          "day/notifications.json 439 e6e683a1c4e51522",
+          "day/plan-2026-11-20.json 2281",
+          "day/plan-2026-12-02.json 204 c5aa23846bab164d",
+          "day/plan-2026-12-03.json 1635 b716c2a8f39c02a0",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "day/suggestions.jsonl 43 f59367d759d7b6d2",
+          "day/watch.json 16 854abbfd422d284d",
+          "day/web-token.json 96 4791e9f79027df95",
+          "day/web.json 30 dcd99b4083a91380",
+          "day/work-2026-12-02.json 451 4094cbd2a843249d",
+          "day/work-2026-12-03.json 380 537808e2c8a8abf1",
+          "day/work-history.json 126 cf5e28b01ad934c8",
+          "goals.yaml 198 1977440594b74944",
+          "growth/days.jsonl 64 1bab50f3571e6606",
+          "indie/.days.jsonl.lock 0 cbf29ce484222325",
+          "indie/.facts.jsonl.lock 0 cbf29ce484222325",
+          "indie/.income.jsonl.lock 0 cbf29ce484222325",
+          "indie/.measures.jsonl.lock 0 cbf29ce484222325",
+          "indie/bets.yaml 298 002c0e1f5b8b622d",
+          "indie/days.jsonl 116 d2df722077d9e8ba",
+          "indie/facts.jsonl 108 bc59777666d8166b",
+          "indie/goal.yaml 59 2d1d262653d6148b",
+          "indie/income.jsonl 94 3c5b39395326c1f2",
+          "indie/measures.jsonl 92 a64845d2de209d67",
+          "jobs/.applications.jsonl.lock 0 cbf29ce484222325",
+          "jobs/.search-hours.jsonl.lock 0 cbf29ce484222325",
+          "jobs/applications.jsonl 117 54be91ddc9d126b3",
+          "jobs/search-hours.jsonl 88 7e8765f2baf4be12",
+          "jobs/search.json 132 7196ce35614517b4",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "learn/alpha/concepts.yaml 212 2c5279791ff4fe52",
+          "learn/alpha/manifest.json 460 c0e98e8183c5b593",
+          "learn/alpha/notes/02-é/über.md 24 4f924a00279f5f97",
+          "learn/alpha/srs/decks/concepts.yaml 147 a246e41e7e6d6a11",
+          "learn/alpha/tours/intro.json 169 f0dd733c30dc9be9",
+          "library/notion/index.json 183 e0dbe36edf598113",
+          "library/notion/synthetic-a1b2c3d4.md 17 dc50e273c4bc8dce",
+          "machine.yaml 31 bc22c4a579a732d1",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.md 2172 bb8a44c5d160a302",
+          "out/reports/day-plan-20261203-100000.html 5317 790460a21b4124e5",
+          "out/reports/day-plan-20261203-100000.json 1489 92870b771a913540",
+          "out/reports/latest.html 5317 790460a21b4124e5",
+          "out/reports/latest.json 1489 92870b771a913540",
+          "prep/stories.yaml 124 2bd8721663080eb9",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 335 179170d018585383",
+          "teach/.steps.jsonl.lock 0 cbf29ce484222325",
+          "teach/drafts.json 51 54728d8c54acf3e9",
+          "teach/steps.jsonl 138 4648fcbafde363d8",
+          "tutor/.attempts.jsonl.lock 0 cbf29ce484222325",
+          "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "tutor/.mistakes.jsonl.lock 0 cbf29ce484222325",
+          "tutor/.readiness.jsonl.lock 0 cbf29ce484222325",
+          "tutor/attempts.jsonl 318 1c9d8c162192df27",
+          "tutor/card-reviews.jsonl 214 434c6ba1250642a3",
+          "tutor/card-state.json 734 81cb2d79b56b056e",
+          "tutor/cards.json 237 5393ac9ebba6e6d1",
+          "tutor/decks/mine.yaml 221 1463c28d97baefbc",
+          "tutor/decks/mistakes.yaml 199 be42e85fb907678c",
+          "tutor/decks/notion.yaml 112 f0dd2d16a349e201",
+          "tutor/mistakes.jsonl 154 0b3642ac432ff6fc",
+          "tutor/readiness.jsonl 56 42832a49b78d8983",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 171 e9989b1032039146",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 916 dad5567896fc7e4d",
+          "work/feed/feed-cycle.json 293 258ee2ffe43b0cf2",
+          "work/feed/originals.jsonl 501 31e889000d7a1af9",
+          "work/projects.yaml 2466 2837c560fec61587",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 418 1adf951a1ce1fa38",
+          "work/sessions.json 1492 4fa25cd1667725b4",
+          "work/sources.yaml 79 ac76441ab0db488c",
+          "work/tasks.yaml 484 0e92b1abcaae3d4d",
+          "work/team.yaml 26 211a34d03d8e3a6a"
+        ],
+        "stdout": "added: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "37ab90819425cc9b73d473cf571c2ca2fb0729767b8d526a6a878f4ac79aeb7b"
+    },
+    "changes_replan_in_an_init_home_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "an init home with a task",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 1;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 337",
+          "changes/snapshot.json 529",
+          "day/calendars.yaml 745",
+          "day/inbox.json 745",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 361",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381",
+          "work/tasks.yaml 401"
+        ],
+        "stdout": "added: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "cca0fe700e7c528c3f220cf1d173494bd12e22ecf44abdc1eaab6beeda2d2085"
+    },
+    "changes_replan_in_an_init_home_matches_python#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "a local calendar",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 1;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 337",
+          "changes/snapshot.json 529",
+          "day/calendars.yaml 45 6a6c65a65e9e91ea",
+          "day/plan-2026-11-20.json 529",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "added: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "766ec4b042e486a74fdb3ef060eb98fb77e5a0b35bccd063f6b79066de085c20"
+    },
+    "changes_replan_in_another_time_zone_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "replan in another time zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 536 7708853c078810cd",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 372 d44c1d4c2e2bdbc4",
+          "out/promo-synthetic-ladder-two.md 386 adc475c9f8b62655",
+          "settings.yaml 66 6d5f6c4b47ca3a4a"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "c22d246822a91fd84a7b6261820d63f0f540cd1a0b11a370614d52550d0a1ae6"
+    },
+    "changes_replan_with_a_model_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "replan with a model",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/plan-2026-11-20.json 441 c9e10f35feba465d",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2036 25f24e39533b7b86",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "864d1260c3637e237e029132cd29f99a731ad28ae2b9513243fefb37e5bc79e7"
+    },
+    "changes_replan_with_a_model_matches_python#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "replan with a model",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "command\": \"changes\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "864d1260c3637e237e029132cd29f99a731ad28ae2b9513243fefb37e5bc79e7"
+    },
+    "plugin/replan-plugin-added": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "844570229a4d19dfd3aac34574e844fb001387027299f85cc683f662329c4e24"
+    },
+    "plugin/replan-plugin-edited": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "8fa4f55062f879143f8a69f18d14777c439c2d8a5dff5103020d5b4858a746fd"
+    },
+    "plugin/replan-plugin-hours": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "8e4191e8d1d876f209ac5fc23fa591de54225bb0edec4ae05bfd8caabb5fb0ef"
+    },
+    "plugin/replan-plugin-removed": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "373f20b4d12d7bb7ced3d6f0cba969394287fd68be1199b1cfa37c6640230568"
+    },
+    "plugin/replan-plugin-team": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "4091eaa1a9fc0a58c7f4d0b64c454ee6b723bd64928520ab7307ce679f422053"
+    },
+    "plugin/replan-remote-route": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "b55563023c11bceb1c4b3d62aeed649532341ce919420ef986f28e5b0fe7e4ce"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

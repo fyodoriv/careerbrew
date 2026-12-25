@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Teach me's order: exercises, then cards and drills, and the hint gates.
 //! Also the shape of the shipped study material. Synthetic homes only (#1812).
 use careerbrew_teacher::seams::AI_PATTERNS;
@@ -220,6 +222,22 @@ fn a_drill_follows_the_exercise_is_scored_once_and_waits_for_room() {
         home.row("exercise", "pass", "x", spent_at, 1500);
         assert_eq!(home.next(now)["drill"]["id"], "ai-sd-evals-1", "{now}");
     }
+}
+
+/// #2152: Python makes no folder when it only reads.
+#[test]
+fn a_next_step_and_a_refusal_make_no_teach_folder() {
+    let home = Home::ai(600);
+    let step = home.next(MONDAY);
+    let id = step["id"].as_str().unwrap();
+    for args in [
+        ["teach", "complete", id],
+        ["teach", "complete", "lesson:none"],
+    ] {
+        let out = home.command(MONDAY, &args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+    }
+    assert!(!home.dir.path().join("teach").exists());
 }
 
 #[test]

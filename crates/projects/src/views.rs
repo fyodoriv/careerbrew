@@ -254,7 +254,7 @@ impl Reading {
         let checked = match &checked_at {
             Canon::Null => None,
             Canon::Str(t) if t.is_empty() => None,
-            Canon::Str(t) => Some(DateTime::parse_from_rfc3339(t).ok()?),
+            Canon::Str(t) => Some(careerbrew_vault::clock::aware_at(t)?),
             _ => return None,
         };
         let unreadable = !self.unreadable_reason(reference, kind)?.is_empty();

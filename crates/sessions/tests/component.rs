@@ -82,6 +82,11 @@ fn clear_save_readback_lock_covers_1000_interleavings() {
     let lock = drafts::locked("C1/busy.1", Duration::ZERO, &root.join("drafts")).unwrap();
     let busy = drafts::replace(&root, "C1/busy.1", "text", false, "").unwrap_err();
     assert_eq!(busy.class, "DraftBusy");
+    assert!(
+        busy.message.contains("uses: slack-draft:C1/busy.1"),
+        "{}",
+        busy.message
+    );
     drop(lock);
     assert_eq!(
         drafts::replace(&root, "C1/busy.1", "text", false, "").unwrap()["same"],
@@ -302,6 +307,39 @@ fn existing_resource_expiry_and_release() {
     assert_eq!(holder_session(&root, "browser:sso"), None);
     sessions::take(&root, "browser:sso", "sess-b", None).unwrap();
     assert!(sessions::release(&root, "browser:sso", "sess-b").unwrap());
+}
+
+/// #2095: the shared reader takes an `until` that is too short for a byte
+/// slice, or that a byte slice would cut inside a character. Each message
+/// shows it as Python's `until[11:16]` does.
+#[test]
+fn an_odd_but_valid_claim_end_is_shown_and_never_panics() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for (until, shown) in [("2026-12-31T23", "23"), ("2026-12-31\u{e9}23:00", "23:00")] {
+        let scratch = tempfile::tempdir().unwrap();
+        let (root, _restore) = sealed_home(scratch.path());
+        std::env::set_var("CAREERBREW_ENCRYPT", "off");
+        opened(&root);
+        sessions::take(&root, "slack-draft:C1/busy.1", "sess-a", None).unwrap();
+        let store = sessions::path(&root);
+        let mut state: Value = serde_json::from_slice(&std::fs::read(&store).unwrap()).unwrap();
+        state["claims"][0]["until"] = json!(until);
+        std::fs::write(&store, serde_json::to_vec(&state).unwrap()).unwrap();
+
+        let (code, out) = cli::work_claim(&root, "take", "slack-draft:C1/busy.1", "sess-b");
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains(&format!("until {shown}: skip it")), "{out}");
+        let (code, out) = cli::work_claim_list(&root, false);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains(&format!("until {shown}\n")), "{out}");
+        let error = drafts::replace(&root, "C1/busy.1", "text", false, "").unwrap_err();
+        assert_eq!(error.class, "DraftClaimed");
+        assert!(
+            error.message.contains(&format!("until {shown}: skip it")),
+            "{}",
+            error.message
+        );
+    }
 }
 
 const TARGET: &str = "C9/1700000002.000100";
@@ -536,5 +574,68 @@ fn live_sessions_with_handoffs_still_count_at_the_cap() {
     assert_eq!(
         sessions::open_session(&root, "sample-14", "session-14").unwrap()["id"],
         "session-14"
+    );
+}
+
+/// One saved draft for all writers. `save` is slow, so a writer without the
+/// lock clears the text that another writer is about to read back.
+struct SlowBackend {
+    root: PathBuf,
+    saved: std::sync::Mutex<Option<String>>,
+}
+
+impl drafts::Backend for SlowBackend {
+    fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn clear(&self, _target: &str) -> Result<()> {
+        *self.saved.lock().unwrap() = None;
+        Ok(())
+    }
+
+    fn save(&self, _target: &str, text: &str) -> Result<()> {
+        *self.saved.lock().unwrap() = Some(text.to_owned());
+        std::thread::sleep(Duration::from_millis(20));
+        Ok(())
+    }
+
+    fn read(&self, _target: &str) -> Result<Option<String>> {
+        Ok(self.saved.lock().unwrap().clone())
+    }
+}
+
+#[test]
+fn parallel_replaces_of_one_target_never_interleave() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let (root, _restore) = sealed_home(scratch.path());
+    let backend = SlowBackend {
+        root: root.join("slow"),
+        saved: std::sync::Mutex::new(None),
+    };
+    let write = |target: &str, text: &str, wait: Duration| {
+        drafts::replace_at(&root, target, text, &backend, wait, false, "")
+    };
+    std::thread::scope(|scope| {
+        let writers: Vec<_> = (0..8)
+            .map(|n| scope.spawn(move || write("C1/8.0", &format!("draft {n}"), drafts::LOCK_WAIT)))
+            .collect();
+        for writer in writers {
+            writer.join().unwrap().expect("each writer waits its turn");
+        }
+    });
+
+    // A held target makes a second writer wait, then refuses it. Another
+    // target stays free.
+    let _held = drafts::locked("C1/held.1", Duration::ZERO, &backend.root).unwrap();
+    let wait = Duration::from_millis(200);
+    let started = std::time::Instant::now();
+    let busy = write("C1/held.1", "second", wait).unwrap_err();
+    assert_eq!(busy.class, "DraftBusy");
+    assert!(started.elapsed() >= wait);
+    assert_eq!(
+        write("C1/free.1", "other", Duration::ZERO).unwrap()["same"],
+        true
     );
 }

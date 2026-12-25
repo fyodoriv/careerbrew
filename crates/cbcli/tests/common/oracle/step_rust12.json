@@ -781,6 +781,48 @@
       "served": true,
       "start": "772fa9883c6d64b10c4dc38ff952402631af3eeba0cd106ed508329be6e3e1a6"
     },
+    "learn_list_reads_a_good_deck_as_python_does#1": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "deck-good",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 56 1df5e5538658988b"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "served": true,
+      "start": "9114edec85c04f10a3011dd4205d141c065521dfdb97729978be529eb2692ca3"
+    },
+    "learn_list_reads_a_good_deck_as_python_does#3": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "deck-empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 0 cbf29ce484222325"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "served": true,
+      "start": "e2593c73a9e49e3305d9a4349ae4ecdc6b3b802ace0386a4a6e77ba94d247870"
+    },
     "learn_list_refuses_what_it_cannot_repeat#0": {
       "args": [
         "learn",
@@ -2255,6 +2297,33 @@
       },
       "start": "6cdd25cb85e4f1a1e034ed1b3bbd7cbe3090a378ea3d539ec94f9ab2f6f87b5e"
     },
+    "setup/learn_list_hands_over_a_deck_python_stops_on#0": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "ae891a1bf9d84cb09109a52d125e88d1bed4559d457b25edbaf27b36b383ceba"
+    },
     "setup/learn_list_matches_python#1": {
       "answer": {
         "files": {
@@ -2461,6 +2530,68 @@
         }
       },
       "start": "6310f6d8224f3f5de22832dbe6047ae7b828adc2d21c32c740f64c2c6c2fb85b"
+    },
+    "setup/learn_list_reads_a_good_deck_as_python_does#0": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          },
+          "learn/alpha/srs/decks/concepts.yaml": {
+            "sealed": false,
+            "text": "cards: [{id: one, topic: core, question: Q, answer: A}]\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "43b7ce7c401bf15ce0edbb8f0d53f3db7b47102a3edf01a24b97bdc37d5a2729"
+        }
+      },
+      "start": "f223c7cdb6ba0699be310b0a9980471713b3242972ad83420bf12fbcb8e15be4"
+    },
+    "setup/learn_list_reads_a_good_deck_as_python_does#2": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          },
+          "learn/alpha/srs/decks/concepts.yaml": {
+            "sealed": false,
+            "text": ""
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "9910f812ab3772d27a1fe11fc538ca0f691c13fed2bc7a01ed353c8832408fc8"
+        }
+      },
+      "start": "05c0d5224f41b759406ea4cf9fa1f254371fd1af3dfd25bafdae62f0bfd4f782"
     },
     "setup/learn_list_refuses_what_it_cannot_repeat#2": {
       "answer": {
@@ -4011,5 +4142,5 @@
       "start": "59d47751115a7c74a056f6192f141fe64c23e7506bc05b038075c51b5e0fc42c"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
+  "revision": "614c32cf6b710fb9f82a57d45dbce858ee287fd7"
 }

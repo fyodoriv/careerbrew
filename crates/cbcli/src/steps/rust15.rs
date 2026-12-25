@@ -1231,15 +1231,23 @@ pub(super) fn init_zone_ok(settings: &Value) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, None, &|rel| {
-        plugin_file(rel) || used_day_file(rel) || other_record(root, rel)
-    })
+    plan_home_with(root, dir, None, &|rel| shared_home_file(root, rel))
+}
+
+/// The files a home in daily use may hold beside the inputs of `plan.build`:
+/// none of them sends a planning command to Python.
+pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
+    plan_file_ok(rel)
+        || initial_list_ok(root, rel)
+        || plugin_file(rel)
+        || used_day_file(rel)
+        || other_record(root, rel)
 }
 
 /// What a home in daily use holds beside the work day (#1995). `plan.build`
 /// and the commands on it open none of these, except the goals and the job
 /// search settings (`mode.job_search_active`), which must still parse.
-fn other_record(root: &Path, rel: &str) -> bool {
+pub(super) fn other_record(root: &Path, rel: &str) -> bool {
     let folder = rel.split_once('/').map_or("", |(folder, _)| folder);
     match rel {
         "goals.yaml" => goals_ok(root),
@@ -1418,7 +1426,7 @@ fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
 
 // The dispatcher checks plugin steps and resources. Keep the separate
 // day start and day run callers on their own original input set.
-fn used_day_file(rel: &str) -> bool {
+pub(super) fn used_day_file(rel: &str) -> bool {
     rel == "work/update-success.json"
         || session_file_ok(rel)
         || start_file_ok(rel)
@@ -3720,7 +3728,7 @@ fn live_stamp(text: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     if !aware_stamp(&format!("{head}{tail}")) {
         return None;
     }
-    chrono::DateTime::parse_from_rfc3339(text).ok()
+    careerbrew_vault::clock::aware_at(text)
 }
 
 /// Python's `urlsplit(...).hostname` for an already split authority.

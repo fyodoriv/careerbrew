@@ -1573,15 +1573,10 @@ pub(super) fn project_network_read(
 }
 
 fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(value)
-        .or_else(|_| chrono::DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f%z"))
-        .ok()
-        .map(|time| time.to_utc())
-        .or_else(|| {
-            chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()
-                .map(|time| time.and_utc())
-        })
+    // A naive time is UTC.
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    let ahead = offset.map_or(0, |zone| zone.local_minus_utc());
+    Some(naive.and_utc() - chrono::Duration::seconds(ahead.into()))
 }
 
 fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
@@ -4927,7 +4922,10 @@ fn proven_item(row: &Canon) -> bool {
             Some(Canon::Str(at)) => {
                 let at = at.trim();
                 let year = at.len() >= 4 && at.bytes().take(4).all(|byte| byte.is_ascii_digit());
-                !year || careerbrew_vault::clock::parse(at).is_ok()
+                // Python cuts the day out of this text, so only a date
+                // written `YYYY-MM-DD` is proven here.
+                let dashed = at.get(4..5) == Some("-") && at.get(7..8) == Some("-");
+                !year || (dashed && careerbrew_vault::clock::parse(at).is_ok())
             }
             _ => true,
         }
@@ -5485,57 +5483,11 @@ fn text_or(value: Option<&Canon>, default: &str) -> Option<String> {
     }
 }
 
-/// `datetime.fromisoformat(text)` as UTC microseconds (a naive time is
-/// UTC), for `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SS[.ffffff][Z|+HH:MM]`;
-/// None for any other form.
+/// `datetime.fromisoformat(text)` as UTC microseconds (a naive time is UTC).
 fn iso_micros(text: &str) -> Option<i128> {
-    if !text.is_ascii() {
-        return None;
-    }
-    let num = |part: &str| -> Option<i64> {
-        if !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()) {
-            part.parse().ok()
-        } else {
-            None
-        }
-    };
-    let b = text.as_bytes();
-    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    let year = num(&text[..4])?;
-    if year < 1 {
-        return None;
-    }
-    let month = u32::try_from(num(&text[5..7])?).ok()?;
-    let day = u32::try_from(num(&text[8..10])?).ok()?;
-    let days = civil_days(year, month, day)?;
-    let mut micros = i128::from(days) * DAY_US;
-    if b.len() == 10 {
-        return Some(micros);
-    }
-    if b.len() < 19 || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
-        return None;
-    }
-    let (hour, minute, second) = (
-        num(&text[11..13])?,
-        num(&text[14..16])?,
-        num(&text[17..19])?,
-    );
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    micros += i128::from(hour * 3600 + minute * 60 + second) * 1_000_000;
-    let mut rest = &text[19..];
-    if let Some(frac) = rest.strip_prefix('.') {
-        let digits = frac.get(..6)?;
-        micros += i128::from(num(digits)?);
-        rest = &frac[6..];
-    }
-    match rest {
-        "" | "Z" => Some(micros),
-        zone => Some(micros - i128::from(offset_secs(zone)?) * 1_000_000),
-    }
+    let (naive, offset) = careerbrew_vault::clock::parse(text).ok()?;
+    let ahead = offset.map_or(0, |zone| zone.local_minus_utc());
+    Some(i128::from(naive.and_utc().timestamp_micros()) - i128::from(ahead) * 1_000_000)
 }
 
 /// `_when(i.get("decided_at") or i.get("created_at"))`: the earliest time
@@ -6594,7 +6546,7 @@ fn send_of(
     let blocked = telemetry_blocked(refusal, consent)?;
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
-        accept_consent(&store, &path, &log)?;
+        accept_consent(&store, &path)?;
         state = json_map(&store, &path)?;
     }
     let miss = |missing: bool| {
@@ -6693,6 +6645,14 @@ fn send_of(
     // Read under the lock: a send that just ended has moved the cursor.
     let state = json_map(&store, &path)?;
     let (items, end) = pending_events(&state, &log, &install)?;
+    let mut seen = careerbrew_web::consent::cursor(&state, "telemetry_consent_time");
+    let mut move_to = |offset: usize| -> Option<()> {
+        let time = "telemetry_consent_time";
+        let offset = offset as u64;
+        careerbrew_web::consent::move_cursor(&store, &ctx.root, &path, time, &seen, offset)?;
+        seen.1 = Some(Canon::Int(offset.into()));
+        Some(())
+    };
     keep_id()?;
     let why = gate()?;
     if !why.is_empty() {
@@ -6746,14 +6706,14 @@ fn send_of(
         // The cursor moves only after a 2xx answer.
         let last = (index + 1) * 500 >= items.len();
         let offset = if last { end } else { chunk[chunk.len() - 1].1 };
-        if save("offset", Canon::Int((offset as u64).into())).is_none() {
+        if move_to(offset).is_none() {
             return fail("OSError");
         }
     }
     let day = super::rust18::py_now(ctx)
         .map(|at| at.date_naive().to_string())
         .unwrap_or_else(|| chrono::Local::now().date_naive().to_string());
-    if (items.is_empty() && save("offset", Canon::Int((end as u64).into())).is_none())
+    if (items.is_empty() && move_to(end).is_none())
         || save("last_send_day", Canon::Str(day)).is_none()
     {
         return fail("OSError");
@@ -6827,7 +6787,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         && !get(&state, "telemetry_consent_time").is_some_and(truthy)
     {
         make_dirs(&ctx.root, &["logs"])?;
-        accept_consent(&store, &path, &ctx.root.join("logs/events.jsonl"))?;
+        accept_consent(&store, &path)?;
     }
     let state = json_map(&store, &path)?;
     let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
@@ -6905,7 +6865,7 @@ fn record_week(
     let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time") else {
         return None;
     };
-    let accepted = chrono::DateTime::parse_from_rfc3339(yes).ok()?;
+    let accepted = careerbrew_vault::clock::aware_at(yes)?;
     let monday = start
         .and_hms_opt(0, 0, 0)?
         .and_local_timezone(*clock.at.offset())
@@ -7033,7 +6993,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     }
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
-        accept_consent(&store, &path, &log)?;
+        accept_consent(&store, &path)?;
         state = json_map(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
@@ -7174,11 +7134,7 @@ pub(super) fn stamp_on_start(ctx: &Ctx) {
 fn stamp(ctx: &Ctx) -> Option<()> {
     let vault = vault_context()?;
     make_dirs(&ctx.root, &["logs"])?;
-    accept_consent(
-        &vault.store(),
-        &ctx.root.join("telemetry.json"),
-        &ctx.root.join("logs/events.jsonl"),
-    )
+    accept_consent(&vault.store(), &ctx.root.join("telemetry.json"))
 }
 
 /// `_ask_locked`: the question on stderr, at most once a day and three
@@ -7246,15 +7202,15 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
 
 fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
     let settings = editable_settings(&ctx.root, store)?;
-    edit_setting(
-        &ctx.root,
-        store,
-        &settings,
-        "telemetry_consent",
-        Some(Canon::Str(answer.into())),
-    )?;
-    emit(ctx, "config.set", &[("status", "ok")]);
-    Some(())
+    let value = Some(Canon::Str(answer.into()));
+    let after = || emit(ctx, "config.set", &[("status", "ok")]);
+    let open = answer == "yes";
+    match super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)? {
+        Ok(()) => Some(()),
+        // A no is saved, and nothing is sent without a yes.
+        Err(careerbrew_web::consent::Failed::After) if answer == "no" => Some(()),
+        Err(_) => None,
+    }
 }
 
 /// `set_consent("yes")`: the refusal of a destination, else the answer, the
@@ -7265,7 +7221,6 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
         return Some(());
     }
     save_consent(ctx, store, "yes")?;
-    accept_consent(store, path, &ctx.root.join("logs/events.jsonl"))?;
     let state = json_map(store, path)?;
     if !get(&state, "install_sent").is_some_and(truthy)
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
@@ -7277,21 +7232,15 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
     Some(())
 }
 
-/// The consent clock follows events.utc_now even when the planner is pinned.
-/// Read the latest state again so an unrelated update survives the patch.
-fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
-    let stamp = crate::events::stamp(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_secs(),
-    );
-    let offset = consent_offset(log)?;
-    let mut state = json_map(store, path)?;
-    put(&mut state, "telemetry_consent_time", Canon::Str(stamp));
-    put(&mut state, "offset", Canon::Int((offset as u64).into()));
-    store.write_json_if_changed(path, &Canon::Map(state)).ok()?;
-    Some(())
+/// A saved yes with no time gets it at this read.
+fn accept_consent(store: &Store, path: &Path) -> Option<()> {
+    careerbrew_web::consent::start(store, path.parent()?)
+}
+
+/// Whether a yes saved now may start its time: PostHog is permitted here.
+/// None hands an uncertain machine record to Python.
+pub(super) fn consent_open(ctx: &Ctx) -> Option<bool> {
+    Some(destination_refusal(ctx)?.is_none())
 }
 
 /// `telemetry._emit_install()`: the one install event, after a yes, then
@@ -7503,22 +7452,12 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
             format!("note: nothing is sent yet ({TELEMETRY_NO_KEY}); events are recorded locally until then\n")
         }
     };
-    edit_setting(
-        &ctx.root,
-        &store,
-        &settings,
-        "telemetry_consent",
-        Some(Canon::Str("yes".into())),
-    )?;
+    let yes = Some(Canon::Str("yes".into()));
     // The config.set event predates consent, so include it in the offset.
-    emit(ctx, "config.set", &[("status", "ok")]);
-    if accept && accept_consent(&store, &path, &log).is_none() {
-        return cli_error(
-            ctx,
-            "telemetry.on",
-            "oserror",
-            "could not record the consent time",
-        );
+    let after = || emit(ctx, "config.set", &[("status", "ok")]);
+    let saved = super::rust05::save_answer(&ctx.root, &store, Some(&settings), yes, true, after)?;
+    if let Err(failed) = saved {
+        return cli_error(ctx, "telemetry.on", "oserror", &failed.text()?);
     }
     if install_left && emit_install(ctx, &store, &path, "personal").is_none() {
         return cli_error(
