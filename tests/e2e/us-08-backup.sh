@@ -128,21 +128,14 @@ expect "$out" "error:" "refuse a parent step after a link"
 [ ! -e "$CAREERBREW_HOME/escaped" ] && [ ! -e "$SCRATCH/escaped" ] || fail "restore followed a parent step"
 # An old archive named by path ignores restic settings.
 mkdir "$SCRATCH/real-archive"
-archive="$("$ROOT/.venv/bin/python" - "$CAREERBREW_KEY_FILE" "$SCRATCH/real-archive" <<'PY'
-import hashlib, io, sys, tarfile
-from pathlib import Path
-from cryptography.fernet import Fernet
-packed = io.BytesIO()
-with tarfile.open(fileobj=packed, mode="w:gz") as tar:
-    info = tarfile.TarInfo("note.txt")
-    info.size = 4
-    tar.addfile(info, io.BytesIO(b"note"))
-raw = packed.getvalue()
-path = Path(sys.argv[2], f"careerbrew-20260101T000000-{hashlib.sha256(raw).hexdigest()[:12]}.cbk")
-path.write_bytes(Fernet(Path(sys.argv[1]).read_bytes().strip()).encrypt(raw))
-print(path)
-PY
-)"
+# An archive is a Fernet token of a tar.gz: a sealed vault file without its 5-byte header.
+mkdir "$SCRATCH/pack"
+printf note > "$SCRATCH/note.txt"
+tar -czf "$SCRATCH/pack/bundle.tar.gz" -C "$SCRATCH" note.txt
+digest="$(shasum -a 256 "$SCRATCH/pack/bundle.tar.gz" | cut -c1-12)"
+CAREERBREW_HOME="$SCRATCH/pack" cb data encrypt >/dev/null
+archive="$SCRATCH/real-archive/careerbrew-20260101T000000-$digest.cbk"
+tail -c +6 "$SCRATCH/pack/bundle.tar.gz" > "$archive"
 unrelated=(RESTIC_REPOSITORY=s3:bucket/folder RESTIC_REPOSITORY_FILE=absent RESTIC_PASSWORD=synthetic
   RESTIC_PASSWORD_COMMAND=false 'RESTIC_PASSWORD_FILE=~synthetic-user/password')
 out="$(env "${unrelated[@]}" HOME="$CAREERBREW_CLIENT_HOME" "$native" backup verify "$archive")"
