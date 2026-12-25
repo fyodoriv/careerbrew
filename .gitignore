@@ -453,6 +453,7 @@ __pycache__/
 !/xtask/src/bin/resource_fixture.rs
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
+!/xtask/src/bin/story-data.rs
 !/xtask/src/resources.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs

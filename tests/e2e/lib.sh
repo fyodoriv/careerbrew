@@ -34,8 +34,26 @@ export CAREERBREW_TEST_OWNER=1  # e2e scripts act as the owner (adds tasks, sets
 CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
-cb() {
+# cb runs the native program (#2246). Python starts only when the program hands a command over
+# (exit 64), when a story chooses a route (CAREERBREW_NATIVE, CAREERBREW_NATIVE_BIN, CAREERBREW_ROUTE_*),
+# or when there is no release build. Each such start is noted in $E2E_PYTHON_STARTS (scripts/e2e.sh).
+NATIVE="$ROOT/target/release/careerbrew-native"
+python_cb() {
+  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s %s\n' "$(basename "$0" .sh)" "${1:-start}" "${2:-}" >> "$E2E_PYTHON_STARTS"
   if [ -x "$ROOT/.venv/bin/careerbrew" ]; then HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"; else HOME="$CAREERBREW_CLIENT_HOME" uv run --quiet --project "$ROOT" careerbrew "$@"; fi
+}
+cb() {
+  if [ ! -x "$NATIVE" ] || [ -n "${CAREERBREW_NATIVE:-}${CAREERBREW_NATIVE_BIN:-}" ] || env | grep -q '^CAREERBREW_ROUTE_'; then
+    python_cb "$@"; return
+  fi
+  # These stream and hand over to Python by themselves, in the same process.
+  case "${1:-start}" in start|checkup|serve|ops) HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@"; return ;; esac
+  local errors status=0
+  errors="$(mktemp "$SCRATCH/cb-errors.XXXXXX")"
+  HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
+  if [ "$status" = 64 ]; then rm -f "$errors"; python_cb "$@"; return; fi
+  cat "$errors" >&2; rm -f "$errors"
+  return "$status"
 }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # A here-string, not `printf | grep -q`: with pipefail, grep -q exiting on an early
@@ -46,14 +64,15 @@ expect() { # expect <haystack> <needle> <message>
 refute() {
   if grep -qF -- "$2" <<<"$1"; then printf '%s\n' "$1" >&2; fail "$3 (found: $2)"; fi
 }
-# Data files are encrypted at rest: read them decrypted, the way careerbrew does.
-data_cat() { "$ROOT/.venv/bin/python" -c 'import sys; from pathlib import Path; from careerbrew import store; sys.stdout.write(store.read_text(Path(sys.argv[1])) or "")' "$CAREERBREW_HOME/$1"; }
-data_write() { "$ROOT/.venv/bin/python" -c 'import sys; from pathlib import Path; from careerbrew import store; store.write_text(Path(sys.argv[1]), sys.stdin.read())' "$CAREERBREW_HOME/$1"; }
-data_has() { # data_has <term>: true when any data file holds the term once decrypted (a leak check must not pass because of ciphertext)
-  "$ROOT/.venv/bin/python" -c 'import sys
-from careerbrew import store, vault
-sys.exit(0 if any(sys.argv[1] in (store.read_text(p) or "") for p in vault.files()) else 1)' "$1"
+# Data files are encrypted at rest: read them decrypted, the way careerbrew does (xtask/src/bin/story-data.rs).
+story_data() {
+  local bin
+  bin="$(xtask_tool story-data)" || return 2
+  "$bin" "$@"
 }
+data_cat() { story_data cat "$1"; }
+data_write() { story_data write "$1"; }
+data_has() { story_data has "$1"; } # true when any data file holds the term once decrypted (a leak check must not pass because of ciphertext)
 event_seen() { grep -q "\"event\": \"$1\"" "$CAREERBREW_HOME/logs/events.jsonl" || fail "event $1 not logged"; }
 # xtask_tool <bin>: build one careerbrew-xtask repository check (check-sources, check-stories) and print its path.
 # The checks read the folder they run in, so run the binary from the repo root or a scratch copy (rust-27b, #452).
@@ -73,7 +92,7 @@ xtask_tool() {
 # (task us75-list-count-cold-start). Fixed upstream in 1.62 (microsoft/playwright#41739); drop this line after an upgrade.
 browser_story() {
   export CAREERBREW_E2E_OUT="$ROOT/web/test-results/$(basename "$0" .sh)"
-  CAREERBREW_E2E_PORT="$("$ROOT/.venv/bin/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  CAREERBREW_E2E_PORT="$(story_data port)"
   export CAREERBREW_E2E_PORT PWTEST_CACHE_DIR="$SCRATCH/playwright-cache"
   # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).
   CAREERBREW_LIVE_HEALTH_BIN="$(xtask_tool live-health-fixture)"
@@ -115,11 +134,11 @@ fake_browser() {
   printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "%s"\nexit 0\n' "$FAKE_BROWSER_LOG" > "$SCRATCH/fake-browser"
   chmod +x "$SCRATCH/fake-browser"
   export BROWSER="$SCRATCH/fake-browser"
-  cb config set serve_port "$("$ROOT/.venv/bin/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" >/dev/null
+  cb config set serve_port "$(story_data port)" >/dev/null
 }
 web_stop() {
   local pid
-  pid="$(data_cat day/web.json 2>/dev/null | "$ROOT/.venv/bin/python" -c 'import json, sys; print(json.load(sys.stdin).get("pid", ""))' 2>/dev/null || true)"
+  pid="$(data_cat day/web.json 2>/dev/null | story_data field pid 2>/dev/null || true)"
   [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
   [ -n "$pid" ] && printf '{}' | data_write day/web.json  # a second call (the trap) must not kill a reused pid
   return 0
