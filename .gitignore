@@ -310,6 +310,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs

@@ -719,3 +719,4 @@ POST /api/session/open,"No browser can open from the web app, so the answer says
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
 jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
 work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::env_token,state,refuse,
+*,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,

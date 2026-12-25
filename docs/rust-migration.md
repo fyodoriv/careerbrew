@@ -12542,8 +12542,14 @@ machine.
   lost. Use `refuse` for rare inputs and states that can stop safely.
 - For each refusal, `input` holds one sentence that states the problem and
   tells the person what to do. `cargo xtask handover-ledger --refusals`
-  lists those sentences. They are migration notes. The current CLI and web
-  continue to follow their existing handover paths.
+  lists those sentences. A direct refusal prints them on standard error
+  as `refused:` lines before `native: unsupported <command>` (#2148),
+  under "possible causes; it may be none of these". A read request that no
+  Python can answer adds them to its error; a write adds none. The
+  hand-over paths and exit code 64 are unchanged.
+  `crates/web/src/refusal.rs` picks the sentences. A hand-over reason that
+  a `*` row names prints those rows alone. Otherwise every row of the
+  command prints, because a refusal does not yet say which one it met.
 - For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
   pass. Change its decision to `done` and replace its work package number
@@ -12553,7 +12559,9 @@ machine.
 - Run `git fetch origin main` then `cargo xtask handover-ledger` to count
   the remaining rows. It reports rows added since `origin/main`, including
   new ports. The check rejects an empty ledger, a missing baseline row
-  or a `done` row that becomes `port` again.
+  or a `done` row that becomes `port` again. It also rejects a `refuse`
+  row that names no CLI command. A `careerbrew-web` test rejects a row
+  that names no API route.
 
 The ledger starts with 225 rows. Of those, 162 are open ports, 62 are
 refusals and 1 is done.

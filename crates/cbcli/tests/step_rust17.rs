@@ -2037,7 +2037,13 @@ fn results_defer_dates_outside_python_years() {
         assert_eq!(seen.code, Some(64), "{zone} {at} {seen:?}");
         // The PTY joins stdout and stderr. The refusal prints only the
         // route diagnostic, never a title or partial result.
-        assert_eq!(seen.stdout, "native: unsupported day.results\n");
+        assert!(seen.stdout.ends_with("native: unsupported day.results\n"));
+        assert!(
+            seen.stdout
+                .lines()
+                .all(|line| line.starts_with("refused: ")
+                    || line == "native: unsupported day.results")
+        );
         assert!(seen.events.is_empty(), "{seen:?}");
     }
 }
