@@ -43,12 +43,14 @@ pub fn fill(h: &mut Home) {
     // The seeder takes piped owner input only in a marked test home.
     fs::write(live.join(".records.careerbrew-test-owner"), "").unwrap();
     let out = Command::new(repo.join(".venv/bin/python"))
-        .arg("-I")
+        .args(["-P", "-s"])
         .arg(repo.join("tests/e2e/web_seed.py"))
         .arg(repo.join("tests/fixtures"))
         .env_clear()
         .current_dir(&repo)
         .envs(h.env.iter().map(|(name, value)| (name, value)))
+        .env("PYTHONPATH", common::model_guard())
+        .env(common::MODEL_SERVERS, "")
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &h.home)
         .env("CAREERBREW_HOME", &h.data)
