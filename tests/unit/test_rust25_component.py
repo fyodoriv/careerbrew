@@ -171,35 +171,33 @@ def _built_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(server, "DIST", dist)
 
 
-def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from careerbrew import config, server
+def test_the_rust_server_is_the_default_and_the_only_choice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from careerbrew import config, paths, server
 
     _built_app(monkeypatch, tmp_path)
     default, check, _help = config.DEFAULTS["web_server"]
-    assert default == "python"
-    assert check("native") == "native"
+    assert default == "native"
     with pytest.raises(ValueError):
-        check("go")
-    monkeypatch.setattr(config, "get", lambda key: "python" if key == "web_server" else config.DEFAULTS[key][0])
+        check("python")
+    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
     command, extra = server.serve_command(8999)
     assert command[1:] == ["-m", "careerbrew", "serve", "--port", "8999"]
     assert extra == {}
-    monkeypatch.setattr(config, "get", lambda key: "native" if key == "web_server" else config.DEFAULTS[key][0])
-    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
-    with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
-        server.serve_command(8999)
+    fake = tmp_path / "careerbrew-native"
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(fake))
+    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "data"))
+    command, extra = server.serve_command(8999)
+    assert command == [str(fake), "serve", "--port", "8999"]
+    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data"), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(tmp_path / "missing"))
     with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
         server.serve_command(8999)
-    fake = tmp_path / "web-component"
-    fake.write_text("#!/bin/sh\nexit 0\n")
-    fake.chmod(0o755)
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(fake))
-    monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / "data"))
-    command, extra = server.serve_command(8999)
-    assert command[:4] == [str(fake), "serve", "--port", "8999"]
+    command, _extra = server.serve_command(8999)
     assert command[command.index("--python") + 1] == sys.executable
-    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data")}
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:
@@ -248,14 +246,14 @@ needs_lsof = pytest.mark.skipif(not shutil.which("lsof"), reason="needs lsof to 
 
 @needs_lsof
 @pytest.mark.parametrize("name", ["web-component", "my-front"])
-def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], name: str) -> None:
-    """Real processes, both directions, and a server whose kind was never saved (#1499)."""
-    from careerbrew import config, server, store
+def test_a_start_replaces_a_python_server_with_the_built_one(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], capsys: pytest.CaptureFixture[str], name: str) -> None:
+    """Real processes: an unbuilt checkout's Python server, then the built one, then a kind never saved (#1499, #1952)."""
+    from careerbrew import server, store
 
     _built_app(monkeypatch, tmp_path)
     front = tmp_path / name
     shutil.copy2(candidate, front)
-    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
     port = _oracle_module()._free_port()
     pids: list[int] = []
 
@@ -268,23 +266,30 @@ def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, ho
         assert (str(front) if kind == "native" else "-m careerbrew serve") in command, command
         pids.append(pid)
 
-    for kind in ("python", "native", "python"):
-        config.set_value("web_server", kind)
-        now_serves(kind)
-    store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
+    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
     now_serves("python")
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    now_serves("native")
+    assert "fix: unset CAREERBREW_WEB_BIN" in capsys.readouterr().err
+    store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
+    now_serves("native")
+    # With the build gone, a start keeps the Rust server that still answers.
+    monkeypatch.delenv("CAREERBREW_WEB_BIN")
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
+    assert int(_start(port, started)["pid"]) == pids[-1]
 
 
 @needs_lsof
 def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
-    from careerbrew import config, server
+    from careerbrew import server
 
     _built_app(monkeypatch, tmp_path)
     oracle = _oracle_module()
     port = oracle._free_port()
+    monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "unbuilt"))
     old = int(_start(port, started)["pid"])
     token = server.web_token()
-    config.set_value("web_server", "native")
     front = tmp_path / "web-component"
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
 
@@ -315,29 +320,6 @@ def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Pat
     old_still_serves()
 
 
-def test_a_team_plugin_keeps_one_python_server_over_two_starts(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
-    """The Rust CLI starts python under a team plugin; a start from Python must keep that server (#1499)."""
-    from careerbrew import config, plugins, server
-    from careerbrew.cli import main
-
-    plugin = tmp_path / "example-plugin"
-    plugin.mkdir()
-    (plugin / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n")
-    (plugin / "teams.yaml").write_text("team-a: {}\n")
-    assert main(["plugin", "add", str(plugin)]) == 0
-    _built_app(monkeypatch, tmp_path)
-    front = tmp_path / "web-component"
-    front.write_text("#!/bin/sh\nexit 1\n")
-    front.chmod(0o755)
-    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
-    config.set_value("web_server", "native")
-    assert server.wanted_kind() == "python"
-    port = _oracle_module()._free_port()
-    first = _start(port, started)
-    assert first["kind"] == "python"
-    assert _start(port, started)["pid"] == first["pid"]
-
-
 def test_a_start_stops_only_the_process_that_holds_the_answering_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A stale pid that now listens on the port over IPv6 is another program: the ping proves nothing about it."""
     from careerbrew import server, store
@@ -361,7 +343,7 @@ def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home:
 
     port = _oracle_module()._free_port()
     holders = [4242]
-    store.write_json(server.web_state_path(), {"pid": 4242, "port": port, "kind": "native"})
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": port})  # an older start saved no kind
     monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
     monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
     monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial

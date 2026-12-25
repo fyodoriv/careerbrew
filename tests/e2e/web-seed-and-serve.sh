@@ -25,7 +25,8 @@ mkdir -p "$HOME"
 export CAREERBREW_CLAUDE_CONFIG="$HOME/.claude.json" CAREERBREW_CODEX_CONFIG="$HOME/.codex/config.toml"
 export XDG_STATE_HOME="$HOME/.local/state"
 # Only the base knowledge set (5 sample companies): pictures do not depend on optional batch files.
-export CAREERBREW_EXTRA_KNOWLEDGE=0
+# `api-timing` turns this off: with the variable set, the Rust server hands the planner views to Python.
+[[ -n "${CAREERBREW_E2E_ALL_KNOWLEDGE:-}" ]] || export CAREERBREW_EXTRA_KNOWLEDGE=0
 export CAREERBREW_LLM=off CAREERBREW_NOTIFY=off CAREERBREW_NOW="${CAREERBREW_NOW:-2026-10-19T09:00}"
 export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAREERBREW_PAIR_KEY_FILE="${CAREERBREW_PAIR_KEY_FILE:-$CAREERBREW_HOME/../pair}" CAREERBREW_BACKUP_DIRS="${CAREERBREW_BACKUP_DIRS:-$CAREERBREW_HOME/../backups}"
 # Every seed step runs in one Python process (tests/e2e/web_seed.py): ~30 CLI processes took 14 s at load 5 and

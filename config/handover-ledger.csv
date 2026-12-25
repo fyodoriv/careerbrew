@@ -504,7 +504,7 @@ changes,"A fetch request with no saved strategy company that has a source page",
 day.watch;POST /api/watch/on,"A turn on a home where the owner has edited profile.yaml",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1939
 open,"A saved run page in a data folder whose path needs URL escaping",crates/cbcli/src/steps/rust28a.rs::open_report;crates/cbcli/src/steps/rust28a.rs::file_uri,normal,done,#1939
 notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939
-open;notify.open,"A running web server saved as native or with no kind, while web_server or a team plugin asks for Python's, the default",crates/cbcli/src/steps/rust28a.rs::cannot_start,normal,port,#1952
+open;notify.open,"A running web server saved as native or with no kind, while web_server or a team plugin asks for Python's, the default",crates/cbcli/src/steps/rust28a.rs::cannot_start,normal,done,#1980
 start,"The one-time telemetry question on a terminal, and a start after a saved no",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust24.rs::start_question,normal,done,#1939
 web.rotate-token,"The web_token_max_days setting is not a whole number, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,
 checklist,"A goal date in goals.yaml is not quoted text, so put the date in quotes and run the command again.",crates/cbcli/src/steps/rust24.rs::checklist,rare,refuse,

@@ -83,13 +83,7 @@ pub fn layers(
 /// `config.effective()` from the rows of the settings vectors, which know no
 /// plugin: a defaulted key takes the layer's value and source, and the saved
 /// team is not a row. `stored` is the `settings.yaml` map. None: refuse.
-/// `team` is `strategy::team_defaults_present`: the rule that picks the server.
-pub fn effective_rows(
-    vault: &Context,
-    stored: &Canon,
-    rows: Vec<Canon>,
-    team: bool,
-) -> Option<Vec<Canon>> {
+pub fn effective_rows(vault: &Context, stored: &Canon, rows: Vec<Canon>) -> Option<Vec<Canon>> {
     let defaults = layers(vault, field(stored, "selected_team"), false).ok()?;
     let mut out = Vec::with_capacity(rows.len());
     for mut row in rows {
@@ -112,29 +106,9 @@ pub fn effective_rows(
                 }
             }
         }
-        if key == "web_server" && team {
-            note_python_serves(&mut row);
-        }
         out.push(row);
     }
     Some(out)
-}
-
-/// Team settings keep Python serving, so a `native` value says so (#1499).
-fn note_python_serves(row: &mut Canon) {
-    if !matches!(field(row, "value"), Some(Canon::Str(value)) if value == "native") {
-        return;
-    }
-    let Canon::Map(items) = row else {
-        return;
-    };
-    for (name, item) in items {
-        if let (Canon::Str(name), Canon::Str(help)) = (name, item) {
-            if name == "help" {
-                help.push_str(" (python serves now: team settings are on)");
-            }
-        }
-    }
 }
 
 fn field<'a>(map: &'a Canon, key: &str) -> Option<&'a Canon> {
@@ -248,28 +222,4 @@ fn parse(key: &str, raw: &str) -> Result<Canon, LayerError> {
         .get("value")
         .and_then(|value| Canon::from_json(value).ok())
         .ok_or(LayerError::Unsupported)
-}
-
-#[cfg(test)]
-mod server_note_tests {
-    use super::*;
-
-    fn help_of(value: &str) -> Canon {
-        let text = |text: &str| Canon::Str(text.into());
-        let mut row = Canon::Map(vec![
-            (text("value"), text(value)),
-            (text("help"), text("h")),
-        ]);
-        note_python_serves(&mut row);
-        field(&row, "help").unwrap().clone()
-    }
-
-    #[test]
-    fn only_a_native_value_says_who_serves() {
-        assert_eq!(
-            help_of("native"),
-            Canon::Str("h (python serves now: team settings are on)".into())
-        );
-        assert_eq!(help_of("python"), Canon::Str("h".into()));
-    }
 }
