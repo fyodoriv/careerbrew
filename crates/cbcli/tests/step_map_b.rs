@@ -243,8 +243,8 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
     out
 }
 
-/// `day start` and `checkup` read this machine, and `day plan` and `day run`
-/// list its tools: keep only the fields that the flow is about.
+/// `day start` and `checkup` read this machine, and `day run` lists its
+/// tools: keep only the fields that the flow is about.
 fn shown(args: &[&str], stdout: &str, home: &Home) -> Value {
     if args.first() == Some(&"checkup") {
         let Ok(text) = fs::read(home.data.join("out/reports/latest.json")) else {
@@ -271,7 +271,7 @@ fn shown(args: &[&str], stdout: &str, home: &Home) -> Value {
     if args.starts_with(&["day", "start"]) || args.starts_with(&["plugin", "new"]) {
         return json!("");
     }
-    if args.starts_with(&["day", "plan", "--json"]) || args.starts_with(&["day", "run"]) {
+    if args.starts_with(&["day", "run"]) {
         let Ok(plan) = serde_json::from_str::<Value>(stdout) else {
             return json!("");
         };
@@ -953,7 +953,7 @@ fn work_day_questions() {
     let script = format!("config set work_checkouts ''\n{add} 'kept?'\n{row} running --handled pr:example/app#1\nday start\nday check\nday question list\n{add} another");
     same(ask("ask-writers", &[], &script));
 
-    let script = "config set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\nday question list\nday plan --json\nday run\nconfig set work_signin_probe true\nday question recheck --json\nconfig set work_signin_probe false\nday start\nconfig set work_signin_probe true\nday start\nday question list";
+    let script = "config set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\nday question list\nday run --json\nday run\nconfig set work_signin_probe true\nday question recheck --json\nconfig set work_signin_probe false\nday start\nconfig set work_signin_probe true\nday start\nday question list";
     let mut signin = ask("ask-signin", &[], script).pages();
     steps_plugin(
         &mut signin,
@@ -963,7 +963,7 @@ fn work_day_questions() {
     same(signin);
     let script = format!("@10-28T07:00\n{add} 'Ship {CANARY}?' --option ship --option hold --pick ship\n@10-28T09:00\nday run");
     same(ask("ask-page", &[], &script).pages().deny(CANARY));
-    same(ask("ask-contract", &[], "day plan --json"));
+    same(ask("ask-contract", &[], "day run --json"));
     let skill = fs::read_to_string(repo().join("skills/careerbrew-work-day/SKILL.md")).unwrap();
     for text in [
         "never asks the user itself",
@@ -975,7 +975,7 @@ fn work_day_questions() {
     let decide = "--recheck https://example.com/decision";
     let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close q-$ID\n{row} running\nday question list\n{add} 'same?' {decide}\nday question close q-$ID\n{add} 'same?' {decide}\nday question list\n!business\nday question list");
     same(ask("ask-answered", &[], &script));
-    let script = format!("@10-27T17:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?'\n@10-28T09:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?'\nday question list\nconfig set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\n@10-29T09:00\nday start\nday plan --json");
+    let script = format!("@10-27T17:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?'\n@10-28T09:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?'\nday question list\nconfig set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\n@10-29T09:00\nday start\nday run --json");
     let mut carried = ask("ask-carried-again", &[], &script);
     steps_plugin(
         &mut carried,
@@ -1364,22 +1364,38 @@ fn weekly_numbers() {
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     use careerbrew_web::{actions_run, http::Request, server};
-    let dir = made_up_home();
-    let data = dir.path().join("data");
+    let home = oracle::prepare_setup(&Setup {
+        id: "map-b",
+        cli: &[],
+        files: &[],
+    });
+    let data = home.data.clone();
+    let root = data.parent().unwrap().to_owned();
+    fs::create_dir_all(data.join("work")).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
     for (name, text) in standup_files() {
-        if let Some(name) = name.strip_prefix("$R/") {
-            fs::write(dir.path().join(name), text).unwrap();
-        } else {
-            fs::create_dir_all(data.join("work")).unwrap();
-            fs::write(data.join(name), text).unwrap();
+        match name.strip_prefix("$R/") {
+            Some(name) => fs::write(root.join(name), text).unwrap(),
+            None => fs::write(data.join(name), text).unwrap(),
         }
     }
     let failed = json!({"Order export": check("fail", &[good()], "PROJECTOKAPI reverted")});
-    fs::write(dir.path().join("proof.json"), failed.to_string()).unwrap();
+    fs::write(root.join("proof.json"), failed.to_string()).unwrap();
+    let cli = |args: &[&str]| {
+        let mut cmd = Command::new(BIN);
+        cmd.args(args);
+        base(&mut cmd, &home);
+        cmd.env("CAREERBREW_NOW", STANDUP).env("TZ", "Etc/GMT+4");
+        let got = cmd.output().unwrap();
+        assert!(got.status.success(), "{args:?}: {got:?}");
+    };
+    for (flag, file) in [("--rows", "rows.json"), ("--proof", "proof.json")] {
+        cli(&["work", "standup", flag, root.join(file).to_str().unwrap()]);
+    }
     for (key, value) in [
-        ("HOME", dir.path().join("home")),
+        ("HOME", home.home.clone()),
         ("CAREERBREW_HOME", data.clone()),
-        ("CAREERBREW_KEY_FILE", dir.path().join("home/backup.key")),
+        ("CAREERBREW_KEY_FILE", PathBuf::from(&home.key)),
         ("CAREERBREW_NATIVE_BIN", PathBuf::from(BIN)),
         ("CAREERBREW_NATIVE_REPO", repo()),
     ] {
@@ -1388,22 +1404,6 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     std::env::set_var("CAREERBREW_NOW", STANDUP);
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("TZ", "Etc/GMT+4");
-    for (flag, file) in [("--rows", "rows.json"), ("--proof", "proof.json")] {
-        let path = dir.path().join(file);
-        let got = Command::new(BIN)
-            .args(["work", "standup", flag, path.to_str().unwrap()])
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", dir.path().join("home"))
-            .env("CAREERBREW_HOME", &data)
-            .env("CAREERBREW_KEY_FILE", dir.path().join("home/backup.key"))
-            .env("CAREERBREW_NATIVE_REPO", repo())
-            .env("CAREERBREW_NOW", STANDUP)
-            .env("TZ", "Etc/GMT+4")
-            .output()
-            .unwrap();
-        assert!(got.status.success(), "{flag}: {got:?}");
-    }
     let state = server::State::new(
         careerbrew_vault::transfer::Context::from_env().unwrap(),
         8765,
@@ -1434,8 +1434,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         let answer = actions_run::post(&format!("/api/actions/{id}"), &body);
         careerbrew_web::json::dumps(&answer.expect("run here").expect("an answer"))
     };
-    let add = ["work", "project", "add", "sample"];
-    assert!(Command::new(BIN).args(add).status().unwrap().success());
+    cli(&["work", "project", "add", "sample"]);
     fs::write(data.join("work/connectors.yaml"), CONNECTORS).unwrap();
     let shown = act(
         "data.show",
@@ -1479,8 +1478,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
 #[test]
 fn a_project_session_is_told_to_read_the_rules() {
     let dir = made_up_home();
-    assert_eq!(native(dir.path(), &["init"]).0, Some(0));
-    let (code, plan) = native(dir.path(), &["day", "plan", "--json"]);
+    let (code, plan) = native(dir.path(), &["day", "run", "--json"]);
     assert_eq!(code, Some(0));
     for text in [
         "At the start of each project-session pass",
