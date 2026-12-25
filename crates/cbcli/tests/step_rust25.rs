@@ -2369,6 +2369,72 @@ fn changes_ladder_replan_refuses_before_writing() {
     }
 }
 
+// ---------- changes: fetched source pages ----------
+
+const PIPELINE: (&str, &str) = (
+    "jobs/strategy.json",
+    r#"{"tiers": {"a": [{"company": "Datadog"}]}}"#,
+);
+const DATADOG_PAGES: [&str; 3] = [
+    "careers.datadoghq.com/candidate-experience.html",
+    "careers.datadoghq.com/root.html",
+    "interviewing.io/datadog-interview-questions.html",
+];
+
+/// The recorded answer of each source page, outside the data root.
+fn record_pages(folder: &std::path::Path, marker: &str) {
+    for name in DATADOG_PAGES {
+        let path = folder.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let body = format!("<h1>Loop &eacute; {marker}</h1>\x1c<p>&lt;b&gt;{name}&lt;/b&gt;</p>");
+        std::fs::write(path, body).unwrap();
+    }
+}
+
+/// `--fetch` downloads, hashes and saves each source page of the pipeline:
+/// a first run, an unchanged one, then a changed and a removed page.
+#[test]
+fn changes_fetched_pages_match_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-fetch-pages",
+        cli: &[],
+        files: &[PLAIN, PIPELINE],
+    });
+    let folder = home._dir.path().join("pages");
+    record_pages(&folder, "one");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        folder.to_str().unwrap(),
+    );
+    let args: &[&str] = &["changes", "--fetch"];
+    assert_same(&home, args, true, "a first fetch");
+
+    // A saved hash that differs, a page that is gone and one no company cites.
+    let mut later = prepare_setup(&Setup {
+        id: "changes-fetch-pivot",
+        cli: BASELINE,
+        files: &[PLAIN, PIPELINE],
+    });
+    edit_snapshot(&later, |snapshot| {
+        snapshot["pages"] = serde_json::json!({
+            "careers-datadog-careers": "0000000000000000",
+            "careers-datadog-the-candidate-experience": "0000000000000000",
+            "retired-source": "0000000000000000",
+        });
+    });
+    let folder = later._dir.path().join("pages");
+    record_pages(&folder, "two");
+    std::fs::remove_file(folder.join(DATADOG_PAGES[1])).unwrap();
+    common::with_env(
+        &mut later,
+        "CAREERBREW_HTTP_FIXTURES",
+        folder.to_str().unwrap(),
+    );
+    assert_same(&later, args, true, "a changed and a removed page");
+}
+
 // ---------- changes: a plugin change ----------
 
 const ACME_ADD: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];

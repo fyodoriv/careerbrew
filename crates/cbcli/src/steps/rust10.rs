@@ -2050,7 +2050,7 @@ pub(crate) mod work {
 ///   writes nothing.
 ///
 /// Every other input goes to Python, before any write.
-mod hunt {
+pub(crate) mod hunt {
     use super::super::Ctx;
     use super::work::{emit, get, quote, read_map_yaml, vault};
     use crate::args::Parsed;
@@ -2178,24 +2178,77 @@ mod hunt {
                 "the page could not be fetched; check the address and your network connection",
             ));
         };
-        let text: String = visible_text(&String::from_utf8_lossy(&bytes))?
+        let vault = vault()?;
+        let store = vault.store();
+        let page = read_page(ctx, &store, url, &bytes, None)?;
+        save_page(ctx, &store, &page)?;
+        let said = if page.changed {
+            "CHANGED since last fetch"
+        } else {
+            "unchanged or first fetch"
+        };
+        Some(Some(Outcome {
+            stdout: format!(
+                "fetched {} chars at {}; {said}; sha256 {}\n",
+                page.chars,
+                page.at,
+                page.sha.get(..12)?
+            ),
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        }))
+    }
+
+    /// What `research.page` saves for one downloaded page.
+    pub(crate) struct Page {
+        url: String,
+        path: std::path::PathBuf,
+        record: Canon,
+        pub(crate) sha: String,
+        changed: bool,
+        at: String,
+        chars: usize,
+    }
+
+    impl Page {
+        pub(crate) fn is(&self, url: &str) -> bool {
+            self.url == url
+        }
+
+        pub(crate) fn path(&self) -> &std::path::Path {
+            &self.path
+        }
+    }
+
+    /// The record of a downloaded page, not yet written. `earlier` is the same
+    /// address read before in this run. None for a saved record that cannot
+    /// be read.
+    pub(crate) fn read_page(
+        ctx: &Ctx,
+        store: &careerbrew_vault::store::Store<'_>,
+        url: &str,
+        bytes: &[u8],
+        earlier: Option<&Page>,
+    ) -> Option<Page> {
+        let text: String = visible_text(&String::from_utf8_lossy(bytes))?
             .chars()
             .take(20_000)
             .collect();
         let sha = careerbrew_day::sha256_hex(&text);
-        let vault = vault()?;
-        let store = vault.store();
         let folder = ctx.root.join("research").join("pages");
-        std::fs::create_dir_all(&folder).ok()?;
         let name = careerbrew_day::sha256_hex(url);
         let path = folder.join(format!("{}.json", name.get(..24)?));
-        let changed = match store.read_json(&path, Canon::Map(Vec::new()), true).ok()? {
-            Canon::Null => false,
-            Canon::Map(prev) if prev.is_empty() => false,
-            Canon::Map(prev) => {
-                !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha)
-            }
-            _ => return None,
+        let changed = match earlier {
+            Some(page) => page.sha != sha,
+            None => match store.read_json(&path, Canon::Map(Vec::new()), true).ok()? {
+                Canon::Null => false,
+                Canon::Map(prev) if prev.is_empty() => false,
+                Canon::Map(prev) => {
+                    !matches!(get(&prev, "sha256"), Some(Canon::Str(old)) if *old == sha)
+                }
+                _ => return None,
+            },
         };
         let at = careerbrew_feed::now_utc()
             .format("%Y-%m-%dT%H:%M:%S+00:00")
@@ -2210,30 +2263,35 @@ mod hunt {
             field("text", Canon::Str(text)),
             field("changed", Canon::Bool(changed)),
         ]);
-        store.write_json(&path, &record).ok()?;
+        Some(Page {
+            url: url.to_owned(),
+            path,
+            record,
+            sha,
+            changed,
+            at,
+            chars,
+        })
+    }
+
+    /// Writes one page record and its `research.page` row.
+    pub(crate) fn save_page(
+        ctx: &Ctx,
+        store: &careerbrew_vault::store::Store<'_>,
+        page: &Page,
+    ) -> Option<()> {
+        std::fs::create_dir_all(page.path.parent()?).ok()?;
+        store.write_json(&page.path, &page.record).ok()?;
         emit(
             ctx,
             "research.page",
-            &[("status", quote(if changed { "changed" } else { "ok" }))],
+            &[("status", quote(if page.changed { "changed" } else { "ok" }))],
         );
-        let said = if changed {
-            "CHANGED since last fetch"
-        } else {
-            "unchanged or first fetch"
-        };
-        Some(Some(Outcome {
-            stdout: format!(
-                "fetched {chars} chars at {at}; {said}; sha256 {}\n",
-                sha.get(..12)?
-            ),
-            stderr: String::new(),
-            code: 0,
-            emit_event: true,
-        }))
+        Some(())
     }
 
     /// `connectors.http_get`'s `User-Agent`.
-    const AGENT: &str = "careerbrew/0.2 (personal job search)";
+    pub(crate) const AGENT: &str = "careerbrew/0.2 (personal job search)";
 
     // ---- mail scan ----
 
