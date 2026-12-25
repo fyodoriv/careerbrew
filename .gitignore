@@ -553,6 +553,7 @@ __pycache__/
 !/xtask/tests/install_checks.rs
 !/xtask/tests/terminal_install.rs
 !/xtask/tests/native_dispatch.rs
+!/xtask/tests/native_suites.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
 !/xtask/tests/fixtures/component-pytest.sh

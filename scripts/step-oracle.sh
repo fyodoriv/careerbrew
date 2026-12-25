@@ -137,9 +137,8 @@ case "$mode" in
             echo 'CI replay requires --trace' >&2
             exit 2
         fi
-        [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; }
         ;;
-    *) echo "usage: $0 hosted | record [suite ...] | replay [--trace]" >&2; exit 2 ;;
+    *) echo "usage: $0 hosted | record [suite ...] | replay [--trace] [suite ...]" >&2; exit 2 ;;
 esac
 
 step_suites "$tests" > "$scratch/names" || { echo "cannot list recorded step tests" >&2; exit 1; }
