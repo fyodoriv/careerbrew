@@ -755,6 +755,25 @@ mod dispatch_contract {
     }
 
     #[test]
+    fn the_privacy_scan_action_takes_two_drafts() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let action = registry["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "privacy.scan")
+            .unwrap();
+        let values = json!({"files": ["draft.title", "draft.md"]});
+        let argv = argv_for(action, "privacy.scan", values.as_object().unwrap())
+            .unwrap_or_else(|_| panic!("two files are refused"));
+        assert_eq!(
+            argv.shown,
+            ["privacy", "scan", "--file=draft.title", "--file=draft.md"]
+        );
+        assert!(argv.positional.is_empty());
+    }
+
+    #[test]
     fn request_fields_are_checked_before_an_action_runs() {
         let refusals = [
             ("config.set", json!({}), "key is required for config.set"),
