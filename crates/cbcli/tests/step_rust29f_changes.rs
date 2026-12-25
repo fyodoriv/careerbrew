@@ -341,29 +341,35 @@ fn a_replan_change_is_served_like_python() {
     }
 }
 
-/// A home whose only model route gives a reply with no choice. An HTTP error
-/// would count as no model, which writes the fixed summary.
-fn failing_model(id: &'static str) -> Home {
+fn ladder_changed(snapshot: &mut serde_json::Value) {
+    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+}
+
+/// The local route of `config/models.yaml`. `start` serves only the checkout
+/// it was built from, so the fake model listens where that file points.
+const LOCAL_MODEL: &str = "localhost:11434";
+
+/// A home that may reach the local route.
+fn local_model_home(id: &'static str) -> Home {
     let mut h = started(Setup {
         id,
         cli: &[ARGS],
         files: &[PLAIN],
     });
-    let (port, _) = model::fake_reply(serde_json::json!({"choices": []}));
-    model::model_repo(&mut h, port, true);
+    with_env(&mut h, MODEL_SERVERS, LOCAL_MODEL);
+    with_env(&mut h, "NO_PROXY", "*");
     h
 }
 
-fn ladder_changed(snapshot: &mut serde_json::Value) {
-    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
-}
-
-/// A model that fails marks the source and adds no result row: the start
-/// counts 0 and keeps the saved log.
+/// A model reply with no choice marks the source and adds no result row: the
+/// start counts 0 and keeps the saved log, and so does the watcher's turn of
+/// a home with tasks. One test, because the route has one port.
 #[test]
 fn a_failed_replan_counts_nothing_like_python() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:11434").unwrap();
+    let (_, asked) = model::serve(listener, "200 OK", serde_json::json!({"choices": []}));
     strict(NOW);
-    let h = failing_model("rust29f-model-fails");
+    let h = local_model_home("rust29f-model-fails");
     edit_snapshot(&h, ladder_changed);
     age_cursors(&h);
     let want = run(&h, ARGS, &Side::Native, false);
@@ -377,13 +383,8 @@ fn a_failed_replan_counts_nothing_like_python() {
         "a failed re-plan adds no result"
     );
     same(&h, ARGS, false, "rust29f-model-fails");
-}
 
-/// The same in the watcher's turn of a home with tasks.
-#[test]
-fn a_work_turn_with_a_failed_replan_is_like_python() {
-    strict(NOW);
-    let h = failing_model("rust29f-work-model-fails");
+    let h = local_model_home("rust29f-work-model-fails");
     std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
     edit_state(&h, |state| {
         state.insert("state".into(), "on".into());
@@ -397,24 +398,21 @@ fn a_work_turn_with_a_failed_replan_is_like_python() {
         turn.events
     );
     same_turn(&h, "rust29f-work-model-fails");
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
 }
 
-/// A re-plan the refresh cannot serve: an estimate ratio would calibrate the
-/// empty plan. The start hands over before any write.
+/// A re-plan the refresh cannot serve: a folder where the promotion document
+/// goes. The start hands over before any write.
 #[test]
-fn a_replan_beside_an_estimate_ratio_goes_to_python() {
+fn a_replan_beside_a_folder_at_its_document_goes_to_python() {
     strict(NOW);
     let mut h = started(Setup {
-        id: "rust29f-ratio",
+        id: "rust29f-blocked",
         cli: &[ARGS],
         files: &[PLAIN],
     });
     with_env(&mut h, "CAREERBREW_LLM", "off");
-    std::fs::write(
-        h.data.join("metrics.jsonl"),
-        "{\"metric\": \"estimate_ratio\", \"value\": 1.5}\n",
-    )
-    .unwrap();
+    std::fs::create_dir_all(h.data.join("out/promo-generic-swe-senior.md")).unwrap();
     edit_snapshot(&h, ladder_changed);
     age_cursors(&h);
     let tree = || {
@@ -423,7 +421,7 @@ fn a_replan_beside_an_estimate_ratio_goes_to_python() {
         rows
     };
     let before = tree();
-    assert_refused(&h, ARGS, "an estimate ratio");
+    assert_refused(&h, ARGS, "a folder at the promotion document");
     assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 

@@ -13563,7 +13563,7 @@ A model reply that gives no summary marks the `changes` source failed in `day/cu
 As in Python, that cycle adds no result row, counts 0 new items and keeps a saved log.
 The page is made before the model call, so a start whose rebuilt goal differs from the stored one hands over.
 The suite runs a ladder change, a removed plugin and both together with `CAREERBREW_LLM=off`, and a watcher turn with tasks after a ladder change.
-It runs a start and a watcher turn with a model that fails, and a metric that hands the start over.
+It runs a start and a watcher turn with a model that fails, and a folder at the promotion document, which hands the start over.
 
 The watcher's turn in a home with tasks, goals or results is native on such a day too.
 A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
