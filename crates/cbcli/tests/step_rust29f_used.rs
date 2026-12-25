@@ -165,11 +165,24 @@ fn a_paused_watcher_is_like_python_or_goes_to_it() {
 fn zz_probe() {
     strict(NOW);
     let mut seen = Vec::new();
+    const SHORT_TERM: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: 'Ship  the Globexum parser'\n  status: open\n  due: '2026-11-27'\n  source: user\n",
+    );
+    const LONG_PLAIN: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: 'Ship  the parser yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'\n  status: open\n  due: '2026-11-27'\n  source: user\n",
+    );
     for (id, files) in [
-        ("probe-profile", &[PLAIN, PROFILE, USED_TASKS][..]),
-        ("probe-long", &[PLAIN, LONG_TASK][..]),
-        ("probe-question", &[PLAIN, USED_TASKS, BROKEN_QUESTION][..]),
-        ("probe-both", &[PLAIN, PROFILE, LONG_TASK][..]),
+        ("probe-short-term", &[PLAIN, PROFILE, SHORT_TERM][..]),
+        (
+            "probe-long-question",
+            &[PLAIN, PROFILE, LONG_PLAIN, BROKEN_QUESTION][..],
+        ),
+        (
+            "probe-short-term-question",
+            &[PLAIN, PROFILE, SHORT_TERM, BROKEN_QUESTION][..],
+        ),
     ] {
         let h = used(id, &[&["init"]], files);
         for args in [ARGS, &["start", "--no-watch", "--no-web", "--no-refresh"]] {
