@@ -215,9 +215,9 @@ and `notify.open` have open ledger rows under #1952, and the other 31 under
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
-**Indie day with a `~` bet path.** Python does not expand `~` in a saved bet
-path, so it lists that bet as gone. Rust does the same when no folder has that
-literal name.
+**Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
+path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
+folder has that literal name. Other odd paths still go to Python.
 
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
