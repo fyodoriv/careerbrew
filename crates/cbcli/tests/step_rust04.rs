@@ -751,6 +751,8 @@ fn time_commands_in_a_used_home_match_python() {
     });
     let slashed = format!("{}/", home.data.display());
     with_env(&mut home, "CAREERBREW_HOME", &slashed);
+    // The recorder's console runs from the pinned tree.
+    native_checkout(&mut home);
     for args in [
         &["metrics", "time-saved"][..],
         &["metrics", "time-saved", "--json"],
