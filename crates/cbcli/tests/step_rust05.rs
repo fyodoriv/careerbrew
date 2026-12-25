@@ -692,14 +692,6 @@ fn config_set_matches_python() {
         &["web_server", "other"],
         &["time_baseline_standup", "12"],
         &["backup_targets", "syn-c, syn-d"],
-        &["jobs_weakest_first", "behavioral, coding"],
-        &["jobs_weakest_first", ""],
-        &["jobs_weakest_first", "cooking"],
-        &["jobs_weakest_first", "coding,coding"],
-        &["jobs_last_funnel", "20,8,2,1"],
-        &["jobs_last_funnel", ""],
-        &["jobs_last_funnel", "1,2,0,0"],
-        &["jobs_last_funnel", "1,0"],
         &["nosuch", "1"],
     ];
     for home in [&plain, &mixed, &bare] {

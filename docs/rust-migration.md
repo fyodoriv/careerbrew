@@ -11956,7 +11956,8 @@ Python still answers for a lone surrogate or very deep JSON, a week number
 past 64 bits, and digits outside ASCII in a week setting.
 `config set jobs_weakest_first` and `jobs_last_funnel` run natively.
 Cases: `crates/web/tests/fixtures/jobs_switch.json` (recorded Python answers),
-`crates/cbcli/tests/port_jobs_center.rs` and `config_set_matches_python`.
+`crates/cbcli/tests/port_jobs_center.rs` and
+`config_set_stores_the_job_lists_as_python_does`.
 
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.

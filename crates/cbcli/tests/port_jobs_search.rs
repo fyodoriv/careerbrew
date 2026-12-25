@@ -470,3 +470,47 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
         json!(["Contoso"])
     );
 }
+
+/// The expected text and file are Python's, compared when this was ported (#1838).
+#[test]
+fn config_set_stores_the_job_lists_as_python_does() {
+    let ranked = "rank coding, system-design or behavioral once each, weakest first";
+    let four = "give four counts of up to nine digits: applied, screen, onsite, offer";
+    let falling = "each stage count must be at most the previous count";
+    for (key, raw, stored) in [
+        (
+            "jobs_weakest_first",
+            "behavioral, coding",
+            Ok("jobs_weakest_first:\n- behavioral\n- coding\n"),
+        ),
+        ("jobs_weakest_first", "", Ok("jobs_weakest_first: []\n")),
+        ("jobs_weakest_first", "cooking", Err(ranked)),
+        ("jobs_weakest_first", "coding,coding", Err(ranked)),
+        (
+            "jobs_last_funnel",
+            "20,8,2,1",
+            Ok("jobs_last_funnel:\n- 20\n- 8\n- 2\n- 1\n"),
+        ),
+        ("jobs_last_funnel", "", Err(four)),
+        ("jobs_last_funnel", "1,0", Err(four)),
+        ("jobs_last_funnel", "1,2,0,0", Err(falling)),
+    ] {
+        let home = Home::new(&[]);
+        let (code, out, err) = home.run(&at(START), &["config", "set", key, raw]);
+        assert_eq!(err, "", "{key} {raw}");
+        match stored {
+            Ok(text) => {
+                assert_eq!(code, 0, "{key} {raw}: {out}");
+                assert_eq!(home.read("settings.yaml"), text, "{key} {raw}");
+            }
+            Err(why) => {
+                assert_eq!(
+                    (code, out),
+                    (2, format!("error: {key}: {why}\n")),
+                    "{key} {raw}"
+                );
+                assert!(!home.data.join("settings.yaml").exists(), "{key} {raw}");
+            }
+        }
+    }
+}
