@@ -51,6 +51,24 @@ pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
+#[path = "rust28a_refresh.rs"]
+mod refresh;
+
+/// `research.refresh(read_allowed=False)` for the watcher's turn: every read
+/// is refused, so each stale source is marked unread and no request is made.
+/// With `write` off it only checks. None when only Python can do it.
+pub(super) fn refresh_unread(ctx: &super::Ctx, write: bool) -> Option<()> {
+    let vault = super::rust24::vault_context()?;
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let reading = super::rust24::project_reading(ctx, &policy)?;
+    let every = super::rust24::load_projects(&vault.store(), &ctx.root)?;
+    let now = super::rust18::py_now_utc(ctx)?;
+    let planned = refresh::plan(ctx, &vault, &reading, now, false, every)?;
+    if write {
+        planned.apply(ctx)?;
+    }
+    Some(())
+}
 pub(super) use checkup::decode_error;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -193,14 +211,17 @@ fn refused(why: &str) -> Option<Outcome> {
 }
 
 /// Sealed data and no key: Python's sentence for it.
+pub(super) fn missing_key_text(vault: &Context) -> Option<String> {
+    vault.missing_key_with_sealed_data().then(|| {
+        format!(
+            "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
+            vault.key_file.display()
+        )
+    })
+}
+
 fn missing_key(vault: &Context) -> Option<Outcome> {
-    if !vault.missing_key_with_sealed_data() {
-        return None;
-    }
-    refused(&format!(
-        "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
-        vault.key_file.display()
-    ))
+    refused(&missing_key_text(vault)?)
 }
 
 /// True for a token file that is there and does not read. It is never
@@ -340,7 +361,9 @@ fn notify_open(
         (format!("opened the web app in your browser: #/{view}\n"), 0)
     } else {
         let again = id.map_or_else(String::new, |id| format!(" {id}"));
-        let line = format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n");
+        let line = format!(
+            "could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n"
+        );
         (line, 1)
     };
     super::said(outcome(line, code)?, terms, super::Said::One)
@@ -369,7 +392,9 @@ fn start_error(ctx: &Ctx, name: &str, why: &str, terms: &[String]) -> Outcome {
 }
 
 fn startup_message(port: i64) -> String {
-    format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+    format!(
+        "the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"
+    )
 }
 
 /// Err holds the error to print; with none, Python runs the command.
@@ -1031,7 +1056,9 @@ fn cannot_serve(port: i64) -> Option<Outcome> {
     }
     match u16::try_from(port) {
         Ok(number) if server::bind(number).is_err() => outcome(
-            format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
+            format!(
+                "port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"
+            ),
             1,
         ),
         _ => refused(NO_SERVER),
@@ -1094,7 +1121,9 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     let first = if out.is_terminal() {
         format!("careerbrew web app: {base}#token={tok}")
     } else {
-        format!("careerbrew web app: {base} (sign in with `careerbrew open`; the link with its token prints only in a terminal)")
+        format!(
+            "careerbrew web app: {base} (sign in with `careerbrew open`; the link with its token prints only in a terminal)"
+        )
     };
     let _ = writeln!(
         out,

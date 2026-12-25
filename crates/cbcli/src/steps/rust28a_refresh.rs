@@ -1,0 +1,626 @@
+//! `research.refresh` for `careerbrew checkup` (#2129): `work/research.py`
+//! and the `@_writes` writers of `work/projects.py` are the reference.
+//!
+//! [`plan`] writes nothing. It first prepares every read, so a source it
+//! cannot read as Python does hands the run over before the first request,
+//! with the home as it was:
+//! - a web page that is no GitHub pull request or issue;
+//! - a memory source while project memory sync is on;
+//! - a connector over plain HTTP, a proxy or an `api` with a query;
+//! - a notes file or a connector setting the shared readers refuse.
+//!
+//! [`Refresh::apply`] then writes the notes, and under the locks loads the
+//! records again and puts the marks, the stamps and the proposals on them,
+//! as each Python writer does. It logs Python's `work.project` rows.
+
+use careerbrew_vault::canon::Canon;
+
+use super::super::rust24::{
+    emit_json, get, get_mut, load_projects, plain_map, pop, put, quoted, record_mut, save_yaml,
+    truthy,
+};
+use super::super::rust28absorb as absorb;
+use super::super::Ctx;
+
+const READING_OFF: &str = "reading business data is off here (run checkup in your terminal)";
+
+type Records = Vec<(String, Canon)>;
+
+/// One stale source, as `projects.stale_sources` lists it.
+pub(super) struct Stale {
+    /// Tenths of a day; None for a source never checked.
+    pub(super) age: Option<i64>,
+    pub(super) project: String,
+    pub(super) kind: String,
+    pub(super) reference: String,
+    /// The agent reads it itself, so checkup does not count it.
+    pub(super) agent: bool,
+}
+
+#[derive(Default)]
+struct Read {
+    notes: Vec<String>,
+    /// (kind, ref, title) of each related source the read found.
+    proposed: Vec<(String, String, String)>,
+}
+
+/// One writer call of `research.refresh`.
+enum Change {
+    /// `projects.mark_unreadable`.
+    Unread {
+        project: String,
+        reference: String,
+        reason: String,
+    },
+    /// `projects.check`.
+    Check {
+        project: String,
+        reference: String,
+        status: String,
+    },
+    /// `projects.add_proposals` for one found source.
+    Propose {
+        project: String,
+        found: (String, String, String),
+        parent: String,
+    },
+}
+
+/// The writes of one refresh, decided before the first of them.
+pub(super) struct Refresh {
+    /// The records as the writes leave them, for the checkup row.
+    pub(super) every: Records,
+    changes: Vec<Change>,
+    /// The `checked_at` of each check.
+    stamp: String,
+    memory: Vec<(String, String, Vec<String>)>,
+    pub(super) refreshed: usize,
+    pub(super) proposed: usize,
+}
+
+/// Stalest first, never checked before all; file order for ties. With
+/// `written`, the writes are out: text outside ASCII, which the notes import
+/// can add, is listed too, where before them it hands the run over.
+pub(super) fn stale_sources(
+    ctx: &Ctx,
+    reading: &careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    every: &[(String, Canon)],
+    written: bool,
+) -> Option<Vec<Stale>> {
+    use super::super::rust24::printable;
+    let mut stale = Vec::new();
+    for (name, project) in every {
+        let record = plain_map(project)?;
+        if !written && !printable(name) {
+            return None;
+        }
+        let limit = match get(record, "stale_after_days") {
+            None => 7,
+            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+            _ => return None,
+        };
+        let limit = chrono::Duration::try_days(limit)?;
+        if get(record, "archived_at").is_some_and(truthy) {
+            continue;
+        }
+        let Canon::List(sources) = get(record, "sources")? else {
+            return None;
+        };
+        for source in sources {
+            let fields = plain_map(source)?;
+            let (kind, reference) = absorb::kind_ref(source)?;
+            if !written && (!printable(kind) || !printable(reference)) {
+                return None;
+            }
+            // The link checks take ASCII only. The host, which decides them,
+            // is kept. A path is a file name, so it goes in as saved.
+            let ascii = reference
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_graphic() || !written || !reference.contains("://") {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect::<String>();
+            match get(fields, "reference") {
+                Some(Canon::Bool(true)) => continue,
+                Some(Canon::Bool(false)) => (),
+                None | Some(Canon::Null) => {
+                    // A link without a plugin has the built-in rules only.
+                    let why = if ctx.plugins_present() || !reference.contains("://") {
+                        reading.unreadable_reason(&ascii, kind)
+                    } else {
+                        absorb::no_reader(&ascii)
+                    };
+                    // After the writes a link no check reads counts as stale.
+                    let why = why.or_else(|| written.then(String::new))?;
+                    if !why.is_empty() {
+                        continue;
+                    }
+                }
+                _ => return None,
+            }
+            let age = match get(fields, "checked_at") {
+                None | Some(Canon::Null) => None,
+                Some(Canon::Str(stamp)) if stamp.is_empty() => None,
+                Some(Canon::Str(stamp)) => {
+                    let age = now - careerbrew_vault::clock::aware_at(stamp)?;
+                    if age <= limit {
+                        continue;
+                    }
+                    // Python sorts the rounded age. Leave half-tenths to Python.
+                    let micros = age.num_microseconds()?;
+                    if micros % 8_640_000_000 == 4_320_000_000 {
+                        return None;
+                    }
+                    Some((micros as f64 / 8_640_000_000.0).round() as i64)
+                }
+                _ => return None,
+            };
+            stale.push(Stale {
+                age,
+                project: name.clone(),
+                kind: kind.to_owned(),
+                reference: reference.to_owned(),
+                agent: reading
+                    .reader(kind, &ascii)
+                    .or_else(|| written.then_some("you"))?
+                    == "agent",
+            });
+        }
+    }
+    stale.sort_by_key(|s| s.age.map(std::cmp::Reverse));
+    Some(stale)
+}
+
+/// `source.get("checked_at")` of the first source of this kind and ref.
+fn checked_at(every: &[(String, Canon)], stale: &Stale) -> Option<String> {
+    let record = plain_map(&every.iter().find(|(n, _)| n == &stale.project)?.1)?;
+    let Canon::List(sources) = get(record, "sources")? else {
+        return None;
+    };
+    let source = sources
+        .iter()
+        .find(|s| absorb::kind_ref(s) == Some((stale.kind.as_str(), stale.reference.as_str())))?;
+    match get(plain_map(source)?, "checked_at") {
+        Some(Canon::Str(stamp)) => Some(stamp.clone()),
+        _ => Some(String::new()),
+    }
+}
+
+/// One source, with every decision made that needs no request.
+enum Job {
+    /// Read already: a local file.
+    Done(Vec<String>),
+    Repo(super::super::rust24::RepoTarget),
+    Item(super::super::rust24::ItemTarget),
+    Network(super::super::rust24::NetworkTarget),
+}
+
+/// `research.read` up to its first request: the job, or the reason Python
+/// records. None when only Python can read it.
+fn prepare(
+    vault: &careerbrew_vault::transfer::Context,
+    reading: &careerbrew_projects::views::Reading,
+    stale: &Stale,
+    since: Option<&str>,
+) -> Option<Result<Job, String>> {
+    use super::super::rust24;
+    let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
+    let why = reading.unreadable_reason(reference, kind)?;
+    if !why.is_empty() {
+        return Some(Err(why));
+    }
+    if stale.agent {
+        return Some(Err(format!(
+            "the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"
+        )));
+    }
+    let root = &vault.root;
+    if kind == "memory" && careerbrew_memory::memory_sync::enabled(root).ok()? {
+        return None;
+    }
+    if let Some(changed) = careerbrew_memory::research::file_change(root, kind, reference, since) {
+        if !changed {
+            return Some(Ok(Job::Done(Vec::new())));
+        }
+        let path = crate::events::expand_user(reference, std::env::var("HOME").ok())?;
+        let path = root.join(path);
+        let notes = absorb::local_notes(&vault.store(), root, path.to_str()?)?;
+        return Some(Ok(Job::Done(notes)));
+    }
+    match kind {
+        "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),
+        "tracker" | "chat" | "doc" => {
+            Some(rust24::network_target(vault, kind, reference)?.map(Job::Network))
+        }
+        "url" => {
+            absorb::refs::github_item(reference)??;
+            Some(rust24::github_item_target(vault, reference)?.map(Job::Item))
+        }
+        _ => Some(Err(format!("no reader for {kind}"))),
+    }
+}
+
+/// The requests of one job: the notes, or the reason Python records.
+fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String>> {
+    let notes = |notes| Read {
+        notes,
+        ..Read::default()
+    };
+    Some(match job {
+        Job::Done(found) => Ok(notes(found)),
+        Job::Repo(target) => match target.send() {
+            Ok(pulls) => {
+                let updated = |pull: &serde_json::Value| {
+                    pull.get("updated_at")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                        .to_owned()
+                };
+                let fresh = pulls
+                    .into_iter()
+                    .filter(|pull| since.is_none_or(|since| updated(pull).as_str() > since))
+                    .collect::<Vec<_>>();
+                Ok(notes(absorb::pull_notes(&fresh)?))
+            }
+            Err(reason) => Err(reason),
+        },
+        Job::Item(target) => target.send().map(|item| {
+            let changed = since
+                .is_none_or(|since| careerbrew_memory::research::after(&item.updated, Some(since)));
+            notes(if changed { item.notes } else { Vec::new() })
+        }),
+        // An answer of another shape is Python's `KeyError`: the requests
+        // are out, so it is recorded here.
+        Job::Network(target) => match target.read(since) {
+            Some(read) => read.map(|read| Read {
+                notes: read.notes,
+                proposed: read
+                    .proposed
+                    .into_iter()
+                    .map(|(key, title)| ("tracker".to_owned(), key, title))
+                    .collect(),
+            }),
+            None => Err(format!("{kind} could not be read (KeyError)")),
+        },
+    })
+}
+
+/// Stamp every source saved as `reference`; how many there were.
+fn stamp_sources(
+    every: &mut Records,
+    project: &str,
+    reference: &str,
+    change: impl Fn(&mut Vec<(Canon, Canon)>),
+) -> Option<usize> {
+    let Canon::List(sources) = get_mut(record_mut(every, project)?, "sources")? else {
+        return None;
+    };
+    let mut hits = 0;
+    for source in sources {
+        if absorb::kind_ref(source)?.1 != reference {
+            continue;
+        }
+        let Canon::Map(pairs) = source else {
+            return None;
+        };
+        change(pairs);
+        hits += 1;
+    }
+    Some(hits)
+}
+
+/// `projects.add_proposals` for one found source.
+fn propose(
+    every: &mut Records,
+    project: &str,
+    found: &(String, String, String),
+    parent: &str,
+) -> Option<()> {
+    let (kind, reference, title) = found;
+    let record = record_mut(every, project)?;
+    let extra = [("title", title.as_str()), ("parent", parent)]
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(key, value)| {
+            let words = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            (key, words.chars().take(200).collect::<String>())
+        })
+        .collect::<Vec<_>>();
+    let same = |source: &Canon| absorb::kind_ref(source) == Some((kind, reference));
+    let tracked =
+        matches!(get(record, "sources"), Some(Canon::List(list)) if list.iter().any(same));
+    let mut proposed = match get(record, "proposed") {
+        None => Vec::new(),
+        Some(Canon::List(list)) => list.clone(),
+        _ => return None,
+    };
+    if let Some(old) = proposed.iter_mut().find(|item| same(item)) {
+        let Canon::Map(pairs) = old else {
+            return None;
+        };
+        for (key, value) in extra {
+            if !get(pairs, key).is_some_and(truthy) {
+                put(pairs, key, Canon::Str(value));
+            }
+        }
+    } else if !tracked {
+        let mut pairs = vec![
+            (Canon::Str("kind".into()), Canon::Str(kind.clone())),
+            (Canon::Str("ref".into()), Canon::Str(reference.clone())),
+        ];
+        for (key, value) in extra {
+            pairs.push((Canon::Str(key.into()), Canon::Str(value)));
+        }
+        proposed.push(Canon::Map(pairs));
+    } else {
+        return Some(());
+    }
+    put(record, "proposed", Canon::List(proposed));
+    Some(())
+}
+
+/// Every read of `research.refresh`. None hands the run to Python.
+pub(super) fn plan(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    reading: &careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    read_allowed: bool,
+    loaded: Records,
+) -> Option<Refresh> {
+    let store = vault.store();
+    let mut every = loaded;
+    absorb::normalize_for_add(&mut every, false)?;
+    let stamp = absorb::utc_now(ctx, &store)?;
+    let today = stamp.get(..10)?.to_owned();
+    // Every token and address first: a hand-over sends no request.
+    let mut jobs = Vec::new();
+    for stale in stale_sources(ctx, reading, now, &every, false)? {
+        let checked = checked_at(&every, &stale)?;
+        if checked.get(..10) == Some(today.as_str()) {
+            continue;
+        }
+        let since = Some(checked).filter(|s| !s.is_empty());
+        let job = if read_allowed {
+            prepare(vault, reading, &stale, since.as_deref())?
+        } else {
+            Err(READING_OFF.to_owned())
+        };
+        jobs.push((stale, since, job));
+    }
+    let mut memory = Vec::new();
+    let mut changes = Vec::new();
+    let mut found = Vec::new();
+    let mut done = Vec::new();
+    let (mut refreshed, mut proposed) = (0, 0);
+    for (stale, since, job) in jobs {
+        let since = since.as_deref();
+        let source = (stale.project.clone(), stale.reference.clone());
+        if done.contains(&source) {
+            continue;
+        }
+        let got = match job {
+            Ok(job) => send(job, &stale.kind, since)?,
+            Err(reason) => Err(reason),
+        };
+        let got = match got {
+            Ok(got) => got,
+            Err(reason) => {
+                changes.push(Change::Unread {
+                    project: stale.project,
+                    reference: stale.reference,
+                    reason: reason.chars().take(200).collect(),
+                });
+                continue;
+            }
+        };
+        let projects = careerbrew_setup::value::from_canon(&whole(every.clone()));
+        let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
+        let record = record_mut(&mut every, &stale.project)?;
+        let own_memory = get(record, "memory").is_some_and(truthy);
+        let known = match get(record, "sources")? {
+            Canon::List(list) => list.clone(),
+            _ => return None,
+        };
+        if !path.is_empty() && !got.notes.is_empty() {
+            absorb::usable_notes(ctx, &path, None)?;
+            let day = since.map_or(Some("first read"), |s| s.get(..10))?;
+            let mut header = format!(
+                "{today} {} {}: changes since {day}",
+                stale.kind, stale.reference
+            );
+            if !own_memory {
+                header.push_str(&format!(" (project {})", stale.project));
+            }
+            memory.push((path, header, got.notes.clone()));
+        }
+        changes.push(Change::Check {
+            project: stale.project.clone(),
+            reference: stale.reference.clone(),
+            status: format!("refreshed: {} note(s)", got.notes.len()),
+        });
+        for item in got.proposed {
+            let is_known = known
+                .iter()
+                .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())));
+            if !is_known {
+                proposed += 1;
+                found.push(Change::Propose {
+                    project: stale.project.clone(),
+                    found: item,
+                    parent: stale.reference.clone(),
+                });
+            }
+        }
+        done.push(source);
+        refreshed += 1;
+    }
+    changes.extend(found);
+    change_all(&mut every, &changes, &stamp)?;
+    if !memory.is_empty() {
+        super::super::rust16::pin_clock(&ctx.root)?;
+    }
+    Some(Refresh {
+        every,
+        changes,
+        stamp,
+        memory,
+        refreshed,
+        proposed,
+    })
+}
+
+/// Make each change on `every`; how many sources each check stamped. A
+/// project or source that another run removed during the reads is left out.
+fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Vec<usize>> {
+    let mut checks = Vec::new();
+    for change in changes {
+        let (Change::Unread { project, .. }
+        | Change::Check { project, .. }
+        | Change::Propose { project, .. }) = change;
+        if !every.iter().any(|(name, _)| name == project) {
+            continue;
+        }
+        match change {
+            Change::Unread {
+                project,
+                reference,
+                reason,
+            } => {
+                stamp_sources(every, project, reference, |source| {
+                    put(source, "stale_reason", Canon::Str(reason.clone()));
+                })?;
+            }
+            Change::Check {
+                project,
+                reference,
+                status,
+            } => {
+                let hits = stamp_sources(every, project, reference, |source| {
+                    put(source, "checked_at", Canon::Str(stamp.to_owned()));
+                    pop(source, "stale_reason");
+                    put(source, "status", Canon::Str(status.clone()));
+                })?;
+                if hits > 0 {
+                    checks.push(hits);
+                }
+            }
+            Change::Propose {
+                project,
+                found,
+                parent,
+            } => {
+                propose(every, project, found, parent)?;
+            }
+        }
+    }
+    Some(checks)
+}
+
+/// Put the keys of `now` back in the order of `before`: the memory import
+/// saves them sorted, and Python keeps the order of the file.
+fn keep_order(now: &mut Canon, before: &Canon) {
+    match (now, before) {
+        (Canon::Map(now), Canon::Map(before)) => {
+            now.sort_by_key(|(key, _)| {
+                before
+                    .iter()
+                    .position(|(old, _)| old == key)
+                    .unwrap_or(before.len())
+            });
+            for (key, value) in now {
+                if let Some((_, old)) = before.iter().find(|(old, _)| old == key) {
+                    keep_order(value, old);
+                }
+            }
+        }
+        (Canon::List(now), Canon::List(before)) => {
+            for (value, old) in now.iter_mut().zip(before) {
+                keep_order(value, old);
+            }
+        }
+        _ => (),
+    }
+}
+
+fn whole(every: Records) -> Canon {
+    Canon::Map(
+        every
+            .into_iter()
+            .map(|(name, project)| (Canon::Str(name), project))
+            .collect(),
+    )
+}
+
+impl Refresh {
+    /// The saved records, or None when they could not be saved. The memory
+    /// lock comes first, as in the memory synchronizer.
+    pub(super) fn apply(&self, ctx: &Ctx) -> Option<Records> {
+        use careerbrew_memory::memory_sync::{append_locked, with_lock};
+        let vault = super::super::rust24::vault_context()?;
+        let store = vault.store();
+        let failed = || careerbrew_memory::error("OSError", "could not save the source states");
+        let load = || load_projects(&store, &ctx.root).ok_or_else(failed);
+        let write = || {
+            careerbrew_projects::projects::with_lock(&ctx.root, || {
+                let order = whole(load()?);
+                // Each append first imports what the notes file holds, which
+                // writes the records.
+                for (path, header, notes) in &self.memory {
+                    append_locked(&ctx.root, path, header, notes, || Ok(()))?;
+                }
+                let current = load()?;
+                let before = save_yaml(&current).ok_or_else(failed)?;
+                let mut fresh = whole(current);
+                keep_order(&mut fresh, &order);
+                let Canon::Map(pairs) = fresh else {
+                    return Err(failed());
+                };
+                let mut every = pairs
+                    .into_iter()
+                    .map(|(name, project)| match name {
+                        Canon::Str(name) => Ok((name, project)),
+                        _ => Err(failed()),
+                    })
+                    .collect::<Result<Records, _>>()?;
+                absorb::normalize_for_add(&mut every, true).ok_or_else(failed)?;
+                let checks =
+                    change_all(&mut every, &self.changes, &self.stamp).ok_or_else(failed)?;
+                let after = save_yaml(&every).ok_or_else(failed)?;
+                if after != before {
+                    store
+                        .write_text(&ctx.root.join("work").join("projects.yaml"), &after)
+                        .map_err(|_| failed())?;
+                }
+                Ok((checks, every))
+            })
+        };
+        // Python takes the memory lock only to write a note.
+        let (checks, every) = if self.memory.is_empty() {
+            write().ok()?
+        } else {
+            with_lock(&ctx.root, write).ok()?
+        };
+        let event = |action: &str, count: usize| {
+            emit_json(
+                ctx,
+                "work.project",
+                &[
+                    ("action", quoted(action)),
+                    ("count", count.to_string()),
+                    ("status", quoted("ok")),
+                ],
+            );
+        };
+        for hits in &checks {
+            event("check", *hits);
+        }
+        event("refresh", self.refreshed);
+        Some(every)
+    }
+}

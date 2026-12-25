@@ -21,6 +21,15 @@ pub fn fake_reply(body: serde_json::Value) -> (u16, Arc<AtomicUsize>) {
 /// `fake_reply` with another status line.
 pub fn fake_status(status: &'static str, body: serde_json::Value) -> (u16, Arc<AtomicUsize>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    serve(listener, status, body)
+}
+
+/// Answers every request on `listener`, and counts the requests.
+pub fn serve(
+    listener: std::net::TcpListener,
+    status: &'static str,
+    body: serde_json::Value,
+) -> (u16, Arc<AtomicUsize>) {
     let port = listener.local_addr().unwrap().port();
     let body = body.to_string();
     let count = Arc::new(AtomicUsize::new(0));
