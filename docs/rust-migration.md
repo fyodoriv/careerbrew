@@ -303,7 +303,7 @@ What the suite does not check:
 - **Hypothesis**: the suite finds this fault before a reviewer does, so a port needs fewer review rounds.
 - **Measurement**: review rounds per port pull request, from the `PR-REVIEW v1` comments. Before: 2 to 4 rounds.
 - **Success**: at least 5 real differences on the first run, and the next 5 port pull requests need at most 2 rounds each.
-- **Pivot**: fewer than 2 differences on the first run, or a `broken-inputs` job over 15 minutes. Then run it by hand, not as a gate.
+- **Pivot**: fewer than 2 differences on the first run, or more than 10 minutes of hosted time. Then run it by hand, not as a gate.
 - **Anchor**: Miller, Fredriksen, So (1990), [An Empirical Study of the Reliability of UNIX Utilities](https://dl.acm.org/doi/10.1145/96267.96279).
 
 ## Ports resumed (2026-12-14)
