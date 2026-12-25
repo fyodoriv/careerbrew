@@ -155,7 +155,7 @@ fn py_str(value: &Value) -> Option<String> {
 
 /// True where Python's `int(text)` (`whole`) or `float(text)` reads it:
 /// space around it, `_` between digits, and any decimal digit.
-fn number_text(text: &str, whole: bool) -> bool {
+pub(crate) fn number_text(text: &str, whole: bool) -> bool {
     let chars: Vec<char> = strip(text)
         .chars()
         .map(|c| {
@@ -605,9 +605,10 @@ mod tests {
         assert!(!launch_with("work.task-set", off));
         let other = set("CAREERBREW_ROUTE_WORK_TASK_SET", "yes");
         assert!(launch_with("work.task-set", other));
-        let back = set("CAREERBREW_ROUTE_JOBS_PROFESSION", "native");
-        assert!(launch_with("jobs.profession", back));
-        assert!(!launch_with("jobs.profession", |_| None));
+        // A name the route file does not hold runs only when the switch says so.
+        let added = set("CAREERBREW_ROUTE_JOBS_SYNTHETIC", "native");
+        assert!(launch_with("jobs.synthetic", added));
+        assert!(!launch_with("jobs.synthetic", |_| None));
     }
 
     /// The expected argv is what Python's `argv_for` builds for these values.

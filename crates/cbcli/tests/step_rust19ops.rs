@@ -2,6 +2,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+use careerbrew_vault::canon::Canon;
 use common::*;
 use oracle::{assert_same, prepare_setup};
 
@@ -300,6 +301,356 @@ fn market_refuses_a_file_it_cannot_use() {
         assert!(result.stdout.contains("jobs/market.yaml"), "{text}");
         assert!(!result.stdout.contains("canary"), "{text}");
     }
+}
+
+/// The made-up home with one saved report that the web tests use.
+fn filled_home() -> Home {
+    filled_home_with(&[])
+}
+
+fn filled_home_with(extra: &[(&'static str, &'static str)]) -> Home {
+    let text = include_str!("../../web/tests/fixtures/profession.json");
+    let fixture: serde_json::Value = serde_json::from_str(text).unwrap();
+    let mut files: Vec<(&'static str, &'static str)> = fixture["homes"]["filled"]["files"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, body)| {
+            (
+                &*name.clone().leak(),
+                &*body.as_str().unwrap().to_owned().leak(),
+            )
+        })
+        .collect();
+    files.extend_from_slice(extra);
+    setup(files.leak())
+}
+
+#[test]
+fn profession_reads_and_labels_like_python() {
+    let home = filled_home();
+    for args in [
+        &["jobs", "profession"][..],
+        &["jobs", "profession", "--json"],
+        &["jobs", "profession", "label"],
+        &["jobs", "profession", "label", "--rule", "education"],
+        &["jobs", "profession", "label", "--rule", "pay"],
+        &["jobs", "profession", "--report", "canary"],
+        &[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            "canary",
+            "--labels",
+            "r",
+        ],
+        &[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            "education",
+            "--labels",
+            "x",
+        ],
+    ] {
+        oracle::job_case(&home, args, true, "jobs.profession");
+    }
+}
+
+#[test]
+fn profession_sets_your_inputs_like_python() {
+    let home = setup(&[
+        (".plaintext", ""),
+        ("jobs/profession.yaml", "weeks: 20.0\n"),
+    ]);
+    for args in [
+        &["jobs", "profession"][..],
+        &["jobs", "profession", "set"],
+        &["jobs", "profession", "set", "--set", "education=Master"],
+        &["jobs", "profession", "set", "--set", "weeks= 1_0 "],
+        &[
+            "jobs",
+            "profession",
+            "set",
+            "--set",
+            "currency=cad",
+            "--set",
+            "weeks=",
+        ],
+        &[
+            "jobs",
+            "profession",
+            "set",
+            "--set",
+            "country=us",
+            "--set",
+            "color=1",
+        ],
+        &["jobs", "profession", "set", "--set", "weeks=canary"],
+        &["jobs", "profession", "set", "--set", "weeks=nan"],
+        &["jobs", "profession", "set", "--set", "place=moon"],
+        &["jobs", "profession", "set", "--set", "currency=dollar"],
+        &[
+            "jobs",
+            "profession",
+            "check",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--country",
+            "XX",
+        ],
+        &["jobs", "profession", "check", "--to", "b"],
+    ] {
+        oracle::job_case(&home, args, true, "jobs.profession");
+    }
+}
+
+/// The run page links each company, as `report._cell` does.
+#[test]
+fn profession_page_links_companies() {
+    let home = filled_home();
+    let result = observe(&home, &["jobs", "profession"], &Side::Native);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let page = std::fs::read_to_string(home.data.join("out/reports/latest.html")).unwrap();
+    assert!(
+        page.contains("target=\"_blank\" rel=\"noopener\">"),
+        "{page}"
+    );
+    assert!(page.contains("Sample for education:"), "{page}");
+}
+
+/// The native writers lock these files, and Python's do not. An empty lock is
+/// part of the home, so both sides list it.
+const LOCKS: [(&str, &str); 2] = [
+    ("jobs/.profession.yaml.lock", ""),
+    ("jobs/profession/.reports.lock", ""),
+];
+
+/// A home whose public sources are cached, so a `check` reads nothing from
+/// the network. `extra` is added to it.
+fn cached_home(extra: &[(&'static str, &'static str)]) -> Home {
+    let pin = include_str!("../../../config/career-ops.yaml");
+    let commit = pin
+        .lines()
+        .find_map(|line| line.strip_prefix("commit: "))
+        .unwrap();
+    let text = |value: &str| Canon::Str(value.to_owned());
+    let request = serde_json::json!({"entries": [], "phrases": ["développeur IA"], "hn_months": 1});
+    let posting = serde_json::json!({"source": "greenhouse", "company": "Société Exemple",
+        "title": "Développeur IA", "url": "https://example.com/1", "location": "New York, NY",
+        "text": "Bachelor's degree required. $150,000 - $180,000 per year."});
+    let reply = serde_json::json!({"boards": [{"name": "exemple", "provider": "greenhouse",
+        "read": 1, "error": ""}], "postings": [posting], "hn": []});
+    let empty = serde_json::json!({});
+    let caches = [
+        (
+            vec![
+                text("profession-onet"),
+                text("https://www.onetcenter.org/dl_files/database/db_31_1_csv/"),
+                Canon::Int(1.into()),
+            ],
+            &empty,
+        ),
+        (
+            vec![
+                text("profession-rates"),
+                text("https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1"),
+            ],
+            &empty,
+        ),
+        (
+            vec![
+                text("profession-postings"),
+                text(commit),
+                careerbrew_setup::value::to_canon(&request),
+            ],
+            &reply,
+        ),
+    ];
+    let mut files: Vec<(&'static str, &'static str)> = vec![
+        (".plaintext", ""),
+        ("checkout/package.json", "{}"),
+        (
+            "checkout/templates/portals.example.yml",
+            "tracked_companies: []\n",
+        ),
+    ];
+    for (key, value) in caches {
+        let path = careerbrew_vault::helpers::cache_path(std::path::Path::new(""), &key).unwrap();
+        // Written far in the future, so no time to live ends it.
+        let body = serde_json::json!({"at": 4_102_444_800.0_f64, "value": value}).to_string();
+        files.push((&*path.to_str().unwrap().to_owned().leak(), &*body.leak()));
+    }
+    files.extend_from_slice(&LOCKS);
+    files.extend_from_slice(extra);
+    setup(files.leak())
+}
+
+const CHECK: [&str; 11] = [
+    "jobs",
+    "profession",
+    "check",
+    "--from",
+    "développeur",
+    "--to",
+    "AI engineer",
+    "--country",
+    "US",
+    "--meaning",
+    "Ingénieur IA=développeur IA",
+];
+
+/// A saved report and a saved label have Python's bytes.
+#[test]
+fn profession_saves_like_python() {
+    let home = cached_home(&[]);
+    oracle::job_case(&home, &CHECK, true, "jobs.profession");
+    let home = filled_home_with(&LOCKS);
+    let args = [
+        "jobs",
+        "profession",
+        "label",
+        "--rule",
+        "pay",
+        "--labels",
+        "rrrw-",
+    ];
+    oracle::job_case(&home, &args, true, "jobs.profession");
+}
+
+/// Python refuses an empty country and an empty place.
+#[test]
+fn profession_refuses_an_empty_place_like_python() {
+    let home = cached_home(&[]);
+    for flag in ["--country", "--place"] {
+        let args = [
+            "jobs",
+            "profession",
+            "check",
+            "--from",
+            "tester",
+            "--to",
+            "analyst",
+            flag,
+            "",
+        ];
+        oracle::job_case(&home, &args, true, "jobs.profession");
+    }
+}
+
+/// What Rust cannot finish goes to Python before the first write: a saved
+/// report that does not load, and a number with digits of another script.
+#[test]
+fn profession_hands_over_before_a_write() {
+    for extra in [
+        ("jobs/profession/2025-01-01-deadbeef.json", "{"),
+        (
+            "jobs/profession/2025-01-01-deadbeef.json",
+            "{\"at\": \"2025-01-01T00:00:00+00:00\"}",
+        ),
+    ] {
+        let home = cached_home(vec![extra].leak());
+        oracle::job_case(&home, &CHECK, false, "jobs.profession");
+    }
+    let home = setup(&[(".plaintext", "")]);
+    let args = [
+        "jobs",
+        "profession",
+        "set",
+        "--set",
+        "weeks=3",
+        "--set",
+        "weeks=\u{661}\u{662}",
+    ];
+    oracle::job_case(&home, &args, false, "jobs.profession");
+}
+
+/// One home for each thing Python reads in its own way: a `check` hands each
+/// to Python and leaves every file as it was.
+#[test]
+fn profession_hands_over_odd_files() {
+    for extra in [
+        // An older saved report that only the reader of the pages takes.
+        (
+            "jobs/profession/2025-01-01-deadbeef.json",
+            older_report_without_rates(),
+        ),
+        // A private input file with another type.
+        ("jobs/chosen.json", "[1]"),
+        ("profile.yaml", "skills: Python\n"),
+        ("jobs/preferences-2027.yaml", "current_pay_cad_year: .nan\n"),
+        ("jobs/search.json", "{\"hours_per_week\": \"1_0\"}"),
+        ("jobs/profession.yaml", "weeks: \"5\"\n"),
+    ] {
+        let home = cached_home(vec![extra].leak());
+        hands_over(&home, extra.0);
+    }
+    // A cache entry that no read wrote.
+    let key = [
+        Canon::Str("profession-rates".into()),
+        Canon::Str(
+            "https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1"
+                .into(),
+        ),
+    ];
+    let path = careerbrew_vault::helpers::cache_path(std::path::Path::new(""), &key).unwrap();
+    let path: &'static str = path.to_str().unwrap().to_owned().leak();
+    hands_over(&cached_home(vec![(path, "[]")].leak()), "cache");
+}
+
+/// The saved report of the filled home with `"rates": null`, which Python
+/// saves over and the reader of the pages does not take.
+fn older_report_without_rates() -> &'static str {
+    let text = include_str!("../../web/tests/fixtures/profession.json");
+    let fixture: serde_json::Value = serde_json::from_str(text).unwrap();
+    let files = fixture["homes"]["filled"]["files"].as_object().unwrap();
+    let (_, body) = files
+        .iter()
+        .find(|(name, _)| name.starts_with("jobs/profession/") && name.ends_with(".json"))
+        .unwrap();
+    let mut report: serde_json::Value = serde_json::from_str(body.as_str().unwrap()).unwrap();
+    report["rates"] = serde_json::Value::Null;
+    report.to_string().leak()
+}
+
+/// The check exits 64, and no report is written.
+#[track_caller]
+fn hands_over(home: &Home, what: &str) {
+    let reports = || {
+        std::fs::read_dir(home.data.join("jobs/profession")).map_or(0, |entries| entries.count())
+    };
+    let before = reports();
+    let result = observe(home, &CHECK, &Side::Native);
+    assert_eq!(result.code, Some(64), "{what}: {}", result.stdout);
+    assert_eq!(reports(), before, "{what}");
+}
+
+/// Python names the missing checkout and saves nothing.
+#[test]
+fn profession_check_names_a_missing_career_ops() {
+    let mut home = setup(&[(".plaintext", "")]);
+    with_env(&mut home, "CAREERBREW_CAREER_OPS_DIR", "/nonexistent");
+    let args = [
+        "jobs",
+        "profession",
+        "check",
+        "--from",
+        "tester",
+        "--to",
+        "analyst",
+    ];
+    let result = observe(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(2), "{}", result.stdout);
+    assert!(
+        result.stdout.contains("career-ops is not installed"),
+        "{}",
+        result.stdout
+    );
+    assert!(!home.data.join("jobs/profession").exists());
 }
 
 /// A web run is captured: a page server is refused, and both streams keep
