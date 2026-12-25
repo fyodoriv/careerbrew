@@ -74,6 +74,11 @@ fn machine() -> Machine {
             }
         }
     }
+    // The daily update refreshes only a branch that has an upstream.
+    let origin = base.join("origin.git");
+    ok(Command::new("git")
+        .args(["init", "-q", "--bare"])
+        .arg(&origin));
     let machine = Machine {
         home: base.join("home"),
         fake: base.join("fake"),
@@ -99,6 +104,14 @@ fn machine() -> Machine {
             .args(["-c", "core.hooksPath=/dev/null"])
             .args(args));
     }
+    ok(machine
+        .command("git")
+        .args(["remote", "add", "origin"])
+        .arg(&origin));
+    ok(machine
+        .command("git")
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(["push", "-q", "-u", "origin", "HEAD"]));
     machine.publish();
     machine
 }
