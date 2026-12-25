@@ -56,6 +56,11 @@ fn the_unknown_company_keeps_shared_ai_guidance_and_blank_names_fail() {
     ] {
         same(&home, &["interview", name, "--show"], label);
     }
+    same(
+        &home,
+        &["interview", "  ", "--level", "3", "--show", "--no-sources"],
+        "blank company name with explicit display and level options",
+    );
 }
 
 #[test]

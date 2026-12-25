@@ -7230,6 +7230,9 @@ detail that leaves with Python. Use `Ledger refusal: <command> | <input>` for a
 test whose input the hand-over ledger explicitly refuses. Copy the command and
 input cells from that ledger row. A reviewer checks the assertion and the reason.
 
+The unassigned #2088 rows include the native Dashboard 404 and the interview
+blank-name usage error, including when the caller passes display options.
+
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
 It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
