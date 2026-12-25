@@ -1819,10 +1819,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // A saved standup dates the row review, so the crate builds the answer.
     if !absent(root, "work/standup.json") {
         let standup = record(root, "work/standup.json")?;
-        optional(&standup, "saved_at", |v| {
-            matches!(v, Canon::Null) || stamp(v)
-        })
-        .then_some(())?;
+        optional(&standup, "saved_at", stamp).ok()?;
         return domain_status(args, root);
     }
     let stdout = if args.flag("json") {
