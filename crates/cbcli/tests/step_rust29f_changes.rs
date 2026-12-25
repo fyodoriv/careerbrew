@@ -199,8 +199,8 @@ fn same_turn(h: &Home, label: &str) {
     assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
 }
 
-/// Turn the watcher on without starting one, and keep that in the home.
-fn watcher_on(h: &Home) {
+/// Edit `day/watch.json`, sealed or not.
+fn edit_state(h: &Home, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) {
     let path = h.data.join("day/watch.json");
     let keys = |create| {
         careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
@@ -209,7 +209,7 @@ fn watcher_on(h: &Home) {
         careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
     let text = store.read_text(&path, None, false).unwrap().unwrap();
     let mut state: serde_json::Value = serde_json::from_str(&text).unwrap();
-    state["state"] = "on".into();
+    edit(state.as_object_mut().unwrap());
     store.write_text(&path, &state.to_string()).unwrap();
 }
 
@@ -238,7 +238,10 @@ fn a_work_turn_notes_a_company_change_like_python() {
             cli: &[ARGS],
             files,
         });
-        watcher_on(&h);
+        // On, without starting a watcher.
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         same_turn(&h, id);
@@ -248,6 +251,13 @@ fn a_work_turn_notes_a_company_change_like_python() {
             "{id}: {:?}",
             first.events
         );
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
         age_cursors(&h);
         same_turn(&h, &format!("{id}-again"));
     }
