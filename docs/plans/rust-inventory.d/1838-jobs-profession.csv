@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/jobs_profession.rs,keep-native,rust-00,The native profession command (#1838)
+crates/web/src/profession/cli.rs,keep-native,rust-00,Profession set and check that the CLI shares with the web (#1838)
