@@ -671,10 +671,10 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
 }
 
 const LOCK: (&str, &str) = (
-    "data/plugins.lock.json",
+    "plugins.lock.json",
     r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
 );
-const PLUGIN: &str = "data/plugins/demo/careerbrew-plugin.yaml";
+const PLUGIN: &str = "plugins/demo/careerbrew-plugin.yaml";
 const JIRA_ENV: (&str, &str) = (
     "work/connectors.yaml",
     "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: synth@example.test\n  token: env:SYNTH_GH_TOKEN\n",
