@@ -25,7 +25,6 @@ pub(in crate::steps) struct Inbox {
     lock: PathBuf,
     path: PathBuf,
     fresh: Vec<(String, Pairs)>,
-    agent_tasks: bool,
 }
 
 /// The impacts tasks already hold (#214): a shipped row one of them names
@@ -262,7 +261,6 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     // `inbox.candidates` asks to plan these after the task-done rows.
-    let agent_tasks = !proposed.is_empty();
     fresh.extend(proposed);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
@@ -299,12 +297,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         fresh.push((id, item));
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
-    let inbox = Inbox {
-        lock,
-        path,
-        fresh,
-        agent_tasks,
-    };
+    let inbox = Inbox { lock, path, fresh };
     inbox.merged(ctx, store)?;
     Some(inbox)
 }
@@ -314,7 +307,7 @@ impl Inbox {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        merge_fresh(stored, &self.fresh, self.agent_tasks, &created, at.to_utc())
+        merge_fresh(stored, &self.fresh, &created, at.to_utc())
     }
 
     /// The open (proposals, questions) after the write.
