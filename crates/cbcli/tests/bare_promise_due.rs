@@ -18,13 +18,17 @@ fn a_bare_saved_due_date_is_repaired_and_served_natively() {
     let bare = quoted.replace_all(&saved, "$1").into_owned();
     assert_ne!(bare, saved);
 
-    for command in [
-        "work promise list --json",
-        "day handoff show --today --json",
+    // The handoff hides a promise's text from an agent, so it shows no date.
+    for (command, shown) in [
+        ("work promise list --json", "2026-10-30"),
+        (
+            "day handoff show --today --json",
+            "\"section\": \"promises\"",
+        ),
     ] {
         home.write(LEDGER, &bare);
         let out = home.ok(NOW, &command.split(' ').collect::<Vec<_>>());
-        assert!(out.contains("2026-10-30"), "{command}: {out}");
+        assert!(out.contains(shown), "{command}: {out}");
         assert_eq!(home.read(LEDGER), saved, "{command}");
     }
 }
