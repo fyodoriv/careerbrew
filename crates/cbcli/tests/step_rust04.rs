@@ -558,10 +558,16 @@ fn data_edit_that_saves_nothing_matches_python() {
     ] {
         let home = edit_home(script);
         let args = ["data", "edit", "goals.yaml"];
-        let python = observe_tty(&home, &args, &Side::Python);
+        // Python prints a traceback with the recording folder. Only its exit
+        // code is stable.
+        let key = format!("edit/{code}");
+        let inputs = serde_json::json!([oracle::start(&home, &args), code]);
+        let python = oracle::answer(&key, inputs, || {
+            serde_json::json!(common::observe_tty(&home, &args, &Side::Python).code)
+        });
         let native = observe_tty(&home, &args, &Side::Native);
         assert_eq!(native.code, Some(code), "{native:?}");
-        assert_ne!(python.code, Some(0), "{python:?}");
+        assert_ne!(python, 0, "{native:?}");
         let saved = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
         assert_eq!(saved, "long_term: []\n");
         let left = std::fs::read_dir(home.data.join(".edit")).unwrap().count();

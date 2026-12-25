@@ -8,12 +8,20 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control, prepare_setup};
+use oracle::{assert_same, compare_live, control};
 use serde_json::json;
 use terminal::assert_same_tty;
 
 /// One clock for every test in this binary (the variable is process-wide).
 const NOW: &str = "2026-11-20T09:00:00+00:00";
+
+/// The recorder's console runs from the pinned tree. Without the built
+/// checkout it hands commands back to Python.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    native_checkout(&mut home);
+    home
+}
 
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 
