@@ -55,6 +55,8 @@ struct PublicReads<'a> {
     allowed: Option<Vec<String>>,
     fresh: bool,
     caches: Vec<(PathBuf, Canon)>,
+    /// A cache entry is not what a read wrote, so Python takes the check.
+    odd: bool,
 }
 
 pub(super) struct Read {
@@ -72,6 +74,42 @@ impl Read {
     }
 }
 
+/// A cache entry as a read writes it: a time and a mapping.
+fn plain_entry(ctx: &Context, path: &Path) -> bool {
+    ctx.store()
+        .read_json(path, Canon::Null, false)
+        .is_ok_and(|entry| {
+            let entry = careerbrew_setup::value::from_canon(&entry);
+            entry["at"].is_number() && entry["value"].is_object()
+        })
+}
+
+/// The two caches whose names are known before a read are absent or plain.
+pub(super) fn caches_plain(ctx: &Context, fresh: bool) -> bool {
+    fresh
+        || [onet_key(), rates_key()].iter().all(|key| {
+            cache_file(ctx, key).is_ok_and(|path| !path.exists() || plain_entry(ctx, &path))
+        })
+}
+
+fn onet_key() -> Value {
+    json!(["profession-onet", ONET, 1])
+}
+
+fn rates_key() -> Value {
+    json!(["profession-rates", RATES])
+}
+
+fn cache_file(ctx: &Context, key: &Value) -> Result<PathBuf, &'static str> {
+    let parts = key
+        .as_array()
+        .ok_or("ValueError")?
+        .iter()
+        .map(careerbrew_setup::value::to_canon)
+        .collect::<Vec<_>>();
+    helpers::cache_path(&ctx.root, &parts).map_err(|_| "ValueError")
+}
+
 impl PublicReads<'_> {
     fn cached(
         &mut self,
@@ -79,13 +117,7 @@ impl PublicReads<'_> {
         ttl: f64,
         read: impl FnOnce(&Self) -> Result<Value, &'static str>,
     ) -> Result<Value, &'static str> {
-        let parts = key
-            .as_array()
-            .ok_or("ValueError")?
-            .iter()
-            .map(careerbrew_setup::value::to_canon)
-            .collect::<Vec<_>>();
-        let path = helpers::cache_path(&self.ctx.root, &parts).map_err(|_| "ValueError")?;
+        let path = cache_file(self.ctx, &key)?;
         let now = || {
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -93,6 +125,10 @@ impl PublicReads<'_> {
                 .map_err(|_| "OSError")
         };
         if !self.fresh && path.exists() {
+            if !plain_entry(self.ctx, &path) {
+                self.odd = true;
+                return Err("ValueError");
+            }
             let entry = self
                 .ctx
                 .store()
@@ -366,7 +402,8 @@ fn meanings(query: &Query, table: &BTreeMap<String, Occupation>) -> ApiResult<Ve
     Ok(out)
 }
 
-fn checkout(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
+/// The pinned checkout the reader runs from, and whether it is installed.
+fn pinned(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
     let raw = fs::read_to_string(repo.join("config/career-ops.yaml")).ok()?;
     let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
     let manifest = careerbrew_setup::value::from_canon(&value);
@@ -388,9 +425,16 @@ fn checkout(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
         base.join("careerbrew/career-ops")
             .join(format!("{tag}-{}", commit.get(..12)?))
     };
-    path.join("package.json")
-        .is_file()
-        .then(|| (path, commit.to_owned()))
+    Some((path, commit.to_owned()))
+}
+
+fn installed(path: &Path) -> bool {
+    path.join("package.json").is_file()
+}
+
+/// The pin is readable and nothing is installed at it.
+pub(super) fn reader_missing(ctx: &Context, repo: &Path) -> bool {
+    pinned(ctx, repo).is_some_and(|(path, _)| !installed(&path))
 }
 
 fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<Value> {
@@ -398,8 +442,11 @@ fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<V
     let templates = careerbrew_setup::value::from_canon(
         &careerbrew_vault::json_yaml::yaml_read(&templates).ok()?,
     );
-    let mut entries = templates["tracked_companies"]
-        .as_array()?
+    let companies = templates["tracked_companies"].as_array()?;
+    if !companies.iter().all(Value::is_object) {
+        return None;
+    }
+    let mut entries = companies
         .iter()
         .filter(|entry| entry["enabled"].as_bool().unwrap_or(true))
         .cloned()
@@ -454,7 +501,7 @@ fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
 /// Prepare the report and its cache writes. A handover cannot commit a cache.
 pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<ApiResult<Read>> {
     let query: Query = serde_json::from_value(request.clone()).ok()?;
-    let (home, commit) = checkout(ctx, repo)?;
+    let (home, commit) = pinned(ctx, repo).filter(|(path, _)| installed(path))?;
     let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
     let clean = std::iter::once(query.0.as_str())
         .chain(std::iter::once(query.1.as_str()))
@@ -483,6 +530,7 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
         allowed: careerbrew_sources::allowed_hosts().ok()?,
         fresh: query.5,
         caches: Vec::new(),
+        odd: false,
     };
     let mut unread = Vec::new();
     let mut recorded = |name: &str, result: Result<Value, &'static str>| match result {
@@ -494,11 +542,7 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
     };
     let table: BTreeMap<String, Occupation> = serde_json::from_value(recorded(
         "O*NET 31.1",
-        reads.cached(
-            json!(["profession-onet", ONET, 1]),
-            f64::INFINITY,
-            PublicReads::occupations,
-        ),
+        reads.cached(onet_key(), f64::INFINITY, PublicReads::occupations),
     ))
     .ok()?;
     let meanings = match meanings(&query, &table) {
@@ -533,8 +577,11 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
     let rows = super::classify::rows(&reply, &meanings, &table, country, &query.3)?;
     let rates = recorded(
         "Bank of Canada rates",
-        reads.cached(json!(["profession-rates", RATES]), DAY, PublicReads::rates),
+        reads.cached(rates_key(), DAY, PublicReads::rates),
     );
+    if reads.odd {
+        return None;
+    }
     boards.append(&mut unread);
     let seed = helpers::digest(&[careerbrew_setup::value::to_canon(&question)]).ok()?;
     let mut occupations = Map::new();
