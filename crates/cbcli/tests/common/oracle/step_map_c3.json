@@ -3,7 +3,8 @@
     "flow/184-chat": {
       "answer": {
         "files": {
-          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: C0SYNTH1\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    tasks: []\n    proposed: []\n"
+          "work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: chat\n      ref: C0SYNTH1\n      checked_at: null\n      status: ''\n      stale_reason: the agent reads chat sources itself (plugin agent_reads), so careerbrew\n        never fetches them\n    tasks: []\n    proposed: []\n",
+          "work/sources.yaml": "sources:\n- {kind: slack, token: 'env:SYNTH_TOKEN'}\n"
         },
         "said": [
           {
@@ -30,7 +31,7 @@
           }
         ]
       },
-      "start": "56497ca0b01ca04bf2e4014a03fc3ab62210d152e64f94f23ae52a87479ae362"
+      "start": "25115fe2ce103764e53f15d3b8893becb13db4f05089d2d0994b7dc4e4e3c36e"
     },
     "flow/184-doc": {
       "answer": {
@@ -134,6 +135,9 @@
             "out": "proposal feed-task-a7d77e18   REVIEWCANARY check the sample  (accept or dismiss)\n         why: The feed review marked this event as needing your attention.\n         from: careerbrew\n         accept: Adds this follow-up to Week as a task.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-03-01 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
           },
           {
+            "file": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-01T13:00:00+00:00\",\n      \"data\": {\n        \"event\": \"sample-1\",\n        \"project\": \"sample\",\n        \"title\": \"REVIEWCANARY check the sample\"\n      },\n      \"id\": \"feed-task-a7d77e18\",\n      \"kind\": \"feed-task\",\n      \"status\": \"open\",\n      \"text\": \"REVIEWCANARY check the sample\",\n      \"type\": \"proposal\",\n      \"why\": \"The feed review marked this event as needing your attention.\"\n    },\n    {\n      \"created_at\": \"2026-12-01T13:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-03-01\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-01 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
+          },
+          {
             "code": 0,
             "out": "analysis stored\n"
           },
@@ -155,7 +159,27 @@
           }
         ]
       },
-      "start": "5dae59e6e6961fa60e0f477616ced504b776457ebfd226fe0b68f6356b399c8a"
+      "start": "67406355a43aab24d2462a6d3bcdcfe185ee875d6fbf3eb4cb361ac88c4e79b0"
+    },
+    "flow/70-housekeeping": {
+      "answer": {
+        "files": {
+          "day/log-2026-10-20.md": "# Work log 2026-10-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-21\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n\n## Housekeeping\n\n- goal-1: tracker PROJ-1 not read for ever\n- goal-2: tracker PROJ-2 not read for ever\n",
+          "day/plan-2026-10-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+          "work/projects.yaml": "projects:\n  goal-1:\n    incarnation_id: <id>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://docs.google.com/spreadsheets/d/s1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://outlook.office.com/mail/inbox/id/AAQ1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: https://example.slack.com/archives/C0SYNTH/p1697000000000100\n      checked_at: null\n      status: ''\n    tasks: []\n  goal-2:\n    incarnation_id: <id>\n    created_at: '2026-10-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "2 row(s): 2 added, 0 updated, 0 unchanged, 5 tracker source(s) added\n  added: goal-1, goal-2\nsee them: careerbrew work project list, or the Work view\n"
+          },
+          {
+            "code": 0,
+            "out": "log for 2026-10-20: 0 done, 0 planned for 2026-10-21, 0 blocker(s), 0 question(s)\n"
+          }
+        ]
+      },
+      "start": "29a1bbc3f31ea9c5fb1fd30c650eede888537e8bbd69f067c80d20bc1a02dd48"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
