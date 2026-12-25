@@ -194,6 +194,20 @@ fn plain(key: &str, raw: &[u8]) -> Vec<u8> {
     careerbrew_vault::open(Some(key), raw).unwrap_or_else(|_| raw.to_vec())
 }
 
+/// A command run restarts the company telemetry cursor after a no: it writes
+/// the real time and the end of the side's own event log. Only a record with
+/// such a time is masked: the sample's time ends in `+00:00`, not `Z`.
+fn without_cursor(text: &str) -> String {
+    static SINCE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#""since": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ""#).unwrap());
+    static OFFSET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""offset": \d+"#).unwrap());
+    if !SINCE.is_match(text) {
+        return text.to_owned();
+    }
+    let text = SINCE.replace(text, r#""since": "<now>""#);
+    OFFSET.replace(&text, r#""offset": "<end>""#).into_owned()
+}
+
 /// The tree with each sealed file opened: the compare of two runs.
 fn opened(key: &str, tree: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
     tree.into_iter()
@@ -201,6 +215,9 @@ fn opened(key: &str, tree: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
             let node = match node {
                 Node::File(raw) => {
                     let mut bytes = match String::from_utf8(plain(key, &raw)) {
+                        Ok(text) if name.ends_with("telemetry-hec.json") => {
+                            without_cursor(&masked(&text)).into_bytes()
+                        }
                         Ok(text) => masked(&text).into_bytes(),
                         Err(binary) => binary.into_bytes(),
                     };
@@ -550,9 +567,13 @@ fn apply(home: &Home, path: &Path, damage: &Damage, seal: bool) {
             let _ = fs::remove_file(path);
         }
         Damage::FolderNoRead if !shared => {
+            // The home may lack the folder of a sampled file.
+            fs::create_dir_all(folder).unwrap();
             fs::set_permissions(folder, fs::Permissions::from_mode(0o0)).unwrap();
         }
-        Damage::FolderGone if !shared => fs::remove_dir_all(folder).unwrap(),
+        Damage::FolderGone if !shared => {
+            let _ = fs::remove_dir_all(folder);
+        }
         Damage::FolderNoRead | Damage::FolderGone | Damage::Nothing => {}
     }
 }
