@@ -8,11 +8,13 @@
 //! stderr, stopped once the new one answers, and replaced (#1952).
 //! Then it hands the signed-in link to the browser
 //! (`BROWSER`, then the platform opener).
-//! With no web token yet, it writes the first one as Python does, after
-//! every refusal it can know. Python runs the rare cases: an expired,
-//! unreadable or per-run token, a missing native build,
-//! and a run page. A new server
-//! that fails to launch, save its state or respond ends the command here.
+//! With no web token, or one that does not fit, it writes one as Python does,
+//! or adopts the per-run token `day/web.json` held. `open` hands nothing to
+//! Python (#1952): where it cannot go on it refuses. The sentence names a
+//! missing key, a token file that does not read, the saved web state or the
+//! notification file; other settings that do not read get a general one. A new
+//! server that fails to launch, save its state or respond ends the command
+//! here.
 //!
 //! `checkup --offline` runs natively for the usual personal run
 //! (`rust28a_checkup.rs`); every other checkup hands over as below.
@@ -69,7 +71,7 @@ const DEFAULT_PORT: i64 = 8765;
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "open" | "notify.open" => open(name, args, ctx),
+        "open" | "notify.open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
         "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
         "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
         "serve" => serve(args, ctx),
@@ -92,17 +94,29 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
 /// Every refusal comes before that write.
 fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let notify = name == "notify.open";
-    let id = if notify { args.text("id") } else { None };
+    // Python reads an empty id as none.
+    let id = if notify {
+        args.text("id").filter(|id| !id.is_empty())
+    } else {
+        None
+    };
+    // Before anything else: a start would fail at the token write instead.
+    if let Some(said) = missing_key(&Context::from_env().ok()?) {
+        return Some(said);
+    }
     if let Some(report) = args.text("report").filter(|r| !notify && !r.is_empty()) {
         return open_report(ctx, report);
     }
     if let Some(id) = id {
         if super::rust14::readable(ctx, id).is_none() {
-            if !super::rust14::unknown_notification(ctx, id)? {
-                return None;
+            if super::rust14::unknown_notification(ctx, id) != Some(true) {
+                return refused(NOTIFICATIONS);
             }
             // Python marks it read first, which names the unknown id.
-            let terms = ctx.say_terms()?;
+            let terms = match open_terms(ctx) {
+                Ok(terms) => terms,
+                Err(why) => return refused(&why),
+            };
             let error = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).err()?;
             let mut out = super::rust14::cli_error(ctx, name, "notifyerror", &error.message);
             out.stdout = crate::say_lines(&out.stdout, &terms);
@@ -116,7 +130,10 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
-    let terms = ctx.say_terms()?;
+    let terms = match open_terms(ctx) {
+        Ok(terms) => terms,
+        Err(why) => return refused(&why),
+    };
     let Some(start) = started(ctx, &view) else {
         return cannot_start(ctx);
     };
@@ -148,10 +165,24 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     outcome(format!("{shown}\n"), 0)
 }
 
+const NOTIFICATIONS: &str = "day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.";
+const BROKEN_TOKEN: &str =
+    "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
+const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
 const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
+
+/// The terms `say` redacts, or why there is none. Python's order of two terms
+/// of the same length is random, so terms that could overlap are no reason to
+/// stop here.
+fn open_terms(ctx: &Ctx) -> Result<Vec<String>, String> {
+    match crate::say_terms(&ctx.root) {
+        Some(terms) => Ok(terms),
+        None => careerbrew_setup::redaction::terms_or_reason(&ctx.root),
+    }
+}
 
 fn refused(why: &str) -> Option<Outcome> {
     Some(Outcome {
@@ -162,21 +193,46 @@ fn refused(why: &str) -> Option<Outcome> {
     })
 }
 
+/// Sealed data and no key: Python's sentence for it.
+fn missing_key(vault: &Context) -> Option<Outcome> {
+    if !vault.missing_key_with_sealed_data() {
+        return None;
+    }
+    refused(&format!(
+        "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
+        vault.key_file.display()
+    ))
+}
+
+/// True for a token file that is there and does not read. It is never
+/// overwritten.
+fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
+    let path = token::web_token_path(root);
+    std::fs::symlink_metadata(&path).is_ok()
+        && (std::fs::metadata(&path).is_err()
+            || vault
+                .store()
+                .read_json(&path, Canon::Map(Vec::new()), true)
+                .is_err())
+}
+
 /// No server can be reused or started: say what to fix.
 fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
+    if token_broken(&vault, &ctx.root) {
+        return refused(BROKEN_TOKEN);
+    }
     let port = u16::try_from(serve_port(&vault)?).ok()?;
-    let state = vault
-        .store()
-        .read_json(
-            &ctx.root.join("day/web.json"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?;
+    let Ok(state) = vault.store().read_json(
+        &ctx.root.join("day/web.json"),
+        Canon::Map(Vec::new()),
+        false,
+    ) else {
+        return refused(SAVED_SERVER);
+    };
     let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null))
         || field(&state, "token").is_some();
     if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
@@ -206,11 +262,14 @@ fn file_uri(path: &str) -> String {
 }
 
 /// `careerbrew open --report R`: the run page through the web app when it is
-/// built, else the page file. None refuses a page folder that could read
-/// differently from Python.
+/// built, else the page file. A start that cannot happen says why, as plain
+/// `open` does.
 fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     use crate::registry::Json;
-    let terms = ctx.say_terms()?;
+    let terms = match open_terms(ctx) {
+        Ok(terms) => terms,
+        Err(why) => return refused(&why),
+    };
     let say = |text: String, code| outcome(super::say_text(&text, &terms), code);
     let port = serve_port(&Context::from_env().ok()?);
     let root = super::unowned::shown_root(ctx)?;
@@ -233,7 +292,10 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     };
     let page = format!("{root}/out/reports/{id}.html");
     let url = if checkout_root()?.join("web/dist/index.html").is_file() {
-        match started(ctx, &format!("reports/{id}"))? {
+        let Some(start) = started(ctx, &format!("reports/{id}")) else {
+            return cannot_start(ctx);
+        };
+        match start {
             Ok((_, url)) => url,
             Err(why) => return Some(start_error(ctx, "open", &why, &terms)),
         }
@@ -258,7 +320,13 @@ fn notify_open(
     terms: &[String],
 ) -> Option<Outcome> {
     if let Some(id) = id {
-        careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
+        // The server runs by now: say what the write itself said.
+        if let Err(error) = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None) {
+            let mut out =
+                super::rust14::cli_error(ctx, "notify.open", "notifyerror", &error.message);
+            out.stdout = crate::say_lines(&out.stdout, terms);
+            return Some(out);
+        }
     }
     let (line, code) = if server::open_browser(url) {
         (format!("opened the web app in your browser: #/{view}\n"), 0)
@@ -308,8 +376,12 @@ pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
 fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
-    // Every refusal that can be known comes before the first write.
-    start::web_ready(&vault, ctx, port)?;
+    // Every refusal that can be known comes before the first write. A token
+    // that must be settled first is written under the lock, then checked.
+    let settle = token::stored_token(&vault).is_none();
+    if !settle {
+        start::web_ready(&vault, ctx, port)?;
+    }
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = day.join("web.lock");
@@ -319,6 +391,12 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         .open(&lock)
         .ok()?;
     let _held = Held::exclusive(fh)?;
+    if settle {
+        settle_token(&vault, ctx, port, failed)?;
+        // Settled: a later refusal is one again, not a failed start.
+        *failed = None;
+        start::web_ready(&vault, ctx, port)?;
+    }
     let mut expired = false;
     let stored = match token::stored_token(&vault) {
         Some((tok, created)) => {
@@ -436,6 +514,61 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     Some((port, url))
 }
 
+/// `server._token` where no stored token fits: a token file that reads but
+/// holds none is replaced, a per-run token in `day/web.json` is adopted, and a
+/// tracked server gets a first one. A file that does not read is never
+/// overwritten. A plain first start writes nothing here.
+fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<String>) -> Option<()> {
+    if token::stored_token(vault).is_some() {
+        return Some(());
+    }
+    if token_broken(vault, &ctx.root) {
+        return None;
+    }
+    let exists = std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok();
+    let state_path = ctx.root.join("day/web.json");
+    let state = vault
+        .store()
+        .read_json(&state_path, Canon::Map(Vec::new()), false)
+        .ok()?;
+    let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null));
+    // `null` reads as empty, as in `web_ready`.
+    let mut pairs = match state {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
+    };
+    let at = pairs
+        .iter()
+        .position(|(name, _)| matches!(name, Canon::Str(name) if name == "token"));
+    if !exists && !tracked && at.is_none() {
+        return Some(());
+    }
+    // A server must be able to start before anything is written.
+    let port16 = u16::try_from(port).ok()?;
+    background_serve_command(ctx, port16)?;
+    let old = match at.map(|at| pairs.remove(at).1) {
+        Some(Canon::Str(old)) if token::token_shape(&old) => Some(old),
+        _ => None,
+    };
+    // From the first write on a failure is an error, not a refusal.
+    *failed = Some(startup_message(i64::from(port16)));
+    if at.is_some() {
+        // `web.json` keeps the pid and port only.
+        vault
+            .store()
+            .write_json(&state_path, &Canon::Map(pairs))
+            .ok()?;
+    }
+    match old {
+        Some(old) => save_token(vault, &ctx.root, &old, "adopted")?,
+        None => {
+            write_token(vault, &ctx.root, "first")?;
+        }
+    }
+    Some(())
+}
+
 /// True when the tracked server was saved as another kind than the Rust
 /// one, or with none, and its pid holds the port, so that the stop can be
 /// proven.
@@ -501,6 +634,11 @@ fn starts_on_a_spare_port(ctx: &Ctx, tok: &str) -> bool {
 /// `server._write_token(token_urlsafe(32), reason)`; never printed.
 fn write_token(vault: &Context, root: &std::path::Path, reason: &str) -> Option<String> {
     let tok = server::token_urlsafe();
+    save_token(vault, root, &tok, reason)?;
+    Some(tok)
+}
+
+fn save_token(vault: &Context, root: &std::path::Path, tok: &str, reason: &str) -> Option<()> {
     let created = token::local_now(vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
@@ -510,13 +648,13 @@ fn write_token(vault: &Context, root: &std::path::Path, reason: &str) -> Option<
         .write_json(
             &token::web_token_path(root),
             &Canon::Map(vec![
-                (text("token"), text(&tok)),
+                (text("token"), text(tok)),
                 (text("created"), text(&created)),
             ]),
         )
         .ok()?;
     emit_fields(root, "web.token", &[("status", text(reason))]);
-    Some(tok)
+    Some(())
 }
 
 /// `server.START_WAIT_SECONDS`.

@@ -8,6 +8,8 @@
 //! test: `strict` sets the clock for the whole test binary, and the cases
 //! need several clocks.
 mod common;
+#[path = "python_need/used.rs"]
+mod used;
 
 use common::*;
 
@@ -30,6 +32,150 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     });
     for args in FORMS {
         assert!(assert_same(&home, args, true, id));
+    }
+}
+
+/// A home in daily use (#1995): the focus page, the grade and the update are
+/// native beside the records of other features.
+fn the_used_home_is_served() {
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-day",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    for args in FORMS {
+        assert!(assert_same(&home, args, true, "used-day"));
+    }
+}
+
+/// Python stops on session and question records it cannot read, so the grade
+/// and the update leave a home that holds one to Python.
+fn unreadable_session_records_are_refused() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("sessions-list", "work/sessions.json", "[]"),
+        (
+            "sessions-row",
+            "work/sessions.json",
+            "{\"sessions\": [{\"id\": \"a\"}], \"claims\": []}",
+        ),
+        ("work-text", "day/work-2026-11-30.json", "{"),
+        (
+            "sessions-ended",
+            "work/sessions.json",
+            "{\"sessions\": [{\"id\": \"a\", \"project\": \"p\", \"day\": \"2026-11-30\", \"started\": \"2026-11-30T09:00:00+00:00\", \"ended\": \"yesterday\"}], \"claims\": []}",
+        ),
+        (
+            "sessions-day",
+            "work/sessions.json",
+            "{\"sessions\": [{\"id\": \"a\", \"project\": \"p\", \"day\": \"2026-1-5\", \"started\": \"2026-11-30T09:00:00+00:00\", \"ended\": \"\"}], \"claims\": []}",
+        ),
+        (
+            "work-id",
+            "day/work-2026-11-30.json",
+            "{\"questions\": [{\"id\": [1]}]}",
+        ),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["day", "pm-grade"][..], &["day", "send"]] {
+            assert_refused(&home, args, id);
+        }
+    }
+}
+
+/// Python stops on these files, or answers in another way. The check reads
+/// YAML itself for a goal date: in JSON an unquoted date looks like text.
+fn broken_files_python_reads_are_refused() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        (
+            "goal-date",
+            "goals.yaml",
+            "queue: [{id: a, kind: interview, title: t, date: 2026-12-10}]\n",
+        ),
+        ("goal-item", "goals.yaml", "queue: [1, 2]\n"),
+        ("machine-list", "machine.yaml", "[1]\n"),
+        ("machine-number", "machine.yaml", "5\n"),
+        ("tasks-list", "work/tasks.yaml", "[1]\n"),
+        ("tasks-empty", "work/tasks.yaml", "tasks:\n"),
+        ("tasks-number", "work/tasks.yaml", "tasks: 5\n"),
+        ("tasks-row", "work/tasks.yaml", "tasks: [5]\n"),
+        ("evidence-row", "work/evidence.jsonl", "[1]\n"),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+            assert_refused(&home, args, id);
+        }
+    }
+}
+
+/// A goal makes Python read the exercise records and, with a job-switch plan,
+/// the search settings. Damaged ones are Python's.
+fn broken_records_behind_a_goal_are_refused() {
+    strict("2026-11-30T10:00:00");
+    const GOAL: (&str, &str) = (
+        "goals.yaml",
+        "queue: [{id: a, kind: job-search, title: t}]\n",
+    );
+    const PLAN: (&str, &str) = ("out/reports/job-switch-2026-11-01.json", "{}");
+    for (id, rel, text) in [
+        ("synced-list", "tutor/synced-solved.json", "[1]"),
+        ("synced-text", "tutor/synced-solved.json", "{"),
+        (
+            "attempt-bare",
+            "tutor/exercise-attempts.jsonl",
+            "{\"exercise\": \"a\"}\n",
+        ),
+        ("search-text", "jobs/search.json", "{"),
+    ] {
+        let files = [(".plaintext", ""), GOAL, PLAN, (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+            assert_refused(&home, args, id);
+        }
+    }
+}
+
+/// The control for the refusals above: the same home with good records is
+/// served, with Python's answer.
+fn good_records_behind_a_goal_are_served() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "good-tutor",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "goals.yaml",
+                "queue: [{id: a, kind: job-search, title: t}]\n",
+            ),
+            ("out/reports/job-switch-2026-11-01.json", "{}"),
+            ("tutor/synced-solved.json", "{\"exercises\": [\"a\"]}"),
+            (
+                "tutor/exercise-attempts.jsonl",
+                "{\"exercise\": \"b\", \"score\": 1.0, \"correct\": true, \"seconds\": 60}\n",
+            ),
+            ("jobs/search.json", "{}"),
+        ],
+    });
+    for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+        assert!(assert_same(&home, args, true, "good-tutor"));
     }
 }
 
@@ -237,6 +383,11 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
 
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
+    the_used_home_is_served();
+    unreadable_session_records_are_refused();
+    broken_files_python_reads_are_refused();
+    broken_records_behind_a_goal_are_refused();
+    good_records_behind_a_goal_are_served();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
     send_stops_before_writing_when_a_lock_is_blocked();
