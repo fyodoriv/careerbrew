@@ -7224,7 +7224,9 @@ test that proves it. A method is `Class.name`. One Rust test may prove several
 functions, and one function may need several lines. The check fails when a
 `covered` row has a test function with no line, when a line names a Python
 function or a Rust test that does not exist, or when a Rust name has no test
-attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
+attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
+`Python internal: <reason>` in a proof line for a test of an implementation
+detail that leaves with Python. A reviewer checks the assertion and the reason.
 
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
