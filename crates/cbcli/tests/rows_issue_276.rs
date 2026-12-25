@@ -289,6 +289,9 @@ fn a_bad_quiz_count_is_refused() {
         &["quiz", "demo", "--asked", "5", "--missed=-1"],
         "use 0 or a larger number",
     );
+    // The quiz rule refuses it in its own words.
+    let refusal = projects::quiz(&w.root, "demo", 5, -1).unwrap_err();
+    assert!(refusal.message.contains("a quiz asks 1 to"), "{refusal:?}");
     assert!(!done(&w, "quiz"));
 }
 
@@ -298,10 +301,10 @@ fn a_bad_event_time_is_refused_and_keeps_the_day() {
     add("demo", "2026-11-03");
     for time in ["24:00", "9:5", "09:00Z", ""] {
         let event = format!("2026-11-03T{time}");
-        refused(
-            &["set", "demo", "--event-on", &event],
-            "the event day looks like 2026-11-03",
-        );
+        let (code, text) = run(&["work", "project", "set", "demo", "--event-on", &event]);
+        assert_eq!(code, Some(2), "{event:?}: {text}");
+        let fix = format!("the event day looks like 2026-11-03, not '{event}'");
+        assert!(text.contains(&fix), "{event:?}: {text}");
     }
     assert_eq!(prep(&w, "demo")["event_on"], "2026-11-03");
 }

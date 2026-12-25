@@ -1,6 +1,7 @@
 //! Background agent events of `tests/unit/test_issue_272.py` (#272, #2075).
 //! Synthetic data only.
 
+use careerbrew_sessions::agents;
 use careerbrew_vault::{atomic::StoreError, store::Store};
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
@@ -230,6 +231,12 @@ fn a_bad_name_status_title_link_or_project_is_refused_and_writes_nothing() {
         assert!(text.contains(fix), "{args:?}: {text}");
         assert!(!path.join("data/work/agents/events.jsonl").exists());
     }
+    // The argument reader stops a bad status first; the record rule names it too.
+    let at = chrono::DateTime::parse_from_rfc3339("2026-10-21T14:00:00+00:00").unwrap();
+    let data = path.join("data");
+    let refusal = agents::record_at(&data, "bot", "x", "paused", "", "", "", at).unwrap_err();
+    assert!(refusal.message.contains("bad status"), "{refusal:?}");
+    assert!(!data.join("work/agents/events.jsonl").exists());
 }
 
 #[test]
