@@ -13666,6 +13666,22 @@ An older writer left such dates, and both commands handed them to Python.
 Neither command writes the ledger.
 A native `teach` read makes no `teach` folder, as in Python (#2152).
 
+## Four more hand-overs (#2171)
+
+Four normal commands no longer hand over to Python.
+`work task --link` saves a value that is not a plain web address as text, with the same warning.
+A link with non-ASCII text or a bracketed host still goes to Python.
+`checkup` on a corporate machine prints the pull-only, cloud-sync and readiness rows.
+`work project check --since` reads a URL source with no plugin installed.
+A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
+`day send` with a task that holds an impact builds the saved day's update, which prints the impact.
+
+- Hypothesis: these 4 inputs need no Python and get the same answers and files.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_2171"`.
+- Success: 0 differences from Python in the recorded cases.
+- Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.

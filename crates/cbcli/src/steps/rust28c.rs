@@ -351,6 +351,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
+    // The short draft below prints no impact record; the saved day's does.
+    if sender && holds_impact(&ctx.root)? {
+        return send_saved_day(args, ctx, cfg, &terms, started);
+    }
     let (planner, sources) = planner_with_sources(
         ctx,
         &store,
@@ -2813,6 +2817,16 @@ const PLAIN_KEYS: &[&str] = &[
     "actual_h",
     "links",
 ];
+
+/// Whether a task holds an expected or measured impact (`work impact`).
+fn holds_impact(root: &Path) -> Option<bool> {
+    let tasks = careerbrew_projects::priorities::load(root).ok()?;
+    Some(tasks.iter().any(|task| {
+        ["expected_impact", "measured_impact"]
+            .iter()
+            .any(|key| task.get(key).is_some())
+    }))
+}
 
 /// Refuses (None) a task list this port could draft differently: a task
 /// with a field the planner does not read (links, a source, an impact
