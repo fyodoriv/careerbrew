@@ -1,0 +1,129 @@
+//! Recorded Python answers for the Part D unit test map (#2088).
+mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
+mod port_home;
+
+use common::{base, repo, Setup};
+use serde_json::{json, Value};
+use std::process::Command;
+
+const NOW: &str = "2026-12-07T10:00:00";
+const SWITCH: &str = "out/reports/job-switch-2026-12-02.json";
+const CENTER: &str = "/api/jobs/search";
+
+#[test]
+fn switch_checks_keep_bad_rows_and_name_each_problem() {
+    common::strict(NOW);
+    let fit = json!({"pay": 2, "ai": 2, "dev": 1, "world": 1, "remote": 2});
+    let clean = json!({
+        "version": 1,
+        "companies": [
+            {"company":"Fabrikam","fit":fit,"canada":"yes","canada_url":"https://jobs.example.com/f"},
+            {"company":"Contoso","fit":fit,"canada":"region","canada_url":"https://jobs.example.com/c"},
+            {"company":"Litware","fit":fit,"canada":"ask"}
+        ],
+        "weeks": [{"week":1,"date":"2026-12-07","hours":5},{"week":2,"date":"2026-12-14","hours":5}],
+        "loop_coverage":{"system_design":[1],"behavioral":[2],"deep_dive":[1,2]}
+    });
+    let mut proof = clean.clone();
+    proof["companies"][0]["canada_url"] = json!("http://jobs.example.com/CANARYPROOF");
+    proof["companies"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("canada_url");
+    proof["companies"].as_array_mut().unwrap().push(json!({
+        "company":"Northwind","fit":fit,"canada":"yes","canada_url":"javascript:alert(1)"
+    }));
+    let mut weeks = clean.clone();
+    weeks["loop_coverage"] =
+        json!({"system_design":[1,"2"],"behavioral":["1","2"],"deep_dive":[1.5,true,2]});
+    let mut measures = clean.clone();
+    measures["measures"] = [
+        ("careerbrew jobs metric hours-week", "under 2"),
+        ("careerbrew jobs week --json", "missed 2 weeks"),
+        ("outside-command", "change the drill"),
+        ("careerbrew jobs metric not-a-metric", "under 2"),
+        ("careerbrew jobs metric hours-week; outside-command", "under 2"),
+        ("careerbrew jobs not-a-command", "under 2"),
+        ("careerbrew jobs", "under 2"),
+        ("careerbrew jobs metric --help", "under 2"),
+        ("careerbrew 'unclosed", "under 2"),
+        ("careerbrewx jobs metric hours-week", "under 2"),
+        ("careerbrew jobs metric mock-score", "under 2"),
+        ("careerbrew jobs metric design-docs --json", "under 2"),
+        ("careerbrew jobs metric drill-score --json", "under 2"),
+    ]
+    .into_iter()
+    .map(|(command, pivot)| json!({"metric":"m","baseline":"0","target":"3","pivot":pivot,"command":command}))
+    .collect();
+
+    for (id, file) in [
+        ("clean", clean),
+        ("proof", proof),
+        ("weeks", weeks),
+        ("measures", measures),
+    ] {
+        let raw = file.to_string();
+        let home = oracle::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: vec![(".plaintext", ""), (SWITCH, &*raw.clone().leak())].leak(),
+        });
+        let fields = |body: &Value| {
+            let switch = &body["switch"];
+            json!({
+                "problems": switch["problems"],
+                "plan_problems": switch["plan_problems"],
+                "ranked": port_home::column(&switch["ranked"], "company"),
+                "coverage_weeks": switch["loop_coverage"].as_array().unwrap().iter()
+                    .map(|row| row["weeks"].clone()).collect::<Vec<_>>(),
+                "measure_commands": port_home::column(&switch["measures"], "command"),
+            })
+        };
+        let expected = oracle::answer(id, oracle::start(&home, &["GET", CENTER]), || {
+            let mut cmd = Command::new(repo().join(".venv/bin/python"));
+            base(&mut cmd, &home);
+            let output = cmd.args(["-c", "import json; from careerbrew.server import job_search; print(json.dumps(job_search()))"]).output().unwrap();
+            assert!(output.status.success(), "{id}: {output:?}");
+            fields(&serde_json::from_slice(&output.stdout).unwrap())
+        });
+        let native =
+            port_home::Home::new(&[("settings.yaml", "timezone: Etc/UTC\n"), (SWITCH, &raw)]);
+        let (status, body) = native.get(NOW, CENTER).expect("served natively");
+        assert_eq!(status, 200, "{id}: {body}");
+        assert_eq!(fields(&body), expected, "{id}");
+    }
+}
+
+#[test]
+fn a_saved_impact_answers_the_question_about_shipped_work() {
+    common::strict(NOW);
+    let result = (
+        "day/2026-12-07.jsonl",
+        r#"{"id":"pr:1","at":"2026-12-07T09:00:00","kind":"pr","title":"Retry failed synthetic exports","url":"https://example.com/pr/1"}"#,
+    );
+    let task = ("work/tasks.yaml", "tasks:\n- id: t001\n  title: Retry failed synthetic exports\n  status: open\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  measured_impact: {result: failed exports 40 to 3 per day, evidence: ['https://example.com/pr/1']}\n");
+    for (id, answered) in [("impact-asked", false), ("impact-answered", true)] {
+        let mut files = vec![
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nquestions_per_day: 10\n",
+            ),
+            result,
+        ];
+        if answered {
+            files.push(task);
+        }
+        let home = oracle::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: files.leak(),
+        });
+        let (got, _) = oracle::compare_live(&home, &["day", "inbox"], true, id);
+        assert_eq!(got.code, Some(0), "{id}: {got:?}");
+        assert_eq!(got.stdout.contains("impact-"), !answered, "{id}: {got:?}");
+    }
+}
