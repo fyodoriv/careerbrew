@@ -40,6 +40,11 @@ fn cues(practice: &TutorPractice) {
         grade("beh-impact-1", "We cut latency by 40.5%, no regressions."),
         ["result"]
     );
+    // A cue with a symbol matches right after a number.
+    assert_eq!(
+        grade("beh-impact-1", "we saved 40% of the time"),
+        ["result"]
+    );
     assert_eq!(
         grade(
             ITEM,
