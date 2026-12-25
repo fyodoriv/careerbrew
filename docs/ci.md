@@ -114,9 +114,11 @@ gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a
 
 `scripts/native-suites.sh changed [base]` prints the suites of the files that
 the branch changes since `origin/main`: a test file, its recorded answers, or
-a step module (`src/steps/<name>.rs` gives `step_<name>*`). It prints `all`
-for any other code, and `none` when no suite can see the change; start no run
-then. It guesses from file names, so a suite it leaves out can still fail in
+a step module (`src/steps/<name>.rs` gives `step_<name>*`, when no other file
+of the crate names the module). A `.rs` change under `crates/*/src` or
+`xtask/src` also adds `repository_contracts` and `step_one_reader`, which read
+the source tree. No suite reads `.gitignore` or `tests/unit/`. It prints `all`
+for any other code, and `none` when it finds no suite; start no run then. It guesses from file names, so a suite it leaves out can still fail in
 the whole gate.
 
 - **Hypothesis**: Most drafts change at most four suites, so a short run ends in under 12 minutes.

@@ -44,6 +44,14 @@ fn repo() -> tempfile::TempDir {
         ("crates/cbcli/src/steps/demo.rs", "\n"),
         ("crates/cbcli/src/steps/tested.rs", "#[cfg(test)]\n"),
         ("crates/cbcli/src/steps/alone.rs", "\n"),
+        ("crates/cbcli/src/steps/lent.rs", "\n"),
+        ("crates/cbcli/src/steps/listed.rs", "\n"),
+        ("crates/cbcli/tests/step_lent.rs", "mod oracle;\n"),
+        ("crates/cbcli/tests/step_listed.rs", "mod oracle;\n"),
+        (
+            "crates/cbcli/src/user.rs",
+            "use super::{\n    listed, Ctx};\nfn f() { lent::g() }\n// demo::g\n",
+        ),
     ] {
         write(repo, path, body);
     }
@@ -108,6 +116,36 @@ fn replay_gets_only_the_named_suites_with_recorded_answers() {
 }
 
 #[test]
+fn source_changes_add_the_suites_that_read_the_tree_also_from_a_subfolder() {
+    let repo = repo();
+    let repo = repo.path();
+    for name in ["repository_contracts", "step_one_reader"] {
+        write(repo, &format!("crates/cbcli/tests/{name}.rs"), "");
+    }
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-qm", "tree suites"]);
+    git(repo, &["branch", "-f", "base"]);
+    write(repo, "xtask/src/lib.rs", "\n");
+    assert_eq!(
+        script(repo, &["changed", "base"]).1,
+        "repository_contracts step_one_reader"
+    );
+    write(repo, "crates/cbcli/src/steps/demo.rs", "// changed\n");
+    let out = Command::new("bash")
+        .args(["../../scripts/native-suites.sh", "changed", "base"])
+        .current_dir(repo.join("crates/cbcli"))
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "repository_contracts step_demo step_demo_extra step_one_reader"
+    );
+}
+
+#[test]
 fn changed_files_name_their_suites_and_shared_code_names_all() {
     for (paths, expected) in [
         (&[][..], "none"),
@@ -131,6 +169,10 @@ fn changed_files_name_their_suites_and_shared_code_names_all() {
         (&["docs/read.md"], "all"),
         (&["crates/cbcli/src/steps/tested.rs"], "all"),
         (&["crates/cbcli/src/steps/alone.rs"], "all"),
+        (&["crates/cbcli/src/steps/lent.rs"], "all"),
+        (&["crates/cbcli/src/steps/listed.rs"], "all"),
+        (&["xtask/src/other.rs"], "none"),
+        (&[".gitignore", "tests/unit/test_x.py"], "none"),
         (&["crates/cbcli/tests/common/oracle.rs"], "all"),
         (
             &["crates/day/src/lib.rs", "crates/cbcli/tests/parity.rs"],

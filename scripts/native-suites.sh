@@ -3,7 +3,7 @@
 #   check SUITE...   fail with near names when a name is no suite
 #   replay SUITE...  print the named suites that replay recorded answers
 #   changed [BASE]   print the suites this branch changes since BASE (origin/main), `all` or `none`
-# Run from the repository root.
+# Run from the repository root; `changed` also works from a subfolder.
 set -euo pipefail
 export LC_ALL=C
 tests=crates/cbcli/tests
@@ -55,9 +55,25 @@ read_names() {
     (( bad == 0 )) || exit 2
 }
 
+# Whether another file of the CLI crate names this step module, so that its
+# suites do not cover every user of it.
+shared() {
+    local path=$1 name=$2 code
+    code="$(find crates/cbcli/src -name '*.rs' ! -path "$path" -exec sed 's|//.*||' {} + | tr '\n' ' ')"
+    grep -Eq "(^|[^A-Za-z0-9_])$name::|(super|steps)::\{[^;]*[^A-Za-z0-9_]$name([^A-Za-z0-9_]|\$)|[\"/]$name\.rs\"" <<< "$code"
+}
+
 # The suites one changed file belongs to, or `all` when it can reach more.
 suites_of() {
     local path=$1 name file found=false
+    # These two suites read the whole source tree.
+    case "$path" in
+        crates/*/src/*.rs | xtask/src/*.rs)
+            for name in repository_contracts step_one_reader; do
+                [[ ! -f $tests/$name.rs ]] || echo "$name"
+            done
+            ;;
+    esac
     case "$path" in
         "$tests"/*/*)
             name=${path#"$tests"/common/oracle/}
@@ -76,7 +92,8 @@ suites_of() {
             # tests are in the library, which no suite runs.
             name=${path##*/}
             name=${name%.rs}
-            if [[ $name != mod && -f $path ]] && ! grep -q '#\[cfg(test)\]' "$path"; then
+            if [[ $name != mod && -f $path ]] && ! grep -q '#\[cfg(test)\]' "$path" &&
+                ! shared "$path" "$name"; then
                 for file in "$tests/step_$name.rs" "$tests/step_${name}"_*.rs; do
                     [[ -f $file ]] || continue
                     file=${file##*/}
@@ -86,6 +103,8 @@ suites_of() {
             fi
             [[ $found == true ]] || echo all
             ;;
+        # No suite reads these. A new test file needs a .gitignore line.
+        .gitignore | tests/unit/*) ;;
         # A CLI test reads these only when it names them.
         *.md | docs/* | xtask/* | .github/*)
             ! grep -rqF -- "$path" "$tests" || echo all
@@ -95,7 +114,10 @@ suites_of() {
 }
 
 changed() {
-    local base=${1:-origin/main} paths path found
+    local base=${1:-origin/main} paths path found top
+    # git lists paths from the top folder, also when this starts in a subfolder.
+    top="$(git rev-parse --show-toplevel)" || exit 2
+    cd "$top"
     paths="$(git -c core.quotePath=false diff --name-only --no-renames "$base...HEAD" &&
         git -c core.quotePath=false diff --name-only --no-renames HEAD &&
         git -c core.quotePath=false ls-files --others --exclude-standard)" || exit 2
