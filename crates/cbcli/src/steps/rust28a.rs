@@ -149,7 +149,7 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     outcome(format!("{shown}\n"), 0)
 }
 
-const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
+const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";

@@ -121,6 +121,8 @@ fn commands() -> Cases {
         // The start itself, not a saved run page or an unknown id.
         ("open", &["open"]),
         ("notify.open", &["notify", "open"]),
+        // The census pings the port it chose.
+        ("serve", &["serve"]),
         ("privacy.scan", &["privacy", "scan", "--file", "sample"]),
         (
             "day.question.add",
