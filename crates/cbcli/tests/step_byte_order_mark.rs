@@ -16,9 +16,14 @@ const NOW: &str = "2026-11-20T09:00:00";
 
 /// The native answer, files and events are those of the recorded Python run.
 /// The pinned console script is left out: it logs a hand-over for `day log`.
+/// The work record of `day end` is left out too: it holds the minute of the
+/// real clock.
 fn same_as_python(home: &Home, args: &[&str], label: &str) {
-    let want = oracle::control(home, args);
-    let seen = observe(home, args, &Side::Native);
+    let mut want = oracle::control(home, args);
+    let mut seen = observe(home, args, &Side::Native);
+    for files in [&mut want.files, &mut seen.files] {
+        files.retain(|file| !file.starts_with("day/work-"));
+    }
     assert_eq!(seen, want, "{label}: {args:?}");
 }
 
