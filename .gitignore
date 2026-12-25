@@ -281,6 +281,7 @@ __pycache__/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/interrupt.rs
+!/crates/cbcli/src/linkedin_mcp.rs
 !/crates/cbcli/src/main.rs
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*

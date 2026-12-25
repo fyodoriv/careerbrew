@@ -1,0 +1,771 @@
+//! `linkedin-mcp`: the read-only proxy in front of a made-up upstream, a
+//! `/bin/sh` script. Never real `LinkedIn`; synthetic data only.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+const CANARY: &str = "CANARY-LINKEDIN-ARG-7Q";
+
+const UPSTREAM: &str = r#"#!/bin/sh
+echo "pid $$" >>"$FAKE_LOG"
+echo "argv $*" >>"$FAKE_LOG"
+echo "env import=${IMPORT_FROM_BROWSER-unset} remote=$LINKEDIN_MCP_REMOTE_TOOLS updates=$LINKEDIN_MCP_CHECK_FOR_UPDATES" >>"$FAKE_LOG"
+case "$*" in *--login|*--status) exit 0 ;; esac
+[ "$FAKE_MODE" = ignore-term ] && trap '' TERM
+# A grandchild, as the browser is.
+[ "$FAKE_MODE" = ignore-term ] && { sleep 60 >/dev/null 2>&1 & echo "child $!" >>"$FAKE_LOG"; }
+# This one keeps the output open.
+[ "$FAKE_MODE" = holds-output ] && { sleep 20 2>/dev/null & echo "child $!" >>"$FAKE_LOG"; }
+# A launcher that exits and leaves a child with the output.
+[ "$FAKE_MODE" = leaves-child ] && { sleep 60 2>/dev/null </dev/null & echo "child $!" >>"$FAKE_LOG"; }
+while IFS= read -r line; do
+  printf 'got %s\n' "$line" >>"$FAKE_LOG"
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"tools/list"'*)
+      [ "$FAKE_MODE" = odd-list ] && { printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":"all"}}\n' "$id"; continue; }
+      echo 'Downloading chromium...'
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"search_jobs"},{"name":"send_message"},{"name":"get_feed"}]}}\n' "$id" ;;
+    *'"tools/call"'*)
+      case "$FAKE_MODE" in crash-on-call|leaves-child) exit 3 ;; esac
+      # Ends its side first, then waits for the end of its input.
+      [ "$FAKE_MODE" = closes-output ] && { exec >&-; cat >/dev/null; echo eof >>"$FAKE_LOG"; exit 0; }
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"done":true}}\n' "$id"
+      [ "$FAKE_MODE" = exit-after-answer ] && exit 0 ;;
+    *'"id"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+  esac
+done
+if [ "$FAKE_MODE" = ignore-term ]; then while :; do sleep 1; done; fi
+"#;
+
+struct Home {
+    dir: tempfile::TempDir,
+}
+
+impl Home {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("data")).unwrap();
+        std::fs::write(dir.path().join("data/.plaintext"), "").unwrap();
+        std::fs::write(dir.path().join("upstream.sh"), UPSTREAM).unwrap();
+        Self { dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    fn command(&self, mode: &str, env: &[(&str, &str)]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command
+            .args(["linkedin-mcp", mode])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", self.path("home"))
+            .env("XDG_DATA_HOME", self.path("xdg"))
+            .env("CAREERBREW_HOME", self.path("data"))
+            .env("CAREERBREW_EVENTS", "on")
+            .env("DO_NOT_TRACK", "1")
+            .env(
+                "CAREERBREW_LINKEDIN_UPSTREAM",
+                format!("/bin/sh '{}'", self.path("upstream.sh").display()),
+            )
+            .env("CAREERBREW_LINKEDIN_MIN_GAP", "0")
+            .env("FAKE_LOG", self.path("fake.log"))
+            .envs(env.iter().copied());
+        command
+    }
+
+    /// Send `lines`, close stdin, and wait.
+    fn serve(&self, lines: &[String], env: &[(&str, &str)]) -> Output {
+        let mut child = self
+            .command("serve", env)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        for line in lines {
+            writeln!(input, "{line}").unwrap();
+        }
+        drop(input);
+        ended(child)
+    }
+
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.path(name)).unwrap_or_default()
+    }
+}
+
+/// The proxy's output; one that does not end fails the test, never hangs it.
+fn ended(child: Child) -> Output {
+    let id = child.id().to_string();
+    let (said, hear) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = said.send(child.wait_with_output());
+    });
+    let Ok(output) = hear.recv_timeout(Duration::from_secs(30)) else {
+        let _ = Command::new("/bin/kill").args(["-9", &id]).status();
+        panic!("the proxy did not end");
+    };
+    output.unwrap()
+}
+
+/// The proxy's first answer; a proxy that says nothing fails, never hangs.
+fn first_line(child: &mut Child) -> String {
+    let output = child.stdout.take().unwrap();
+    let (said, hear) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(output).read_line(&mut line);
+        let _ = said.send(line);
+    });
+    hear.recv_timeout(Duration::from_secs(20))
+        .expect("no answer from the proxy")
+}
+
+/// True when the process is still there after 5 s.
+fn alive(pid: &str) -> bool {
+    (0..50).all(|_| {
+        let there = Command::new("/bin/kill")
+            .args(["-0", pid])
+            .output()
+            .unwrap()
+            .status
+            .success();
+        if there {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        there
+    })
+}
+
+fn request(id: u32, method: &str) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "method": method}).to_string()
+}
+
+fn call(id: u32, name: &str) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+           "params": {"name": name, "arguments": {"text": CANARY}}})
+    .to_string()
+}
+
+fn replies(output: &Output) -> Vec<Value> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn by_id(replies: &[Value], id: u32) -> &Value {
+    replies.iter().find(|reply| reply["id"] == id).unwrap()
+}
+
+fn refusal(reply: &Value, code: i32, words: &str) {
+    assert_eq!(reply["error"]["code"], code, "{reply}");
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert!(message.contains(words), "{message}");
+}
+
+#[test]
+fn a_session_passes_only_the_read_tools() {
+    let home = Home::new();
+    let lines = [
+        request(1, "initialize"),
+        request(2, "tools/list"),
+        call(3, "search_jobs"),
+        call(4, "send_message"),
+        call(5, "get_conversation"),
+        call(6, "brand_new_tool"),
+        request(7, "resources/read"),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
+        json!([{"jsonrpc": "2.0", "id": 8, "method": "tools/call"}]).to_string(),
+        "not json".to_owned(),
+    ];
+    let env = [
+        ("IMPORT_FROM_BROWSER", "chrome"),
+        ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
+    ];
+    let output = home.serve(&lines, &env);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let replies = replies(&output);
+    assert_eq!(by_id(&replies, 1)["result"], json!({}));
+    assert_eq!(
+        by_id(&replies, 2)["result"]["tools"],
+        json!([{"name": "search_jobs"}])
+    );
+    assert_eq!(by_id(&replies, 3)["result"], json!({"done": true}));
+    refusal(by_id(&replies, 4), -32602, "read-only");
+    refusal(by_id(&replies, 5), -32602, "read-only");
+    refusal(by_id(&replies, 6), -32602, "allowlist");
+    refusal(by_id(&replies, 7), -32601, "resources/read");
+    let unnamed: Vec<&Value> = replies.iter().filter(|r| r["id"].is_null()).collect();
+    assert_eq!(unnamed.len(), 2, "{replies:?}");
+    refusal(unnamed[0], -32600, "batch");
+    refusal(unnamed[1], -32700, "parse error");
+
+    let log = home.read("fake.log");
+    let profile = home.path("xdg/careerbrew/linkedin-browser/profile");
+    assert!(log.contains(&format!(
+        "argv --no-auto-import --no-daemon --user-data-dir {} --transport stdio",
+        profile.display()
+    )));
+    assert!(log.contains("env import=unset remote=off updates=off"));
+    assert!(log.contains("notifications/initialized"));
+    for hidden in [
+        "send_message",
+        "get_conversation",
+        "brand_new_tool",
+        "resources/read",
+    ] {
+        assert!(!log.contains(hidden), "{hidden} reached the upstream");
+    }
+
+    let events = home.read("data/logs/events.jsonl");
+    assert!(!events.contains(CANARY), "{events}");
+    let rows: Vec<Value> = events
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let has = |want: &[(&str, Value)]| {
+        rows.iter()
+            .any(|row| want.iter().all(|(key, value)| &row[*key] == value))
+    };
+    assert!(has(&[
+        ("event", json!("linkedin.tool")),
+        ("tool", json!("send_message")),
+        ("status", json!("refused")),
+    ]));
+    assert!(has(&[
+        ("event", json!("linkedin.list")),
+        ("shown", json!(1)),
+        ("hidden", json!(2)),
+    ]));
+}
+
+#[test]
+fn an_upstream_crash_answers_the_pending_call_and_ends_the_proxy() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve", &[("FAKE_MODE", "crash-on-call")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Stdin stays open: only the upstream's end may end the session.
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", call(2, "search_jobs")).unwrap();
+    let reply = first_line(&mut child);
+    refusal(&serde_json::from_str(&reply).unwrap(), -32603, "stopped");
+    let output = child.wait_with_output().unwrap();
+    drop(input);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(CANARY));
+}
+
+#[test]
+fn a_stuck_upstream_is_killed_with_its_group() {
+    let home = Home::new();
+    let env = [
+        ("FAKE_MODE", "ignore-term"),
+        ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
+    ];
+    let output = home.serve(&[request(1, "ping")], &env);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(replies(&output).len(), 1);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("did not stop when asked"), "{stderr}");
+    assert!(!stderr.contains("--user-data-dir"));
+    let log = home.read("fake.log");
+    for who in ["pid ", "child "] {
+        let pid = log.lines().find_map(|l| l.strip_prefix(who)).unwrap();
+        assert!(!alive(pid), "{who} is still alive");
+    }
+}
+
+#[test]
+fn tool_calls_keep_a_human_pace() {
+    let home = Home::new();
+    let started = Instant::now();
+    let lines = [call(1, "search_jobs"), call(2, "get_job_details")];
+    let output = home.serve(&lines, &[("CAREERBREW_LINKEDIN_MIN_GAP", "1")]);
+    assert_eq!(replies(&output).len(), 2);
+    assert!(started.elapsed() >= Duration::from_secs(1));
+}
+
+#[test]
+fn a_corporate_machine_gets_no_tools_and_no_upstream() {
+    let home = Home::new();
+    std::fs::write(home.path("data/machine.yaml"), "role: corporate\n").unwrap();
+    let lines = [
+        request(1, "initialize"),
+        request(2, "tools/list"),
+        call(3, "search_jobs"),
+        request(4, "ping"),
+    ];
+    let output = home.serve(&lines, &[]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let replies = replies(&output);
+    let hello = &by_id(&replies, 1)["result"];
+    assert_eq!(hello["protocolVersion"], "2025-06-18");
+    assert!(hello["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("personal-only"));
+    assert_eq!(by_id(&replies, 2)["result"], json!({"tools": []}));
+    refusal(by_id(&replies, 3), -32602, "personal-only");
+    assert_eq!(by_id(&replies, 4)["result"], json!({}));
+    for mode in ["login", "status"] {
+        let output = home.command(mode, &[]).output().unwrap();
+        assert_eq!(output.status.code(), Some(3), "{mode}");
+    }
+    assert!(!home.path("fake.log").exists());
+    assert!(!home.path("xdg").exists());
+}
+
+#[test]
+fn login_and_status_pass_their_flag_and_tools_names_the_pin() {
+    let home = Home::new();
+    for mode in ["login", "status"] {
+        let output = home.command(mode, &[]).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{mode}: {output:?}");
+        let log = home.read("fake.log");
+        assert!(log.contains(&format!(
+            "argv --no-auto-import --no-daemon --user-data-dir {} --{mode}\n",
+            home.path("xdg/careerbrew/linkedin-browser/profile")
+                .display()
+        )));
+        assert!(log.contains("env import=unset remote=off updates=off"));
+        let folder = home.path("xdg/careerbrew/linkedin-browser");
+        let bits = std::fs::metadata(folder).unwrap().permissions().mode();
+        assert_eq!(bits & 0o777, 0o700, "{mode}");
+    }
+    let output = home.command("tools", &[]).output().unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.contains("upstream: mcp-server-linkedin==4.31.0"),
+        "{said}"
+    );
+    let output = home.command("nothing", &[]).output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}
+
+/// The recorded tool list of the pinned release (issue #679): every allowed
+/// read tool is marked read-only there, and every other tool that changes
+/// state is blocked by name.
+#[test]
+fn the_lists_match_the_pinned_release() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let recorded: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("tests/fixtures/linkedin/tools-list-4.31.0.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let output = Home::new().command("tools", &[]).output().unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    let list = |prefix: &str| -> Vec<String> {
+        let line = said.lines().find_map(|l| l.strip_prefix(prefix)).unwrap();
+        line.split(' ').map(str::to_owned).collect()
+    };
+    let (allowed, blocked) = (list("allowed: "), list("blocked: "));
+    assert!(allowed.iter().all(|name| !blocked.contains(name)));
+    let session = ["close_session", "get_session_status"];
+    let tools = recorded["tools"].as_array().unwrap();
+    for name in &allowed {
+        let tool = tools.iter().find(|t| t["name"] == name.as_str()).unwrap();
+        assert!(
+            session.contains(&name.as_str()) || tool["annotations"]["readOnlyHint"] == true,
+            "{name}"
+        );
+    }
+    for tool in tools {
+        let name = tool["name"].as_str().unwrap();
+        if tool["annotations"]["readOnlyHint"] != true && !session.contains(&name) {
+            assert!(blocked.iter().any(|b| b == name), "{name} is not blocked");
+        }
+    }
+    let agentfile = std::fs::read_to_string(root.join("Agentfile.yaml")).unwrap();
+    assert!(agentfile.contains("linkedin-mcp serve"));
+    assert!(!agentfile.contains("mcp-server-linkedin"));
+}
+
+/// An install as `Agentfile.yaml` meets it: a checkout with the built program
+/// in it, and no `CAREERBREW_HOME`.
+struct Checkout {
+    home: Home,
+}
+
+impl Checkout {
+    fn new(role: &str) -> Self {
+        let home = Home::new();
+        let repo = home.path("repo");
+        for folder in ["target/release", "src/careerbrew", "private"] {
+            std::fs::create_dir_all(repo.join(folder)).unwrap();
+        }
+        for file in [
+            "src/careerbrew/console.py",
+            "pyproject.toml",
+            "private/.plaintext",
+        ] {
+            std::fs::write(repo.join(file), "").unwrap();
+        }
+        std::fs::write(repo.join("private/machine.yaml"), format!("role: {role}\n")).unwrap();
+        std::fs::copy(
+            env!("CARGO_BIN_EXE_careerbrew-native"),
+            repo.join("target/release/careerbrew-native"),
+        )
+        .unwrap();
+        Self { home }
+    }
+
+    fn command(&self, mode: &str) -> Command {
+        let base = self.home.command(mode, &[]);
+        let mut command = Command::new(self.home.path("repo/target/release/careerbrew-native"));
+        command.args(["linkedin-mcp", mode]).env_clear();
+        for (name, value) in base.get_envs() {
+            if let Some(value) = value.filter(|_| name != "CAREERBREW_HOME") {
+                command.env(name, value);
+            }
+        }
+        command
+    }
+
+    fn tools(&self) -> Value {
+        let mut child = self
+            .command("serve")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        writeln!(input, "{}", request(1, "tools/list")).unwrap();
+        drop(input);
+        let output = child.wait_with_output().unwrap();
+        replies(&output)[0]["result"]["tools"].clone()
+    }
+}
+
+#[test]
+fn a_personal_machine_needs_no_careerbrew_home() {
+    let checkout = Checkout::new("personal");
+    assert_eq!(checkout.tools(), json!([{"name": "search_jobs"}]));
+    for mode in ["login", "status"] {
+        let output = checkout.command(mode).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{mode}: {output:?}");
+    }
+    let events = checkout.home.read("repo/private/logs/events.jsonl");
+    assert!(events.contains("linkedin.start"), "{events}");
+}
+
+/// As a user starts it: nothing but `PATH` and `HOME`.
+#[test]
+fn only_path_and_home_are_enough() {
+    let checkout = Checkout::new("corporate");
+    let output = Command::new(checkout.home.path("repo/target/release/careerbrew-native"))
+        .args(["linkedin-mcp", "status"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", checkout.home.path("home"))
+        .output()
+        .unwrap();
+    // The checkout's own role was read, so it refuses as corporate.
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+}
+
+#[test]
+fn a_corporate_machine_needs_no_careerbrew_home() {
+    let checkout = Checkout::new("corporate");
+    assert_eq!(checkout.tools(), json!([]));
+    for mode in ["login", "status"] {
+        let output = checkout.command(mode).output().unwrap();
+        assert_eq!(output.status.code(), Some(3), "{mode}: {output:?}");
+    }
+    assert!(!checkout.home.path("fake.log").exists());
+    let events = checkout.home.read("repo/private/logs/events.jsonl");
+    assert!(events.contains("refused"), "{events}");
+}
+
+#[test]
+fn a_tilde_data_folder_keeps_its_corporate_role() {
+    let home = Home::new();
+    std::fs::create_dir_all(home.path("home/data")).unwrap();
+    std::fs::write(home.path("home/data/.plaintext"), "").unwrap();
+    std::fs::write(home.path("home/data/machine.yaml"), "role: corporate\n").unwrap();
+    let env = [("CAREERBREW_HOME", "~/data")];
+    let output = home.serve(&[call(1, "search_jobs")], &env);
+    refusal(&replies(&output)[0], -32602, "personal-only");
+    for mode in ["login", "status"] {
+        let output = home.command(mode, &env).output().unwrap();
+        assert_eq!(output.status.code(), Some(3), "{mode}: {output:?}");
+    }
+    assert!(!home.path("fake.log").exists());
+}
+
+#[test]
+fn a_machine_file_that_is_no_mapping_starts_nothing() {
+    for text in ["corporate\n", "- role: corporate\n", "[]\n"] {
+        let home = Home::new();
+        std::fs::write(home.path("data/machine.yaml"), text).unwrap();
+        for mode in ["serve", "login", "status"] {
+            let output = home.command(mode, &[]).output().unwrap();
+            assert_eq!(output.status.code(), Some(2), "{text:?} {mode}: {output:?}");
+        }
+        assert!(!home.path("fake.log").exists(), "{text:?}");
+    }
+}
+
+#[test]
+fn a_data_folder_that_is_not_there_starts_nothing() {
+    let home = Home::new();
+    let env = [("CAREERBREW_HOME", "~/no-such-folder")];
+    for mode in ["serve", "login", "status"] {
+        let output = home.command(mode, &env).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{mode}: {output:?}");
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(said.contains("cannot find its data folder"), "{said}");
+    }
+    let checkout = Checkout::new("personal");
+    std::fs::remove_dir_all(checkout.home.path("repo/private")).unwrap();
+    for mode in ["serve", "login", "status"] {
+        let output = checkout.command(mode).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{mode}: {output:?}");
+    }
+    assert!(!home.path("fake.log").exists());
+    assert!(!checkout.home.path("fake.log").exists());
+    // Nothing made a folder that others could read.
+    assert!(!checkout.home.path("repo/private").exists());
+}
+
+#[test]
+fn a_launcher_that_leaves_a_child_with_the_output_ends_the_session() {
+    let home = Home::new();
+    let env = [
+        ("FAKE_MODE", "leaves-child"),
+        ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
+    ];
+    let mut child = home
+        .command("serve", &env)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // Stdin stays open: the agent is still there.
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", call(2, "search_jobs")).unwrap();
+    let output = ended(child);
+    drop(input);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    refusal(&replies(&output)[0], -32603, "stopped");
+    let log = home.read("fake.log");
+    let left = log.lines().find_map(|l| l.strip_prefix("child ")).unwrap();
+    assert!(!alive(left), "the child is still alive");
+}
+
+#[test]
+fn an_upstream_that_ends_its_side_first_gets_end_of_input() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve", &[("FAKE_MODE", "closes-output")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", call(2, "search_jobs")).unwrap();
+    let output = ended(child);
+    drop(input);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(home.read("fake.log").contains("eof\n"));
+}
+
+#[test]
+fn an_empty_careerbrew_home_stops_the_run() {
+    let home = Home::new();
+    let output = home.serve(&[], &[("CAREERBREW_HOME", "")]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(!home.path("fake.log").exists());
+}
+
+#[test]
+fn a_tool_list_that_is_not_a_list_becomes_empty() {
+    let home = Home::new();
+    let output = home.serve(&[request(1, "tools/list")], &[("FAKE_MODE", "odd-list")]);
+    assert_eq!(replies(&output)[0]["result"], json!({"tools": []}));
+}
+
+#[test]
+fn an_answered_call_is_not_answered_again_when_the_upstream_ends() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve", &[("FAKE_MODE", "exit-after-answer")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
+    let output = child.wait_with_output().unwrap();
+    drop(input);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(replies(&output).len(), 1);
+}
+
+#[test]
+fn a_grandchild_that_keeps_the_output_does_not_hold_the_proxy() {
+    let home = Home::new();
+    let env = [
+        ("FAKE_MODE", "holds-output"),
+        ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
+    ];
+    let started = Instant::now();
+    let output = home.serve(&[request(1, "ping")], &env);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(started.elapsed() < Duration::from_secs(15));
+    let log = home.read("fake.log");
+    let child = log.lines().find_map(|l| l.strip_prefix("child ")).unwrap();
+    assert!(!alive(child), "the grandchild is still alive");
+}
+
+#[test]
+fn ctrl_c_ends_the_upstream_too() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve", &[])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", request(1, "ping")).unwrap();
+    first_line(&mut child);
+    let interrupt = Command::new("/bin/kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(interrupt.success());
+    let ended = child.wait().unwrap();
+    drop(input);
+    assert_eq!(ended.code(), Some(0), "{ended:?}");
+    let log = home.read("fake.log");
+    let pid = log.lines().find_map(|l| l.strip_prefix("pid ")).unwrap();
+    assert!(!alive(pid));
+}
+
+fn script(path: &Path, body: &str) {
+    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn the_pinned_release_starts_with_uvx() {
+    let home = Home::new();
+    let bin = home.path("bin");
+    std::fs::create_dir(&bin).unwrap();
+    script(&bin.join("uvx"), "echo \"$*\" >\"$FAKE_LOG\"");
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let env = [
+        ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
+        ("PATH", path.as_str()),
+    ];
+    let output = home.command("status", &env).output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let log = home.read("fake.log");
+    assert!(
+        log.starts_with("mcp-server-linkedin@4.31.0 --no-auto-import"),
+        "{log}"
+    );
+}
+
+#[test]
+fn a_missing_launcher_is_named() {
+    let home = Home::new();
+    let env = [("CAREERBREW_LINKEDIN_UPSTREAM", "/nowhere/uvx")];
+    let output = home.command("status", &env).output().unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("(FileNotFoundError)"), "{said}");
+}
+
+/// The `Agentfile.yaml` line itself, with a made-up `careerbrew` and `uv`.
+#[test]
+fn the_agentfile_line_starts_what_the_checkout_has() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let agentfile = std::fs::read_to_string(root.join("Agentfile.yaml")).unwrap();
+    let entry = agentfile
+        .split("- name: careerbrew-linkedin")
+        .nth(1)
+        .unwrap();
+    let args = entry
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("args: "))
+        .unwrap();
+    let line = serde_json::from_str::<Vec<String>>(args).unwrap().remove(1);
+    let dir = tempfile::tempdir().unwrap();
+    let (repo, bin) = (dir.path().join("repo"), dir.path().join("bin"));
+    let built = repo.join("target/release");
+    for folder in [&built, &repo.join("src/careerbrew"), &bin] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    script(
+        &bin.join("careerbrew"),
+        &format!("echo '{}'", repo.display()),
+    );
+    let run = || {
+        Command::new("/bin/sh")
+            .args(["-c", &line])
+            .env_clear()
+            .env("PATH", &bin)
+            .output()
+            .unwrap()
+    };
+    // Neither can start: the person is told how to build.
+    let output = run();
+    assert_eq!(output.status.code(), Some(127));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("scripts/build-native.sh"));
+    // With no launcher there is no checkout to name.
+    let launcher = std::fs::read_to_string(bin.join("careerbrew")).unwrap();
+    std::fs::remove_file(bin.join("careerbrew")).unwrap();
+    let said = String::from_utf8(run().stderr).unwrap();
+    assert!(said.contains("launcher was not found"), "{said}");
+    assert!(!said.contains("/scripts/"), "{said}");
+    std::fs::write(bin.join("careerbrew"), launcher).unwrap();
+    std::fs::set_permissions(
+        bin.join("careerbrew"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    // No program yet: the Python server, while its module exists.
+    script(&bin.join("uv"), "echo \"python $*\"");
+    std::fs::write(repo.join("src/careerbrew/linkedin_mcp.py"), "").unwrap();
+    let said = String::from_utf8(run().stdout).unwrap();
+    assert!(
+        said.contains("-P -m careerbrew.linkedin_mcp serve"),
+        "{said}"
+    );
+    // A build from before this command: the Python server still.
+    script(&built.join("careerbrew-native"), "exit 64");
+    let said = String::from_utf8(run().stdout).unwrap();
+    assert!(said.contains("-m careerbrew.linkedin_mcp serve"), "{said}");
+    // Built: the program.
+    script(
+        &built.join("careerbrew-native"),
+        "echo \"native $* $CAREERBREW_NATIVE_REPO\"",
+    );
+    let said = String::from_utf8(run().stdout).unwrap();
+    assert!(
+        said.ends_with(&format!("native linkedin-mcp serve {}\n", repo.display())),
+        "{said}"
+    );
+}
