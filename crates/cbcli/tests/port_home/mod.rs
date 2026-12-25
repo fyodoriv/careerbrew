@@ -52,6 +52,7 @@ impl Home {
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_MODEL_SERVERS", "")
             .env("DO_NOT_TRACK", "1")
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .envs(envs.iter().copied())
             .output()
             .unwrap();
@@ -81,6 +82,7 @@ impl Home {
             ("CAREERBREW_NOW", now.as_ref()),
             ("TZ", "UTC".as_ref()),
             ("DO_NOT_TRACK", "1".as_ref()),
+            ("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python".as_ref()),
             ("CAREERBREW_NATIVE_BIN", BIN.as_ref()),
         ] {
             std::env::set_var(name, value);

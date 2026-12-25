@@ -141,7 +141,9 @@ fn openings_and_follow_ups() {
     let ledger =
         stage("Northwind", "screen", "2026-12-03") + &stage("Contoso", "onsite", "2026-12-05");
     home.write("jobs/applications.jsonl", &ledger);
-    let next = center(&home, NOW)["next"][0].clone();
+    let got = center(&home, NOW);
+    assert!(!column(&got["next"], "id").contains(&"prep-northwind"));
+    let next = got["next"][0].clone();
     assert_eq!(next["id"], "prep-contoso");
     assert_eq!(next["do"], "Prep for Contoso onsite");
     assert_eq!(next["command"], "careerbrew ops mode interview-prep");
@@ -180,6 +182,8 @@ fn scans() {
         let scan = &got["openings"]["scan"];
         assert_eq!(scan["pending"], pending);
         assert_eq!(scan["days_old"], days_old);
+        let other = if pending > 0 { "scan" } else { "evaluate" };
+        assert!(!column(&got["next"], "id").contains(&other), "{other}");
         if pending > 0 {
             let found = action(&got, "evaluate");
             assert_eq!(found["do"], "Evaluate 2 new postings from the last scan");
@@ -390,6 +394,7 @@ fn tracker_only_pipeline() {
     let home = Home::new(&[STARTED]);
     report(&home, 1, "Northwind", "4.0/5");
     report(&home, 2, "Contoso", "4.8/5");
+    report(&home, 3, "Tailspin", "3.0/5"); // no tracker row
     home.write(
         "career-ops/data/applications.md",
         "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n| 1 | 2026-12-01 | Northwind Inc. | Staff | 4.6/5 | Applied | ❌ | [001](reports/001-northwind.md) | synthetic |\n| 2 | 2026-12-02 | Contoso | Senior | 3.8/5 | Interview | ❌ | — | synthetic |\n| 3 | 2026-12-03 | Fabrikam | Platform | 3.1/5 | Discarded | ❌ | — | synthetic |\n",
@@ -406,9 +411,11 @@ fn tracker_only_pipeline() {
     assert_eq!(column(live, "origin"), ["career-ops", "career-ops"]);
     let week = home.json(NOW, &["jobs", "week", "--json"]);
     assert_eq!(week["weeks"][0]["applied"], 3);
+    let open = got["openings"]["rows"].as_array().unwrap();
+    assert_eq!(open.iter().filter(|row| row["spent"] == true).count(), 2);
     home.write(
         "jobs/applications.jsonl",
-        &stage("CONTOSO, LLC", "screen", "2026-12-04"),
+        &stage("TAILSPIN, LLC", "screen", "2026-12-04"),
     );
     home.write(
         "career-ops/data/status-log.tsv",
@@ -417,7 +424,7 @@ fn tracker_only_pipeline() {
     let got = center(&home, NOW);
     let rows = got["openings"]["rows"].as_array().unwrap();
     assert!(
-        rows.len() == 2 && rows.iter().all(|row| row["spent"] == true),
+        rows.len() == 3 && rows.iter().all(|row| row["spent"] == true),
         "{rows:?}"
     );
 }
@@ -508,6 +515,8 @@ fn python_only_views() {
         json!({"version": 1, "weeks": [one]})
     };
     let twice = json!({"week": 1, "date": "2026-12-07", "hours": 5});
+    home.write(SWITCH, r#"{"version": 1, "companies": []}"#);
+    assert!(home.get(NOW, PATH).is_some(), "a valid file is served");
     for file in [
         bad("company", json!("")),
         bad("canada", json!("maybe")),
@@ -526,6 +535,8 @@ fn python_only_views() {
     }
     home.write(SWITCH, "{not json CANARY");
     assert_eq!(home.get(NOW, PATH), None);
+    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: 2\n")]);
+    assert!(home.get(NOW, PATH).is_some(), "a number is served");
     let home = Home::new(&[("jobs/target.yaml", "loop_weeks: soon\n")]);
     assert_eq!(
         home.get(NOW, PATH),

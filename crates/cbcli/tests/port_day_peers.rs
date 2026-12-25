@@ -90,7 +90,7 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
     let after = |block: &Value| home.ok(&block["end"].as_str().unwrap()[..16], &["day", "next"]);
     let got = after(study[0]);
     assert!(
-        got.contains("why: block 1"),
+        got.contains("Study now") && got.contains("why: block 1"),
         "an ended block gives way: {got}"
     );
     let got = after(study[study.len() - 1]);
@@ -155,7 +155,7 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
     for decision in ["accept", "dismiss"] {
         let home = Home::new(&[SETTINGS]);
         let task = ["work", "task", "Refactor billing"];
-        assert_ne!(home.run(now, &task).0, 0, "no why");
+        assert_eq!(home.run(now, &task).0, 2, "no why");
         let claimed = [&task[..], &["--source", "user"]].concat();
         assert_eq!(
             home.run(now, &claimed).0,
@@ -349,4 +349,16 @@ fn peer_status_counts_only_commits_in_the_peer_sources() {
     let got: Value = serde_json::from_str(&out).unwrap();
     let commits = got["sides"][0]["peer_commits"].as_array().unwrap();
     assert_eq!(commits.len(), 1, "the README commit does not count: {out}");
+}
+
+#[test]
+fn day_send_checks_the_saved_draft_and_an_agent_sees_only_the_count() {
+    let draft = "shop: next: the secret-canary card, ETA Friday.";
+    let home = Home::new(&[("day/pm-2026-10-21.md", draft)]);
+    let (code, out, err) = home.run("2026-10-21T10:00:00", &["day", "send"]);
+    assert_eq!(code, 2, "{out}{err}");
+    let (_, after) = out
+        .split_once("content checks: 1 (time-estimate)")
+        .expect(&out);
+    assert!(!after.contains("secret-canary"), "{out}");
 }
