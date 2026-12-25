@@ -222,6 +222,22 @@ fn a_drill_follows_the_exercise_is_scored_once_and_waits_for_room() {
     }
 }
 
+/// #2152: Python makes no folder when it only reads.
+#[test]
+fn a_next_step_and_a_refusal_make_no_teach_folder() {
+    let home = Home::ai(600);
+    let step = home.next(MONDAY);
+    let id = step["id"].as_str().unwrap();
+    for args in [
+        ["teach", "complete", id],
+        ["teach", "complete", "lesson:none"],
+    ] {
+        let out = home.command(MONDAY, &args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+    }
+    assert!(!home.dir.path().join("teach").exists());
+}
+
 #[test]
 fn two_finishes_of_one_step_record_it_once() {
     let home = Home::ai(600);

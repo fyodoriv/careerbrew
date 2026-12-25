@@ -13459,3 +13459,7 @@ daily send after `start`, so the start now stays native. A yes that
 role or a telemetry state that cannot be read still hand over. The parity
 case is `a_start_on_a_terminal_after_a_yes_is_served` in
 `crates/cbcli/tests/ported_inputs.rs`.
+
+`work promise list` and `day handoff show` repair a saved ledger once when an
+older native writer left a bare date in it, so they no longer hand over (#2109).
+A native `teach` read makes no `teach` folder, as in Python (#2152).

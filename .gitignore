@@ -778,3 +778,4 @@ __pycache__/
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/port_home/
 !/crates/cbcli/tests/port_home/mod.rs
+!/crates/cbcli/tests/bare_promise_due.rs

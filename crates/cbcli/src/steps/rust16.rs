@@ -1990,6 +1990,58 @@ fn map_or_empty(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
 /// What `projects._load()` returns, as pairs. Refuse a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
+/// Older native writers saved a date as a bare `2026-11-03`, which reads back
+/// as a date and not as text, so the readers handed over to Python (#2109).
+/// Quote every such value once. A file in any other form is left as it is.
+pub(super) fn repair_bare_dates(store: &careerbrew_vault::store::Store, root: &Path) -> Option<()> {
+    let path = root.join("work/projects.yaml");
+    if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+        return Some(());
+    }
+    let bare = |text: &str| {
+        let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
+        let quoted = dates_as_text(&data);
+        (quoted != data && crate::pyyaml::safe_dump(&data)? == text).then_some(quoted)
+    };
+    if store
+        .read_text(&path, None, false)
+        .ok()?
+        .and_then(|text| bare(&text))
+        .is_none()
+    {
+        return Some(());
+    }
+    careerbrew_vault::lock::with_lock(&path, || {
+        // Read again: another writer can have saved since.
+        if let Some(quoted) = store
+            .read_text(&path, None, false)
+            .ok()?
+            .and_then(|t| bare(&t))
+        {
+            store
+                .write_text(&path, &crate::pyyaml::safe_dump(&quoted)?)
+                .ok()?;
+        }
+        Some(())
+    })
+    .ok()
+    .flatten()
+}
+
+fn dates_as_text(value: &Canon) -> Canon {
+    match value {
+        Canon::Date(day) => Canon::Str(day.clone()),
+        Canon::List(items) => Canon::List(items.iter().map(dates_as_text).collect()),
+        Canon::Map(pairs) => Canon::Map(
+            pairs
+                .iter()
+                .map(|(k, v)| (dates_as_text(k), dates_as_text(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
@@ -3633,6 +3685,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     } else {
         handoff_latest_before(&store, root, &today)?
     };
+    repair_bare_dates(&store, root)?;
     let promises = live_promises(root, show)?;
     let items = with_live_promises(items, &promises);
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));
