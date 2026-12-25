@@ -1906,8 +1906,7 @@ fn changes_ladder_replan_names_a_field_python_stops_on() {
     ]);
     common::with_env(&mut home, "CAREERBREW_LLM", "off");
     assert_stopped_unwritten(&home, &["changes"], "a weight in text");
-    let native = observe(&home, &["changes"], &Side::Native);
-    let said = format!("{native:?}");
+    let said = said(&home, &["changes"]);
     assert!(said.contains("ladders/heavy.yaml"), "{said}");
 }
 
@@ -1915,6 +1914,17 @@ const FORMS_EVIDENCE: (&str, &str) = (
     "work/evidence.jsonl",
     "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\",\"quality\"]}\n",
 );
+
+/// The standard error of a native run, which `Observed` leaves out.
+fn said(home: &Home, args: &[&str]) -> String {
+    let path = home._dir.path().join("said");
+    let file = std::fs::File::create(&path).unwrap();
+    common::restore(home);
+    common::observe_configured(home, args, &Side::Native, |command| {
+        command.stderr(file);
+    });
+    std::fs::read_to_string(path).unwrap()
+}
 
 /// Ladder fields in other forms that Python accepts are read the same way.
 #[test]
@@ -1980,8 +1990,7 @@ fn changes_fetch_stops_on_a_proxy_address_nothing_can_use() {
     });
     common::with_env(&mut home, "https_proxy", "http://proxy.example.com:port");
     assert_stopped_unwritten(&home, &["changes", "--fetch"], "a bad proxy");
-    let native = observe(&home, &["changes", "--fetch"], &Side::Native);
-    let said = format!("{native:?}");
+    let said = said(&home, &["changes", "--fetch"]);
     assert!(said.contains("https_proxy"), "{said}");
 }
 
