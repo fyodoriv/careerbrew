@@ -4138,13 +4138,14 @@ cases.
 
 Any turn:
 
-- stored evidence, work feed events or rules, connectors, projects,
-  notification records or signal resets;
+- a project file (`work/projects.yaml`), or a configured connector;
 - a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
 - a plugin that does more than add redaction terms;
-- a setting or example file the cycle does not serve, such as
-  `jobs_scan_daily: true`;
+- a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
+- in a home with no tasks, goals or results: stored evidence, feed events or
+  rules, connectors, notification records or signal resets, when the turn
+  builds today's log;
 - a goal with an unquoted date, passed or not, because `day next` does not
   serve it (#1995).
 
@@ -4164,8 +4165,26 @@ impact question of the row it names, and a goal list with only passed, quoted
 dates gets a new goal proposal (#1835).
 Accepted, dismissed and answered inbox items stay as they are beside all of
 these, so a turn after one accepted proposal is still native (#1835).
-`jobs_scan_daily: true` still runs in Python, because the scan reads job
-boards. The ledger keeps one open row, for the daily job scan.
+#### Daily job scan, kept records and weekly numbers (#1835)
+
+With `jobs_scan_daily: true` the native turn runs the career-ops scan once a
+day, records its counts in `jobs/daily-scan.json` and says how many postings
+are new, as `career_ops.daily_scan` does. A damaged record hands over.
+
+A work turn also serves the records a home in daily use keeps:
+`work/evidence.jsonl`, `work/feed/events.jsonl` and its originals,
+`work/feed-rules.yaml`, an empty `work/connectors.yaml`,
+`day/notifications.json` and `day/signal-resets.json`. It checks each one
+before its first write and hands over for another shape:
+
+- an evidence row with no text `id` or `title`, or no `at` with a zone;
+- a feed event with no text `id`, or one marked as evidence that
+  `work/evidence.jsonl` does not hold yet (Python's evidence source adds it);
+- a feed rule Python does not take;
+- a notification list or signal resets of another shape.
+
+With `metrics_share: true` a turn that rebuilds the day log writes the week's
+numbers file once, with the same builder as `metrics weekly`.
 
 One difference from Python remains. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:

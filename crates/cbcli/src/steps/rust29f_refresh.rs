@@ -60,6 +60,7 @@ const GAP_KEYS: &[&str] = &[
     "watch_interval_s",
     "watch_weekends",
     "jobs_scan_daily",
+    "metrics_share",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
@@ -382,15 +383,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 7] = [
-    "work/evidence.jsonl",
-    "work/feed/events.jsonl",
-    "work/feed-rules.yaml",
-    "work/connectors.yaml",
-    "work/projects.yaml",
-    "day/notifications.json",
-    "day/signal-resets.json",
-];
+const WORK_ABSENT: [&str; 1] = ["work/projects.yaml"];
 
 /// The work turn's plan. `also`: the files the caller checks itself.
 pub(super) fn plan_work(
@@ -422,6 +415,17 @@ pub(super) fn plan_work(
         cycle.work = Some(Work { inbox, wall });
     }
     Some(cycle)
+}
+
+/// `watch._weekly_metrics`: a failed step is named and the cycle goes on.
+fn weekly_metrics(ctx: &Ctx) {
+    if crate::steps::rust28e3::watch_weekly(ctx).is_none() {
+        emit_fields(
+            &ctx.root,
+            "day.source.error",
+            &[("source_kind", key("metrics")), ("error", key("OSError"))],
+        );
+    }
 }
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
@@ -806,6 +810,7 @@ impl Refresh {
                 return Err("day-log");
             }
             sent_locks()?;
+            weekly_metrics(ctx);
             notice(p, q)?;
         } else if let Some(inbox) = &self.rebuild {
             refreshed()?;
@@ -836,6 +841,7 @@ impl Refresh {
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
             sent_locks()?;
+            weekly_metrics(ctx);
             notice(p, q)?;
         } else {
             sent_locks()?;

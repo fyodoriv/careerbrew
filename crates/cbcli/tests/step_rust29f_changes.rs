@@ -336,6 +336,87 @@ fn a_work_turn_runs_the_daily_scan_like_python() {
     }
 }
 
+const EVIDENCE: &str = "{\"at\": \"2026-11-30T08:20:00-05:00\", \"id\": \"note:kept\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [\"delivery\"], \"title\": \"Shipped a sample change\"}\n";
+const EVENTS: &str = "{\"at\": \"2026-11-30T08:00:00Z\", \"evidence\": false, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\", \"to_me\": true, \"triage\": \"act\", \"url\": \"https://example.invalid/pr/1\"}\n";
+const NOTIFICATIONS: &str = "{\"items\": [{\"id\": \"n-1\", \"key\": \"feed:e1\", \"kind\": \"ask\", \"source\": \"chat\", \"headline\": \"Synthetic ask\", \"why\": \"sample\", \"next\": \"Reply\", \"status\": \"new\", \"priority\": 3, \"count\": 1}]}\n";
+
+/// The records a home in daily use keeps beside its tasks.
+const KEPT: &[(&str, &str)] = &[
+    ("work/evidence.jsonl", EVIDENCE),
+    ("work/feed/events.jsonl", EVENTS),
+    (
+        "work/feed-rules.yaml",
+        "rules:\n- name: mine\n  when: {kind: review}\n  triage: fyi\n",
+    ),
+    ("work/connectors.yaml", "connectors: []\n"),
+    ("day/notifications.json", NOTIFICATIONS),
+    ("day/signal-resets.json", "{\"resets\": {}}\n"),
+];
+
+fn plant(h: &Home, files: &[(&str, &str)]) {
+    for (rel, text) in files {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+/// A work turn beside kept evidence, feed events, rules and notices.
+#[test]
+fn a_work_turn_reads_kept_records_like_python() {
+    strict(NOW);
+    for (id, kept) in [
+        ("rust29f-kept-all", KEPT),
+        ("rust29f-kept-evidence", &KEPT[..1]),
+        ("rust29f-kept-events", &KEPT[1..3]),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(&h, &[("work/tasks.yaml", TASKS)]);
+        plant(&h, kept);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// With `metrics_share` on, a rebuild writes the week's numbers once.
+#[test]
+fn a_work_turn_writes_the_weekly_numbers_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-weekly",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    // No log for today, so the turn rebuilds.
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-weekly");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("metrics.weekly")),
+        "{:?}",
+        turn.events
+    );
+    assert!(out.join("weekly-2026-W49.json").is_file());
+}
+
 /// A changed ladder re-plans: that start is still Python's.
 #[test]
 fn a_ladder_change_goes_to_python() {

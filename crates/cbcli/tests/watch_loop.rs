@@ -477,6 +477,48 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "an evidence row with no time",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", "{\"id\": \"a\", \"title\": \"t\"}\n".to_owned()),
+            ],
+        ),
+        (
+            "a marked feed event that is not kept yet",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/feed/events.jsonl", "{\"id\": \"e1\", \"evidence\": true}\n".to_owned()),
+            ],
+        ),
+        (
+            "a feed rule with a number to match",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/feed-rules.yaml", "rules:\n- when: {kind: 5}\n  triage: fyi\n".to_owned()),
+            ],
+        ),
+        (
+            "a configured connector",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/connectors.yaml", "connectors:\n- kind: github\n".to_owned()),
+            ],
+        ),
+        (
+            "notices with no list",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/notifications.json", "{\"items\": 5}".to_owned()),
+            ],
+        ),
+        (
+            "signal resets with no map",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/signal-resets.json", "{\"resets\": null}".to_owned()),
+            ],
+        ),
+        (
             "daily job scan with a broken record",
             vec![
                 ("work/tasks.yaml", open),
