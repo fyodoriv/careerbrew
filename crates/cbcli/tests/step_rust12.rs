@@ -884,3 +884,130 @@ fn learn_list_reads_a_good_deck_as_python_does() {
         assert_same(&home, &["learn", "list"], true, id);
     }
 }
+
+/// A damaged file that Python stops on is named on stderr, exit 1, with no
+/// Python (#1995). A file Python may read is handed over.
+#[test]
+fn a_damaged_learn_or_feed_file_is_named() {
+    strict("2026-11-20T09:00:00");
+    const SESSION: &str = concat!(
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
+        "\n",
+        r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"Synthetic\"}]"}]}}"#,
+        "\n",
+    );
+    // Python keeps no item without a time, so it never reads the roster.
+    const NO_TIME: &str = concat!(
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
+        "\n",
+        r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"title\":\"Synthetic\"}]"}]}}"#,
+        "\n",
+    );
+    const SOURCES: &str = "feed_tool_sources: ['mcp__chat__*=chat']\n";
+    let list = &["learn", "list"][..];
+    let transcript = &["work", "feed", "transcript", "session.jsonl"][..];
+    let cases: &[(&'static str, &[&str], &'static str, &'static str, i32)] = &[
+        ("cut-manifest", list, "learn/x/manifest.json", "{\"a\": ", 1),
+        ("list-model", list, "learn/x/model.json", "[1]", 1),
+        ("cut-log", list, "learn/x/log.jsonl", "{\"a\": ", 1),
+        ("text-concepts", list, "learn/x/concepts.yaml", "\"x\"", 1),
+        ("list-settings", transcript, "settings.yaml", "[1]\n", 1),
+        ("list-team", transcript, "work/team.yaml", "[1]\n", 1),
+        ("no-time-team", transcript, "work/team.yaml", "[1]\n", 64),
+        ("number-settings", transcript, "settings.yaml", "5\n", 1),
+        ("cut-concepts", list, "learn/x/concepts.yaml", "{", 64),
+        ("number-concepts", list, "learn/x/concepts.yaml", "5", 1),
+    ];
+    for &(id, args, file, body, code) in cases {
+        let mut files = vec![(".plaintext", ""), (file, body)];
+        if args == list && file != "learn/x/manifest.json" {
+            files.push(("learn/x/manifest.json", r#"{"sources":[]}"#));
+        }
+        if file == "work/team.yaml" {
+            files.push(("settings.yaml", SOURCES));
+            let session = if id == "no-time-team" {
+                NO_TIME
+            } else {
+                SESSION
+            };
+            files.push(("session.jsonl", session));
+        } else if args == transcript {
+            files.push(("session.jsonl", SESSION));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: files.leak(),
+        });
+        // `learn list` answers only a home that has its key.
+        if !std::path::Path::new(&home.key).exists() {
+            let key = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=";
+            std::fs::write(&home.key, key).unwrap();
+            std::fs::set_permissions(&home.key, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let start = oracle::start(&home, args);
+        let mut cmd = std::process::Command::new(common::BIN);
+        cmd.args(args);
+        common::base(&mut cmd, &home);
+        cmd.current_dir(&home.data);
+        let got = cmd.output().unwrap();
+        assert_eq!(got.status.code(), Some(code), "{id}");
+        assert!(got.stdout.is_empty(), "{id}");
+        let line = String::from_utf8_lossy(&got.stderr);
+        if code == 1 {
+            assert!(line.starts_with(&format!("error: {file} ")), "{id} {line}");
+            let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+            let command = if args == list {
+                "learn.list"
+            } else {
+                "work.feed"
+            };
+            let row = format!("\"command\": \"{command}\"");
+            assert!(events.contains(&row), "{id} {events}");
+            // Python stops on the same home. Its exit code alone does not
+            // say so: a transcript with a gap also exits 1, with no error.
+            let stops = oracle::answer(&format!("damaged/{id}"), start, || {
+                let mut cmd = common::python(&home, args);
+                cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+                let out = cmd.output().unwrap();
+                let said = String::from_utf8_lossy(&out.stdout);
+                serde_json::json!(
+                    !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+                )
+            });
+            assert_eq!(stops, serde_json::json!(true), "{id}: Python serves it");
+        }
+    }
+}
+
+/// Two damaged files and a healthy project before them: the file Python stops
+/// on is named, after the healthy project's line.
+#[test]
+fn the_file_python_stops_on_is_named_after_the_healthy_projects() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "two-damaged",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("learn/a/manifest.json", r#"{"sources":[]}"#),
+            ("learn/b/manifest.json", r#"{"sources":[]}"#),
+            ("learn/b/model.json", "[1]"),
+            ("learn/b/log.jsonl", "{\"a\": "),
+        ],
+    });
+    if !std::path::Path::new(&home.key).exists() {
+        let key = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=";
+        std::fs::write(&home.key, key).unwrap();
+        std::fs::set_permissions(&home.key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let mut cmd = std::process::Command::new(common::BIN);
+    cmd.args(["learn", "list"]);
+    common::base(&mut cmd, &home);
+    let got = cmd.output().unwrap();
+    assert_eq!(got.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&got.stdout);
+    assert_eq!(stdout, "a: 0/0 mastered, 0 due\n");
+    let line = String::from_utf8_lossy(&got.stderr);
+    assert!(line.starts_with("error: learn/b/log.jsonl "), "{line}");
+}

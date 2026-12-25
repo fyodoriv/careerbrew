@@ -13838,7 +13838,15 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 `settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
 A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
-The damaged inputs of `learn list` and `work feed transcript` are not ported; their ledger rows stay `port`.
+
+### Damaged learn and feed files (#1995)
+
+`learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
+`work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply holds an item that Python keeps: it needs an id, a time and a title, and no `--since` is given.
+With a `work/feed-rules.yaml` the command is handed over, because Python reads the rules first.
+A file that Python may read, such as YAML with a merge key, is still handed over, so both ledger rows stay `port`.
+The file named follows Python's order for read and type errors.
+One difference stays: a `concepts.yaml` mapping with odd content beside a second damaged file can name the second one.
 
 ### A task with a text `impact`
 
