@@ -22,13 +22,7 @@ const PR_PATH: [&str; 3] = ["pull_request", "push", "merge_group"];
 // dotfiles 09.
 const MACOS_START_HOUR: &str = "7";
 const MACOS_MAX_SLOTS: i64 = 2;
-const HEAVY: [&str; 14] = [
-    "broken-inputs-1",
-    "broken-inputs-2",
-    "broken-inputs-3",
-    "broken-inputs-4",
-    "broken-inputs-5",
-    "broken-inputs-6",
+const HEAVY: [&str; 8] = [
     "checks",
     "e2e-1",
     "e2e-2",
@@ -40,7 +34,7 @@ const HEAVY: [&str; 14] = [
 ];
 /// The jobs that one `part=native-cli` dispatch starts without `suites`.
 const NATIVE_CLI: [&str; 3] = ["native-cli-1", "native-cli-2", "native-cli-replay"];
-/// The jobs that one `part=broken-inputs` dispatch starts.
+/// The full damaged-file suite: the schedule of `main` and `part=broken-inputs` only.
 const BROKEN_INPUTS: [&str; 6] = [
     "broken-inputs-1",
     "broken-inputs-2",
@@ -152,7 +146,7 @@ fn set(items: &[&str]) -> BTreeSet<String> {
 /// the nightly one.
 fn part_jobs(os: &str) -> (&'static str, &'static [&'static str]) {
     if os == "linux" {
-        (CI, &["linux", "linux-rust"])
+        (CI, &["linux", "broken-inputs", "linux-rust"])
     } else {
         (NIGHTLY, &["macos"])
     }
@@ -694,8 +688,8 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
     assert_eq!(names("linux"), set(&["checks", "e2e-1", "e2e-2"]));
     let mut rust = set(&["native", "xtask"]);
     rust.extend(set(&NATIVE_CLI));
-    rust.extend(set(&BROKEN_INPUTS));
     assert_eq!(names("linux-rust"), rust);
+    assert_eq!(names("broken-inputs"), set(&BROKEN_INPUTS));
 }
 
 #[test]
@@ -1109,7 +1103,7 @@ fn run_of(
             started.insert(name.to_owned());
         }
     }
-    for name in ["linux", "linux-rust"] {
+    for name in ["linux", "broken-inputs", "linux-rust"] {
         if !holds(&jobs[name]["if"], &context) {
             continue;
         }
@@ -1178,6 +1172,23 @@ fn ready_for_review_starts_the_whole_gate() {
         run_of("pull_request", Some(false), None, None),
         whole_gate()
     );
+}
+
+#[test]
+fn the_full_damaged_file_suite_runs_on_the_schedule_and_by_hand_only() {
+    let mut nightly = set(&HEAVY);
+    nightly.extend(set(&BROKEN_INPUTS));
+    assert_eq!(
+        run_of("schedule", None, None, None),
+        (nightly, Some("local-gate".into()))
+    );
+    for (event, draft, part) in [
+        ("pull_request", Some(false), None),
+        ("push", None, None),
+        ("workflow_dispatch", None, Some("all")),
+    ] {
+        assert_eq!(run_of(event, draft, part, None), whole_gate(), "{event}");
+    }
 }
 
 #[test]
@@ -1446,7 +1457,6 @@ fn a_short_run_tests_only_the_named_programs() {
 fn a_whole_run_keeps_every_part_and_the_required_name() {
     for (event, part) in [
         ("workflow_dispatch", Some("all")),
-        ("schedule", None),
         ("push", None),
     ] {
         assert_eq!(run_of(event, None, part, None), whole_gate(), "{event}");
@@ -1686,8 +1696,8 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             vec![
                 "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not binary(broken_inputs)",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not binary(broken_inputs)",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2",
                 "test --doc -p careerbrew-cli",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs",

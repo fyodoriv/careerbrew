@@ -15,8 +15,8 @@ documentation, source, story, leak, secret, task and merge checks. Only then
 can the matrix be skipped. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
-and `e2e-2`. It skips `native`, the three `native-cli` jobs, the six `broken-inputs` jobs, and `xtask`. A mixed or
-empty diff runs all fourteen jobs. Pushes to `main`, scheduled CI, manual
+and `e2e-2`. It skips `native`, the three `native-cli` jobs, and `xtask`. A mixed or
+empty diff runs all eight jobs. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
@@ -72,7 +72,7 @@ can follow.
 | Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
-| Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
+| Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its three jobs, `broken-inputs` its six); `native-cli` takes [`suites`](#run-only-some-suites) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
@@ -415,7 +415,7 @@ build the release CLI.
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
 | `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user, in two shares; doc tests in share 1 |
-| `broken-inputs-1` to `broken-inputs-6` (Linux only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each; `native-cli-1` and `-2` leave it out |
+| `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. `native-cli-1` and `-2` run 1 copy in 16 |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 

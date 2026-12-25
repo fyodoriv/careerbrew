@@ -258,8 +258,7 @@ if [ -f Cargo.toml ]; then
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
-          # The damaged-file suite has its own parts (`broken-inputs`).
-          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E 'not binary(broken_inputs)' || return 1
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi

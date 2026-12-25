@@ -296,14 +296,16 @@ What the suite does not check:
 
 - Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
 - A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
-- Run it in full: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`. Six jobs each take a sixth of the copies.
-- Any other run of the test takes a sample: 1 copy in 16.
+- Every pull request runs a sample in its `native-cli` jobs: 1 copy in 16, the same copies for the same code.
+- The full suite runs once a day on `main`, in six `broken-inputs` jobs. It does not run for a pull request, a push or `part=all`.
+- Run it in full for a port: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`.
 - When Python leaves the repository, the rule changes: a damaged file gives a clear refusal and no write.
 
 - **Hypothesis**: the suite finds this fault before a reviewer does, so a port needs fewer review rounds.
 - **Measurement**: review rounds per port pull request, from the `PR-REVIEW v1` comments. Before: 2 to 4 rounds.
 - **Success**: at least 5 real differences on the first run, and the next 5 port pull requests need at most 2 rounds each.
 - **Pivot**: fewer than 2 differences on the first run, or more than 10 minutes of hosted time. Then run it by hand, not as a gate.
+- **Pivot applied** (25 December 2026): the full run took about 1 hour of job time, six jobs of 8 to 12 minutes ([run 51786466930](https://github.com/fyodoriv/careerbrew/actions/runs/51786466930)). So the full suite is not a gate. Only the sample is.
 - **Anchor**: Miller, Fredriksen, So (1990), [An Empirical Study of the Reliability of UNIX Utilities](https://dl.acm.org/doi/10.1145/96267.96279).
 
 ## Ports resumed (2026-12-14)
