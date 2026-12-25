@@ -58,6 +58,26 @@ then the hosted `native-cli-replay` job.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record six more live suites (#2247)
+
+`ai_track`, `handover_review_parity`, `step_checkup_records`,
+`step_day_plan_tasks`, `step_feed_handover` and `step_feed_mark` replay
+recorded answers. The recorder takes any test program that declares
+`mod oracle;`, not only `step_` names. The host-policy checkup case writes its
+synthetic plugin as installed files, so no Python command installs it.
+
+**Hypothesis.** The recorder keeps the same proof for test programs outside
+`step_*.rs`.
+
+**Measurement.** `part=record-steps` for the six suites, then the hosted
+`native-cli-replay` job.
+
+**Success.** 6 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
@@ -92,7 +112,7 @@ gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=record-steps
 ```
 
 Supply one to five space-separated test names without `.rs`. Each name must
-match `^step_[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
+match `^[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
 start without a JSON file. A blank list fails. See the
 [download and review steps](ci.md#record-step-answers-on-linux).
 
