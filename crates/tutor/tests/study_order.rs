@@ -1,5 +1,5 @@
-//! Which drill comes after a review. One test owns this process's environment
-//! and synthetic home (#2047).
+//! Which drill a new learner gets first, and after a review. One test owns
+//! this process's environment and synthetic homes (#2047).
 
 use careerbrew_tutor::engine;
 use chrono::DateTime;
@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::path::Path;
 
 #[test]
-fn a_due_review_comes_first_then_the_worked_example_of_the_weakest_topic() {
+fn a_new_learner_and_a_review_each_lead_to_the_worked_example() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -22,6 +22,26 @@ fn a_due_review_comes_first_then_the_worked_example_of_the_weakest_topic() {
         at,
         graded_by: "self",
     };
+
+    // A new learner of one topic: each served drill is recorded as failed.
+    let focus = ["staff system design".to_owned()];
+    let mut stages = Vec::new();
+    for _ in 0..3 {
+        let item = engine::next_item(root, &repo, &[], &focus, at)
+            .unwrap()
+            .unwrap();
+        stages.push(item["stage"].as_str().unwrap_or_default().to_owned());
+        let id = item["id"].as_str().unwrap();
+        engine::record(root, &repo, &[], &rubrics, id, &[], attempt(at)).unwrap();
+    }
+    assert_eq!(stages, ["worked", "faded", "faded"]);
+
+    // A fresh home for the unfiltered picker.
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::env::set_var("CAREERBREW_HOME", root);
+    std::env::set_var("CAREERBREW_KEY_FILE", root.join("synthetic.key"));
 
     // A behavioral drill sorts before the staff IDs, and behavioral has mastery.
     let mut bank = engine::items(root, &repo, &[]).unwrap();

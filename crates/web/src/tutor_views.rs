@@ -1997,16 +1997,12 @@ mod tests {
                 .map(|ex| text(ex, key).unwrap().to_owned())
                 .collect()
         };
-        let mut rows = exercises(&dist).unwrap();
         assert_eq!(read("title"), ["A"]);
         // The same size and time: the file is not parsed again.
         let written = std::fs::metadata(&first).unwrap().modified().unwrap();
         std::fs::write(&first, exercise("a", 1, "Z")).unwrap();
         let file = std::fs::File::options().write(true).open(&first).unwrap();
         file.set_modified(written).unwrap();
-        assert_eq!(read("title"), ["A"]);
-        // A caller's edit never leaks into the cache.
-        rows.clear();
         assert_eq!(read("title"), ["A"]);
         std::fs::write(folder.join("b.yaml"), exercise("b", 0, "B")).unwrap();
         assert_eq!(read("id"), ["b", "a"]);

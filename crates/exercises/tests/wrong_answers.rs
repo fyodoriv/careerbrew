@@ -86,6 +86,13 @@ fn each_failed_scaling_run_has_its_own_diagnostic() {
         assert_eq!(problems.len(), 1, "{scale}: {problems:?}");
         assert!(problems[0].contains(category), "{problems:?}");
         assert!(!format!("{diagnostic}{problems:?}").contains(CANARY));
+        if category == "signal_exit" {
+            let said = &problems[0];
+            assert!(
+                !said.contains("CPU time limit") && !said.contains("OOM"),
+                "{said}"
+            );
+        }
         if category == "complexity_rejected" {
             assert!(problems[0].contains("growth n^2.0") && problems[0].contains("O(n)"));
         }
@@ -171,7 +178,7 @@ fn the_course_script_never_changes_a_folder_it_did_not_make() {
     assert!(!done.status.success());
     let stderr = String::from_utf8_lossy(&done.stderr);
     assert!(
-        stderr.contains("agents-course holds something else"),
+        stderr.contains(&format!("{} holds something else", mine.display())),
         "{stderr}"
     );
     assert_eq!(
@@ -237,6 +244,8 @@ fn a_generator_or_an_answer_that_raises_is_a_scale_error() {
         let diagnostic = &out["diagnostic"];
         assert_eq!(diagnostic["category"], "scale_error", "{role}: {out}");
         assert_eq!(diagnostic["exit_code"], 0, "{role}");
+        assert_eq!(diagnostic["stage"], "scale", "{role}");
+        assert_eq!(diagnostic["signal"], Value::Null, "{role}");
         let problems = runner::validate(&language, &ex).unwrap();
         assert_eq!(problems.len(), 1, "{role}: {problems:?}");
         assert!(problems[0].contains("scale_error"), "{problems:?}");

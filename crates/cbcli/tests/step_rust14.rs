@@ -3046,3 +3046,45 @@ fn live_cycle_reports_each_standup_publish_outcome() {
         }
     }
 }
+
+#[test]
+fn live_cycle_publishes_a_matched_row_once_and_then_skips() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "standup-matched",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Checkout redesign","keys":["SHOP-12"],"aliases":["checkout"],"repos":[],"project":"","status":"In progress"}],"groups":[],"ticket_projects":[]}"#,
+            ),
+        ],
+    });
+    let inbox = home.data.join("tickets.json");
+    std::fs::write(
+        &inbox,
+        r#"{"total":1,"tickets":[{"key":"SHOP-12","summary":"SHOP-12 moved to review","created":"2026-11-20T08:55:00Z","actor":"me","kind":"ticket","status":"In Review","url":"https://tickets.example.com/browse/SHOP-12"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("work/live-sources.yaml"),
+        format!(
+            "sources:\n- name: tickets\n  kind: tickets\n  adapter: file\n  inbox: {}\n",
+            inbox.display()
+        ),
+    )
+    .unwrap();
+    for line in [
+        "standup: 1 rows published (match)",
+        "standup: skipped, fresh",
+    ] {
+        let got = observe_tty(&home, &["work", "live", "cycle"], &Side::Native);
+        assert!(got.stdout.contains(line), "{line}: {got:?}");
+        let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+        let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+        assert_eq!(state["standup_at"], "2026-11-20T09:00:00+00:00", "{state}");
+    }
+}

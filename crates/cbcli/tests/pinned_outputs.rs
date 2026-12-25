@@ -13,6 +13,16 @@ use std::{
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 
+/// Held by each test that sets this process's environment: `cargo test` runs
+/// the tests of one file at the same time.
+static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn own_environment() -> std::sync::MutexGuard<'static, ()> {
+    ENVIRONMENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -313,6 +323,7 @@ fn views_send_valid_json_and_label_tasks_by_title_and_project() {
         "metrics.jsonl",
         "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
     );
+    let _environment = own_environment();
     std::env::set_var("HOME", home.dir.path());
     std::env::set_var("CAREERBREW_HOME", &home.data);
     std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
@@ -537,10 +548,12 @@ fn the_pro_data_sample_loads_through_the_plugin_path() {
     let home = Home::new("2026-10-19T09:00:00", "UTC");
     let sample = repo().join("knowledge/research/pro-data-sample");
     home.ok(&["plugin", "add", sample.to_str().unwrap()]);
-    // The only test here that reads this home in process.
+    let _environment = own_environment();
     std::env::set_var("HOME", home.dir.path());
     std::env::set_var("CAREERBREW_HOME", &home.data);
     std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
+    let verified = careerbrew_setup::plugins::verify().unwrap();
+    assert_eq!(verified, [("pro-data-sample".to_owned(), true)]);
     let ladders = careerbrew_career::promo::ladders().unwrap();
     let ladder = &ladders["gitlab-backend"];
     assert_eq!(ladder["origin"], "plugin:pro-data-sample");
@@ -568,8 +581,9 @@ fn the_pro_data_sample_loads_through_the_plugin_path() {
         let company = careerbrew_teacher::interview::find_company(&companies, name)
             .flatten()
             .unwrap_or_else(|| panic!("no company {name}"));
+        let entry = company.iter().find(|(key, _)| *key == changelog);
         assert!(
-            company.iter().any(|(key, _)| *key == changelog),
+            matches!(entry, Some((_, careerbrew_vault::canon::Canon::List(rows))) if !rows.is_empty()),
             "{name}: the plugin's copy is the one read"
         );
     }
