@@ -3296,46 +3296,66 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
     std::fs::remove_file(&plan).unwrap();
     std::fs::create_dir(&plan).unwrap();
     keep(&home);
-    assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
+    assert_stopped_on_a_file(&home, &["day", "next"], 2, "folder plan");
 }
 
-/// Shapes the app never writes stop Python, or change its answer, so the plan
-/// commands leave them to it (#1995).
+/// Shapes the app never writes: a command names the file Python stops on, and
+/// serves or hands over the ones Python reads (#1995).
 #[test]
 fn the_plan_commands_refuse_shapes_the_app_never_writes() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    for (rel, text, command) in [
-        ("goals.yaml", "long_term: x\n", "next"),
+    // None: Python reads it, so it goes there. Else the exit code of the stop.
+    for (rel, text, command, stop) in [
+        ("goals.yaml", "long_term: x\n", "next", Some(2)),
         (
             "work/tasks.yaml",
             "tasks: [{id: t001, title: a, links: [null]}]\n",
             "plan",
+            Some(2),
         ),
         (
             "work/projects.yaml",
             "projects: {a: {sources: null}}\n",
             "next",
+            Some(2),
         ),
         (
             "work/evidence.jsonl",
             "{\"at\": 5, \"title\": \"a\"}\n",
             "next",
+            None,
         ),
-        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
-        ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
-        ("work/sessions.json", "{}", "end"),
+        (
+            "day/inbox.json",
+            "{\"items\": [{\"data\": \"x\"}]}",
+            "log",
+            Some(1),
+        ),
+        (
+            "day/handoff-2026-12-03.json",
+            "{\"items\": null}",
+            "end",
+            Some(2),
+        ),
     ] {
         let home = prepare_setup(&Setup {
             id: "plan-shapes",
             cli: &[],
             files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
         });
-        assert!(
-            !assert_same(&home, &["day", command], false, "plan shapes"),
-            "{rel}"
-        );
+        let args = ["day", command];
+        match stop {
+            Some(code) => assert_stopped_on_a_file(&home, &args, code, rel),
+            None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
+        }
     }
+    let home = prepare_setup(&Setup {
+        id: "plan-shapes",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
+    });
+    assert_same(&home, &["day", "end"], true, "empty session file");
 }
 
 /// Python stops on job search settings it cannot read, so this goes to it.

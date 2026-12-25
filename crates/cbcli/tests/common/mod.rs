@@ -335,10 +335,27 @@ pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
     assert_unwritten(home, args, 2, label);
 }
 
-/// The native binary answers `args` with exit 1 and writes nothing.
+/// The native binary stops `args` with `code` and a line that names the file.
+/// It logs its own events and changes nothing else.
 #[allow(dead_code)]
-pub fn assert_failed_unwritten(home: &Home, args: &[&str], label: &str) {
-    assert_unwritten(home, args, 1, label);
+pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, label: &str) {
+    let data = || {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs/") && !row.starts_with("day/inbox.lock 0 "));
+        rows.sort();
+        rows
+    };
+    restore(home);
+    let before = data();
+    let direct = observe(home, args, &Side::Native);
+    assert_eq!(direct.code, Some(code), "{label}: {args:?}");
+    assert!(
+        direct.stdout.contains("from a good backup"),
+        "{label}: {args:?}: {}",
+        direct.stdout
+    );
+    assert_eq!(data(), before, "{label}: {args:?} wrote");
 }
 
 #[allow(dead_code)]

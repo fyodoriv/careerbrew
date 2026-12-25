@@ -230,6 +230,21 @@ fn mapping(store: &Store<'_>, root: &Path, rel: &str, test: impl Fn(&Canon) -> b
     })
 }
 
+/// `priorities.links` on an open task: a text or a mapping for each link. It
+/// is not called for a task of another status.
+fn links_read(task: &Canon) -> bool {
+    let open = get(task, "status")
+        .is_none_or(|status| matches!(status, Canon::Str(text) if text == "open"));
+    !open
+        || get(task, "links").is_none_or(|links| match links {
+            Canon::Str(_) | Canon::Map(_) => true,
+            Canon::List(links) => links
+                .iter()
+                .all(|link| matches!(link, Canon::Str(_) | Canon::Map(_))),
+            other => falsy(other),
+        })
+}
+
 /// The first saved file that Python stops on in `command`, as a path under
 /// the data folder.
 pub(in crate::steps) fn python_stops_on(
@@ -264,7 +279,9 @@ pub(in crate::steps) fn python_stops_on(
     }
     let tasks = |file: &Canon| {
         when_present(file, "tasks", |tasks| {
-            items_are(tasks, |task| matches!(task, Canon::Map(_)))
+            items_are(tasks, |task| {
+                matches!(task, Canon::Map(_)) && links_read(task)
+            })
         })
     };
     if !mapping(store, root, "work/tasks.yaml", tasks) {

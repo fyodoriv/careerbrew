@@ -571,6 +571,12 @@ fn day_commands_name_a_file_python_stops_on() {
         ),
         ("stop-tasks-text", "work/tasks.yaml", "tasks: soon\n", DAY),
         ("stop-tasks-yaml", "work/tasks.yaml", "tasks: [\n", DAY),
+        (
+            "stop-tasks-link",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: a, links: [null]}]\n",
+            DAY,
+        ),
         ("stop-goals-top", "goals.yaml", "[1]\n", DAY),
         ("stop-goals-queue", "goals.yaml", "queue: soon\n", DAY),
         ("stop-goals-long", "goals.yaml", "long_term: false\n", DAY),
@@ -604,11 +610,8 @@ fn day_commands_name_a_file_python_stops_on() {
         let home = day_home(id, rel, text);
         for command in commands {
             let args = ["day", command];
-            if *command == "log" {
-                assert_failed_unwritten(&home, &args, id);
-            } else {
-                assert_stopped_unwritten(&home, &args, id);
-            }
+            let code = if *command == "log" { 1 } else { 2 };
+            assert_stopped_on_a_file(&home, &args, code, id);
         }
     }
 }
@@ -674,7 +677,7 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
     ] {
         let home = day_home(id, "goals.yaml", text);
         for command in ["run", "start"] {
-            assert_stopped_unwritten(&home, &["day", command], id);
+            assert_stopped_on_a_file(&home, &["day", command], 2, id);
         }
     }
 }
