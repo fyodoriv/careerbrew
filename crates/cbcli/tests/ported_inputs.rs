@@ -129,12 +129,16 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    let (python, _) = compare_live(&h, &["checkup"], true, "checkup rounding tie");
-    assert!(
-        python.stdout.contains("promo coverage 12% (first run)"),
-        "{}",
-        python.stdout
-    );
+    let mut python = observe(&h, &["checkup"], &Side::Python);
+    let mut native = observe(&h, &["checkup"], &Side::Native);
+    // The git cache records when each side saved it.
+    for side in [&mut python, &mut native] {
+        side.files.retain(|file| !file.starts_with("cache/"));
+    }
+    assert_eq!(native, python, "checkup rounding tie");
+    // 12.5% was collected, not the 0% from before the collect.
+    let saved = std::fs::read_to_string(h.data.join("checkup.json")).unwrap();
+    assert!(saved.contains("0.125"), "{saved}");
 }
 
 /// The repo scan reads a staged picture, and an index it cannot read is a
