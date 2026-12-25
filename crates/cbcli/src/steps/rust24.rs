@@ -3792,7 +3792,6 @@ fn row_flag(row: &Pairs, key: &str) -> Option<bool> {
 /// `Err(class)` when Python raises that exception on the shape. None for a
 /// merge key, which this reader would keep as a plain key.
 fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
     let rows = match &data {
         value if !truthy(value) => return Some(Ok(Vec::new())),
