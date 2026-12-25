@@ -1024,11 +1024,11 @@ fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
-    } else if !matches!(
-        store.read_json(&root.join("day/watch.json"), Canon::Null, false),
-        Ok(Canon::Null | Canon::Map(_))
-    ) {
+    } else if read_state(store, root).is_none() {
+        // Cut, not a map, or a `version` or `pid` that is not a number.
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
+    } else if root.join("day/watch.lock").is_dir() {
+        "day/watch.lock is a folder, so delete it and try again.".to_owned()
     } else if state_lock_refused(root) {
         "day/watch.state.lock cannot be written, so make it writable or delete it and try again."
             .to_owned()
@@ -1065,12 +1065,6 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     Some(running)
-}
-
-/// True for a watcher the user paused.
-fn paused(store: &Store<'_>, root: &Path) -> Option<bool> {
-    let state = read_state(store, root)?;
-    Some(get_pair(&state, "state") == Some(&key("paused")))
 }
 
 /// `watch.update_state`: under `day/watch.state.lock`, merge `fields`

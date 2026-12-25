@@ -13718,9 +13718,12 @@ A half-made or partly deleted data folder is served as before.
 A start in a home with planned tasks, goals or results handed over, because the first start of a day rebuilds the log.
 The native start now runs the watcher's work turn as its refresh, saves the log as `day log` does, and lists the overdue tasks, open questions and open proposals on the run page, at most 12 next actions.
 The page keeps each text as it is stored. Only the JSON summary, which an agent reads, is redacted and cut to 300 characters, as Python's `report` does.
-A start with a refresh still uses Python when a task title is very long or holds a profile term.
-A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
+A start with a refresh also serves a long task title and a profile term, when `work/tasks.yaml` is as careerbrew writes it. A hand-edited file still uses Python there.
+It serves saved evidence, feed events and feed rules, with the checks of a watcher turn.
+A start that turns a paused watcher on ends the pause and refreshes.
+A home with projects, promises, a connector file or saved notifications still uses Python.
 This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
+Three damaged states stop the start with their fix and write nothing: a `day/watch.json` version that is not a number, a `day/watch.lock` folder, and a second web token in `day/web.json`.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.
