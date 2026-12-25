@@ -6047,13 +6047,14 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. These actions still go to Python
   after their checks: `jobs.market` and `jobs.profession` (their route is
-  Python), the console script's hand-over actions (`start`, `checkup`,
-  `serve`, `ops.run`, `ops.install`), `day start` with `--update-only` or
-  `--force`, and, when no web token is stored, every action that needs the
-  owner's view. A value whose Python `str()` or
-  number check is unclear (a float as text, whitespace, `_`, non-ASCII
-  digits) forwards too, and so does a run the CLI refuses with exit 64 (a
-  sealed `settings.yaml` write). `acts.rs` now also answers the rare shapes
+  Python), and a run the CLI refuses with exit 64. The child gets the argv
+  that Python's `argv_for` builds, `--flag=value` and `--` included, and
+  reads it with the native copy of argparse, so a value that starts with
+  `-`, a float, or a number with space, `_` or other digits stays native.
+  `checkup`, `ops.run`, `ops.install` and `day start --update-only` or
+  `--force` run in the child too: `day start` takes the same `.update.lock`
+  as the Python launcher. A list or object value, a null byte, and a missing
+  or unreadable web token are refused before anything runs. `acts.rs` also answers the rare shapes
   of its routes: text numbers, bools and floats where Python calls `int()` or
   `float()`, the `ValueError` and `TypeError` texts, hours out of range, a
   date `date.fromisoformat` refuses, and `str()` of an int, bool or null
