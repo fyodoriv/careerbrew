@@ -1,3 +1,4 @@
 crates/cbcli/src/steps/rust19levels.rs,keep-native,rust-00,native jobs levels fetch from levels.fyi (#2127)
 crates/cbcli/tests/step_jobs_levels.rs,keep-native,rust-00,jobs levels against a made-up server (#2127)
 crates/cbcli/tests/step_jobs_levels_parity.rs,keep-native,rust-00,jobs levels compared with Python on recorded replies
+crates/cbcli/tests/common/oracle/step_jobs_levels_parity.json,keep-native,rust-00,recorded Python answers for jobs levels
