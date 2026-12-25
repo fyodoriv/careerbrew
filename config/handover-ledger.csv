@@ -320,7 +320,8 @@ data.show,Read through an alias inside the vault with the resolved record's visi
 start,An existing or partial install needs recovery before startup can continue,crates/cbcli/src/steps/rust28a_start.rs::start,state,done,#1835
 start,"day/web.json is cut or names an old or unusable server, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::cannot_start,state,refuse,
 start,"A watcher file is a folder or cannot be read, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
-start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
+start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#1835
+start,"Startup with configured refresh and watcher work.",crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
 start,"day/watch.json holds a version that is not a number, such as ""2"", so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
 start,"day/watch.lock is a folder, so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
 start,"day/web-token.json is valid and day/web.json holds another token: Python starts and the native start refuses",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
@@ -677,16 +678,16 @@ work.feed.transcript,Read a transcript into the feed in a home in daily use (cen
 work.feed.transcript,A saved feed input or a transcript that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust13.rs::feed_transcript,state,port,#1995
 work.live.status,Show the live feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#1995
 work.live.status,Show the live feed in a home that holds a saved live cycle (work/feed/direct-cycle.json).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2070
-GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,port,#1835
-GET /api/jobs/search,"Read a saved job-switch file nested deeper than 100 levels, with a number of more than 4000 digits, a surrogate escape or the key of the JSON reader.",crates/career/src/center_switch.rs::only_python_judges,state,port,#1835
-GET /api/jobs/search,Read jobs/target.yaml when a week setting holds digits outside ASCII.,crates/career/src/center.rs::py_float,state,port,#1835
+GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,done,#1835
+GET /api/jobs/search,"Read a saved job-switch file nested deeper than 100 levels, with a number of more than 4000 digits, a surrogate escape or the key of the JSON reader.",crates/career/src/center_switch.rs::past_limits,state,refuse,
+GET /api/jobs/search,Read jobs/target.yaml when a week setting holds digits outside ASCII.,crates/career/src/center.rs::py_float,state,refuse,
 work.live.status,"Show the live feed with a direct cycle and a live source whose inbox is relative, missing or behind a link, or whose pull is not lists of text.",crates/cbcli/src/steps/rust14.rs::saved_as_read,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and saved cycle rows or a last cycle in the state.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,port,#1995
 work.live.status,"Show the live feed with a direct cycle and a saved time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset.",crates/cbcli/src/steps/rust14.rs::stamp,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and a live_source_max_age_minutes setting of 0 or above 10080.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and a saved field of a wrong type such as errors set to 0.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,port,#1995
 work.live.status,Show the live feed with a direct cycle and a saved time before the year 2000 or after 2099.,crates/cbcli/src/steps/rust14.rs::stamp,state,port,#1995
-GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,port,#1835
+GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,refuse,
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
 open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2036
@@ -715,8 +716,8 @@ day.inbox,List the inbox when the feed holds an event with a stored agent review
 config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, so correct it and set it again.",crates/cbcli/src/steps/rust05.rs::config_set,rare,refuse,
 day.run;day.update,"A work step holds a bad field, or steps wait for each other or for one that never ends, so correct work_steps or the plugin manifest.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,rare,refuse,
 day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
-GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
+GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
@@ -736,3 +737,4 @@ jobs.profession,Run the profession check natively,config/native-routes.txt,norma
 jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
 work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::env_token,state,refuse,
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,
+work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073

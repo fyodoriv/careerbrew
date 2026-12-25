@@ -339,6 +339,15 @@ The census lists these commands by home so a reviewer can check the
 arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
 
+## Damaged records of the focus family (#2121)
+
+`work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
+The records are goals, calendars, projects, task links, evidence notes and a folder where a file belongs.
+Only `work focus` checks today's saved plan and a level the ladder does not have.
+These stay native: `links: null`, `promise: false`, a calendar `me: false` and an archived project with no `sources` key.
+The check is `crates/cbcli/src/steps/rust28c_inputs.rs`, and its cases are in `crates/cbcli/tests/step_rust28c.rs`.
+When Python leaves the repository, each hand-over becomes a refusal that names the file.
+
 ## Ports resumed (2026-12-14)
 
 ### Career-ops reports and tracker (#303)
@@ -1218,6 +1227,10 @@ shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
 `crates/tutor/src/fsrs.rs` instead (#1073). The crate stays in this vector set
 and in `crates/learn/src/cards.rs` (project decks), which only the
 `learn-component` harness reaches.
+
+A review time with a date or a time that does not exist (second 60, month 13)
+is damaged: `cards next`, `cards grade` and `cards review` hand over to Python
+and write nothing (#2118).
 
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
@@ -7182,7 +7195,8 @@ They also check the existing plugin path and the two shell warnings.
 The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
-index has exactly one row and each row names an indexed file. Untracked
+index has exactly one row and each row names an indexed file. Each name in
+the `rust_test` column must be `path.rs::function`, a runnable Rust test. Untracked
 scratch files do not affect the check. The hosted `checks` part runs it.
 
 The [proof lines](plans/unit-test-proofs.csv) have the columns
@@ -13758,7 +13772,12 @@ Four inputs no longer hand over to Python.
 `config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
 `work live status` shows a saved direct cycle.
 Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.
-They are: job-switch dates as a number or in a compact or week form, a very deep or huge job-switch file, week settings with digits outside ASCII, and, next to a direct cycle, saved cycle rows, other time forms and a relative, missing or linked inbox.
+They are, next to a direct cycle: saved cycle rows, other time forms and a relative, missing or linked inbox.
+
+`GET /api/jobs/search` answers more job-switch and target files itself.
+It reads every date form of `date.fromisoformat` in Python 3.12 and a surrogate pair.
+It names these on the page and does not read them: a job-switch file past its limits or with the text `$serde_json`, a second byte-order mark, a week setting with digits outside ASCII and a week or hours integer past 64 bits.
+These still hand over: a `target.yaml` that is not valid YAML or has duplicate or non-text keys, a study week that starts after 1 December 9999 and a job-switch file that cannot be read.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
@@ -13784,3 +13803,15 @@ A plugin command row whose `title` is not text, or whose `tags` are not a list, 
 The native collect stores no row of that source, keeps the other sources and counts one source error.
 `careerbrew work collect` prints the reason.
 Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
+
+## The first-run telemetry question is native (#1835)
+
+The native start already asked the question. `ported_inputs.rs` compared a "no" and an empty line with Python; a yes and an unclear answer had no test.
+`crates/cbcli/tests/step_start_question.rs` now compares the screen, the saved consent and the events for a yes, a no, an empty line and an unclear answer.
+A yes is saved before any count is sent, and the test points the send at a closed local port.
+
+- Hypothesis: the question and its four answers need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_start_question`.
+- Success: 0 differences from Python over 4 answers in a synthetic fresh home.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
