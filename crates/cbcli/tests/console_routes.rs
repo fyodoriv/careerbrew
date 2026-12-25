@@ -167,7 +167,12 @@ exit 1"#,
     if hang {
         assert!(elapsed.as_secs() >= 20, "{elapsed:?}");
     }
-    assert!(out.stderr.is_empty());
+    // The test names a front, so the one line a start may say is that notice.
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.lines().count() == 1 && said.contains("fix: unset CAREERBREW_WEB_BIN"),
+        "{said}"
+    );
     assert!(!h.home.join("links").exists());
     let saved: Value =
         serde_json::from_slice(&fs::read(h.data.join("day/web.json")).unwrap()).unwrap();
