@@ -427,6 +427,8 @@ fn rust_group(group: &str) -> bool {
                 "--no-fail-fast",
                 "--test",
                 "broken_inputs",
+                "--run-ignored",
+                "all",
             ],
         ),
         "workspace-libs" => {

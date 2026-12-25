@@ -344,7 +344,7 @@ What the suite does not check:
 - `day.next` takes 1 copy in 8. It shares the planner and the files of `day.plan`, which takes every copy.
 - `day.log`, `day.run`, `day.start` and `day.end` take 1 copy in 8. They read most of the home, so every copy would more than double the run.
 - `open` and `notify.open` start the web app and do not end, so the suite does not run them.
-- `checkup` takes about a minute, so it gets 24 copies spread over its files. The pull request sample takes 1 copy of those.
+- `checkup` takes about a minute, so it gets 24 copies spread over its files.
 - A file that a command reads and the used home does not hold has a small valid copy in `broken_inputs/samples.json`. Only its damaged copies are written: native hands over a home with a file it does not know. A test fails when a sample is missing.
 - A test fails when the undamaged home hands over, because then no copy is compared.
 - A control row (no damage) that already differs ends with a hash of the differing lines and files, so a new difference under it fails the test.
@@ -352,7 +352,7 @@ What the suite does not check:
 
 - Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
 - A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
-- Every pull request runs a sample in its `native-cli` jobs: 1 copy in 32, the same copies for the same code.
+- A pull request runs no damaged copy. The sample added about 4 minutes to `native-cli-1`, and hosted runners are scarce. Only the coverage test and the past fault cases run there.
 - The command tests run on Linux only, because `known.csv` holds Linux results.
 - The full suite runs once a day on `main`, in six `broken-inputs` jobs. It does not run for a pull request, a push or `part=all`.
 - Run it in full for a port: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`.
@@ -362,7 +362,7 @@ What the suite does not check:
 - **Measurement**: review rounds per port pull request, from the `PR-REVIEW v1` comments. Before: 2 to 4 rounds.
 - **Success**: at least 5 real differences on the first run, and the next 5 port pull requests need at most 2 rounds each.
 - **Pivot**: fewer than 2 differences on the first run, or more than 10 minutes of hosted time. Then run it by hand, not as a gate.
-- **Pivot applied** (25 December 2026): the full run took about 1 hour of job time, six jobs of 8 to 12 minutes (run 51786466930). So the full suite is not a gate. Only the sample is.
+- **Pivot applied** (25 December 2026): the full run took about 1 hour of job time, six jobs of 8 to 12 minutes (run 51786466930). So the full suite is not a gate. The sample left the pull request too: it added about 4 minutes to `native-cli-1`.
 - **Anchor**: Miller, Fredriksen, So (1990), [An Empirical Study of the Reliability of UNIX Utilities](https://dl.acm.org/doi/10.1145/96267.96279).
 
 ## Ports resumed (2026-12-14)

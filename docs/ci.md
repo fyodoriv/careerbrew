@@ -415,7 +415,7 @@ build the release CLI.
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
 | `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user, in two shares; doc tests in share 1 |
-| `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. `native-cli-1` and `-2` run 1 copy in 32 |
+| `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. A pull request runs no damaged copy |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 

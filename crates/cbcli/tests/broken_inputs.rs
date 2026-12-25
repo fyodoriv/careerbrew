@@ -1,5 +1,7 @@
 //! Live Python and Rust on damaged copies of each input file (#2073).
 //! One test per command, so nextest runs the commands side by side.
+//! The command tests are ignored: only the `broken-inputs` jobs run them, on
+//! Linux, because `known.csv` holds Linux results.
 //! A known difference is a row of `broken_inputs/known.csv` with its issue.
 mod common;
 #[path = "common/damage.rs"]
@@ -485,7 +487,7 @@ macro_rules! commands {
     ($($test:ident: $command:literal,)*) => {
         $(
             #[test]
-            #[cfg_attr(not(target_os = "linux"), ignore = "known.csv holds Linux results")]
+            #[ignore = "nightly and part=broken-inputs: too slow for a pull request"]
             fn $test() {
                 check($command);
             }

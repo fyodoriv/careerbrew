@@ -271,7 +271,7 @@ if [ -f Cargo.toml ]; then
           echo "check.sh: NATIVE_SHARD must be i/n with 1 <= i <= n <= 9, got '${NATIVE_SHARD:-}'" >&2
           return 1
         fi
-        BROKEN_INPUTS_SHARD="$NATIVE_SHARD" cargo nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs
+        BROKEN_INPUTS_SHARD="$NATIVE_SHARD" cargo nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
