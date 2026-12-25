@@ -210,9 +210,15 @@ def test_numbers_that_are_not_pay_are_not_read_as_pay():
 
 @pytest.mark.parametrize("text", ["7" * 200_000, "7," * 100_000, "777," * 50_000, "7" + " " * 200_000, "$7 " * 60_000], ids=["digits", "commas", "groups", "spaces", "amounts"])
 def test_a_very_long_line_is_read_fast(text):
-    start = time.process_time()
-    rules.pay_ranges(job(text=text))
-    assert time.process_time() - start < 5
+    """The time grows with the length, not with its square. A limit in seconds fails on a slow machine."""
+
+    def seconds(line: str) -> float:
+        start = time.process_time()
+        rules.pay_ranges(job(text=line))
+        return time.process_time() - start
+
+    short = max(seconds(text[: len(text) // 8]), 0.05)
+    assert seconds(text) < 24 * short, "8 times the text takes about 8 times the time; its square is 64 times"
 
 
 def test_pay_converts_through_one_rates_table():
