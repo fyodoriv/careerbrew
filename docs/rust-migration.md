@@ -258,7 +258,8 @@ stays open in #2166.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
 `learn list` hands over a card deck that Python cannot count. `work feed
-transcript` hands over a damaged team roster or feed lock before it stores
+transcript` names a team roster on which Python stops (see "Damaged learn and
+feed files") and hands over any other odd roster or feed lock before it stores
 anything (#2086).
 It reads each transcript line, each reply of a mapped tool and each saved-output
 file it names by one rule, and hands over on: a text Python reads and serde does
@@ -13849,9 +13850,10 @@ These are still handed over:
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
-- A proxy the native client cannot use: native stops with exit 2 before the token is read. Python ignores `ALL_PROXY` and connects directly.
-- A saved `jobs/pay-bands.json` or cache file that cannot be read, or a `jobs` or `cache` folder that cannot be written: native names it, exits 2 and sends nothing.
+- A saved `jobs/pay-bands.json` or cache file that is not valid JSON: native names it, exits 2 and sends nothing. Python stops on it only after the request.
 - A company name with vowel signs in a non-Latin script may get a different slug.
+
+These inputs go to Python before the token is read: a proxy the native client cannot use, a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
 
 ## Plugin command rows the native collect refuses (#2162)
 
