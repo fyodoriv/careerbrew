@@ -13990,6 +13990,7 @@ A home with no work and saved evidence, a feed, or a marked event of today still
 One mark at the start changes no answer, as in PyYAML.
 With two marks, the shared vault reader (`yaml_read`) refuses the file.
 A command then hands over to Python (exit 64) before its first write, and a web view reports the file as unreadable.
+`day next` after work hours does the same: it prints no hours line over such a file.
 Not changed for this rare case: the web `acts`, `profession`, work and tutor views, the live feed, `machine.rs` of the setup crate and the agentbrew state reader of `rust28b_fix.rs` report the file as unreadable; some optional readers skip it or use a default.
 `crates/cbcli/tests/step_byte_order_mark.rs` holds the cases.
 
