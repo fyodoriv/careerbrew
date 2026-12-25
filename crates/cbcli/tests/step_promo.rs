@@ -69,6 +69,27 @@ fn printed_lines_are_redacted_as_python_redacts_them() {
     assert_same(&h, &["work", "promo", "--show"], true, "work.promo");
 }
 
+/// Python reads `window_months`, `expect` and `effort` with `int` and
+/// `float`, so a ladder that writes them as text gives the same document.
+#[test]
+fn a_ladder_with_numbers_written_as_text_matches_python() {
+    let h = home(
+        "promo-text-numbers",
+        &[
+            EVIDENCE,
+            (
+                "ladders/named.yaml",
+                "id: text-ladder\nname: Synthetic ladder\nlevels: [one]\nwindow_months: '6'\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [design]}\n    expect: {one: '2.5'}\n    effort: '1.5'\n",
+            ),
+        ],
+    );
+    let args = ["work", "promo", "--ladder", "text-ladder", "--level", "one"];
+    assert_same(&h, &args, true, "work.promo");
+    let made = observe(&h, &args, &Side::Native);
+    assert_eq!(made.code, Some(0), "{}", made.stdout);
+    assert!(h.data.join("out/promo-text-ladder-one.md").is_file());
+}
+
 /// Goal and evidence shapes Python may read another way stay with Python.
 #[test]
 fn odd_inputs_are_left_to_python() {
