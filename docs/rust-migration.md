@@ -214,14 +214,16 @@ and `notify.open` have open ledger rows under #1952, and the other 31 under
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
-`work focus`, `day pm-grade` and `day send` accept the records that Python
-never opens for them (`unread_record` in
+`work focus`, `day pm-grade` and `day send` accept the records whose content
+does not change their answer (`unread_record` in
 `crates/cbcli/src/steps/rust28c.rs`).
-A trace of Python's file reads over the used home shows them, for each goal
-kind, with and without a kept plan.
+Python never opens most of them.
+It does read `tutor/synced-solved.json` and `tutor/exercise-attempts.jsonl` for
+a goal with an exercise activity, and `jobs/search.json` for a job-search goal
+with a saved job-switch plan.
+A file that Python reads is never served when it is broken: `python_reads`
+checks it and hands over.
 Before you add a file there, trace the reads again.
-A file that Python does read is never served when it is broken: `python_reads`
-checks the goal, task, evidence and machine files, and hands over.
 
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.

@@ -63,6 +63,16 @@ fn unreadable_session_records_are_refused() {
         ),
         ("work-text", "day/work-2026-11-30.json", "{"),
         (
+            "sessions-ended",
+            "work/sessions.json",
+            "{\"sessions\": [{\"id\": \"a\", \"project\": \"p\", \"day\": \"2026-11-30\", \"started\": \"2026-11-30T09:00:00+00:00\", \"ended\": \"yesterday\"}], \"claims\": []}",
+        ),
+        (
+            "sessions-day",
+            "work/sessions.json",
+            "{\"sessions\": [{\"id\": \"a\", \"project\": \"p\", \"day\": \"2026-1-5\", \"started\": \"2026-11-30T09:00:00+00:00\", \"ended\": \"\"}], \"claims\": []}",
+        ),
+        (
             "work-id",
             "day/work-2026-11-30.json",
             "{\"questions\": [{\"id\": [1]}]}",
@@ -97,6 +107,37 @@ fn broken_files_python_reads_are_refused() {
         ("evidence-row", "work/evidence.jsonl", "[1]\n"),
     ] {
         let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+            assert_refused(&home, args, id);
+        }
+    }
+}
+
+/// A goal makes Python read the exercise records and, with a job-switch plan,
+/// the search settings. Damaged ones are Python's.
+fn broken_records_behind_a_goal_are_refused() {
+    strict("2026-11-30T10:00:00");
+    const GOAL: (&str, &str) = (
+        "goals.yaml",
+        "queue: [{id: a, kind: job-search, title: t}]\n",
+    );
+    const PLAN: (&str, &str) = ("out/reports/job-switch-2026-11-01.json", "{}");
+    for (id, rel, text) in [
+        ("synced-list", "tutor/synced-solved.json", "[1]"),
+        ("synced-text", "tutor/synced-solved.json", "{"),
+        (
+            "attempt-bare",
+            "tutor/exercise-attempts.jsonl",
+            "{\"exercise\": \"a\"}\n",
+        ),
+        ("search-text", "jobs/search.json", "{"),
+    ] {
+        let files = [(".plaintext", ""), GOAL, PLAN, (rel, text)];
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
@@ -315,6 +356,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     the_used_home_is_served();
     unreadable_session_records_are_refused();
     broken_files_python_reads_are_refused();
+    broken_records_behind_a_goal_are_refused();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
     send_stops_before_writing_when_a_lock_is_blocked();
