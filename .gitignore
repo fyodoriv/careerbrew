@@ -318,6 +318,10 @@ __pycache__/
 !/crates/cbcli/tests/repository_contracts.rs
 !/crates/cbcli/tests/session_admission_lock.rs
 !/crates/cbcli/tests/day_log.rs
+!/crates/cbcli/tests/broken_inputs.rs
+!/crates/cbcli/tests/broken_inputs/
+/crates/cbcli/tests/broken_inputs/*
+!/crates/cbcli/tests/broken_inputs/known.csv
 !/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs

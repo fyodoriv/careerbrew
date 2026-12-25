@@ -238,6 +238,27 @@ The census lists these commands by home so a reviewer can check the
 arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
 
+## Damaged input files (#2073)
+
+A port must treat a damaged file as Python does.
+`crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
+For each command of its list, it takes each file that the command reads in the used home.
+It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
+
+The rule for each copy: Rust hands over (exit 64) or refuses by name with nothing written, or it gives the exit code, output and saved files of Python.
+A failure prints one table: command, file, damage, Python, Rust.
+
+- Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
+- A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
+- Run it alone: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=broken_inputs`.
+- When Python leaves the repository, the rule changes: a damaged file gives a clear refusal and no write.
+
+- **Hypothesis**: the suite finds this fault before a reviewer does, so a port needs fewer review rounds.
+- **Measurement**: review rounds per port pull request, from the `PR-REVIEW v1` comments. Before: 2 to 4 rounds.
+- **Success**: at least 5 real differences on the first run, and the next 5 port pull requests need at most 2 rounds each.
+- **Pivot**: fewer than 2 differences on the first run, or more than 10 minutes of hosted time. Then run it by hand, not as a gate.
+- **Anchor**: Miller, Fredriksen, So (1990), [An Empirical Study of the Reliability of UNIX Utilities](https://dl.acm.org/doi/10.1145/96267.96279).
+
 ## Ports resumed (2026-12-14)
 
 ### Career-ops reports and tracker (#303)
