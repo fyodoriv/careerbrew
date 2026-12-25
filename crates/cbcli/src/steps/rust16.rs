@@ -4098,6 +4098,22 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let today = super::rust18::py_now(ctx)?.date_naive();
+    let command = match super::rust28c::after_work_hours(ctx) {
+        Some(true) => super::rust28c::DayCommand::NextAfterHours,
+        _ => super::rust28c::DayCommand::Next,
+    };
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &today.to_string(), command)? {
+        return Some(stop);
+    }
+    if command == super::rust28c::DayCommand::NextAfterHours
+        && super::rust28c::only_the_hours_line(ctx, &today.to_string())
+    {
+        return Some(out(
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
+                .to_owned(),
+            0,
+        ));
+    }
     if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
         return super::rust28c::task_next(ctx);
     }
@@ -4142,6 +4158,14 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         Some(date) if !date.is_empty() => Some(iso_date(date)?),
         _ => None,
     };
+    let day = match &requested {
+        Some(date) => date.clone(),
+        None => super::rust18::py_now(ctx)?.date_naive().to_string(),
+    };
+    let command = super::rust28c::DayCommand::Plan;
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+        return Some(stop);
+    }
     if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,

@@ -89,9 +89,9 @@ fn read(root: &Path, path: &Path) -> Result<Option<String>> {
     if inside(root, path) {
         return read_text(path);
     }
-    Ok(Some(
-        String::from_utf8_lossy(&std::fs::read(path)?).into_owned(),
-    ))
+    // Python's `read_text` turns CRLF and a lone CR into LF.
+    let text = String::from_utf8_lossy(&std::fs::read(path)?).replace("\r\n", "\n");
+    Ok(Some(text.replace('\r', "\n")))
 }
 
 fn append_file(root: &Path, path: &Path, before: &str, section: &str) -> Result<()> {
@@ -471,6 +471,42 @@ fn apply(every: &mut Value, name: &str, memory: &str, found: Parsed, stamp: &str
     }
 }
 
+/// Put what one notes file holds on the projects that use it.
+fn import(
+    every: &mut Value,
+    users: &[(String, String)],
+    content: &str,
+    own: &BTreeSet<String>,
+    stamp: &str,
+) -> Result<Counts> {
+    let mut total = Counts::default();
+    for (name, memory) in users {
+        if every.get(name).is_none() {
+            continue;
+        }
+        let tracked = every[name]["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|source| text(field(source, "kind")) == "tracker")
+            .map(|source| {
+                text(field(source, "ref"))
+                    .to_uppercase()
+                    .split('-')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect::<BTreeSet<_>>();
+        let got = apply(every, name, memory, parse(content, &tracked, own)?, stamp);
+        total.sources += got.sources;
+        total.proposed += got.proposed;
+        total.links += got.links;
+        total.status += got.status;
+    }
+    Ok(total)
+}
+
 fn parse_into(
     root: &Path,
     key: &str,
@@ -490,36 +526,7 @@ fn parse_into(
     let mut total = Counts::default();
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
-        for (name, memory) in users {
-            if every.get(name).is_none() {
-                continue;
-            }
-            let tracked = every[name]["sources"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|source| text(field(source, "kind")) == "tracker")
-                .map(|source| {
-                    text(field(source, "ref"))
-                        .to_uppercase()
-                        .split('-')
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-                .collect::<BTreeSet<_>>();
-            let got = apply(
-                &mut every,
-                name,
-                memory,
-                parse(content, &tracked, &own)?,
-                &stamp,
-            );
-            total.sources += got.sources;
-            total.proposed += got.proposed;
-            total.links += got.links;
-            total.status += got.status;
-        }
+        total = import(&mut every, users, content, &own, &stamp)?;
         projects::save(root, &every)
     })?;
     let mut rec = rec;
@@ -571,6 +578,32 @@ pub fn unread_edit(root: &Path, memory: &str) -> Result<bool> {
         .and_then(|rec| rec.get("hash"))
         .and_then(Value::as_str);
     Ok(recorded != Some(digest(&text).as_str()))
+}
+
+/// The projects as [`sync_in`] would save them. It writes nothing. A damaged
+/// record imports nothing, as there.
+pub fn preview_in(root: &Path) -> Result<Value> {
+    let mut every = projects::load(root)?;
+    if !enabled(root)? {
+        return Ok(every);
+    }
+    let Ok(state) = read_json(root, "work/memory-sync.json", json!({"files": {}})) else {
+        return Ok(every);
+    };
+    for (key, (path, users)) in files(root)? {
+        let Ok(Some(content)) = read(root, &path) else {
+            continue;
+        };
+        let rec = state["files"]
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
+            let own = own(&rec, &content);
+            import(&mut every, &users, &content, &own, "")?;
+        }
+    }
+    Ok(every)
 }
 
 pub fn sync_in(root: &Path) -> Result<Value> {

@@ -434,9 +434,10 @@ pub(super) fn plan_work(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
-    let mut cycle = plan_as(ctx, store, vault, false, false)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
     // As `_rebuild`: a missing log, or a row the cycle adds.
     if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
@@ -459,8 +460,9 @@ pub(super) fn plan_work(
 }
 
 /// The `memory` source with no plugin, so no note goes out.
-fn sync_memory(root: &Path) -> Option<()> {
-    let found = careerbrew_memory::memory_sync::run(root, false).ok()?;
+/// Err names the class Python records on the `memory` cursor.
+fn sync_memory(root: &Path) -> Result<(), &'static str> {
+    let found = careerbrew_memory::memory_sync::run(root, false).map_err(|error| error.class)?;
     let count = |name: &str| found["in"][name].as_u64().unwrap_or(0) as usize;
     let errors = count("errors");
     if count("files") > 0 || errors > 0 {
@@ -479,7 +481,15 @@ fn sync_memory(root: &Path) -> Option<()> {
             ],
         );
     }
-    Some(())
+    let dropped = found["out"]["removed"].as_u64().unwrap_or(0) as usize;
+    if dropped > 0 {
+        emit_fields(
+            root,
+            "work.memory.forget",
+            &[("status", key("ok")), ("dropped", canon_int(dropped))],
+        );
+    }
+    Ok(())
 }
 
 /// Some(true) for a projects file every step of a turn can read.
@@ -489,7 +499,39 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
     }
     crate::steps::rust13::project_names(store, root)?;
     crate::steps::rust28a::refresh_unread(ctx, false)?;
+    notes_served(ctx, root)?;
     Some(true)
+}
+
+/// The later steps of a turn read what the notes import saves, and by then
+/// the turn has written. So the import is previewed here: a new source or
+/// proposal outside printable ASCII, and with a plugin a new link, leaves the
+/// whole turn to Python.
+fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
+    let now = careerbrew_projects::projects::load(root).ok()?;
+    let next = careerbrew_memory::memory_sync::preview_in(root).ok()?;
+    let served = |reference: &str| {
+        crate::steps::rust24::printable(reference)
+            && !(ctx.plugins_present() && reference.contains("://"))
+    };
+    for (name, project) in next.as_object().into_iter().flatten() {
+        for list in ["sources", "proposed"] {
+            let saved = now[name.as_str()][list].as_array();
+            let known = |item: &serde_json::Value| {
+                saved.is_some_and(|saved| {
+                    saved
+                        .iter()
+                        .any(|old| old["kind"] == item["kind"] && old["ref"] == item["ref"])
+                })
+            };
+            for item in project[list].as_array().into_iter().flatten() {
+                if !known(item) && !item["ref"].as_str().is_some_and(served) {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(())
 }
 
 /// `watch._weekly_metrics`: a failed step is named and the cycle goes on.
@@ -835,7 +877,7 @@ impl Refresh {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
                     touch(&root.join("work/.memory-sync.lock")).ok_or("refresh")?;
                     if self.projects {
-                        sync_memory(root).ok_or("memory")?;
+                        failed = sync_memory(root).err().map(str::to_owned);
                     }
                 }
                 "changes" => {

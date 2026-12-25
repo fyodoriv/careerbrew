@@ -7,8 +7,8 @@
 //! refuses.
 
 use super::{
-    begin, crash, opening_steps, paused, publish, refresh, served_extra, stamp, stdout_line, Ctx,
-    Item, Outcome, Ready, Run,
+    begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
+    watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
 };
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
@@ -65,7 +65,9 @@ pub(super) fn start(
     let store = vault.store();
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
-        crate::steps::rust28c::output_terms_file(rel)
+        (!no_refresh && refresh::WORK_RECORDS.contains(&rel))
+            || rel == "work/feed/originals.jsonl"
+            || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
             || results_file(rel)
     };
@@ -75,17 +77,12 @@ pub(super) fn start(
     let cycle = if no_refresh {
         None
     } else {
-        // The plan reads a stored pause as the state after this start, so a
-        // paused watcher that the start turns on stays Python's.
-        if ready.watch_plan.is_some() && paused(&store, root)? {
-            return None;
-        }
-        // The watcher checks the kept work records before its turn; this
-        // start does not, so a configured connector would be skipped.
-        if refresh::keeps_work_records(root) {
-            return None;
-        }
-        Some(refresh::plan_work(ctx, &store, vault, &extra)?)
+        // As the watcher's turn: a saved record Python reads another way
+        // hands over before any write.
+        read_as_python(ctx, &store)?;
+        // A start that turns the watcher on ends a stored pause first.
+        let watch_on = ready.watch_plan.is_some();
+        Some(refresh::plan_work(ctx, &store, vault, watch_on, &extra)?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {

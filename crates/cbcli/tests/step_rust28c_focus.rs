@@ -46,6 +46,29 @@ const TASKS: (&str, &str) = (
   estimate_h: 4
 ",
 );
+/// An impact that is not a number, or a number in a text (`float` reads it).
+const TEXT_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: fewer paging alerts
+  estimate_h: 3
+  due: '2026-12-02'
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: ' 5 '
+  estimate_h: 2
+- id: t003
+  title: Review the synthetic change
+  impact:
+  estimate_h: 2
+- id: t004
+  title: Migrate the synthetic queue
+  impact: ''
+  estimate_h: 5
+",
+);
 const RATIOS: (&str, &str) = (
     "metrics.jsonl",
     "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
@@ -115,6 +138,65 @@ fn serve(id: &'static str, files: &'static [(&'static str, &'static str)], forms
             files,
         });
         assert_same(&home, args, true, id);
+    }
+}
+
+const INFINITE_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: .inf
+",
+);
+const TIMESTAMP_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: 2026-01-01 10:00:00
+",
+);
+const HUGE_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: '1e16'
+",
+);
+
+/// Python prints these otherwise than the JSON rows hold them.
+#[test]
+fn an_impact_python_prints_otherwise_is_handed_over() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "focus-infinite-impact",
+        cli: &[],
+        files: &[PLAIN, SETTINGS, INFINITE_IMPACT],
+    });
+    assert!(!assert_same(
+        &home,
+        &["work", "focus"],
+        false,
+        "focus-infinite-impact"
+    ));
+    // These need no recorded answer: the refusal itself is the proof.
+    type Files = &'static [(&'static str, &'static str)];
+    let others: [(&str, Files); 2] = [
+        (
+            "focus-timestamp-impact",
+            &[PLAIN, SETTINGS, TIMESTAMP_IMPACT],
+        ),
+        ("focus-huge-impact", &[PLAIN, SETTINGS, HUGE_IMPACT]),
+    ];
+    for (id, files) in others {
+        let home = common::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::assert_refused_unwritten(&home, &["work", "focus"], id);
     }
 }
 
@@ -202,6 +284,7 @@ fn the_focus_build_matches_python() {
         &[PLAIN, ZONE, TASKS, LEARN],
         FOCUS,
     );
+    serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
 }
 
 /// A home `init` made holds `mail.yaml` and `work/sources.yaml`; `work focus`

@@ -1062,3 +1062,105 @@ fn a_work_turn_with_a_project_file_is_like_python() {
         same_turn(&h, id);
     }
 }
+
+/// Notes with CRLF and lone CR line ends, which Python reads as LF.
+const NOTES_CRLF: &str = "# Parser\r\n\r\nstatus: in review\r\r- PAR-7 follow-up\r\n";
+
+/// A home beside a project file with no day log yet, so the turn rebuilds it.
+fn unbuilt_project_home(id: &'static str, projects: &str, notes: &str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    remove(&h, &["day/log-2026-11-30.md"]);
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/projects.yaml", projects),
+            ("day/2026-11-30.jsonl", TICKETS),
+        ],
+    );
+    std::fs::create_dir_all(h.home.join("notes")).unwrap();
+    std::fs::write(h.home.join("notes/parser.md"), notes).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+/// The rebuild beside a project file: source proposals, stale marks, the
+/// ticket question, and a notes import followed by the rebuild.
+#[test]
+fn a_work_turn_that_rebuilds_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    for (id, projects, notes) in [
+        ("rust29f-projects-rebuild", PROJECTS, NOTES),
+        ("rust29f-projects-rebuild-notes", NOTED, NOTES),
+        ("rust29f-projects-rebuild-crlf", NOTED, NOTES_CRLF),
+    ] {
+        same_turn(&unbuilt_project_home(id, projects, notes), id);
+    }
+}
+
+/// A damaged record of the notes files fails the `memory` source only.
+#[test]
+fn a_work_turn_with_a_damaged_notes_record_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-projects-damaged-sync";
+    let h = unbuilt_project_home(id, NOTED, NOTES);
+    plant(&h, &[("work/memory-sync.json", "{")]);
+    same_turn(&h, id);
+}
+
+/// A note written for an event that is personal now is removed, and logged.
+#[test]
+fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-projects-forget";
+    let line = "- 2026-11-28 github: Sample private page";
+    let notes = format!("# Parser\n\n## 2026-11-28 work tools: 1 new item(s)\n{line}\n");
+    let h = unbuilt_project_home(id, NOTED, &notes);
+    let path = h.home.join("notes/parser.md").canonicalize().unwrap();
+    let record = serde_json::json!({"files": {path.to_str().unwrap(): {
+        "hash": careerbrew_memory::digest(&notes),
+        "notes": {careerbrew_memory::digest("feed-1"): [careerbrew_memory::digest(line), "2026-11-28"]},
+        "own": [],
+    }}});
+    let event = "{\"at\": \"2026-11-28T08:20:00Z\", \"id\": \"feed-1\", \"kind\": \"review\", \"origin\": \"user\", \"personal\": true, \"source\": \"github\", \"title\": \"Sample private page\", \"triage\": \"fyi\"}\n";
+    plant(
+        &h,
+        &[
+            ("work/memory-sync.json", &record.to_string()),
+            ("work/feed/events.jsonl", event),
+        ],
+    );
+    same_turn(&h, id);
+}
+
+/// An import the later steps cannot read is found before the first write.
+#[test]
+fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
+    strict(NOW);
+    let cafe = NOTED.replace("parser.md", "caf\u{e9}.md");
+    for (id, projects, file, notes) in [
+        (
+            "rust29f-projects-ellipsis",
+            NOTED,
+            "notes/parser.md",
+            "see https://example.com/spec\u{2026}\n",
+        ),
+        (
+            "rust29f-projects-cafe",
+            cafe.as_str(),
+            "notes/caf\u{e9}.md",
+            NOTES,
+        ),
+    ] {
+        let h = unbuilt_project_home(id, projects, NOTES);
+        std::fs::write(h.home.join(file), notes).unwrap();
+        assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+    }
+}
