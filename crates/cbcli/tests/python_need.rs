@@ -2,6 +2,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "python_need/used.rs"]
+mod used;
 #[path = "python_need/writers.rs"]
 mod writers;
 
@@ -224,15 +226,21 @@ fn turn_off(h: &common::Home) {
 
 fn measure(cases: &Cases) -> String {
     let mut table = HEADER.to_owned();
-    for kind in ["init", "plugin", "tty"] {
+    for kind in ["init", "plugin", "tty", "used"] {
         let h = home::snapshot(kind == "plugin");
+        if kind == "used" {
+            used::fill(&h);
+        }
         let mut cli = 0;
         let mut usage = Vec::new();
+        let mut errors = Vec::new();
         for (name, words) in cases {
             writers::restore(&h);
             let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
-            if reason == "exit-2" {
-                usage.push(name.as_str());
+            match reason {
+                "exit-2" => usage.push(name.as_str()),
+                "native-error" => errors.push(name.as_str()),
+                _ => {}
             }
             cli += row(&mut table, name, kind, reason);
         }
@@ -271,6 +279,11 @@ fn measure(cases: &Cases) -> String {
             usage.push("watcher");
         }
         println!("{kind} exit 2 ({}): {}", usage.len(), usage.join(", "));
+        println!(
+            "{kind} native errors ({}): {}",
+            errors.len(),
+            errors.join(", ")
+        );
         let watcher = row(&mut table, "watcher", kind, reason);
         println!(
             "{kind}: {cli}/{} CLI + {web}/{} web + {watcher} watcher = {} need Python",
@@ -349,6 +362,26 @@ fn check(previous: &str, current: &str, baseline: Baseline) -> Result<Vec<String
 
 const SERVER: &str = "crates/web/src/server.rs";
 
+/// Rows of a home the base table does not measure yet. Its first count is
+/// the baseline; later changes may only lower it. An empty table adds none.
+fn first_count(previous: &str, current: &str) -> Result<String, String> {
+    let listed = rows(previous)?;
+    let known: std::collections::BTreeSet<_> = listed.keys().map(|&(_, home)| home).collect();
+    let mut first = String::new();
+    for line in current
+        .strip_prefix(HEADER)
+        .ok_or("invalid census header")?
+        .lines()
+    {
+        let home = line.split(',').nth(1).ok_or("invalid census row")?;
+        if !known.is_empty() && !known.contains(home) {
+            first.push_str(line);
+            first.push('\n');
+        }
+    }
+    Ok(first)
+}
+
 /// Rows for web routes that the base already sends to Python but does not
 /// list. Two PRs that merge together can leave main in this state, and the
 /// next PR must be able to add the rows. A route that is new, or that the
@@ -394,6 +427,7 @@ fn check_base(current: &str) {
             let server = git(&["show", &format!("{}:{SERVER}", base.trim())]);
             let late = late_rows(&previous, current, &server).unwrap();
             previous.push_str(&late);
+            previous.push_str(&first_count(&previous, current).unwrap());
             check(&previous, current, Baseline::History).unwrap();
         }
     }
@@ -401,7 +435,8 @@ fn check_base(current: &str) {
 
 fn refresh(path: &std::path::Path, current: &str) -> Result<(), String> {
     match fs::read_to_string(path) {
-        Ok(previous) => {
+        Ok(mut previous) => {
+            previous.push_str(&first_count(&previous, current)?);
             check(&previous, current, Baseline::History)?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -444,7 +479,7 @@ fn census() {
     let cases = commands();
     let current = measure(&cases);
     println!(
-        "{} commands in three homes in {:.1}s",
+        "{} commands in four homes in {:.1}s",
         cases.len(),
         start.elapsed().as_secs_f64()
     );
@@ -458,8 +493,9 @@ fn census() {
         refresh(&path, &current).unwrap();
     } else {
         let expected = fs::read_to_string(path).unwrap();
-        for notice in check(&expected, &current, Baseline::Checkout).unwrap() {
-            println!("{notice}");
+        match check(&expected, &current, Baseline::Checkout) {
+            Ok(notices) => notices.iter().for_each(|notice| println!("{notice}")),
+            Err(errors) => panic!("{errors}\nmeasured table:\n{current}"),
         }
     }
 }
@@ -585,4 +621,30 @@ fn successful_parent_cannot_hide_python() {
         assert_eq!(reason, "python-exec");
         assert_eq!(row(&mut String::new(), "actions", "init", reason), 1);
     }
+}
+
+#[test]
+fn only_a_new_home_takes_a_first_count() {
+    let before = format!("{HEADER}init,init,native,handled\n");
+    let after = format!("{before}init,used,python,exit-64\n");
+    let first = first_count(&before, &after).unwrap();
+    assert_eq!(first, "init,used,python,exit-64\n");
+    assert!(check(&format!("{before}{first}"), &after, Baseline::History).is_ok());
+    // A home the base already measures keeps its limit.
+    let worse = format!("{HEADER}init,init,python,exit-64\n");
+    assert_eq!(first_count(&before, &worse).unwrap(), "");
+    assert_eq!(first_count(HEADER, &after).unwrap(), "");
+}
+
+/// A shorter list would hide the hand-overs it stopped measuring.
+#[test]
+fn the_used_home_keeps_its_kinds_of_data() {
+    let files = used::files();
+    let listed: Vec<&str> = include_str!("python_need/used-files.txt").lines().collect();
+    let held: Vec<&str> = files.keys().map(String::as_str).collect();
+    assert_eq!(held, listed, "used.json and used-files.txt differ");
+    for (rel, text) in &files {
+        assert!(!text.is_empty() || rel.ends_with(".lock"), "{rel}");
+    }
+    assert!(files["work/sessions.json"].contains("\"resource\": \"file:sample\""));
 }

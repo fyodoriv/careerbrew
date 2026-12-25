@@ -199,6 +199,22 @@ synthetic value for test variables. The bare routes use the parity harness.
 The census runs in the America/New_York time zone on every machine. Most
 users are not in UTC, so a command that runs in Rust only in UTC counts as
 Python (#1278).
+**The used home (#1995).** A fresh home hides hand-overs: a step that
+refuses a home because of one more file looks native there. The fourth home,
+`used`, holds made-up data of every kind the app writes in daily use
+(`crates/cbcli/tests/python_need/used.json`, written through
+`used.rs`). Add a file there when the app starts to write a new one.
+Web rows come from the fixed route list, so no web route runs in this home.
+Backups lie outside the data folder, so the home holds none. A command that needs Python only there
+has an open row in `config/handover-ledger.csv`. A step must not refuse a home
+because of a file that it does not read.
+The first count on 24 December 2026 was 26 commands. It was 34 after the
+home got records under the ids that the census arguments use. `serve`, `open`
+and `notify.open` have open ledger rows under #1952, and the other 31 under
+#1995.
+An exit 2 counts as native, so seed a record for each id that a census case
+names, or the case measures only the answer for a missing record.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes

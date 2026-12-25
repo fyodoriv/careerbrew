@@ -450,6 +450,7 @@ It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
 still be added.
+A home that the base table does not have yet takes its first count as its limit.
 Improvements pass with a refresh notice.
 The `checks` part also runs `cargo xtask handover-ledger`. It validates
 `config/handover-ledger.csv`, requires every row from `origin/main`
