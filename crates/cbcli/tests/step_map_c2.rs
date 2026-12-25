@@ -122,16 +122,20 @@ fn saved(flow: &Flow, home: &Home, seen: &mut Vec<String>) -> BTreeMap<String, S
     }
     paths.sort();
     let mut out = repos;
+    let named = |file: &str| {
+        file.strip_prefix("../")
+            .map_or_else(|| format!("data/{file}"), str::to_owned)
+    };
+    for (file, _) in &flow.files {
+        if !live.join(named(file)).exists() {
+            out.insert(named(file), "<deleted>".to_owned());
+        }
+    }
     for path in paths {
         let name = path.strip_prefix(live).unwrap().to_str().unwrap();
         let raw = fs::read(&path).unwrap();
         let text = String::from_utf8_lossy(&raw).into_owned();
-        let unchanged = |(file, made): &(String, String)| {
-            let file = file
-                .strip_prefix("../")
-                .map_or_else(|| format!("data/{file}"), str::to_owned);
-            file == name && *made == text
-        };
+        let unchanged = |(file, made): &(String, String)| named(file) == name && *made == text;
         let reordered = flow.name == "172-sync" && name == "data/work/projects.yaml";
         if reordered || flow.files.iter().any(unchanged) {
             continue;
@@ -177,7 +181,7 @@ fn answer(args: &[String], out: &str) -> String {
                     Value::Array(row)
                 })
                 .collect();
-            json!([steps, plan["stages"], plan["handled"]]).to_string()
+            json!([steps, plan["stages"], plan["handled"], plan["flow"]]).to_string()
         }
         _ => out.to_owned(),
     }
@@ -213,8 +217,13 @@ fn play(flow: &Flow, side: &Side) -> Value {
     for line in flow.script.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let step = words(line);
         if let Some(day) = step[0].strip_prefix('@') {
-            let time = if day.contains('T') { "" } else { "T09:00" };
-            now = format!("2026-{day}{time}:00+00:00");
+            // A clock is `10-21`, or `10-20T09:15:01` to the second.
+            let time = match day.matches(':').count() {
+                2 => "",
+                1 => ":00",
+                _ => "T09:00:00",
+            };
+            now = format!("2026-{day}{time}+00:00");
             continue;
         }
         if step[0] == "!stdin" {
@@ -373,7 +382,7 @@ fn a_finished_question_is_not_asked_again() {
         day question check-text 'Review "synthetic draft" now?'
         day question stamp q-$ID --evidence https://example.com/evidence/1
         day question check-text 'Review "synthetic draft" now?'
-        @10-20T09:16
+        @10-20T09:15:01
         day question check-text 'Review "synthetic draft" now?'
         day question close q-$ID --already-done
         day question list --all --json
@@ -467,6 +476,11 @@ fn a_new_plugin_is_installed_with_the_hosts_of_its_machine() {
         "plugin new Initech --dir $R/y --connect myspace --no-prompt
          secret set careerbrew.x",
     );
+    run(
+        "wizard-not-empty",
+        &[("../x/f", "x")],
+        "plugin new Initech --dir $R/x --no-prompt",
+    );
 }
 
 #[test]
@@ -526,6 +540,30 @@ fn the_owner_maps_and_orders_work_steps() {
     );
 }
 
+/// Python refuses these two values too. The native command does not have
+/// Python's sentence for them, so this case is not a recorded comparison.
+#[test]
+fn a_broken_or_deep_step_list_changes_nothing() {
+    let home = oracle::prepare_setup(&Setup {
+        id: "map-c2-steps",
+        cli: &[],
+        files: &[],
+    });
+    fs::create_dir_all(&home.data).unwrap();
+    fs::write(home.data.join(".plaintext"), "").unwrap();
+    let path = home.data.join("settings.yaml");
+    let before = "work_steps:\n- /standup\n";
+    fs::write(&path, before).unwrap();
+    let deep = "[".repeat(1200) + &"]".repeat(1200);
+    for value in [r#"[{"step":"/x"}"#, &deep] {
+        let args = ["config", "set", "work_steps", value];
+        let got = observe_configured(&home, &args, &Side::Native, |_| {});
+        assert_ne!(got.code, Some(0), "{value:.20}");
+        assert!(!got.stdout.contains("saved"), "{value:.20}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    }
+}
+
 #[test]
 fn a_project_list_can_be_watched_and_archived() {
     run(
@@ -560,7 +598,7 @@ fn a_project_list_can_be_watched_and_archived() {
         work project update billing company "reorg SYNTHCANARY"
         work project list --json"#,
     );
-    let many: String = (0..13)
+    let many: String = (0..23)
         .map(|i| format!("work project update billing team \"change {i}\"\n"))
         .collect();
     let updates = format!(

@@ -965,7 +965,31 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .split(',')
         .filter(|t| !t.is_empty())
         .collect();
+    // The folder that the wizard would fill, when it already holds a file.
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty());
+    let full = slug(company)
+        .and_then(|name| match args.text("dir") {
+            Some(dir) => crate::events::expand_user(dir, home),
+            None => Some(format!("{}/careerbrew-plugins/careerbrew-{name}", home?)),
+        })
+        .filter(|dir| {
+            Path::new(dir).is_absolute()
+                && std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+        });
     let message = match slug(company) {
+        // Python looks at the folder before the tool names.
+        Some(_) if full.is_some() => {
+            let text = full?;
+            let dir = Path::new(&text);
+            // Python prints its own spelling of the path.
+            if !super::rust24::printable(&text)
+                || dir.components().collect::<std::path::PathBuf>().as_os_str() != dir.as_os_str()
+                || !outside_root(&dir.join("careerbrew-plugin.yaml"), &ctx.root)?
+            {
+                return None;
+            }
+            format!("{text} is not empty (fix: choose --dir or remove it)")
+        }
         None => format!(
             "cannot make a plugin name from {}; use letters, digits, and dashes",
             repr(company)?
