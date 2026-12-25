@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "280974e248dfaa47bf9af91e97f768e4cf10b6a6ff089e26c4ef4e21d3898c8d",
-      "on": "0d5981d806b180dee11660663555b4032831e6055e9931202433da531da311cc"
+      "off": "8737973e13ee0c39ec894ff93ddbdbe02fe18118c2ad3c2052e302ae6fa9b464",
+      "on": "cddab2a43dfcd8b38460d60788bf1387760271adb2e97b5b8930e90f3cc57a40"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
@@ -22,8 +22,8 @@
     },
     "actions-run-config-show": {
       "input": "bb219a12808968bc36aa8e64e21e4749180d0f4b92bc7146e08171be967f48d5",
-      "off": "7a274ecd365f9ecd3a5b0c366980614c34a8dd5aaa39aff67c1df40917f8ac36",
-      "on": "b02afdc9a25fdabc8b9bdb50b0e9dd4bf815db35d54885695954669f96180640"
+      "off": "dc5e8a5d30835ad2359e432f76a6760664920536793afdb9a9447ad312698b4d",
+      "on": "4575defbed7a40eb15ef529c31bdd99a3cdc37ba53e67cc5d04d58dedcd26fe2"
     },
     "actions-run-dash-positional": {
       "input": "61f3f31da25db26630c254023972e78d80fa53291273df69f01da97a3a52c1d5",
@@ -82,8 +82,8 @@
     },
     "actions-run-values-falsy": {
       "input": "5a54bb0d50c3739445e456dc7803bff8ca8b44630583ab14c8ab8d14eeebbb8b",
-      "off": "8953a15d7f70aa55765e421176add975516042905f5c5adf728c038e77688e62",
-      "on": "13102a44ea81287b07b8cba3a2e91d49d46e1a423b67dee5a5a32010ff277347"
+      "off": "408b40be6f7d3f01888b8f0b6e89810abe7e74840f8c05501fb4547738cf41d8",
+      "on": "56b8a557eb8b0468e8aeb4507d75181cca5fcc552730605c90f197c846f0a543"
     },
     "actions-run-values-not-object": {
       "input": "02ff7038f9cc1ee6cc97da65793ff8f1efac2e16bf979fe6cd6ec4368960bf93",
@@ -252,13 +252,13 @@
     },
     "config-get": {
       "input": "73897e85d852b936c65fbc768a2afea5b7c03ae2868112985c7257f81ee7d6ed",
-      "off": "69c19e7db377838ce0ede2e17b21ed35d78b0586d0a3a17b25782f264ff96158",
-      "on": "14061335ea95a2374eacce904236c1c719e756e81ea8dff7a32f56792503a99f"
+      "off": "a4d45b6502ae1f6dd6ab57630ab1c57af5c85d51551e92ae6a893c659a0c8f05",
+      "on": "d5585b3a623fdeb2ad682c6d4598b731e0fd780bb7ae771ea8967ecf8ef1e1d3"
     },
     "config-get-stored": {
       "input": "0602c0b4417e3cde63bcae07a8f889cdb9f9f41a9b4441a620377ec3962191a0",
-      "off": "8b45f61ca97945d612de1117e8c3183ec38ae69396d85a1344f3bd60d084c875",
-      "on": "450489c894f47ed0e1778a08fb3dc9b5a451bc59f8e96996767715ec40f36921"
+      "off": "48f687a68cc5cde9ab895d18ade8236c6807e2bf4c8b3db6e044258c116cf07d",
+      "on": "8e68cba2e2d9fd713c1a194080dcb5eae43d270ba9563291726407cff374a378"
     },
     "config-post-bad-value": {
       "input": "72516de3c4ecf8fbfb416e1e0c77850e439578570a4cf8564c71336d27e80041",
@@ -267,8 +267,8 @@
     },
     "config-post-bool": {
       "input": "6bbddeba84a406adc0c84946db783a9ea70d27d9f5ac7ec6fa63a9d8feb3d790",
-      "off": "0786c0248c52238a8ec4d9c8cef0e500c530a2e13038571299b63492ad4600a3",
-      "on": "c4403478208feb0a28ab38c93770913ac679005716472ec746d4d6c8a7a319ae"
+      "off": "129d948df5f5a25f3934599bac312781fc2825ee7bd3823753adbcefea1cb09c",
+      "on": "87f2846f306137d5e1a75302be77d839ecee97e3737bcacbe0e5245a5a17416e"
     },
     "config-post-empty-body": {
       "input": "6792c32585633eb8a9b1d3827cb8ea926ce3c6e6db194599602075968a45f666",
@@ -282,8 +282,8 @@
     },
     "config-post-ok": {
       "input": "f6b3541c4d6c675114307d69cd3f60337506365de9f72dc223950def24b3b48c",
-      "off": "3bac5fda2ebefc7ba7d0e36c00f3cc64d109db27de9c3a19d98e22f020098ef6",
-      "on": "4780f4b3055ec6aedca257d010a275e37a812e9ce2285f2ce397d10d23ecad5b"
+      "off": "0f1aad1699490955ee2c6fc7e1309873bcd05c94791bcb308465ed0d8aef701e",
+      "on": "d3b14bd0a74e17040b548bb95421d178b1d1786b34107f966aae74cddd65378b"
     },
     "config-post-unknown-key": {
       "input": "d88b482137608f612b3a84fb1e56ea269aea0b9acda9945c6e91e3460855fec2",
@@ -1456,10 +1456,10 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "f32aadec4be2c1b2534c17187f7384c12e5eee31",
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
-    "src/careerbrew/server.py": "d79a5bd954fce2e10f2dd7ebc238213956aa54053387b8992debcbfb496f12f5",
+    "src/careerbrew/server.py": "d2f6676189e625c549849c7a7a88a47d55a783d319014d221503d0c70c4a8f7d",
     "tests/oracles/rust25.py": "b71eafe8cdf606bcb2cd7677ee397ab6fef5105b6c36768a38eeb387ad25a339"
   },
   "version": "0.1.0"

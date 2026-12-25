@@ -297,6 +297,32 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
+/// A second read of the web day log writes nothing that the change poll sees.
+#[test]
+fn a_repeated_api_daylog_read_rewrites_no_file() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_log.json")).unwrap();
+    let case = &record["cases"][0];
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (root, _) = home_of(case, &base);
+    let read = || {
+        let out = native(&root, &base, str_of(&case["now"]), &["__web-daylog"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        data_of(&root)
+            .into_iter()
+            .map(|(path, _)| {
+                let written = std::fs::metadata(&path).unwrap().modified().unwrap();
+                (path, written)
+            })
+            .filter(|(path, _)| !path.starts_with(root.join("logs")))
+            .collect::<Vec<_>>()
+    };
+    let first = read();
+    assert_eq!(read(), first);
+}
+
 #[test]
 fn housekeeping_keeps_the_first_five_unread_notes_in_file_order() {
     let temp = tempfile::tempdir().unwrap();

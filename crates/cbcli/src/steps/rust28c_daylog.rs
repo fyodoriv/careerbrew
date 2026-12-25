@@ -75,6 +75,7 @@ fn data_file(rel: &str) -> bool {
             | "work/feed/events.jsonl"
             | "work/feed/originals.jsonl"
             | "work/feed-rules.yaml"
+            | "work/checks.yaml"
     ) || rel
         .strip_prefix("day/")
         .and_then(|name| name.strip_suffix(".jsonl"))
@@ -465,13 +466,17 @@ fn save<T>(
         )
     };
     let (planner, sources) = load_plan(report_clock, log_home.files, cfg.inputs)?;
-    let notes = match sources {
+    let mut notes = match sources {
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
+    notes.extend(careerbrew_projects::checks::due_lines(
+        root,
+        NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?,
+    ));
     let other_focus;
     let (focus_planner, focus_home) = if historical.is_some() {
         let today_home = load_home(today.day)?;
