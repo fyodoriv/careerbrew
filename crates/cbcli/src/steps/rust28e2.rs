@@ -118,23 +118,11 @@ fn odd_char(c: char) -> bool {
     (c < ' ' && !matches!(c, '\t' | '\n' | '\r' | '\0')) || ('\u{7f}'..='\u{9f}').contains(&c)
 }
 
-/// Python reads a pin such as `2026-11-29T10:00+00:00`; the shared clock
-/// readers want its seconds.
-fn add_pin_seconds() {
-    let Ok(pin) = careerbrew_vault::clock::read() else {
-        return;
-    };
-    if pin.len() == 22 && pin.is_ascii() && matches!(pin.as_bytes()[16], b'+' | b'-') {
-        std::env::set_var("CAREERBREW_NOW", format!("{}:00{}", &pin[..16], &pin[16..]));
-    }
-}
-
 // ---------- the three forms ----------
 
 fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root: PathBuf = ctx.root.components().collect();
     let root = root.as_path();
-    add_pin_seconds();
     // `pin_clock` stops on a clock-change day; the local pin covers that day.
     let settings = match pin_clock(root) {
         Some(settings) => settings,
