@@ -11798,7 +11798,7 @@ The census moves `GET /api/today` to native in the three homes (3 rows).
 An Outlook source in `work/sources.yaml` or `work/connectors.yaml` is a calendar, so the planner hands it over to Python.
 
 `work focus` now answers natively on a home that `init` made.
-The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
+The home guard of the `rust28c` step accepts `work/sources.yaml` for this command, because the focus horizons do not read it; it ignores `mail.yaml`, as every file that the command does not read (#2168).
 The census moves `work.focus` in the `init` home to native (1 row).
 Terminal output is served since #1634 (below).
 

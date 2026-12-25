@@ -503,6 +503,21 @@ fn unread_home(extra: &str) -> common::Home {
             home::run(&h, Command::new(common::BIN).args(words), &name, "init");
         }
         put("out/standup.html", "<p>synthetic</p>\n");
+        // A writer that fails must not leave its file untested.
+        for rel in [
+            "tutor/decks/mine.yaml",
+            "approvals.json",
+            "prep/stories.yaml",
+            "jobs/applications.jsonl",
+            "jobs/search.json",
+            "jobs/search-hours.jsonl",
+            "teach/feedback.jsonl",
+            "review.jsonl",
+            "metrics-share.json",
+            "out/time-saved.json",
+        ] {
+            assert!(h.data.join(rel).is_file(), "no writer made {rel}");
+        }
     }
     common::keep(&h);
     h
@@ -537,6 +552,9 @@ fn a_file_that_no_command_reads_sends_no_command_to_python() {
             real.join().unwrap(),
         )
     });
+    // The comparison below cannot see a command that already needs Python
+    // with one task, so name the ones that it leaves out.
+    eprintln!("left out: {skipped:?} and, with one task, {plain:?}");
     // One task in hand-written YAML, next to the `mail.yaml` of `init`.
     for name in [
         "checklist",

@@ -852,12 +852,23 @@ pub fn settings_for_edit_with_decimals(text: &str) -> Result<Canon, String> {
 }
 
 fn settings_document(text: &str, allow_float: bool) -> Result<Canon, String> {
+    // PyYAML's reader refuses raw control characters, and its two loaders
+    // differ on a tab, so no rewrite may touch a text that holds either.
+    if text.chars().any(unreadable) {
+        return Err("a tab or a control character in settings".into());
+    }
     // PyYAML skips an initial BOM and treats the extra separators as
     // line breaks. The event parser can instead swallow a key in a comment.
     if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return Err("ambiguous separator or byte order mark in settings".into());
     }
     single_document(text, true, allow_float)
+}
+
+/// A tab, or a character outside what PyYAML's reader takes. The line breaks
+/// `\n` and `\r` pass here; the separator check below looks at them.
+fn unreadable(c: char) -> bool {
+    !matches!(c, '\n' | '\r' | ' '..='~' | '\u{85}' | '\u{a0}'..='\u{fffd}' | '\u{10000}'..)
 }
 
 fn single_document(
@@ -1448,6 +1459,21 @@ mod tests {
         // `json.loads` refuses the mark, also on the first line of JSON lines.
         for json in ["\u{feff}{}", "\u{feff}1", "\u{feff}"] {
             assert!(json_read(json).is_err(), "{json:?}");
+        }
+    }
+
+    #[test]
+    fn a_text_that_pyyaml_cannot_read_is_never_plain() {
+        let value = yaml_read("tasks:\n- id: t1\n").unwrap();
+        assert!(plain_document("tasks:\n\n- id: t1\n", &value));
+        for text in [
+            "tasks:\n\t\n- id: t1\n",
+            "tasks:\n- id: t1 # \x07\n",
+            "tasks:\n- id: t1 # \x7f\n",
+            "tasks:\n- id: t1 # \x1b\n",
+        ] {
+            assert!(!plain_document(text, &value), "{text:?}");
+            assert!(settings_for_edit(text).is_err(), "{text:?}");
         }
     }
 }

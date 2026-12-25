@@ -1084,10 +1084,8 @@ struct Home {
     block_titles: Vec<(String, String)>,
 }
 
-/// Bookkeeping files these commands never read: the watcher's state and
-/// checkpoints, the notifications, the web app's state and token, the
-/// planner's suggestion log (`day next`, the watcher) and the change
-/// check's snapshot.
+/// Two of the files that `rust15::day_input` names and these commands still
+/// never read.
 const UNREAD_FILES: &[&str] = &[
     // Inputs that the planner never reads.
     "day/suggestions.jsonl",
@@ -1395,22 +1393,11 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
 }
 
 /// `day log` hands over a level that the ladder lacks, before its first write.
-fn log_level_ok(root: &Path) -> Option<()> {
-    let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
-    // Python's log has no quarter line for a level that the ladder lacks.
-    // A home that names neither has the default or its team's own values.
-    if settings.get("ladder").is_none() && settings.get("target_level").is_none() {
-        return Some(());
-    }
-    let text = |key: &str, default: &'static str| match settings.get(key) {
-        None => Some(default.to_owned()),
-        Some(value) => value.as_str().map(str::to_owned),
-    };
-    careerbrew_career::ladder_grade::levels(
-        &text("ladder", "generic-swe")?,
-        &text("target_level", "senior")?,
-    )
-    .ok()?;
+/// The level is the one in force: the team's values, then the personal ones.
+fn log_level_ok(ctx: &Ctx) -> Option<()> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let cfg = planner_settings(ctx, &vault.store(), true)?;
+    careerbrew_career::ladder_grade::levels(&cfg.ladder, &cfg.level).ok()?;
     Some(())
 }
 
@@ -2245,7 +2232,7 @@ pub(super) fn rebuild_log(
         ));
     }
     day_inputs_ok(&ctx.root, &day)?;
-    log_level_ok(&ctx.root)?;
+    log_level_ok(ctx)?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
