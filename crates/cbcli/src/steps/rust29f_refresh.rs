@@ -403,7 +403,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
+const WORK_ABSENT: [&str; 1] = ["work/projects.yaml"];
 
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::records_read` checks them; a caller of

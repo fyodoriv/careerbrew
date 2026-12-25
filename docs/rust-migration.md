@@ -4260,8 +4260,8 @@ The inbox merge of a turn hides or marks a plan proposal that is done
 elsewhere, as `day inbox` does, and asks no impact question that a note
 answers.
 
-A home with `day/signal-resets.json` hands over: the native inbox merge of a
-turn does not read the resets yet.
+The inbox merge of a turn reads `day/signal-resets.json`, so a reset signal
+weighs as in Python. A file of another shape hands over.
 
 With `metrics_share: true` a turn that rebuilds the day log writes the week's
 numbers file once, with the same builder as `metrics weekly`.

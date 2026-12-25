@@ -8,7 +8,7 @@
 //! lock, as `_merge` does.
 use super::{
     competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
-    task_list, top_gap, unmapped_task, Field,
+    signal_resets, task_list, top_gap, unmapped_task, Field,
 };
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
@@ -395,7 +395,9 @@ impl Inbox {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        let mut items = merge_fresh(stored, &self.fresh, &created, at.to_utc())?;
+        let resets = signal_resets(store, ctx.root.as_path())?;
+        let resets = resets.as_ref();
+        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc())?;
         // Only a plan proposal is an ask here, so no other item is checked.
         let (expired, maybe) = if self.proposed.is_empty() {
             (0, 0)

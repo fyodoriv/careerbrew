@@ -671,6 +671,8 @@ fn work_turn(
         watch_extra(root, examples, rel)
             || refresh::WORK_RECORDS.contains(&rel)
             || rel == "work/feed/originals.jsonl"
+            // The inbox merge weighs the decisions with it.
+            || rel == "day/signal-resets.json"
     };
     let terms = ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
