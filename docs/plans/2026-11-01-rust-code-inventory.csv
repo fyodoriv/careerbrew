@@ -171,7 +171,6 @@ scripts/install.sh,port,rust-27,Port each assertion/helper with its domain slice
 scripts/leak-check.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/metrics.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/migrate-history.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-scripts/native.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/open-prs.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/open-work.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/report-html.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
