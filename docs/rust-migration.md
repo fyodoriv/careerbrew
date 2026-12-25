@@ -4113,7 +4113,9 @@ Any turn:
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
-- any file the native day log or `day next` does not serve.
+- any file the native day log or `day next` does not serve;
+- a company data change that this turn notes, or a `pivot` row already in
+  today's results (#1835).
 
 Only the turn that builds today's log (the log is missing):
 
@@ -13359,7 +13361,8 @@ A first end also stays native after `day plan` saved that file: the day log read
 ## Company data changes in the start's refresh (#1835)
 
 An update of careerbrew can change the shipped company data.
-The next `careerbrew start` or watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
 A ladder or plugin change needs a re-plan, so that start still runs in Python.
 The two ledger rows for it stay `port` until the re-plan is native.
 
