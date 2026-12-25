@@ -13818,7 +13818,9 @@ Both are native now. With no plugin, Python reads no project source, so the turn
 - the inbox proposes the sources a refresh or a notes file found, asks which project a ticket belongs to, and asks where notes go;
 - the start page lists up to 3 stale sources and counts all of them.
 
-A project that is a promise still uses Python at the start, and so does a first `day watch once` of a day with no tasks.
+A project that is a promise still uses Python at the start.
+A later start is native when the day's log is saved and there is no new result.
+`day watch once` beside a project file can still use Python.
 A notes file inside the data folder also keeps the turn on Python.
 
 - Hypothesis: a watcher turn and a start beside a project file need no Python.

@@ -201,22 +201,20 @@ fn a_start_beside_a_project_file_is_like_python() {
         &[PLAIN, USED_TASKS, STALE_PROJECTS],
     );
     same(&h, ARGS, false, "used projects");
-    let page = report(&h, "latest.html");
-    assert!(page.contains("stale-parser"), "{page}");
+    let summary = report(&h, "latest.json");
+    assert!(summary.contains("stale-parser"), "{summary}");
 }
 
-/// A later start of a day, and `day watch once`, beside a project file.
+/// A later start of a day beside a project file. `day watch once` with a
+/// stale source still goes to Python, before any write.
 #[test]
 fn a_later_start_beside_a_project_file_is_like_python() {
     strict(NOW);
     const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
-    for (id, args) in [
-        ("rust29f-later-projects", ARGS),
-        ("rust29f-once-projects", &["day", "watch", "once"][..]),
-    ] {
-        let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
-        same(&h, args, false, id);
-    }
+    let id = "rust29f-later-projects";
+    let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
+    same(&h, ARGS, false, id);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
 }
 
 /// Without the refresh the page lists the same items, with no Python.
