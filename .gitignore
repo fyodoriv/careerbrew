@@ -409,6 +409,8 @@ __pycache__/
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/tests/lesson_names.rs
 !/crates/cbcli/tests/standup_publish.rs
+!/crates/cbcli/tests/step_partb_412.rs
+!/crates/cbcli/tests/step_partb_scan.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/
@@ -668,6 +670,8 @@ __pycache__/
 !/docs/plans/2026-11-05-rust-data-fault-schema.json
 !/docs/plans/2026-11-17-rust-embedded-sites.csv
 !/docs/plans/rust-inventory.d/
+!/docs/plans/rust-inventory.d/map-part-a2.csv
+!/docs/plans/rust-inventory.d/map-part-a.csv
 !/docs/plans/rust-inventory.d/rust-27b-check-docs.csv
 !/docs/plans/rust-inventory.d/rust-27b-browser-test-receipts.csv
 !/docs/plans/rust-inventory.d/review-inventory-303.csv
@@ -795,7 +799,19 @@ __pycache__/
 !/crates/voice/tests/wrong_answers.rs
 !/crates/cbcli/tests/wrong_answers.rs
 !/crates/cbcli/tests/teach_flow.rs
+!/crates/cbcli/tests/map_vault_writers.rs
+!/crates/cbcli/tests/gains_connect_proofs.rs
+!/crates/cbcli/tests/refresh_cache_proofs.rs
+!/crates/cbcli/tests/release_proofs.rs
+!/crates/cbcli/tests/split_evidence_proofs.rs
+!/crates/cbcli/tests/task_lock_proofs.rs
+!/crates/cbcli/tests/teach_fix.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/port_home/
 !/crates/cbcli/tests/port_home/mod.rs
+!/crates/cbcli/tests/map_389_promises.rs
+!/crates/cbcli/tests/map_native_build.rs
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/map_component.rs
