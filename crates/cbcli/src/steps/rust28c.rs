@@ -320,6 +320,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // `init` writes these; the focus horizons read neither.
             || (focus && (matches!(rel, "mail.yaml" | "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
+            || unread_record(rel)
+            || personal_machine(rel)
+            // The focus page opens neither.
+            || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
+            || (!focus && session_record(ctx, &store, rel))
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
             || (sender && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
@@ -358,8 +363,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
-        let warnings =
-            daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+        let warnings = daylog::stale_warnings(
+            sources.as_ref(),
+            careerbrew_teacher::now_local(&ctx.root),
+            !ctx.plugins_present(),
+        )?;
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
             .stdout
@@ -689,6 +697,9 @@ fn send_saved_day(
                 )
                 || send_marks_file(rel)
                 || rel.starts_with("day/pm-sent-")
+                || unread_record(rel)
+                || personal_machine(rel)
+                || session_record(ctx, &store.store(), rel)
         },
         |log| {
             let settings = pm_report::Settings {
@@ -826,6 +837,7 @@ fn grade_saved_day(
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
@@ -854,6 +866,9 @@ fn grade_saved_day(
             rel == edited
                 || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS)
                 || rel.starts_with("day/pm-sent-")
+                || unread_record(rel)
+                || personal_machine(rel)
+                || session_record(ctx, &context.store(), rel)
         },
         |logged| {
             let settings = pm_report::Settings {
@@ -1166,6 +1181,115 @@ fn planner_with_sources(
     )
 }
 
+/// The files Python also reads for a day command. A broken one stops Python,
+/// or makes it answer in another way, so the command is Python's then.
+fn python_reads(root: &Path, files: &[String]) -> Option<()> {
+    super::rust28b::day::machine_ok(root)?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let falsy =
+        |value: &Canon| !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)));
+    // A goal makes Python read the exercise records, and a job-search goal
+    // with a saved job-switch plan the search settings.
+    let goal = files.iter().any(|rel| rel == GOALS);
+    let switch = files
+        .iter()
+        .any(|rel| rel.starts_with("out/reports/job-switch-"));
+    for rel in files {
+        let path = root.join(rel);
+        let ok = match rel.as_str() {
+            GOALS => goals_ok(&store.read_yaml(&path, Canon::Null, false).ok()?, &falsy),
+            "work/tasks.yaml" => {
+                let data = store.read_yaml(&path, Canon::Null, false).ok()?;
+                tasks_ok(&data) || falsy(&data)
+            }
+            "work/evidence.jsonl" => store
+                .read_jsonl(&path, false)
+                .ok()?
+                .iter()
+                .all(|row| matches!(row, Canon::Map(_))),
+            "tutor/synced-solved.json" if goal => {
+                let data = store.read_json(&path, Canon::Null, false).ok()?;
+                falsy(&data) || synced_ok(&data)
+            }
+            "tutor/exercise-attempts.jsonl" if goal => {
+                store.read_jsonl(&path, false).ok()?.iter().all(attempt_ok)
+            }
+            "jobs/search.json" if goal && switch => {
+                store.read_json(&path, Canon::Null, false).is_ok()
+            }
+            _ => true,
+        };
+        if !ok {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// `work/tasks.yaml` as `priorities.load` reads it: a map whose `tasks`, when
+/// it has that key, is a list of maps. Python stops on any other value.
+fn tasks_ok(data: &Canon) -> bool {
+    matches!(data, Canon::Map(_))
+        && match entry(data, "tasks") {
+            None => true,
+            Some(Canon::List(rows)) => rows.iter().all(|row| matches!(row, Canon::Map(_))),
+            Some(_) => false,
+        }
+}
+
+/// A field of a map record.
+fn entry<'a>(map: &'a Canon, name: &str) -> Option<&'a Canon> {
+    match map {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(k) if k == name))
+            .map(|(_, value)| value),
+        _ => None,
+    }
+}
+
+/// `tutor/synced-solved.json` as `exercises.status` reads it: a map whose
+/// `exercises` list, when it has one, holds ids.
+fn synced_ok(data: &Canon) -> bool {
+    matches!(data, Canon::Map(_))
+        && match entry(data, "exercises") {
+            None => true,
+            Some(Canon::List(ids)) => ids.iter().all(|id| matches!(id, Canon::Str(_))),
+            Some(_) => false,
+        }
+}
+
+/// One attempt row with the fields `exercises.status` indexes and compares.
+fn attempt_ok(row: &Canon) -> bool {
+    let number = |value: &Canon| careerbrew_setup::value::from_canon(value).is_number();
+    matches!(entry(row, "exercise"), Some(Canon::Str(_)))
+        && entry(row, "score").is_some_and(number)
+        && entry(row, "correct").is_some()
+        && entry(row, "seconds").is_none_or(|value| matches!(value, Canon::Null) || number(value))
+}
+
+/// A goal file `goals.load` and its readers accept: a map, or nothing, whose
+/// queue (or the older `upcoming` goal) holds maps with a text date or none.
+/// The check reads the YAML itself: in JSON a date looks like text.
+fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
+    let goal_ok = |goal: &Canon| {
+        matches!(goal, Canon::Map(_))
+            && entry(goal, "date").is_none_or(|date| matches!(date, Canon::Str(_)) || falsy(date))
+    };
+    match goals {
+        Canon::Null => true,
+        Canon::Map(_) => match entry(goals, "queue") {
+            Some(Canon::List(queue)) => queue.iter().all(goal_ok),
+            None | Some(Canon::Null) => {
+                entry(goals, "upcoming").is_none_or(|goal| falsy(goal) || goal_ok(goal))
+            }
+            Some(_) => false,
+        },
+        _ => false,
+    }
+}
+
 /// Checks that the data folder holds no career data other than
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
@@ -1193,6 +1317,7 @@ fn home(
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
     walk(root, root, &mut files, skip_plugins)?;
+    python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
     let mut metrics = false;
@@ -1518,6 +1643,61 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
 }
 
+/// `day/<prefix><YYYY-MM-DD>.json`.
+fn dated(rel: &str, prefix: &str) -> bool {
+    rel.strip_prefix(prefix)
+        .and_then(|name| name.strip_suffix(".json"))
+        .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
+}
+
+/// Stores whose content does not change what `work.focus`, `day.pm-grade`
+/// and `day.send` answer. Python never opens most of them. A goal makes it
+/// read the exercise records under `tutor/`, and a job-search goal with a
+/// saved job-switch plan reads `jobs/search.json`: `python_reads` hands over
+/// when one of these is damaged (#1995).
+fn unread_record(rel: &str) -> bool {
+    matches!(
+        rel,
+        "approvals.json"
+            | "career/gains.jsonl"
+            | "checkup.json"
+            | "day/work-history.json"
+            | "growth/days.jsonl"
+            | "jobs/applications.jsonl"
+            | "jobs/search-hours.jsonl"
+            | "jobs/search.json"
+            | "prep/stories.yaml"
+            | "work/proofs/records.jsonl"
+            | "work/team.yaml"
+    ) || dated(rel, "day/handoff-")
+        || ["indie/", "learn/", "library/", "teach/", "tutor/"]
+            .iter()
+            .any(|folder| rel.starts_with(folder))
+}
+
+/// The machine role changes the study blocks of a corporate machine only.
+fn personal_machine(rel: &str) -> bool {
+    rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
+}
+
+/// The session records the PM update opens to mark a promise as covered. Its
+/// lines do not name that mark, so a record Python can read leaves them as
+/// they are. A record it cannot read stops it, so that one is Python's.
+fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
+    if rel == "work/sessions.json" {
+        return super::rust15::sessions_ok(&ctx.root);
+    }
+    dated(rel, "day/work-")
+        && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
+            serde_json::from_str::<Value>(text).is_ok_and(|data| {
+                rows(&data, "questions")
+                    .iter()
+                    .all(|q| !q["id"].is_array() && !q["id"].is_object())
+            })
+        })
+        .is_ok()
+}
+
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
@@ -1703,8 +1883,11 @@ pub(super) fn next_step(
     })?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
-    let warnings =
-        daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+    let warnings = daylog::stale_warnings(
+        sources.as_ref(),
+        careerbrew_teacher::now_local(&ctx.root),
+        !ctx.plugins_present(),
+    )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
     let noted = || {
         if write {

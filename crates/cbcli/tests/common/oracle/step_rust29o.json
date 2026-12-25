@@ -244,6 +244,28 @@
       "served": true,
       "start": "ee839771bbbbe54dc764d84668c8056e242667f19a6bcb4f94c082b9d07ce97d"
     },
+    "day_run_never_calls_another_role_personal#0": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "rust29o-role-none",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 68 8088f7d5d125e345",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 2 step(s); 0 done, 0 running, 2 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\nwarn: /synth-plain has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n  1. /careerbrew              waiting  stage 1  [11111111]\n  2. /synth-plain             waiting  stage 2 (from settings)  [not installed here]\nstages: 2; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "2a2795d876f0e408e68e5bd8ec166d9c8649594fa559710df1f466a4766c0051"
+    },
     "day_run_prints_the_plan_natively#0": {
       "args": [
         "day",
@@ -1393,5 +1415,5 @@
       "start": "ef667658dae16509851927f2f3d75480558207340930d912cb3fd35e5abed08b"
     }
   },
-  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }

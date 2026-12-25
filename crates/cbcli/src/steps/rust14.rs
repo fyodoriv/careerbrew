@@ -776,7 +776,7 @@ pub(super) fn readable(ctx: &Ctx, id: &str) -> Option<()> {
 /// A queue that reads in full and holds no notification `id`: Python's
 /// "no notification" error.
 pub(super) fn unknown_notification(ctx: &Ctx, id: &str) -> Option<bool> {
-    if !event_version_ok() || !printable(id) {
+    if !event_version_ok() {
         return None;
     }
     if !notify_settings_ok(&read_yaml(&ctx.root, "settings.yaml")?) {
