@@ -403,3 +403,98 @@ fn a_run_that_hands_over_has_sent_no_request() {
     let (code, out, err) = home.run_with(NOW, &env[..1], &["checkup"]);
     assert!(count.load(Ordering::SeqCst) > 0, "exit {code}: {out}{err}");
 }
+
+/// A stale repository with a notes file, a github connector, and a recorded
+/// pull-request answer.
+fn stale_repo(pulls: &str) -> (Home, String) {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    github(&home, "https://api.github.com");
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "source",
+            "billing",
+            "repo",
+            "acme/billing",
+        ],
+    );
+    let ledger = home
+        .read(LEDGER)
+        .replace("memory: ''", "memory: work/notes.md");
+    home.write(LEDGER, &ledger);
+    let answers = home.base.join("http");
+    std::fs::create_dir_all(answers.join("api.github.com")).unwrap();
+    std::fs::write(
+        answers.join("api.github.com/repos_acme_billing_pulls.json"),
+        pulls,
+    )
+    .unwrap();
+    let answers = answers.to_str().unwrap().to_owned();
+    (home, answers)
+}
+
+#[test]
+fn a_refresh_on_the_real_clock_stays_native() {
+    let (home, answers) = stale_repo(
+        r#"[{"number": 7, "state": "open", "title": "Synthetic", "updated_at": "2030-01-01T00:00:00Z"}]"#,
+    );
+    let env = [
+        ("CAREERBREW_HTTP_FIXTURES", answers.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with("", &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1"), "{out}");
+    assert!(home.read("work/notes.md").contains("PR #7 open: Synthetic"));
+}
+
+#[test]
+fn an_answer_of_another_shape_is_recorded_not_handed_over() {
+    let (home, answers) =
+        stale_repo(r#"[{"title": "Synthetic", "updated_at": "2030-01-01T00:00:00Z"}]"#);
+    let env = [
+        ("CAREERBREW_HTTP_FIXTURES", answers.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[0]["stale_reason"], "repo could not be read (KeyError)");
+}
+
+/// What the answers are saved into is checked before the first request.
+#[test]
+fn a_notes_path_or_proposal_list_that_cannot_be_saved_sends_no_request() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = format!("https://{}", server.local_addr().unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&count);
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            seen.fetch_add(1, Ordering::SeqCst);
+            drop(link);
+        }
+    });
+    for (old, new) in [
+        (
+            "memory: work/notes.md",
+            "memory: /nonexistent-synth/notes.md",
+        ),
+        ("memory: work/notes.md", "proposed: {}\n    memory: ''"),
+    ] {
+        let (home, _) = stale_repo("[]");
+        github(&home, &api);
+        let ledger = home.read(LEDGER).replace(old, new);
+        home.write(LEDGER, &ledger);
+        let env = [("SYNTH_TOKEN", "synthetic")];
+        let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+        assert_eq!(code, 64, "{new}: {out}{err}");
+        assert_eq!(count.load(Ordering::SeqCst), 0, "{new}");
+    }
+}
