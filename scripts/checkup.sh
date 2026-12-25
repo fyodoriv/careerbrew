@@ -16,7 +16,17 @@ cd "$(dirname "$0")/.."
 py=(.venv/bin/python)
 [ -x .venv/bin/python ] || py=(uv run --quiet python)
 pages=1
-"${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1 || pages=0
+native=target/release/careerbrew-native
+enabled=64
+if [ -x "$native" ]; then
+  "$native" __report-html enabled >/dev/null 2>&1
+  enabled=$?
+fi
+if [ "$enabled" = 64 ]; then
+  "${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1
+  enabled=$?
+fi
+[ "$enabled" = 0 ] || pages=0
 
 rc=0
 exec 3>&2

@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/report_html.rs,keep-native,rust-00,the run page of report-html.sh and checkup.sh
+crates/cbcli/tests/step_report_html.rs,keep-native,rust-00,tests of the run page scripts ask for

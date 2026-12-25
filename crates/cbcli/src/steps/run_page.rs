@@ -209,7 +209,7 @@ impl Pages {
 }
 
 /// `report._prune` after the new page: `kept` holds the older ones.
-fn prune(folder: &Path, kept: &[Summary], run: &str) {
+pub(super) fn prune(folder: &Path, kept: &[Summary], run: &str) {
     let mine = kept
         .iter()
         .filter(|s| s.get("run").and_then(Json::as_str) == Some(run));
@@ -223,7 +223,7 @@ fn prune(folder: &Path, kept: &[Summary], run: &str) {
 }
 
 /// `report._new_id`.
-fn new_id(kept: &[Summary], folder: &Path, run: &str, at: &str, seq: i64) -> Option<String> {
+pub(super) fn new_id(kept: &[Summary], folder: &Path, run: &str, at: &str, seq: i64) -> Option<String> {
     let digits: String = at.chars().take(19).filter(char::is_ascii_digit).collect();
     if digits.len() != 14 {
         return None;
@@ -245,7 +245,7 @@ fn new_id(kept: &[Summary], folder: &Path, run: &str, at: &str, seq: i64) -> Opt
 // ---------- rendering ----------
 
 /// `html.escape(str(x))`.
-fn esc(text: &str) -> String {
+pub(super) fn esc(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -292,7 +292,7 @@ fn item_html(it: &Item, label: &str) -> String {
     out
 }
 
-fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
+pub(super) fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
     let body = if items.is_empty() {
         format!("<p class=\"empty\">{}</p>", esc(empty))
     } else {
@@ -448,7 +448,7 @@ fn render(run: &Run, id: &str, when: &str) -> String {
 // ---------- the content-free summary ----------
 
 /// `report._clean`: `privacy.redact(" ".join(text.split()))[:300]`.
-fn clean(text: &str, terms: &[String]) -> Json {
+pub(super) fn clean(text: &str, terms: &[String]) -> Json {
     let joined = text
         .split(super::rust28b2_collect::py_space)
         .filter(|part| !part.is_empty())
@@ -462,7 +462,7 @@ fn clean(text: &str, terms: &[String]) -> Json {
     )
 }
 
-fn items(list: &[Item], fields: &[&str], terms: &[String]) -> Json {
+pub(super) fn items(list: &[Item], fields: &[&str], terms: &[String]) -> Json {
     Json::Array(
         list.iter()
             .map(|it| {
