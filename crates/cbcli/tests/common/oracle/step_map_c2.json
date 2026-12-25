@@ -368,6 +368,26 @@
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"update\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
           "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
@@ -376,7 +396,7 @@
         ],
         "files": {
           "data/.plaintext": "",
-          "data/work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    updates:\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 0\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 1\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 2\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 3\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 4\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 5\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 6\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 7\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 8\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 9\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 10\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 11\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 12\n"
+          "data/work/projects.yaml": "projects:\n  billing:\n    incarnation_id: <id0>\n    created_at: '2026-10-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    updates:\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 3\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 4\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 5\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 6\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 7\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 8\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 9\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 10\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 11\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 12\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 13\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 14\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 15\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 16\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 17\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 18\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 19\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 20\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 21\n    - at: '2026-10-20T09:00:00+00:00'\n      kind: team\n      text: change 22\n"
         },
         "said": [
           {
@@ -437,7 +457,47 @@
           },
           {
             "code": 0,
-            "out": "[\n  {\n    \"name\": \"billing\",\n    \"title\": \"\",\n    \"group\": \"\",\n    \"parent\": \"\",\n    \"archived\": false,\n    \"status\": \"active\",\n    \"status_reason\": \"\",\n    \"status_since\": \"2026-10-20\",\n    \"quiet_until\": \"\",\n    \"quiet\": false,\n    \"stale_after_days\": 7,\n    \"stale\": 0,\n    \"last_checked_at\": null,\n    \"latest_update\": {\n      \"at\": \"2026-10-20T09:00:00+00:00\",\n      \"kind\": \"team\",\n      \"text\": \"change 12\"\n    },\n    \"sources\": []\n  }\n]\n"
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "billing: team update noted at 2026-10-20T09:00:00+00:00 (latest change in the Work view and `work project list --json`)\n"
+          },
+          {
+            "code": 0,
+            "out": "[\n  {\n    \"name\": \"billing\",\n    \"title\": \"\",\n    \"group\": \"\",\n    \"parent\": \"\",\n    \"archived\": false,\n    \"status\": \"active\",\n    \"status_reason\": \"\",\n    \"status_since\": \"2026-10-20\",\n    \"quiet_until\": \"\",\n    \"quiet\": false,\n    \"stale_after_days\": 7,\n    \"stale\": 0,\n    \"last_checked_at\": null,\n    \"latest_update\": {\n      \"at\": \"2026-10-20T09:00:00+00:00\",\n      \"kind\": \"team\",\n      \"text\": \"change 22\"\n    },\n    \"sources\": []\n  }\n]\n"
           },
           {
             "code": 2,
@@ -457,7 +517,7 @@
           }
         ]
       },
-      "start": "160805fd652b76f0ffaf6435654408d663783e511250d26035beb23542499aa0"
+      "start": "490b6441b171ec23dba194b3de168d435783cd3af37fe64f2be2ecb013c302d8"
     },
     "flow/258-after": {
       "answer": {
@@ -470,7 +530,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/report\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"r\"],[],null,null],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"t\"],[],null,null],[\"/other\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"o\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\",\"/other\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/report\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/report\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"r\"],[],null,null],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"t\"],[],null,null],[\"/other\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"o\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\",\"/other\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/report\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -487,7 +547,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"a\"],[],null,null],[\"/b\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"b\"],[],null,null],[\"/standup\",3,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place; declares no scope or uses: runs alone, in its declared place; after /a (stage 2); after /b (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/c\",4,\"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 3)\",\"settings\",[],[\"c\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\",\"/b\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/standup\"]},{\"long_running\":false,\"stage\":4,\"steps\":[\"/c\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"a\"],[],null,null],[\"/b\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"b\"],[],null,null],[\"/standup\",3,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place; declares no scope or uses: runs alone, in its declared place; after /a (stage 2); after /b (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/c\",4,\"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 3)\",\"settings\",[],[\"c\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\",\"/b\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/standup\"]},{\"long_running\":false,\"stage\":4,\"steps\":[\"/c\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -505,7 +565,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/feed\",4,\"after /careerbrew starts the day; after /refresh: finite resource work must finish before this long-running step; after /status-report: finite resource work must finish before this long-running step; after /review: finite resource work must finish before this long-running step; after /drafts: finite resource work must finish before this long-running step; after /careerbrew (stage 1); after /refresh (stage 2); after /status-report (stage 3); after /review (stage 2); after /drafts (stage 3); declares no scope or uses: runs alone, in its declared place; long-running: starts when its own prerequisites and resources are ready\",\"settings\",[],[],[],null,null],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"tooling\"],[\"checkout:uses:/refresh\"],null,null],[\"/status-report\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"report\"],[],null,null],[\"/review\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[],[\"browser:sso\"],null,null],[\"/drafts\",3,\"after /careerbrew, which runs alone (stage 1); shares browser:sso with /review (stage 2)\",\"settings\",[],[],[\"browser:sso\",\"slack-draft:team\"],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\",\"/review\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/status-report\",\"/drafts\"]},{\"long_running\":true,\"stage\":4,\"steps\":[\"/feed\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/feed\",4,\"after /careerbrew starts the day; after /refresh: finite resource work must finish before this long-running step; after /status-report: finite resource work must finish before this long-running step; after /review: finite resource work must finish before this long-running step; after /drafts: finite resource work must finish before this long-running step; after /careerbrew (stage 1); after /refresh (stage 2); after /status-report (stage 3); after /review (stage 2); after /drafts (stage 3); declares no scope or uses: runs alone, in its declared place; long-running: starts when its own prerequisites and resources are ready\",\"settings\",[],[],[],null,null],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"tooling\"],[\"checkout:uses:/refresh\"],null,null],[\"/status-report\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"report\"],[],null,null],[\"/review\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[],[\"browser:sso\"],null,null],[\"/drafts\",3,\"after /careerbrew, which runs alone (stage 1); shares browser:sso with /review (stage 2)\",\"settings\",[],[],[\"browser:sso\",\"slack-draft:team\"],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\",\"/review\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/status-report\",\"/drafts\"]},{\"long_running\":true,\"stage\":4,\"steps\":[\"/feed\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           },
           {
             "code": 0,
@@ -526,7 +586,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /gone: not in today's plan, ignored; after /careerbrew, which runs alone (stage 1)\",\"settings\",[\"/gone\"],[\"a\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /gone: not in today's plan, ignored; after /careerbrew, which runs alone (stage 1)\",\"settings\",[\"/gone\"],[\"a\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -561,7 +621,7 @@
           },
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]}],{\"checkout:~/apps/x\":\"/careerbrew\"}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]}],{\"checkout:~/apps/x\":\"/careerbrew\"},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -578,7 +638,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/feed\",2,\"after /careerbrew starts the day; after /careerbrew (stage 1); long-running: starts when its own prerequisites and resources are ready\",\"settings\",[],[],[\"browser:feed\"],null,null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"x\"],[],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); scope x overlaps /a's x (stage 2)\",\"settings\",[],[\"x\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/feed\",\"/a\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/feed\",2,\"after /careerbrew starts the day; after /careerbrew (stage 1); long-running: starts when its own prerequisites and resources are ready\",\"settings\",[],[],[\"browser:feed\"],null,null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"x\"],[],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); scope x overlaps /a's x (stage 2)\",\"settings\",[],[\"x\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/feed\",\"/a\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -638,7 +698,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/standup\",2,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/review-prs\",3,\"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/standup\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/review-prs\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/standup\",2,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/review-prs\",3,\"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/standup\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/review-prs\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -655,7 +715,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"repo\"],[],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); scope repo/web overlaps /a's repo (stage 2)\",\"settings\",[],[\"repo/web\"],[],null,null],[\"/c\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"repository\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\",\"/c\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"repo\"],[],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); scope repo/web overlaps /a's repo (stage 2)\",\"settings\",[],[\"repo/web\"],[],null,null],[\"/c\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[\"repository\"],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\",\"/c\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -672,7 +732,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[],[\"browser:sso\"],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); shares browser:sso with /a (stage 2)\",\"settings\",[],[],[\"browser:sso\",\"file:notes.md\"],null,null],[\"/c\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[],[\"file:other.md\"],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\",\"/c\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[],[\"browser:sso\"],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); shares browser:sso with /a (stage 2)\",\"settings\",[],[],[\"browser:sso\",\"file:notes.md\"],null,null],[\"/c\",2,\"after /careerbrew, which runs alone (stage 1)\",\"settings\",[],[],[\"file:other.md\"],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\",\"/c\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -711,7 +771,7 @@
           },
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/standup\",2,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/review-prs\",3,\"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/standup\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/review-prs\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/standup\",2,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/review-prs\",3,\"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/standup\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/review-prs\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -784,7 +844,7 @@
           },
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/external-checkup\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"external-work\"],[\"file:external-result\"],null,\"~/.codex/prompts/external-checkup.md\"],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"plugin:fixture\",[],[\"refresh-inputs\"],[],null,\"<root>/live/data/plugins/fixture/commands/refresh.md\"]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/external-checkup\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/external-checkup\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"external-work\"],[\"file:external-result\"],null,\"~/.codex/prompts/external-checkup.md\"],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"plugin:fixture\",[],[\"refresh-inputs\"],[],null,\"<root>/live/data/plugins/fixture/commands/refresh.md\"]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/external-checkup\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           },
           {
             "code": 0,
@@ -792,7 +852,7 @@
           },
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/external-checkup\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"external-work\"],[\"file:external-result\"],null,\"~/.codex/prompts/external-checkup.md\"],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"plugin:fixture\",[],[\"refresh-inputs\"],[],null,\"<root>/live/data/plugins/fixture/commands/refresh.md\"]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/external-checkup\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/external-checkup\",3,\"after /careerbrew, which runs alone (stage 1); after /refresh (stage 2)\",\"settings\",[\"/refresh\"],[\"external-work\"],[\"file:external-result\"],null,\"~/.codex/prompts/external-checkup.md\"],[\"/refresh\",2,\"after /careerbrew, which runs alone (stage 1)\",\"plugin:fixture\",[],[\"refresh-inputs\"],[],null,\"<root>/live/data/plugins/fixture/commands/refresh.md\"]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/refresh\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/external-checkup\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -809,7 +869,7 @@
         "said": [
           {
             "code": 0,
-            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/external-checkup\",2,\"after /careerbrew, which runs alone (stage 1)\",\"plugin:fixture\",[],[\"plugin\"],[],\"plugin source unavailable for /external-checkup; repair its declared plugin resource before this step\",null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/external-checkup\"]}],{}]"
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/external-checkup\",2,\"after /careerbrew, which runs alone (stage 1)\",\"plugin:fixture\",[],[\"plugin\"],[],\"plugin source unavailable for /external-checkup; repair its declared plugin resource before this step\",null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/external-checkup\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
           }
         ]
       },
@@ -1021,7 +1081,7 @@
         "files": {
           "data/.plaintext": "",
           "data/day/calendars.yaml": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n",
-          "data/day/work-2026-10-20.json": "{\n  \"day\": \"2026-10-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"checkedAt\": \"2026-10-20T09:00:00+00:00\",\n      \"closed\": \"already done\",\n      \"closedAt\": \"2026-10-20T09:16:00+00:00\",\n      \"createdAt\": \"2026-10-20T09:00:00+00:00\",\n      \"evidence\": \"https://example.com/evidence/1\",\n      \"id\": \"q-<id0>\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.com/drafts/1\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"Check \\\"synthetic draft\\\"?\"\n    }\n  ],\n  \"rows\": []\n}",
+          "data/day/work-2026-10-20.json": "{\n  \"day\": \"2026-10-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"checkedAt\": \"2026-10-20T09:00:00+00:00\",\n      \"closed\": \"already done\",\n      \"closedAt\": \"2026-10-20T09:15:01+00:00\",\n      \"createdAt\": \"2026-10-20T09:00:00+00:00\",\n      \"evidence\": \"https://example.com/evidence/1\",\n      \"id\": \"q-<id0>\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.com/drafts/1\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"Check \\\"synthetic draft\\\"?\"\n    }\n  ],\n  \"rows\": []\n}",
           "data/mail.yaml": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n",
           "data/profile.yaml": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n",
           "data/sensitive-terms.txt": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n",
@@ -1059,7 +1119,7 @@
           },
           {
             "code": 0,
-            "out": "{\"questions\": [{\"id\": \"q-<id0>\", \"step\": \"/careerbrew\", \"source\": \"agent\", \"createdAt\": \"2026-10-20T09:00:00+00:00\", \"day\": \"2026-10-20\", \"closed\": \"already done\", \"closedAt\": \"2026-10-20T09:16:00+00:00\", \"age\": \"16 min\", \"recheck\": \"url\", \"options\": 0}]}\n"
+            "out": "{\"questions\": [{\"id\": \"q-<id0>\", \"step\": \"/careerbrew\", \"source\": \"agent\", \"createdAt\": \"2026-10-20T09:00:00+00:00\", \"day\": \"2026-10-20\", \"closed\": \"already done\", \"closedAt\": \"2026-10-20T09:15:01+00:00\", \"age\": \"15 min\", \"recheck\": \"url\", \"options\": 0}]}\n"
           },
           {
             "code": 2,
@@ -1067,7 +1127,7 @@
           }
         ]
       },
-      "start": "513b9bfb350f22db70561ed64bee907c7e11b3f0d938aac925a88f2581dacce9"
+      "start": "7759323e344604ef52cc08873cc50d189f5e4b3e1df268aa778565a138ff5b48"
     },
     "flow/526-live": {
       "answer": {
@@ -1086,7 +1146,8 @@
           "data/profile.yaml": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n",
           "data/sensitive-terms.txt": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n",
           "data/settings.yaml": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n",
-          "data/work/sources.yaml": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          "data/work/sources.yaml": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n",
+          "pending": "<deleted>"
         },
         "said": [
           {
@@ -1491,6 +1552,23 @@
         ]
       },
       "start": "7dc065aad6b997275d5acf59f408ece2c36ee6faae3d4e2e214693ab9d2134c1"
+    },
+    "flow/wizard-not-empty": {
+      "answer": {
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: <root>/live/x is not empty (fix: choose --dir or remove it)\n"
+          }
+        ]
+      },
+      "start": "0a96ff044d073ec38e9c4512944227e0f7cc966f9d2c50c16227cc8e7be638b0"
     },
     "flow/wizard-personal": {
       "answer": {
