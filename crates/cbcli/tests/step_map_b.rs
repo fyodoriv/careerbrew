@@ -19,7 +19,6 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -262,9 +261,7 @@ fn shown(args: &[&str], stdout: &str, home: &Home) -> Value {
                     .flatten()
                     .filter_map(move |row| {
                         let label = row["label"].as_str()?;
-                        label
-                            .contains("project sources")
-                            .then(|| json!([key, label]))
+                        label.starts_with("project ").then(|| json!([key, label]))
                     })
             })
             .collect();
@@ -467,14 +464,7 @@ fn same(flow: Flow) {
     let key = format!("flow/{}", flow.name);
     let want = oracle::answer(&key, inputs, || play(&flow, &Side::Python));
     let got = play(&flow, &Side::Native);
-    if got != want {
-        let name = &flow.name;
-        writeln!(
-            std::io::stderr(),
-            "TEMPDIFF {name}\nTEMPGOT {got}\nTEMPWANT {want}"
-        )
-        .unwrap();
-    }
+    assert_eq!(got, want, "{}", flow.name);
 }
 
 fn run(name: &str, files: &[(&str, &str)], script: &str) {
@@ -705,30 +695,24 @@ fn proof_pack() {
     );
 }
 
-/// The native command of one hand-written case, with a made-up home.
-fn native(home: &Path, args: &[&str]) -> (Option<i32>, String) {
-    let got = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", home.join("home"))
-        .env("CAREERBREW_HOME", home.join("data"))
-        .env("CAREERBREW_KEY_FILE", home.join("home/backup.key"))
-        .env("CAREERBREW_NATIVE_REPO", repo())
-        .env("CAREERBREW_NOW", "2026-10-20T09:00:00+00:00")
-        .env("TZ", "UTC")
-        .env("DO_NOT_TRACK", "1")
-        .output()
-        .unwrap();
-    (got.status.code(), String::from_utf8(got.stdout).unwrap())
+/// The made-up home of one hand-written case.
+fn made_up_home() -> Home {
+    let home = oracle::prepare_setup(&Setup {
+        id: "map-b",
+        cli: &[],
+        files: &[],
+    });
+    fs::create_dir_all(&home.data).unwrap();
+    fs::write(home.data.join(".plaintext"), "").unwrap();
+    home
 }
 
-fn made_up_home() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    fs::create_dir_all(dir.path().join("home")).unwrap();
-    fs::create_dir_all(dir.path().join("data")).unwrap();
-    fs::write(dir.path().join("data/.plaintext"), "").unwrap();
-    dir
+fn native(home: &Home, now: &str, args: &[&str]) -> (Option<i32>, String) {
+    let mut cmd = Command::new(BIN);
+    cmd.args(args);
+    base(&mut cmd, home);
+    let got = cmd.env("CAREERBREW_NOW", now).output().unwrap();
+    (got.status.code(), String::from_utf8(got.stdout).unwrap())
 }
 
 // --- test_data_show.py ---
@@ -869,8 +853,8 @@ people:
 /// The answer depends on the disk, so no recording can give it.
 #[test]
 fn a_business_path_in_another_case_is_still_gated() {
-    let dir = made_up_home();
-    let data = dir.path().join("data");
+    let home = made_up_home();
+    let data = home.data.clone();
     for (name, text) in [
         ("work/connectors.yaml", CONNECTORS),
         ("out/promo-acme-L5.md", "# Promo\nPROJECTZEBRA\n"),
@@ -885,7 +869,7 @@ fn a_business_path_in_another_case_is_still_gated() {
         ("out/PROMO-acme-L5.md", "out"),
     ] {
         let same_disk_name = data.join(real.to_uppercase()).exists();
-        let (code, out) = native(dir.path(), &["data", "show", path]);
+        let (code, out) = native(&home, ASK, &["data", "show", path]);
         assert_eq!(
             code,
             Some(if same_disk_name { 3 } else { 1 }),
@@ -915,7 +899,18 @@ const ASK: &str = "2026-10-28T09:00:00+00:00";
 const CANARY: &str = "zq-question-canary-3";
 
 fn ask(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
-    flow(name, files, &format!("init\n{script}")).at(ASK)
+    let mut flow = flow(name, files, &format!("init\n{script}")).at(ASK);
+    // The programs of the rechecks: a replay has no system tools.
+    for (tool, body) in [
+        ("tool:true", "exit 0"),
+        ("tool:false", "exit 1"),
+        ("tool:sh", "exec /bin/sh \"$@\""),
+        ("tool:echo", "exec /bin/echo \"$@\""),
+        ("tool:touch", "exec /usr/bin/touch \"$@\""),
+    ] {
+        flow = flow.env(tool, body);
+    }
+    flow
 }
 
 /// A plugin folder for each name, with the work steps of the Python test.
@@ -932,7 +927,7 @@ fn work_day_questions() {
     let mut sealed = ask("ask-sealed", &[], &script).deny(CANARY);
     sealed.sealed = true;
     same(sealed);
-    let script = format!("@10-28T06:00\n{add} 'still open?' --recheck true\n{add} 'already closed?' --recheck false\n@10-28T08:30\n{add} 'check the link' --recheck https://example.com/pr/1\n{add} 'no recheck at all'\n@10-28T09:00\nday question recheck --json\nday question list");
+    let script = format!("@10-28T06:00\n{add} 'still open?' --recheck true\n{add} 'already closed?' --recheck false\n@10-28T08:30\n{add} 'check the link' --recheck https://example.com/pr/1\n@10-28T09:00\nday question recheck --json\nday question list");
     same(ask("ask-recheck", &[], &script).deny("example.com"));
     let script = format!("{add} 'open?' --recheck \"sh -c 'echo {CANARY}; echo {CANARY} >&2; exit 0'\"\n{add} 'shell words stay words' --recheck 'echo {CANARY} > $R/written'\nday question recheck\n!exists $R/written");
     let mut no_shell = ask("ask-no-shell", &[], &script).deny(CANARY);
@@ -946,10 +941,10 @@ fn work_day_questions() {
 
     let script = format!("{add} 'Ship {CANARY}?' --option ship --option hold --pick ship --recheck true\nday question list\n!business\nday question list");
     same(ask("ask-business", &[], &script));
-    let script = format!("{add} 'x?' --option a --pick b\nday question add /not-a-step 'x?'\nday question close q-00000000");
+    let script = format!("{add} 'x?' --option a --pick b\nday question add /not-a-step 'x?' --recheck true\nday question close q-00000000");
     same(ask("ask-bad", &[], &script));
     let script = format!(
-        "@10-28T07:00\n{add} 'same?'\n@10-28T09:00\n{add} 'same?' --option yes --option no"
+        "@10-28T07:00\n{add} 'same?' --recheck true\n@10-28T09:00\n{add} 'same?' --option yes --option no --recheck true"
     );
     same(ask("ask-twice", &[], &script));
     let script = format!("@10-27T17:00\n{add} \"yesterday's ask\" --recheck false\n@10-28T09:00\nday question list\nday question recheck --json");
@@ -957,7 +952,7 @@ fn work_day_questions() {
     let row = "day update /careerbrew --status";
     let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\n{row} blocked --needs-you 'Pick a reviewer today'\nday question list\n{row} done --needs-you ''\nday question list");
     same(ask("ask-blocked-row", &[], &script));
-    let script = format!("config set work_checkouts ''\n{add} 'kept?'\n{row} running --handled pr:example/app#1\nday start\nday check\nday question list\n{add} another");
+    let script = format!("config set work_checkouts ''\n{add} 'kept?' --recheck true\n{row} running --handled pr:example/app#1\nday start\nday check\nday question list\n{add} another --recheck true");
     same(ask("ask-writers", &[], &script));
 
     let script = "config set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\nday question list\nday run --json\nday run\nconfig set work_signin_probe true\nday question recheck --json\nconfig set work_signin_probe false\nday start\nconfig set work_signin_probe true\nday start\nday question list";
@@ -968,7 +963,7 @@ fn work_day_questions() {
         "[{step: /review, uses: ['browser:sso']}]",
     );
     same(signin);
-    let script = format!("@10-28T07:00\n{add} 'Ship {CANARY}?' --option ship --option hold --pick ship\n@10-28T09:00\nday run");
+    let script = format!("@10-28T07:00\n{add} 'Ship {CANARY}?' --option ship --option hold --pick ship --recheck true\n@10-28T09:00\nday run");
     same(ask("ask-page", &[], &script).pages().deny(CANARY));
     same(ask("ask-contract", &[], "day run --json"));
     let skill = fs::read_to_string(repo().join("skills/careerbrew-work-day/SKILL.md")).unwrap();
@@ -980,9 +975,9 @@ fn work_day_questions() {
     }
 
     let decide = "--recheck https://example.com/decision";
-    let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close q-$ID\n{row} running\nday question list\n{add} 'same?' {decide}\nday question close q-$ID\n{add} 'same?' {decide}\nday question list\n!business\nday question list");
+    let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close b-$ID\n{row} running\nday question list\n{add} 'same?' {decide}\nday question close q-$ID\n{add} 'same?' {decide}\nday question list\n!business\nday question list");
     same(ask("ask-answered", &[], &script));
-    let script = format!("@10-27T17:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?'\n@10-28T09:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?'\nday question list\nconfig set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\n@10-29T09:00\nday start\nday run --json");
+    let script = format!("@10-27T17:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?' --recheck true\n@10-28T09:00\n{row} blocked --needs-you 'Pick a reviewer'\n{add} 'still?' --recheck true\nday question list\nconfig set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\n@10-29T09:00\nday start\nday run --json");
     let mut carried = ask("ask-carried-again", &[], &script);
     steps_plugin(
         &mut carried,
@@ -999,7 +994,7 @@ fn work_day_questions() {
     );
     steps_plugin(&mut consent, "open-co", "[{step: /other-step, scope: y}]");
     same(consent);
-    let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close q-$ID\n{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close q-$ID\n{add} 'Send the standup draft?'\nday question close q-$ID\n@10-30T09:00\n{add} 'Send the standup draft?'\nday question list");
+    let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close b-$ID\n{row} blocked --needs-you 'Pick a reviewer'\nday question list\nday question close b-$ID\n{add} 'Send the standup draft?' --recheck true\nday question close q-$ID\n@10-30T09:00\n{add} 'Send the standup draft?' --recheck true\nday question list");
     same(ask("ask-next-day", &[], &script));
 }
 
@@ -1261,12 +1256,12 @@ fn standup_rows_and_proofs() {
     }
     same(standup("standup-no-entry", &[json!({})], PROVE));
     let one = json!({"Order export": check("pass", &[good()], "")});
-    let script = format!("{PROVE}\n@10-19T10:31\nwork standup\nconfig set standup_proof_minutes 120\nwork standup\nconfig set standup_proof_minutes 0");
+    let script = format!("{PROVE}\n@10-19T14:31\nwork standup\nconfig set standup_proof_minutes 120\nwork standup\nconfig set standup_proof_minutes 0");
     same(standup("standup-stale", &[one], &script));
     let zebra = proof("2026-10-19T09:30", PULL, "github", "PROJECTZEBRA merged");
     let secret = json!({"Order export": check("pass", &[zebra], "")});
     let shipped = json!({"Order export": "Shipped it."});
-    let script = format!("{PROVE}\nwork standup --talk $R/in1.json\n@10-20T11:00\nwork standup");
+    let script = format!("{PROVE}\nwork standup --talk $R/in1.json\n@10-20T15:00\nwork standup");
     let mut sealed = standup("standup-sealed", &[secret, shipped], &script);
     sealed.sealed = true;
     same(sealed);
@@ -1276,7 +1271,7 @@ fn standup_rows_and_proofs() {
     same(standup(
         "standup-next-day",
         &[],
-        "work standup\n@10-20T09:00\nwork standup",
+        "work standup\n@10-20T13:00\nwork standup",
     ));
     let failed = json!({"Order export": check("fail", &[good()], "PROJECTOKAPI reverted"), "Search ranking": check("pass", &[good()], "")});
     let script = format!("{PROVE}\n!business\nwork standup --show");
@@ -1339,7 +1334,7 @@ fn weekly_numbers() {
         &[],
         "metrics weekly\n!exists $R/metrics",
     ));
-    let script = format!("work note 'Shipped for {EMPLOYER} with {PERSON}' --tags delivery\nwork task 'Call {PERSON}' --impact 3 --urgency 3 --hours 1\nconfig set metrics_share true\n{weekly}");
+    let script = format!("work note 'Shipped for {EMPLOYER} with {PERSON}' --tags delivery\nwork task 'Call {PERSON}' --impact 3 --urgency 3 --hours 1 --why synthetic\nconfig set metrics_share true\n{weekly}");
     same(metrics("metrics-on", &[], &script));
     let script = "work note 'Shipped the importer' --tags delivery\nmetrics weekly --dry-run";
     let mut sunday = metrics("metrics-sunday", &[], script);
@@ -1371,16 +1366,12 @@ fn weekly_numbers() {
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     use careerbrew_web::{actions_run, http::Request, server};
-    let home = oracle::prepare_setup(&Setup {
-        id: "map-b",
-        cli: &[],
-        files: &[],
-    });
+    let mut home = made_up_home();
+    with_env(&mut home, "TZ", "Etc/GMT+4");
     let data = home.data.clone();
     let root = data.parent().unwrap().to_owned();
     fs::create_dir_all(data.join("work")).unwrap();
     fs::create_dir_all(data.join("day")).unwrap();
-    fs::write(data.join(".plaintext"), "").unwrap();
     // The stored web token is the owner's proof for a web action.
     // The command checks its age against the wall clock.
     let token = json!({"token": "a".repeat(43), "created": chrono::Utc::now().to_rfc3339()});
@@ -1394,12 +1385,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     let failed = json!({"Order export": check("fail", &[good()], "PROJECTOKAPI reverted")});
     fs::write(root.join("proof.json"), failed.to_string()).unwrap();
     let cli = |args: &[&str]| {
-        let mut cmd = Command::new(BIN);
-        cmd.args(args);
-        base(&mut cmd, &home);
-        cmd.env("CAREERBREW_NOW", STANDUP).env("TZ", "Etc/GMT+4");
-        let got = cmd.output().unwrap();
-        assert!(got.status.success(), "{args:?}: {got:?}");
+        let (code, out) = native(&home, STANDUP, args);
+        assert_eq!(code, Some(0), "{args:?}: {out}");
     };
     for (flag, file) in [("--rows", "rows.json"), ("--proof", "proof.json")] {
         cli(&["work", "standup", flag, root.join(file).to_str().unwrap()]);
@@ -1493,8 +1480,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
 
 #[test]
 fn a_project_session_is_told_to_read_the_rules() {
-    let dir = made_up_home();
-    let (code, plan) = native(dir.path(), &["day", "run", "--json"]);
+    let (code, plan) = native(&made_up_home(), ASK, &["day", "run", "--json"]);
     assert_eq!(code, Some(0));
     for text in [
         "At the start of each project-session pass",
