@@ -13474,3 +13474,17 @@ A half-made or partly deleted data folder is served as before.
 - Success: exit 2, the fix in the output and 0 writes in each synthetic home that stops; exit 0 in the 2 homes with an old web file (`step_rust28j`).
 - Pivot: 1 home where Python is still needed; then that state keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A start in a home in daily use (#1835)
+
+A start in a home with planned tasks, goals or results handed over, because the first start of a day rebuilds the log.
+The native start now runs the watcher's work turn as its refresh, saves the log as `day log` does, and lists the overdue tasks, open questions and open proposals on the run page, at most 12 next actions.
+Every text on that page is redacted and cut to 300 characters, as Python's `report` does.
+A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
+
+- Hypothesis: the first start of a day in a home with tasks needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f`.
+- Success: the answer, events and files equal Python's in 5 synthetic used homes.
+- Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+

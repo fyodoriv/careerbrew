@@ -227,21 +227,6 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
 #[test]
 fn a_refresh_it_cannot_match_goes_to_python() {
     strict(NOW);
-    let tasks = home(
-        Setup {
-            id: "rust29f-tasks",
-            cli: &[&["init"]],
-            files: &[
-                PLAIN,
-                (
-                    "work/tasks.yaml",
-                    "tasks:\n- id: t1\n  title: Synthetic task\n  status: open\n",
-                ),
-            ],
-        },
-        false,
-    );
-    assert_refused(&tasks, ARGS, "rebuild with tasks");
     let question = home(
         Setup {
             id: "rust29f-question",
@@ -256,14 +241,73 @@ fn a_refresh_it_cannot_match_goes_to_python() {
         },
         false,
     );
-    assert_refused(
-        &question,
-        &["start", "--no-watch", "--no-web", "--no-refresh"],
-        "open question, no refresh",
-    );
     // The rebuild drops a stored open question that is no longer a
     // candidate, as `inbox._merge` does, so that start is served.
     same(&question, ARGS, false, "stale open question");
+}
+
+const USED_TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  due: '2026-11-27'\n  estimate_h: 2\n  source: user\n- id: t2\n  title: Synthetic follow-up\n  status: open\n  source: user\n",
+);
+const USED_QUESTION: (&str, &str) = (
+    "day/inbox.json",
+    "{\"items\": [{\"id\": \"q1\", \"type\": \"question\", \"kind\": \"competency\", \"text\": \"Synthetic?\", \"status\": \"open\"}]}",
+);
+const USED_GOALS: (&str, &str) = (
+    "goals.yaml",
+    "goals:\n- id: g1\n  title: Synthetic goal\n  status: active\n",
+);
+
+/// A home in daily use: the refresh is the watcher's work turn and the page
+/// lists the overdue task and the open inbox items.
+#[test]
+fn a_start_in_a_used_home_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-used-tasks", &[PLAIN, USED_TASKS][..]),
+        (
+            "rust29f-used-question",
+            &[PLAIN, USED_TASKS, USED_QUESTION][..],
+        ),
+        ("rust29f-used-goals", &[PLAIN, USED_GOALS][..]),
+    ] {
+        let h = home(
+            Setup {
+                id,
+                cli: &[&["init"]],
+                files,
+            },
+            false,
+        );
+        same(&h, ARGS, false, id);
+    }
+    // The second start of the day: the log and the cursors are there.
+    let again = home(
+        Setup {
+            id: "rust29f-used-again",
+            cli: &[&["init"], ARGS],
+            files: &[PLAIN, USED_TASKS],
+        },
+        false,
+    );
+    same(&again, ARGS, false, "used again");
+}
+
+/// Without the refresh the page lists the same items, with no Python.
+#[test]
+fn a_start_in_a_used_home_with_no_refresh_is_like_python() {
+    strict(NOW);
+    let h = home(
+        Setup {
+            id: "rust29f-used-no-refresh",
+            cli: &[&["init"]],
+            files: &[PLAIN, USED_TASKS, USED_QUESTION],
+        },
+        false,
+    );
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, true, "used no refresh");
 }
 
 /// A broken or old state file stops the start with its fix, before any
