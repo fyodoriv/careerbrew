@@ -3167,7 +3167,7 @@
         ],
         "stdout": ""
       },
-      "served": false,
+      "served": true,
       "start": "a2afa3d2253a3eaa735eafd9be758870990ae15300d524b114254a3eece480db"
     },
     "config_show_refuses_a_missing_or_invalid_team_file#1": {
@@ -3189,7 +3189,7 @@
         ],
         "stdout": ""
       },
-      "served": false,
+      "served": true,
       "start": "6ab998ddfa96cb3f308513ee9c5457cb18de251e3aff3490e0f4f64462241c2f"
     },
     "config_show_refuses_team_settings_it_cannot_layer#0": {
