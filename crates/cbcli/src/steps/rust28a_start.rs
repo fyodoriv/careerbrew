@@ -34,9 +34,12 @@
 //! a refresh `rust29f_refresh` cannot plan, a telemetry
 //! condition it cannot read for certain, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
-//! or an earlier run page this port could read differently, an expired or
-//! adopted web token, and no checkout Python
-//! when a watcher or server must start.
+//! or an earlier run page this port could read differently, and no checkout
+//! Python when a watcher or server must start.
+//!
+//! A broken or old state file stops the start with its fix (#1835): a web
+//! app file no server can be reused from (`rust28a::cannot_start`), and a
+//! watcher file that is a folder or cannot be read.
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
@@ -406,12 +409,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // As `day watch on`: with no clock here the loop would skip every
         // turn, so Python, which falls back to UTC, starts its own.
         super::super::rust18::py_now(ctx)?;
-        Some(watch_ready(&store, &root)?)
+        let Some(running) = watch_ready(&store, &root) else {
+            args.accept(&["no_refresh"]); // Nothing starts.
+            return stopped_watcher(&store, &root);
+        };
+        Some(running)
     } else {
         None
     };
     let new_token = if want_web {
-        Some(web_ready(&vault, ctx, port)?)
+        let Some(first) = web_ready(&vault, ctx, port) else {
+            args.accept(&["no_refresh"]); // Nothing starts.
+            return super::cannot_start(ctx);
+        };
+        Some(first)
     } else {
         None
     };
@@ -862,6 +873,21 @@ fn watch_running(root: &Path) -> Option<bool> {
         Err(TryLockError::WouldBlock) => Some(true),
         Err(TryLockError::Error(_)) => None,
     }
+}
+
+/// The fix for a watcher file that stops `watch_ready`; None hands over.
+fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
+    let lock = careerbrew_workexec::watch::LOOP_LOCK;
+    let why = if root.join(lock).is_dir() {
+        format!("{lock} is a folder, so delete it and try again.")
+    } else if read_state(store, root).is_none() {
+        "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
+    } else if root.join("logs/watcher.log").is_dir() {
+        "logs/watcher.log is a folder, so delete it and try again.".to_owned()
+    } else {
+        return None;
+    };
+    super::refused(&why)
 }
 
 /// `watch.start()`'s checks before the native loop starts.

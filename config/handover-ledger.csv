@@ -299,7 +299,9 @@ config.show,Show a multiline setting with a matching redaction term.,crates/cbcl
 data.set,Edit a single-line value in an indented profile with explicit document markers.,crates/cbcli/src/steps/unowned.rs::profile_update,normal,done,#1921
 sync.import,Apply a target level from a nested ladder file in a plugin resource directory.,crates/cbcli/src/steps/machine_facts.rs::ladder_directory,normal,done,#1921
 data.show,Read through an alias inside the vault with the resolved record's visibility policy.,crates/cbcli/src/steps/unowned.rs::data_show,normal,done,#1912
-start,An existing or partial install needs recovery before startup can continue,crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
+start,An existing or partial install needs recovery before startup can continue,crates/cbcli/src/steps/rust28a_start.rs::start,state,done,#1835
+start,"day/web.json names an old or unusable server, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::cannot_start,state,refuse,
+start,"A watcher file is a folder or cannot be read, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
 start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,done,#1939
 start;checkup;open;serve,"A setup path or file uses an unreadable form, so check the paths and restore the shipped files.",crates/cbcli/src/steps/rust28a_start.rs::walk;crates/cbcli/src/steps/rust28a_checkup.rs::run;crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,

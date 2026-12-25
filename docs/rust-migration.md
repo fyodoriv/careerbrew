@@ -13360,3 +13360,17 @@ daily send after `start`, so the start now stays native. A yes that
 role or a telemetry state that cannot be read still hand over. The parity
 case is `a_start_on_a_terminal_after_a_yes_is_served` in
 `crates/cbcli/tests/ported_inputs.rs`.
+
+## A start over a broken or old state file (#1835)
+
+A start handed these states to Python: an old or unusable `day/web.json`, an unreadable `day/watch.json`, and a watcher lock or log that is a folder.
+Each is rare and needs one manual step, so the start now stops with that step and writes nothing.
+`careerbrew open` already answers the web app cases this way.
+A half-made or partly deleted data folder is served as before.
+One difference from Python: it adopts the token of a web app file from an old version, and the native start asks you to delete that file.
+
+- Hypothesis: a start over these files needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f`.
+- Success: exit 2, the fix in the output and 0 writes in all 5 synthetic homes.
+- Pivot: 1 home where Python is still needed; then that state keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
