@@ -13356,6 +13356,19 @@ A first end also stays native after `day plan` saved that file: the day log read
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
 
+## Company data changes in the start's refresh (#1835)
+
+An update of careerbrew can change the shipped company data.
+The next `careerbrew start` or watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A ladder or plugin change needs a re-plan, so that start still runs in Python.
+The two ledger rows for it stay `port` until the re-plan is native.
+
+- Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: 0 differences from Python in output, files and events over 3 synthetic homes.
+- Pivot: 1 difference after 2 fix rounds; then that start stays in Python.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
 ## Terminal start after a telemetry yes (#1835)
 
 A bare start on a terminal handed over to Python after every saved yes, so
