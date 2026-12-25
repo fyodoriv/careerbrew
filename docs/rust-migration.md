@@ -140,6 +140,13 @@ both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
+### `data set` on the profile: two differences (#2088)
+
+Both are safe: the profile stays as it was (`crates/cbcli/tests/step_partb_412.rs`).
+
+- A profile shape that the native writer does not support (broken YAML, a repeated key, an anchor, a block value): Python exits 1, and the native binary declines with exit 64.
+- A symlinked profile: both refuse it. Python leaves the lock file `.profile-set.lock` behind, and Rust does not.
+
 ## Unread arguments (#1846)
 
 A native handler must read every argument that the user typed.
@@ -214,6 +221,11 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+The work-day plan commands (`day check`, `update`, `render`, `history` and
+`question`) share one list of files that `plan.build` never opens
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
+file there, not to each command.
+
 `work focus`, `day pm-grade` and `day send` accept the records whose content
 does not change their answer (`unread_record` in
 `crates/cbcli/src/steps/rust28c.rs`).
@@ -1068,6 +1080,13 @@ PyYAML's YAML 1.1 safe loader: `yes`/`on` bools, octal, hex, binary and
 base-60 ints, `1_000`, `.inf`, dates and timestamps with offsets, anchors,
 repeated keys, block scalars, one document) and `yaml-roundtrip` (each side
 writes and reads its own text).
+
+**Byte-order mark (#2089):** the YAML reader drops one mark at the start, as
+PyYAML does, because `yaml-rust2` keeps it in the first key.
+The JSON and JSON lines readers refuse it, as `json.loads` does.
+UTF-16 files stop both sides at the UTF-8 decode.
+A caller of the YAML reader must not strip the mark first: two strips drop a
+second mark, and `cards publish` would then delete a file Python keeps.
 
 **Set `calendar` (22 vectors):** `day` runs `calendar.parse_ics` for one
 local day: weekly `BYDAY` workday series, `UNTIL` and `COUNT` ends, EXDATE,
@@ -4174,6 +4193,63 @@ next turn tries again (#2040).
 
 `day watch once` still runs only the quiet cycle.
 
+Broken saved files (#2083): the turn, and `day watch once`, also hand over
+before the first write for these shapes, which Python stops on or reads in
+another way:
+
+- `day/<today>.jsonl`: a row that is not a map, a row with no `id` or with a
+  list or map as its `id`, or a `title` that is not text;
+- `work/feed/originals.jsonl`: a row with no text `id`;
+- `work/tasks.yaml`: a task whose `id` is not text (a date is written another
+  way), or `links` that are not a list of text or maps;
+- `goals.yaml`: a `long_term` that is there and is not a list of maps. An empty
+  `long_term:` line hands over too, because Python stops on it;
+- `day/cursors.json`: a mail `last_good` that is not a time as the watcher
+  writes it;
+- today's `day/plan-<date>.json`: no `schedule` or `meetings` list, which
+  Python builds again.
+
+A line that is not JSON hands over too. Some of these, such as a number as a
+result title, cost only time.
+
+A `day/watch.json` with a `version` or `pid` that is not a whole number, or that
+is not a map, ends the native watcher with "cannot read or write the watcher state"
+before any write. Python reads some of them (`version: "2"`).
+
+#### `day inbox` in a used home (#1835)
+
+`day inbox` runs in Rust in the census `used` home. It reads the settings keys
+the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
+unread notifications, decided items and `work/projects.yaml`. It asks where
+the notes of each project tree go, as Python does.
+
+It still hands over with results of today, feed rules, connectors, signal
+resets, a home Jira source, a dismissed feed ask, a proposed project source,
+or three skipped questions when it has a question to ask.
+
+It also hands over, before any write, each saved shape Python stops on (#1835):
+
+- `work/projects.yaml`: a project that is not a map or has a name that is not
+  text; a project, archived or not, with no `sources` list of maps with a text
+  `ref`, a `parent` or `memory` that is not text, or `tasks` that are not a
+  list; on a project that is not archived, any `proposed` but an empty list;
+- `work/sources.yaml`: a file that is not a map, or `sources` that is null or
+  text;
+- `goals.yaml`: a `long_term` that is not a list of maps, or any queue entry
+  that is not a map or has a date that is not text;
+- `day/notifications.json`: an item that is not a map;
+- `settings.yaml`: a `project_priority` that is a number, `true` or a date;
+- `work/evidence.jsonl`: a row that is not a map, a `title` that is not text,
+  `tags` that are not a list of text, or an `at` that is not a time with a
+  zone;
+- `work/tasks.yaml`: a recorded impact Python cannot read.
+
+A source `kind` or a dismissed notification `key` that is not text also hands
+over. Python answers some of these shapes, such as a number as a `ref`, so
+they cost only time.
+
+The watcher shares the `goals.yaml` rule.
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise
@@ -6147,7 +6223,14 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. The server also writes its stored web
   token to the child's stdin, and the child then gives the owner's view, as
-  `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
+  `OWNER_UI` does (issue #1838); an expired token grants nothing. A server
+  with a pinned token stores a current one in `day/web-token.json` before an
+  action that needs the owner: one that changes data, and also a read action
+  that a page runs, such as `indie.dashboard`. Requests still need the pinned
+  token (issue #2069). The server keeps its pinned token to itself. The native
+  program writes `day/web-token.json` and `day/web.json` with mode 0600, and
+  `open`, `start` and `serve` narrow a wider mode that another writer left
+  (issue #2063). The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. After its checks, only a run
   the CLI refuses with exit 64 still goes to Python. The child gets the argv
@@ -6990,6 +7073,14 @@ Python test infrastructure that can disappear when its Python callers go.
 Keep a Python test if the normal home still uses its route, an initialized
 home still falls back, or a story script needs the file.
 
+The first pass over the wrong answer rows that #1812 left open (#2047) added
+Rust tests for seven files: the AI course, the exercise cache, the corporate
+content checks, the standup republish, the Pro data sample, the study material
+and the new teach cards. Their rows are `covered`. The exercise diagnostics row
+gained tests but stays `partly`: `runner::child` reaches the timeout with a one
+second limit, but the whole diagnostic comes from `runner::run`, which has a
+fixed 600 s limit.
+
 The audit found more than 80 gaps, so this change keeps every Python test.
 Take the remaining work in the order used by the map:
 
@@ -7012,6 +7103,8 @@ The second open-row pass (#2064) closed four rows with tests only:
 `test_issue_377_closed_today`. `test_issue_431` stays open: its Rust tests start
 the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
+
+The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 
 #### Developer tool parity
 
@@ -10810,6 +10903,8 @@ native control, a path mismatch or a single failure in isolated replay.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 A pinned `CAREERBREW_NOW` without a zone is local time.
+A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
+A planner read such as `day plan` takes a pin with an offset only when the local zone has that offset all that day; any other offset stays with Python (#2111).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
 `work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
@@ -13141,7 +13236,7 @@ When more than one plugin is installed, new-user setup uses the first plugin in 
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
-**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. The board reads saved metric samples from a fresh cache. A cold command runs in the checkout without a shell wrapper and stores the last decimal it prints together with its cache entry. The Stripe reader adds active subscription items using monthly prices through the shared host policy. The red pull request picker checks ownership, repository, and the latest check state through the configured GitHub source. Both readers hand over before a request when the transport requires a proxy. The populated feed and active checkout with a saved income goal have separate Python comparisons. The ledger records the special proxy state for the live Stripe and GitHub readers.
+**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. The board reads saved metric samples from a fresh cache. A cold command runs in the checkout without a shell wrapper and stores the last decimal it prints together with its cache entry. The Stripe reader adds active subscription items using monthly prices through the shared host policy. The red pull request picker checks ownership, repository, and the latest check state through the configured GitHub source. Both readers send their request through an HTTP proxy, and stop with a clear message when the proxy settings cannot be used (#1838). The red pull request read looks only at the proxy for api.github.com over https: NO_PROXY applies, and ALL_PROXY alone is read directly, as urllib does. The populated feed and active checkout with a saved income goal have separate Python comparisons. The ledger records the special proxy state for the live Stripe and GitHub readers.
 
 **Indie saved inputs (#1894).** The board adds MRR, users, revenue and hours with the same compensated sum as Python, so a half cent rounds the same way. It reads every deadline form of `date.fromisoformat`, ISO weeks included. It keeps a saved checkout under a relative `indie_roots` folder, resolved against the working folder as in Python. A bet with an empty path still goes to Python. `web_indie_saved_inputs.json` holds Python's answer for each of the three cases.
 
@@ -13419,6 +13514,19 @@ A first end also stays native after `day plan` saved that file: the day log read
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
 
+## The daily send (#1947)
+
+`main` makes Python's `telemetry.maybe_send()` after any command that reached
+its `cli.run` row, with events on or off. `telemetry` commands and `backup`
+send nothing, as in Python. A help page, a hand-over and an error Python
+catches send nothing. The native watcher cycle (`steps/rust29f_refresh.rs`)
+sends too, as `watch._telemetry` does. A saved `telemetry_consent` or
+`telemetry` setting no longer hands a quiet watcher turn or a start with a
+refresh to Python (`GAP_KEYS` and the planner's `UNREAD`). A handler that writes its `cli.run` row
+without `events::emit_command` calls `events::ran()` beside it. Tests:
+`a_native_command_makes_the_daily_send` (`ported_inputs.rs`) and
+`a_watcher_turn_makes_the_daily_send` (`watch_loop.rs`).
+
 ## Company data changes in the start's refresh (#1835)
 
 An update of careerbrew can change the shipped company data.
@@ -13453,9 +13561,40 @@ Broken state files (a page record, `prep/stale.json`, the events log, a snapshot
 
 A bare start on a terminal handed over to Python after every saved yes, so
 each start of a user who said yes needed Python. The binary already runs the
-daily send after `start`, so the start now stays native. A yes that
+daily send after `start`, so the start now stays native (since #1947 the
+send follows every native command; see "The daily send (#1947)"). A yes that
 `config set` saved has no time yet: the start stamps one, as
 `telemetry.consent()` does, so nothing from before it is sent. Settings, a
 role or a telemetry state that cannot be read still hand over. The parity
 case is `a_start_on_a_terminal_after_a_yes_is_served` in
 `crates/cbcli/tests/ported_inputs.rs`.
+
+## A start over a broken or old state file (#1835)
+
+A start handed these states to Python: an old or unusable `day/web.json`, an unreadable `day/watch.json`, and a watcher lock or log that is a folder.
+An old web file needs no step now: with no token stored, the start settles one as `careerbrew open` does, adopts an old per-run token and starts the server.
+The other states are rare, so the start stops with one sentence that names the fix and writes nothing: a cut `day/web.json`, `day/web-token.json` or `day/watch.json`, a watcher lock or log that is a folder, and a `day/watch.state.lock` that cannot be written.
+When `CAREERBREW_WEB_BIN` names a server that cannot run, the start stops and says so.
+With no built web app the start leaves the web step out, says so, names a cut web file if there is one, and does the rest; Python starts its own server there.
+A half-made or partly deleted data folder is served as before.
+
+- Hypothesis: a start over these files needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f step_rust28j"`.
+- Success: exit 2, the fix in the output and 0 writes in each synthetic home that stops; exit 0 in the 2 homes with an old web file (`step_rust28j`).
+- Pivot: 1 home where Python is still needed; then that state keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Four saved inputs (#1835, #1995)
+
+Four inputs no longer hand over to Python.
+`GET /api/jobs/search` reads broken and odd job-switch files, and a week setting that holds text.
+`config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
+`work live status` shows a saved direct cycle.
+Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.
+They are: job-switch dates as a number or in a compact or week form, a very deep or huge job-switch file, week settings with digits outside ASCII, and, next to a direct cycle, saved cycle rows, other time forms and a relative, missing or linked inbox.
+
+- Hypothesis: these 4 inputs need no Python and get the same answers.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
+- Success: 0 differences from Python in the recorded cases.
+- Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).

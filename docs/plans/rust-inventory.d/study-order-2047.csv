@@ -1,0 +1,5 @@
+crates/tutor/tests/study_order.rs,keep-native,rust-00,the drill order after a due review
+crates/cbcli/tests/lesson_names.rs,keep-native,rust-00,lesson names without a course title
+crates/cbcli/tests/standup_publish.rs,keep-native,rust-00,what a live cycle does with the saved standup
+crates/exercises/tests/common/mod.rs,keep-native,rust-00,the interpreter for exercise tests
+crates/exercises/tests/readability.rs,keep-native,rust-00,style notes on a correct answer

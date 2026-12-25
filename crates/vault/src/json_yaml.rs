@@ -798,6 +798,19 @@ fn merge_fields(mut pairs: Vec<(Canon, Canon)>) -> Option<Vec<(Canon, Canon)>> {
     Some(out)
 }
 
+/// PyYAML drops one byte-order mark at the start of a text; `yaml-rust2`
+/// would keep it as part of the first key.
+fn unmarked(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+/// A byte-order mark after the first one. PyYAML skips a mark at the start of
+/// any line and then mostly fails on the indentation. `yaml-rust2` keeps it as
+/// part of the key, so that key is lost.
+pub fn stray_mark(text: &str) -> bool {
+    unmarked(text).contains('\u{feff}')
+}
+
 /// Multi-document eval input with unique text keys. The single-document
 /// store reader below retains its existing duplicate and merge rules.
 pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
@@ -805,7 +818,7 @@ pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
         strict_documents: true,
         ..Default::default()
     };
-    Parser::new_from_str(text)
+    Parser::new_from_str(unmarked(text))
         .load(&mut builder, true)
         .map_err(|e| format!("line {}: invalid YAML", e.marker().line()))?;
     match builder.error {
@@ -850,7 +863,7 @@ fn single_document(
         settings_allow_float,
         ..Builder::default()
     };
-    Parser::new_from_str(text)
+    Parser::new_from_str(unmarked(text))
         .load(&mut builder, true)
         .map_err(|_| "invalid YAML".to_owned())?;
     if let Some(reason) = builder.error {
@@ -867,7 +880,7 @@ fn single_document(
 /// structure-only output.
 pub fn yaml_error_line(text: &str) -> Option<usize> {
     let mut builder = Builder::default();
-    Parser::new_from_str(text)
+    Parser::new_from_str(unmarked(text))
         .load(&mut builder, true)
         .err()
         .map(|error| error.marker().line())
@@ -1270,6 +1283,20 @@ fn to_yaml(value: &Canon) -> Result<Yaml, String> {
         Canon::Date(v) => Yaml::Real(v.clone()),
         // PyYAML writes a datetime as an unquoted timestamp with a space.
         Canon::DateTime(v) => Yaml::Real(v.replacen('T', " ", 1)),
+        // PyYAML cannot read these four raw, so they are written as escapes.
+        Canon::Str(v) if v.contains(['\u{7f}', '\u{85}', '\u{2028}', '\u{2029}']) => Yaml::Real(
+            serde_json::to_string(v)
+                .map_err(|_| "cannot write YAML".to_owned())?
+                .replace('\u{7f}', "\\x7F")
+                .replace('\u{85}', "\\N")
+                .replace('\u{2028}', "\\L")
+                .replace('\u{2029}', "\\P"),
+        ),
+        // yaml-rust2 leaves some strings bare that PyYAML reads as a date or a
+        // number (`2026-11-03`, `0b101`, `1_000`). PyYAML quotes them.
+        Canon::Str(v) if !v.contains('\'') && !matches!(resolve(v), Ok(Canon::Str(_))) => {
+            Yaml::Real(format!("'{v}'"))
+        }
         Canon::Str(v) => Yaml::String(v.clone()),
         Canon::List(items) => Yaml::Array(items.iter().map(to_yaml).collect::<Result<_, _>>()?),
         Canon::Map(pairs) => {
@@ -1341,6 +1368,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_unprintable_character_is_escaped_and_reads_back() {
+        for (text, escape) in [("\u{7f}", "\\x7F"), ("\u{85}", "\\N"), ("\u{2028}", "\\L")] {
+            let value = Canon::Str(format!("a \"{text}\" b"));
+            let written = yaml_write(&value).unwrap();
+            assert!(
+                written.contains(escape) && !written.contains(text),
+                "{written}"
+            );
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
+
+    #[test]
+    fn a_string_that_looks_like_a_date_or_number_stays_a_string() {
+        for text in [
+            "2026-11-03",
+            "2026-13-45",
+            "2026-11-03 10:00:00",
+            "0b101",
+            "1_000",
+        ] {
+            let value = Canon::Map(vec![(Canon::Str("due".into()), Canon::Str(text.into()))]);
+            let written = yaml_write(&value).unwrap();
+            assert_eq!(written, format!("due: '{text}'\n"));
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
+
+    #[test]
     fn yaml_keeps_the_digits_of_a_large_integer() {
         for digits in [
             "9223372036854775807",
@@ -1355,6 +1411,36 @@ mod tests {
             let written = yaml_write(&value).unwrap();
             assert_eq!(written, format!("id: {digits}\n"));
             assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
+
+    /// Answers recorded from Python 3.12: `yaml.load` with `CSafeLoader` and
+    /// `json.loads`. UTF-16 files stop both sides at the UTF-8 decode.
+    #[test]
+    fn a_byte_order_mark_is_read_as_python_reads_it() {
+        for (yaml, python) in [
+            ("\u{feff}a: 1\nb: 2\n", r#"{"a": 1, "b": 2}"#),
+            ("\u{feff}a: 1\r\nb: 2\r\n", r#"{"a": 1, "b": 2}"#),
+            ("\u{feff}# note\na: 1\n", r#"{"a": 1}"#),
+            ("\u{feff}---\na: 1\n", r#"{"a": 1}"#),
+            ("\u{feff}  a: 1\n  b: 2\n", r#"{"a": 1, "b": 2}"#),
+            ("\u{feff}- a\n", r#"["a"]"#),
+            ("\u{feff}{a: 1}\n", r#"{"a": 1}"#),
+            ("a: \u{feff}x\n", "{\"a\": \"\u{feff}x\"}"),
+            ("\u{feff}", "null"),
+            ("\u{feff}\n", "null"),
+        ] {
+            let want = json_read(python).unwrap();
+            assert_eq!(yaml_read(yaml).unwrap(), want, "{yaml:?}");
+        }
+        assert_eq!(
+            strict_documents("\u{feff}a: 1\n").unwrap(),
+            vec![json_read(r#"{"a": 1}"#).unwrap()]
+        );
+        assert_eq!(yaml_error_line("\u{feff}a: 1\n"), None);
+        // `json.loads` refuses the mark, also on the first line of JSON lines.
+        for json in ["\u{feff}{}", "\u{feff}1", "\u{feff}"] {
+            assert!(json_read(json).is_err(), "{json:?}");
         }
     }
 }
