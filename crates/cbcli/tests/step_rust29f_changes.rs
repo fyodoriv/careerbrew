@@ -384,18 +384,16 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     same_turn(&h, "rust29f-work-calendar-again");
 }
 
-/// A `me` that is not a list goes to Python before the turn writes, also
-/// when the calendar source is not due.
+/// A `me` that is not a list goes to Python before the start writes. A
+/// watcher turn cannot be the case here: with no Python it retries forever.
 #[test]
-fn a_work_turn_with_a_text_me_hands_over_before_any_write() {
+fn a_start_with_a_text_me_hands_over_before_any_write() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-work-calendar-text-me",
         cli: &[ARGS],
         files: &[PLAIN],
     });
-    let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
-    let cursors = format!("{{\"calendar\": {{\"at\": \"{now}\", \"ok\": true}}}}");
     for (path, text) in [
         (h.data.join("work/tasks.yaml"), TASKS),
         (
@@ -407,16 +405,11 @@ fn a_work_turn_with_a_text_me_hands_over_before_any_write() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    edit_state(&h, |state| {
-        state.insert("state".into(), "on".into());
-    });
-    age_cursors(&h);
-    std::fs::write(h.data.join("day/cursors.json"), cursors).unwrap();
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    same_turn(&h, "rust29f-work-calendar-text-me");
+    assert_refused(&h, ARGS, "a text me");
 }
 
 /// A start turns the watcher on, and its turn serves an active job search.
