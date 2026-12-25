@@ -89,6 +89,9 @@ fn fit_setup() -> Home {
             ("in/draft-approve.txt", DRAFT_APPROVE),
             ("in/draft-ack.txt", DRAFT_ACK),
             ("in/draft-crlf.txt", "Looks good\r\n"),
+            ("in/channels.json", "{\"channels\": []}\n"),
+            ("in/empty.json", "[]"),
+            ("in/word.json", "\"messages\""),
         ],
     })
 }
@@ -202,6 +205,30 @@ fn draft_fit_matches_python() {
     ];
     for (words, label) in &cases {
         check(&home, words, true, label);
+    }
+    // A JSON file with no list of messages gets Python's error (#1995).
+    for name in ["in/channels.json", "in/empty.json", "in/word.json"] {
+        check(&home, &["draft", "fit", "--thread", &p(name)], true, name);
+    }
+}
+
+/// `json.loads` refuses these files, so Python names the error (#1995).
+#[test]
+fn draft_fit_hands_over_broken_json() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "draft-fit-broken-json",
+        cli: &[],
+        files: &[
+            ("in/break.json", "{\"ts\": 1, \"text\": \"hello\nworld\"}"),
+            ("in/zero.json", "{\"ts\": 01}"),
+        ],
+    });
+    for name in ["in/break.json", "in/zero.json"] {
+        let thread = path(&home, name);
+        let args = ["draft", "fit", "--thread", &thread];
+        let seen = observe(&home, &args, &Side::Native);
+        assert_eq!(seen.code, Some(64), "{name}: {seen:?}");
     }
 }
 

@@ -257,6 +257,24 @@ fn plain_message(message: &Json) -> bool {
     text_ok && ts_ok && mine_ok && author_ok
 }
 
+const NO_MESSAGES: &str = "the thread has no messages: pass {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\": false}, ...]}";
+
+/// A JSON file that `drafts.messages` refuses for holding no list of
+/// messages (#1995).
+fn no_messages(raw: &str) -> bool {
+    let Ok(thread) = registry::parse(raw) else {
+        return false;
+    };
+    let messages = match &thread {
+        Json::Object(pairs) if !unique_keys(pairs) => return false,
+        Json::Object(_) => thread.get("messages"),
+        _ => Some(&thread),
+    };
+    messages
+        .and_then(Json::as_array)
+        .is_none_or(|items| items.is_empty())
+}
+
 /// The thread file's JSON, when every message is plain.
 fn plain_thread(raw: &str) -> bool {
     let Ok(thread) = registry::parse(raw) else {
@@ -343,7 +361,20 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         };
         return super::said(failed, terms, super::Said::One);
     }
-    if !plain_thread(&read_text(&thread)?) {
+    let raw = read_text(&thread)?;
+    // The reader below takes text that `json.loads` refuses, such as a raw
+    // line break in a string or the number 01. Python reports those.
+    serde_json::from_str::<serde_json::Value>(&raw).ok()?;
+    if no_messages(&raw) {
+        let failed = Outcome {
+            stdout: format!("error: {NO_MESSAGES} (breaks US-98)\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: true,
+        };
+        return super::said(failed, terms, super::Said::One);
+    }
+    if !plain_thread(&raw) {
         return None;
     }
     // Python reads `--draft ""` as no draft.

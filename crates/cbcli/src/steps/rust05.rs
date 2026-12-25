@@ -423,12 +423,7 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     if vault.root != ctx.root {
         return None;
     }
-    let rows = careerbrew_setup::team_settings::effective_rows(
-        &vault,
-        &settings,
-        rows,
-        ctx.team_defaults_present(),
-    )?;
+    let rows = careerbrew_setup::team_settings::effective_rows(&vault, &settings, rows)?;
     let mut out = String::new();
     for row in &rows {
         let key = map_text(row, "key")?;

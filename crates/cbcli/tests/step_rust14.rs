@@ -1728,6 +1728,32 @@ fn work_live_status_without_sources_matches_python() {
     }
 }
 
+/// A mapped feed tool is a required source that no cycle has read (#1995).
+#[test]
+fn work_live_status_with_a_feed_tool_matches_python() {
+    strict("2026-11-20T09:00:00");
+    const TOOLS: (&str, &str) = ("settings.yaml", "feed_tool_sources:\n- mcp__chat__*=chat\n");
+    for (id, files) in [
+        ("status-tool", &[TOOLS][..]),
+        (
+            "status-tool-started",
+            &[TOOLS, ("work/live/state.json", STARTED_NO_SOURCES)][..],
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(
+            &home,
+            &["work", "live", "status"],
+            true,
+            &format!("{LIVE_STATUS} {id}"),
+        );
+    }
+}
+
 #[test]
 fn work_live_status_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");

@@ -857,3 +857,134 @@ pub(super) fn rows(
     }
     Some(result.into_values().collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn row(location: &str, workplace: &str, text: &str) -> Value {
+        json!({"title": "AI Engineer", "location": location, "workplace": workplace, "text": text})
+    }
+
+    #[test]
+    fn the_workplace_field_comes_first_and_a_remote_job_must_name_the_country() {
+        let canada = rules::country("CA").unwrap();
+        // location, workplace field, asked place, read workplace, open
+        for (location, field, place, read, open) in [
+            ("Remote - Canada", "hybrid", "remote", "hybrid", false),
+            ("Remote - Canada", "hybrid", "hybrid", "hybrid", true),
+            ("Toronto, Canada", "", "remote", "", false),
+            ("Toronto, Canada", "", "any", "", true),
+            ("Remote - Canada", "remote", "remote", "remote", true),
+            ("Remote, North America", "remote", "remote", "remote", true),
+            ("Remote - US & Canada", "remote", "remote", "remote", true),
+            ("Remote - US", "remote", "remote", "remote", false),
+            ("Remote, EMEA", "remote", "remote", "remote", false),
+            ("Remote", "remote", "remote", "remote", false),
+            ("Home based - Worldwide", "", "remote", "remote", true),
+        ] {
+            let job = row(location, field, "");
+            assert_eq!(workplace(&job), read, "{location} {field}");
+            let got = place_ok(&job, canada, place, workplace(&job));
+            assert_eq!(got.0, open, "{location} {field} {place}: {}", got.1);
+        }
+    }
+
+    #[test]
+    fn a_place_code_is_read_beside_its_city() {
+        for (location, countries) in [
+            ("Toronto, ON, CA", "CA"),
+            ("London, ON, Canada", "CA"),
+            ("London, Ontario", "CA"),
+            ("London, UK", "GB"),
+            ("Berlin, DE", "DE"),
+            ("Wilmington, DE", "US"),
+            ("Bangalore, IN", "IN"),
+            ("Indianapolis, Indiana", "US"),
+            ("Vancouver, WA", "US"),
+            ("San Francisco, CA", "US"),
+            ("San Francisco, CA, Toronto, ON", "CA US"),
+            ("New York, NY; Toronto, ON", "CA US"),
+            ("Vancouver (BC), Canada", "CA"),
+            ("Markham, ON or Remote", "CA"),
+            ("Remote - Ontario", "CA"),
+            ("Guelph, ON N1G 2W1", "CA"),
+            ("Palo Alto, CA or Remote", "US"),
+            ("Seattle, Toronto, US-Remote", "CA US"),
+            ("Austria", ""),
+        ] {
+            let got: Vec<_> = rules::countries_in(location).into_iter().collect();
+            assert_eq!(got.join(" "), countries, "{location}");
+        }
+    }
+
+    #[test]
+    fn the_text_about_who_can_apply_beats_the_label() {
+        let canada = rules::country("CA").unwrap();
+        let open = [
+            "This role is open to candidates in the US and Canada.",
+            "Must be authorized to work in the US. For Canada, you must be eligible to work in Canada.",
+            "Open to candidates located in North America.",
+            "We help customers based in the US.",
+            "For candidates based in the US, the base salary range is $150,000 - $190,000.",
+            "Notice to residents of New York City: we use a tool to sort applications.",
+            "Applicants residing in the United States can request an accommodation.",
+            "Our customers must be based in the US",
+            "US based applicants only $139,000 - $189,000",
+            "The pay range is for US residents only",
+            "You must live in the US; or in Canada",
+            "You must live in one of the following:\n- United States\n- Canada",
+            "Must be located in one of the following places:\nUnited States\nCanada",
+            "Canada or US residents only",
+            "We are only able to hire in the United States and Canada.",
+            "You must be based in North America.",
+            "For candidates located in the US: $125,000-205,000 USD",
+            "For candidates based in the United States, the pay range for this position is expected to be wide",
+            "The pay range is for candidates based in the US only.",
+            "Relocation assistance is available for candidates currently based in the U.S.",
+            "The range provided applies to candidates located in the United Kingdom",
+            "We prefer candidates based in GMT to GMT+3 or UK",
+            "We are prioritizing candidates located in the U.S.",
+            "Ideally, we are looking for candidates based in the US",
+            "This role is open to candidates based in North America and Europe",
+            "You must be on call for US customers.",
+            "You must be in a timezone that overlaps with US Eastern time.",
+            "You must be present in US team meetings.",
+            "We are looking for someone in Poland, Sweden, or Eastern US time zones",
+            "",
+        ];
+        let limited = [
+            "This remote role is open to candidates residing in the US.",
+            "Applicants must be authorized to work in the United States.",
+            "Applicants must be authorized to work in the U.S.",
+            "You must be based in Germany or France.",
+            "US residents only",
+            "US-based candidates only",
+            "U.S. citizens only",
+            "You must be a U.S. citizen",
+            "Must be located in the US to join our global team",
+            "The person must be on US soil, which means the 50 states.",
+            "We are looking for candidates based in the US",
+            "We are looking to speak to candidates who are based in India",
+            "Remote location for candidates to be based in the Germany region only",
+            "We can only consider candidates residing in the US.",
+            "Candidates based in the US only.",
+            "Only residents of the United States can apply.",
+            "This position is restricted to candidates located in the United States.",
+            "We are only able to hire in the United States.",
+            "You must be based in Europe.",
+            "You must be based in the EU.",
+            "You must be in or near Atlanta",
+            "You must be on call for US customers, and you must be authorized to work in the US.",
+        ];
+        for (texts, want) in [(&open[..], true), (&limited[..], false)] {
+            for text in texts {
+                let job = row("Remote - Canada", "remote", text);
+                let got = place_ok(&job, canada, "remote", "remote");
+                assert_eq!(got.0, want, "{text}: {}", got.1);
+                assert_eq!(got.1.starts_with(ASK_FIRST), !want, "{text}: {}", got.1);
+            }
+        }
+    }
+}

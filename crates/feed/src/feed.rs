@@ -1701,7 +1701,9 @@ pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
         *sources.entry(text(field(row, "source"))).or_default() += 1;
     }
     let asks = open_asks(root, Some(rows), false)?;
-    let settings = read_yaml(root, "settings.yaml", json!({}))?;
+    let mut settings = read_yaml(root, "settings.yaml", json!({}))?;
+    careerbrew_setup::team_settings::under_saved(root, &mut settings)
+        .map_err(|_| FeedError::value("cannot read the team settings"))?;
     let hours = field(&settings, "feed_ask_overdue_hours")
         .and_then(Value::as_i64)
         .unwrap_or(8);
