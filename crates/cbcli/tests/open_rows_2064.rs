@@ -121,7 +121,9 @@ fn collect_counts_a_bad_source_and_goes_on() {
         "work/sources.yaml",
         "sources:\n- {kind: git, path: /nonexistent-synthetic/repo}\n",
     )]);
-    let said = ok(temp.path(), &["work", "collect"]);
+    let (code, said) = run(temp.path(), NOW, &["work", "collect"]);
+    // The run finishes and counts the source; exit 1 says it failed, as in Python.
+    assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("0 new, 0 total, 1 source error(s)"), "{said}");
 }
 
