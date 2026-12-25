@@ -61,11 +61,13 @@ fn a_feed_ledger_with_bare_dates_is_served_and_not_written() {
                 .unwrap();
             assert!(done.status.success(), "{done:?}");
             let saved = std::fs::read_to_string(home.data.join(LEDGER)).unwrap();
-            // The layout of the native writer, not PyYAML's.
-            assert!(saved.contains("event: 'slack:D1:2'"), "{saved}");
+            // Each writer now saves PyYAML's text (#2006). The older native
+            // writer put quotes around this id, and such files still exist.
+            assert!(saved.contains("event: slack:D1:2\n"), "{saved}");
+            let older = saved.replace("event: slack:D1:2\n", "event: 'slack:D1:2'\n");
             let quoted = regex::Regex::new(r"'(\d{4}-\d{2}-\d{2})'").unwrap();
-            ledger = quoted.replace_all(&saved, "$1").into_owned();
-            assert_ne!(ledger, saved, "{saved}");
+            ledger = quoted.replace_all(&older, "$1").into_owned();
+            assert_ne!(ledger, older, "{saved}");
             std::fs::write(home.data.join(LEDGER), &ledger).unwrap();
         },
     );
