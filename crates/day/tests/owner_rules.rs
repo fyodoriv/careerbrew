@@ -36,6 +36,8 @@ fn inbox_rows_and_pm_update_rules_hold() {
     pm_edits_teach_after_two_cuts(&home);
     content_rules_flag_drafts();
     bare_references_are_named();
+    a_generated_draft_passes_and_a_saved_edit_is_checked(&home);
+    a_ticket_pattern_also_matches_a_project_name();
     the_report_names_each_project_and_marks_what_nothing_checked(&home);
 }
 
@@ -240,6 +242,50 @@ fn content_rules_flag_drafts() {
         broken("billing: export the invoices (1 PR); next: export the invoices."),
         ["next-done"]
     );
+    let check = pm_checks::content_checks_for(
+        "billing: export the invoices (1 PR); next: export the invoices.",
+        &done,
+        &[],
+        &[],
+    )
+    .remove(0);
+    assert!(json!(check.fix).to_string().contains("not done"));
+}
+
+fn a_generated_draft_passes_and_a_saved_edit_is_checked(home: &Path) {
+    let prs = [
+        ("shop", "Build the error card".to_owned()),
+        ("shop", "Speed up search 3x".to_owned()),
+        ("billing", "BILL-1 export".to_owned()),
+    ];
+    let open =
+        json!({"task": "t001", "title": "Plan the next sprint (about 2 days)", "priority": ""});
+    let root = root_in(home, "clean", &[]);
+    let answer = report(&root, &prs, &[open], &[]);
+    assert_eq!(answer["checks"], json!([]), "{answer}");
+    let draft = answer["draft"].as_str().unwrap();
+    assert!(pm_checks::unlinked_lines(draft, &[]).is_empty(), "{draft}");
+
+    let edit = "shop: next: the error card, ETA Friday.";
+    let root = root_in(home, "edited", &[("day/pm-2026-10-21.md", edit)]);
+    let answer = report(&root, &prs, &[], &[]);
+    assert_eq!(answer["checks"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["checks"][0]["rule"], "time-estimate");
+}
+
+/// Python's `project_priority.keys` holds the project name, so `SYN-*`
+/// matches a project named `syn-onboarding` there too.
+fn a_ticket_pattern_also_matches_a_project_name() {
+    let ranked = project_priority::entries_from(&json!("syn-platform=SYN-*, syn-other"));
+    for (project, name) in [
+        ("syn-onboarding", Some("syn-platform")),
+        ("onboarding-lab", None),
+    ] {
+        let keys = project_priority::keys("", "", "", project, &ranked);
+        let found = project_priority::matching(&keys, &ranked);
+        let found = found.as_ref().and_then(|entry| entry["name"].as_str());
+        assert_eq!(found, name, "{project}");
+    }
 }
 
 fn bare_references_are_named() {
@@ -360,6 +406,7 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
         let open = json!({"task": "t001", "title": "Fix the failed exports", "priority": ""});
         let answer = report(&root, &shop, &[open], &[]);
         let found = notes(&answer);
+        assert_eq!(found.len(), lines(&answer).len(), "a note for each line");
         assert!(
             found
                 .iter()

@@ -5,6 +5,7 @@ use careerbrew_projects::team;
 use careerbrew_teacher::{goals, interview, seams::Seams, teacher, Ctx};
 use careerbrew_tutor::cards;
 use careerbrew_vault::{canon::Canon, transfer::Context};
+use chrono::DateTime;
 use serde_json::{json, Value};
 use std::{env, fs, path::Path, path::PathBuf, process::Command};
 
@@ -30,6 +31,9 @@ fn teacher_interview_and_teammate_rules_hold() {
     every_seeded_loop_renders_with_tips_and_one_source_list(&home, &repo);
     goal_topics_drops_and_retries_steer_teach_me(&home, &repo);
     teammate_events_are_never_noise(&home);
+    two_low_ratings_move_due_cards_later(&home, &repo);
+    goal_words_match_by_stem_and_skip_generic_words();
+    an_owner_rule_that_names_team_wins(&home);
 }
 
 fn every_seeded_loop_renders_with_tips_and_one_source_list(home: &Path, repo: &Path) {
@@ -107,9 +111,11 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
     // The goal's topics reach the card queue: its new card comes first.
     let deck: Vec<Value> = ["otters", "herons", "badgers"]
         .iter()
-        .map(|t| {
-            json!({"id": format!("syn-{t}"), "question": format!("{t}?"),
-                   "answer": "a", "topic": t, "tags": [t]})
+        .flat_map(|t| {
+            (0..3).map(move |n| {
+                json!({"id": format!("syn-{t}-{n}"), "question": format!("{t} {n}?"),
+                       "answer": "a", "topic": t, "tags": [t]})
+            })
         })
         .collect();
     cards::write_deck(&root, "test", &deck).unwrap();
@@ -118,6 +124,14 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
         let step = teacher::next_step(&ctx).unwrap();
         assert_eq!(step["kind"], "card", "{step}");
         assert_eq!(step["card"]["topic"], topic, "{step}");
+    }
+
+    let topics = ["herons".to_owned()];
+    for (wanted, only) in [(&topics[..], true), (&[][..], false)] {
+        let at = careerbrew_tutor::now();
+        let rows = cards::queue(&root, &ctx.public, at, Some(3), 100, wanted).unwrap();
+        let herons = rows.iter().filter(|row| row["topic"] == "herons").count();
+        assert_eq!(herons == rows.len(), only, "{rows:?}");
     }
 
     // A dropped card leaves the review.
@@ -135,15 +149,18 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
 
     // A retry exercise waits three days, and reading it does not use it up.
     goal("custom", &[]);
+    let mut state = teacher::state(&ctx).unwrap();
+    state["retry_later"] = json!(["contains-duplicate"]);
+    teacher::save_state(&ctx, &state).unwrap();
+    // With no attempt on file it waits: it is not handed back at once.
+    let step = teacher::next_step(&ctx).unwrap();
+    assert_ne!(step["exercise"]["id"], "contains-duplicate", "{step}");
     fs::create_dir_all(root.join("tutor")).unwrap();
     fs::write(
         root.join("tutor/exercise-attempts.jsonl"),
         "{\"exercise\": \"contains-duplicate\", \"at\": \"2026-10-21T09:00:00+00:00\", \"correct\": false}\n",
     )
     .unwrap();
-    let mut state = teacher::state(&ctx).unwrap();
-    state["retry_later"] = json!(["contains-duplicate"]);
-    teacher::save_state(&ctx, &state).unwrap();
     for (now, due) in [
         ("2026-10-23T09:00:00+00:00", false),
         ("2026-10-24T10:00:00+00:00", true),
@@ -155,7 +172,91 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
         let same = step["exercise"]["id"] == "contains-duplicate";
         assert_eq!(same, due, "{now}: {step}");
     }
+    // A tried retry leaves the list and is remembered.
+    let step = teacher::next_step(&ctx).unwrap();
+    assert_eq!(step["retry"], true, "{step}");
+    teacher::complete(&ctx, &step, &json!({"code": "fail-wrong"})).unwrap();
+    let state = teacher::state(&ctx).unwrap();
+    let later = state["retry_later"].as_array().unwrap();
+    assert!(!later.contains(&json!("contains-duplicate")), "{state}");
+    assert!(
+        state["retry_since"]["contains-duplicate"].is_string(),
+        "{state}"
+    );
     env::set_var("CAREERBREW_NOW", "2026-10-21T09:00:00+00:00");
+}
+
+fn two_low_ratings_move_due_cards_later(home: &Path, repo: &Path) {
+    let root = root_in(home, "ratings");
+    let ctx = Ctx::from_env(repo, Seams::synthetic(repo).unwrap()).unwrap();
+    let goal = json!({"kind": "custom", "title": "Practice", "minutes_per_day": 90});
+    goals::set_upcoming(&ctx, Some(&goal)).unwrap();
+    let tags = ["cs".to_owned()];
+    let card = cards::add(&root, "What is a queue?", "A line.", &tags, "mine").unwrap();
+    let past = DateTime::parse_from_rfc3339("2026-09-01T09:00:00+00:00").unwrap();
+    let id = card["id"].as_str().unwrap();
+    cards::review(&root, &ctx.public, id, "good", past, None).unwrap();
+    let kind = || teacher::next_step(&ctx).unwrap()["kind"].clone();
+    assert_eq!(kind(), "card", "a due card comes first");
+    teacher::feedback(&ctx, "too many cards", "card", Some(1)).unwrap();
+    assert_eq!(kind(), "card", "one low rating is not enough");
+    teacher::feedback(&ctx, "cards again", "card", Some(2)).unwrap();
+    let after = kind();
+    assert!(after == "lesson" || after == "exercise", "{after}");
+}
+
+fn goal_words_match_by_stem_and_skip_generic_words() {
+    for (id, name, words, named) in [
+        (
+            "mentoring",
+            "Mentoring and growing others",
+            &["mentor", "juniors"][..],
+            true,
+        ),
+        ("code-quality", "Code quality", &["code"][..], false),
+    ] {
+        let words = words.iter().map(|word| (*word).to_owned()).collect();
+        let competency = json!({"id": id, "name": name});
+        let found = careerbrew_career::promo::named_by_goal(&competency, &words);
+        assert_eq!(found, named, "{id}");
+    }
+}
+
+fn an_owner_rule_that_names_team_wins(home: &Path) {
+    let root = root_in(home, "team-rule");
+    fs::create_dir_all(root.join("work")).unwrap();
+    let path = root.join("work/feed-rules.yaml");
+    fs::write(
+        &path,
+        "rules:\n  - {name: mute-sam, when: {team: true, channel: random}, triage: noise}\n",
+    )
+    .unwrap();
+    team::add(&root, "Sam Lee", "U0SAM", "", "").unwrap();
+    let rules = feed::rules(&root).unwrap();
+    let roster = feed::roster(&root).unwrap();
+    for (channel, actor, triage, rule) in [
+        ("random", "U0SAM", "noise", "mute-sam"),
+        ("eng", "U0SAM", "fyi", "teammate"),
+    ] {
+        let item = json!({"id": "slack:C1:1", "source": "slack", "kind": "message",
+                          "at": "2026-10-21T14:00:00Z", "title": "message", "actor": "other",
+                          "actor_id": actor, "channel": channel, "text": "cat pics"});
+        let row = feed::analyze(&item, &rules, "", None, &roster);
+        assert_eq!(
+            (&row["triage"], &row["rule"]),
+            (&json!(triage), &json!(rule)),
+            "{channel}"
+        );
+    }
+    let bad = "rules:\n  - {name: bad, when: {team: yes-please}, triage: fyi}\n";
+    fs::write(&path, bad).unwrap();
+    let Err(error) = feed::rules(&root) else {
+        panic!("a bad team value is accepted");
+    };
+    assert!(
+        format!("{error:?}").contains("team is true or false"),
+        "{error:?}"
+    );
 }
 
 fn teammate_events_are_never_noise(home: &Path) {

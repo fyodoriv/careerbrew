@@ -362,3 +362,28 @@ fn agent_notes_replace_the_line_add_actions_and_fall_to_other_work() {
     assert_eq!(got.groups, [("Other work".to_owned(), 1)]);
     assert_eq!((got.talked, got.extra, got.hidden), (1, 2, 1));
 }
+
+#[test]
+fn passing_one_input_keeps_the_other_in_the_same_window() {
+    let zone = when::zone("America/Toronto").unwrap();
+    let at = |s| when::attach(when::parse(s).unwrap().0, zone);
+    let window = |start, end| standup::Window {
+        start: at(start),
+        end: at(end),
+        zone,
+        minutes: 15,
+    };
+    let now = window("2026-10-16T10:00:00", "2026-10-19T09:00:00");
+    let next = window("2026-10-19T10:00:00", "2026-10-20T11:00:00");
+    let stamp = "2026-10-19T09:00:00-04:00";
+    let saved = json!({"rows": [{"title": "Order export"}]});
+    let talk = json!({"talk": {"Order export": "Said on the call."}});
+    let extra = json!({"extra": [{"title": "Ledger sync", "at": "2026-10-16T14:00:00", "kind": "meeting"}]});
+    let first = standup::parse_notes(&now, &saved, &Value::Null, &talk, stamp).unwrap();
+    let both = standup::parse_notes(&now, &saved, &first, &extra, stamp).unwrap();
+    assert_eq!(both["talk"]["Order export"], "Said on the call.");
+    assert_eq!(both["extra"][0]["title"], "Ledger sync");
+    let later = json!({"talk": {}});
+    let new = standup::parse_notes(&next, &saved, &both, &later, stamp).unwrap();
+    assert_eq!(new["extra"], json!([]), "a new window starts empty");
+}
