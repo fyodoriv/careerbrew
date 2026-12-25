@@ -352,30 +352,30 @@
       "python": {
         "code": 1,
         "events": [
-          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
           "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
           "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
           "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "checkup.json 58 912e13470fe1c8e1",
-          "out/reports/checkup-20261130-090000.html 5344 3a634dc5c3038dba",
-          "out/reports/checkup-20261130-090000.json 2217 9ca958138bcbd05b",
-          "out/reports/latest.html 5344 3a634dc5c3038dba",
-          "out/reports/latest.json 2217 9ca958138bcbd05b",
+          "checkup.json 60 e8fc543022b1673c",
+          "out/reports/checkup-20261130-090000.html 5344 aef7265e7bacd9b2",
+          "out/reports/checkup-20261130-090000.json 2217 551eff912333ac3d",
+          "out/reports/latest.html 5344 aef7265e7bacd9b2",
+          "out/reports/latest.json 2217 551eff912333ac3d",
           "plugins.lock.json 109 5d6de79838b204f3",
           "plugins/synth/careerbrew-plugin.yaml 95 342fdea236df698e",
           "plugins/synth/evidence.yaml 52 06d726eb930f0fe4",
-          "plugins/synth/rows.jsonl 57 9d07d4c4ffd16925",
+          "plugins/synth/rows.jsonl 140 ead2a226123f9f38",
           "settings.yaml 18 6f8db3eef937ab3b",
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/evidence.jsonl 166 cef12e001bd5c25c"
+          "work/evidence.jsonl 383 27c91c12e1437149"
         ],
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "c7ed4af000eaee4a0ecc7c86c2db79352211e4248048c34a7fa1c0653f870952"
+      "start": "eba973bc14ce35cf7293681f6fb3b967b00db0e171b1ecf9a5a396a70e207d04"
     }
   },
   "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
