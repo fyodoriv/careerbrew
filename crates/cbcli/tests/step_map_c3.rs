@@ -39,10 +39,18 @@ fn hex_id(word: &str) -> bool {
         && word.bytes().any(|b| b.is_ascii_alphabetic())
 }
 
-/// Hides the temporary folder and the repository.
+/// Hides the temporary folder, the repository and the random project ids.
 fn mask(text: &str, home: &Home) -> String {
-    text.replace(home._dir.path().to_str().unwrap(), "<root>")
-        .replace(common::repo().to_str().unwrap(), "<repo>")
+    let text = text
+        .replace(home._dir.path().to_str().unwrap(), "<root>")
+        .replace(common::repo().to_str().unwrap(), "<repo>");
+    let lines = text
+        .split_inclusive('\n')
+        .map(|line| match line.split_once("incarnation_id: ") {
+            Some((indent, _)) => format!("{indent}incarnation_id: <id>\n"),
+            None => line.to_owned(),
+        });
+    lines.collect()
 }
 
 /// The files under the work and day folders.
@@ -200,12 +208,18 @@ fn a_personal_event_leaves_the_asks() {
         work feed analyze IDCANARY --json '{\"summary\":\"SUMMARYCANARY\",\"project\":\"\",\"needs_user\":true}'
         work feed mark IDCANARY personal
         work feed show";
-    let (got, home) = same("425-personal", &[("events.jsonl", event)], script);
+    let (got, _home) = same("425-personal", &[("events.jsonl", event)], script);
     let out = got["said"][1]["out"].as_str().unwrap();
     assert_eq!(out.trim(), "1 pending event(s)");
     // `day inbox` hands this feed to Python: read what it would list.
-    let asks = careerbrew_feed::feed::open_asks(&home.data, None, false).unwrap();
-    assert!(asks.is_empty(), "{asks:?}");
+    let stored = got["files"]["work/feed/events.jsonl"].as_str().unwrap();
+    let rows: Vec<Value> = stored
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let asks = |personal| careerbrew_feed::feed::open_asks_ranked(&rows, personal, &[]);
+    assert_eq!(asks(true).len(), 1, "{rows:?}");
+    assert!(asks(false).is_empty(), "{rows:?}");
 }
 
 #[test]
