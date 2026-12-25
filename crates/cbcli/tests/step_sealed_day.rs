@@ -386,6 +386,9 @@ fn never_reads(args: &[&str], row: usize) -> bool {
         // Only the day plan reads calendars and ticket sources, so `day next`
         // and `day plan` alone hand over there.
         "check" | "update" | "render" | "history" | "question" | "run" => matches!(row, 0 | 2),
+        // Another ladder (3) and another level (4) are settings `day next` and
+        // `day plan` accept in a home in daily use (#2142).
+        "next" | "plan" => matches!(row, 3 | 4),
         _ => false,
     }
 }
@@ -447,7 +450,7 @@ fn assert_served_list() {
 fn unsupported_homes_are_left_alone() {
     assert_served_list();
     for (n, changes) in REFUSED.iter().enumerate() {
-        for (args, file) in commands() {
+        for (c, (args, file)) in commands().enumerate() {
             let mut h = home(seeds_day(args, file));
             for change in *changes {
                 apply(&h, change);
@@ -469,6 +472,10 @@ fn unsupported_homes_are_left_alone() {
                     assert_run_same(&h, args, &format!("run-{n}"));
                 } else {
                     oracle::assert_same(&h, args, true, file);
+                    // The plan file is sealed: compare its text too.
+                    if matches!(args[1], "next" | "plan") {
+                        assert_sealed_texts(&h, args, &format!("row-{n}-{c}"));
+                    }
                 }
             } else {
                 assert_untouched(&h, args, &format!("row {n}"));
