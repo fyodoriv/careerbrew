@@ -563,6 +563,8 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
             files: files(rel, text),
         });
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        // A named server: an unbuilt web app would skip the web step.
+        with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/web-component");
         stopped(&h, args, want);
     }
     for (id, rel, want) in PATHS {
@@ -578,4 +580,42 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
         }
         stopped(&h, &["start", "--no-web"], want);
     }
+}
+
+/// Node.js is optional. With no built web app the start says so and does the
+/// rest, and a token file it cannot read still stops it with the file's name.
+#[test]
+fn a_start_with_no_built_web_app_does_the_rest() {
+    strict(NOW);
+    if repo().join("web/dist/index.html").is_file() {
+        return;
+    }
+    let h = prepare_setup(&Setup {
+        id: "rust29f-state-unbuilt",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    let got = observe(&h, &["start", "--no-watch"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("it is not built"), "{}", got.stdout);
+    assert!(got.stdout.contains("start: ok"), "{}", got.stdout);
+    assert!(!h.data.join("day/web.json").exists());
+    let mut broken = prepare_setup(&Setup {
+        id: "rust29f-state-token",
+        cli: &[&["init"]],
+        files: &[PLAIN, ("day/web-token.json", "{")],
+    });
+    with_env(
+        &mut broken,
+        "CAREERBREW_WEB_BIN",
+        "/nonexistent/web-component",
+    );
+    let args = &["start", "--no-watch"];
+    assert_stopped_unwritten(&broken, args, "cut token");
+    let got = observe(&broken, args, &Side::Native);
+    assert!(
+        got.stdout.contains("day/web-token.json cannot be read"),
+        "{}",
+        got.stdout
+    );
 }

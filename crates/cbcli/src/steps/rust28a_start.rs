@@ -364,6 +364,8 @@ fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
         || report_file(rel)
 }
 
+const NO_WEB_PAGES: &str = "web app: not started, because it is not built (fix: cd web && npm ci && npm run build, then careerbrew start)\n";
+
 const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.";
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
@@ -417,12 +419,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         None
     };
+    let mut no_web_pages = false;
     let new_token = if want_web {
-        let Some(first) = web_ready(&vault, ctx, port) else {
-            args.accept(&["no_refresh"]); // Nothing starts.
-            return super::cannot_start(ctx);
-        };
-        Some(first)
+        match web_ready(&vault, ctx, port) {
+            Some(first) => Some(first),
+            // The rest of the start still runs.
+            None if super::web_not_built() => {
+                no_web_pages = true;
+                None
+            }
+            None => {
+                args.accept(&["no_refresh"]); // Nothing starts.
+                return super::cannot_start(ctx);
+            }
+        }
     } else {
         None
     };
@@ -609,7 +619,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         run.done[watch_at].evidence = format!("state {state}");
     }
-    let mut link = String::new();
+    let mut link = if no_web_pages {
+        NO_WEB_PAGES.to_owned()
+    } else {
+        String::new()
+    };
     // The first token is written under `day/web.lock`, by the start itself.
     if new_token.is_some() {
         match super::start_url(ctx) {
@@ -880,7 +894,10 @@ fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
-    } else if read_state(store, root).is_none() {
+    } else if !matches!(
+        store.read_json(&root.join("day/watch.json"), Canon::Null, false),
+        Ok(Canon::Null | Canon::Map(_))
+    ) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
     } else if root.join("logs/watcher.log").is_dir() {
         "logs/watcher.log is a folder, so delete it and try again.".to_owned()
@@ -1084,7 +1101,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             false
         }
         None => {
-            if std::fs::symlink_metadata(token::web_token_path(root)).is_ok() || sport != 0 {
+            if super::token_broken(vault, root) || sport != 0 {
                 return None;
             }
             true

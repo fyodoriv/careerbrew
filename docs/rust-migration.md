@@ -13369,7 +13369,9 @@ case is `a_start_on_a_terminal_after_a_yes_is_served` in
 A start handed these states to Python: an old or unusable `day/web.json`, an unreadable `day/watch.json`, and a watcher lock or log that is a folder.
 Each is rare and needs one manual step, so the start now stops with that step and writes nothing.
 `careerbrew open` already answers the web app cases this way.
-The same holds when no web server can start, for example when the web front is not built: Python fails there too.
+The same holds when `CAREERBREW_WEB_BIN` names a server that cannot run: Python fails there too.
+With no built web app the start says so, leaves the web step out and does the rest; Python starts its own server there.
+A cut `day/web-token.json` stops the start with that file's name, as `careerbrew open` does.
 A half-made or partly deleted data folder is served as before.
 One difference from Python: it adopts the token of a web app file from an old version, and the native start asks you to delete that file.
 

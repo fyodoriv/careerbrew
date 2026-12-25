@@ -159,10 +159,11 @@ fn start_reuses_the_tracked_native_web_front_like_python() {
     assert_same(&h, args, true, "tracked native web front");
 }
 
-/// No web server can start: the native `start` says the fix and exits 2.
+/// No web server can start: the native `start` says the fix, exits 2 and
+/// writes nothing.
 fn assert_no_server(h: &Home, args: &[&str]) {
+    assert_stopped_unwritten(h, args, "no web server");
     let got = observe_current(h, args, &Side::Native);
-    assert_eq!(got.code, Some(2), "{args:?}: {}", got.stdout);
     assert!(
         got.stdout.contains("No web server can start here"),
         "{args:?}: {}",

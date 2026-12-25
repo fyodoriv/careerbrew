@@ -300,7 +300,7 @@ data.set,Edit a single-line value in an indented profile with explicit document 
 sync.import,Apply a target level from a nested ladder file in a plugin resource directory.,crates/cbcli/src/steps/machine_facts.rs::ladder_directory,normal,done,#1921
 data.show,Read through an alias inside the vault with the resolved record's visibility policy.,crates/cbcli/src/steps/unowned.rs::data_show,normal,done,#1912
 start,An existing or partial install needs recovery before startup can continue,crates/cbcli/src/steps/rust28a_start.rs::start,state,done,#1835
-start,"day/web.json names an old or unusable server, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::cannot_start,state,refuse,
+start,"day/web.json is cut or names an old or unusable server, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::cannot_start,state,refuse,
 start,"A watcher file is a folder or cannot be read, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
 start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,done,#1939
@@ -515,8 +515,10 @@ checkup,"The data folder is encrypted and its storage key is missing, so restore
 checkup,"The Python in .venv is built for another CPU, so delete .venv, run `uv sync`, and run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
 checkup,"A plugin checkup command is not found, so install it or remove that step from the plugin, then run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
 open;notify.open;serve,"No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
-open;notify.open;serve,"day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
-open;notify.open;serve,"The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open;serve,"day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,done,#1835
+open;notify.open;serve,"day/web.json names a server that has no sign-in token, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open;serve,"The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,done,#1835
+open;notify.open;serve,"The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open,"A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.",crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,
 start,"This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.",crates/cbcli/src/steps/rust28a_start.rs::start,state,refuse,
 telemetry.status;telemetry.on,"Telemetry cannot read its files here, so check machine.yaml, settings.yaml and telemetry.json, then run the command again.",crates/cbcli/src/steps/rust24.rs::telemetry_status,rare,refuse,

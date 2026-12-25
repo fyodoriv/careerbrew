@@ -170,9 +170,9 @@ const BROKEN_TOKEN: &str =
     "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
-const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
+const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.";
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
-const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
+const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so delete day/web.json and try again; open tabs must sign in again.";
 
 /// The terms `say` redacts, or why there is none. Python's order of two terms
 /// of the same length is random, so terms that could overlap are no reason to
@@ -1099,6 +1099,13 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     crate::handovers::record("serve", false);
     server::run(listener, state);
     std::process::exit(0)
+}
+
+/// This binary serves the web app, and its pages were never built (Node.js is
+/// optional). `start` then leaves the web step out.
+fn web_not_built() -> bool {
+    !front_named()
+        && checkout_root().is_some_and(|root| !root.join("web/dist/index.html").is_file())
 }
 
 fn background_serve_command(ctx: &Ctx, port: u16) -> Option<Command> {
