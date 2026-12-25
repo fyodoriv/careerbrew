@@ -1104,6 +1104,154 @@
       "served": true,
       "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
+    "day_inbox_hands_over_tickets_and_marked_rows#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-done-ticket",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1157 741e5d949401f178",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 74 0999b8cdee4b82e8",
+          "work/evidence.jsonl 107 c20f39d3d134cf9f",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": false,
+      "start": "761876fb37d1f77ad7118ed75bdf3d7ac9063d4da944782e94148c007e0c113f"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-done-plugin-ticket",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1157 741e5d949401f178",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 74 0999b8cdee4b82e8",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 67 906928b6348165d5",
+          "plugins/demo/sources.yaml 91 cab75c1cf7de6146",
+          "work/evidence.jsonl 107 c20f39d3d134cf9f"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": false,
+      "start": "a06ef67f6873c9e340f497e8ee8b8f4e5377531f65e7b498c2d4e5e8a2b10894"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-null-summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 991 74080a2f52d4c348",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 59 1f42d46b1c45d04e",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-note-impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 2017 575f7745b0a8bb52",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 115 26bc90992acf0759"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
+      },
+      "served": false,
+      "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-marked",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 104 9d846f8262b6eb59"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
+    },
+    "day_inbox_hands_over_tickets_and_marked_rows#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-ask-mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 111 5e38cdd2572e87bd"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
+    },
     "day_inbox_in_a_used_home_matches_python#0": {
       "args": [
         "day",
