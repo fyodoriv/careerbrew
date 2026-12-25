@@ -13415,7 +13415,8 @@ Four inputs no longer hand over to Python.
 `GET /api/jobs/search` reads broken and odd job-switch files, and a week setting that holds text.
 `config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
 `work live status` shows a saved direct cycle.
-Rare shapes still go to Python: a very deep or huge job-switch file, an unreadable file, and a direct cycle next to saved cycle rows.
+Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.
+They are: job-switch dates as a number or in a compact or week form, a very deep or huge job-switch file, week settings with digits outside ASCII, and, next to a direct cycle, saved cycle rows, other time forms and a relative, missing or linked inbox.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
