@@ -102,3 +102,4 @@ An unchanged sent draft remains a no-op and creates no empty lesson.
 - **Success**: Cover all 14 Python tests, both retained-message routes and every defect bucket. Require 100% agreement on the supported audit cases, zero unintended writes, zero unauthorized record reads and zero leaked fixture values. Target 459 to 457 tracked Python files.
 - **Pivot**: Keep the affected Python path for one disagreement, missing refusal, unreported concurrent change, unintended write, unauthorized read or leaked value.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare with the original coverage audit at `65e9a2def` (2026).
+The native `day inbox` uses the saved whole-number question budget in `settings.yaml`. New questions fill the available slots in feedback-weight order.
