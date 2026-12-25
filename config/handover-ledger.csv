@@ -464,7 +464,7 @@ GET /api/notifications;GET /api/agents,Show a saved feed notice and an agent tha
 GET /api/feed/asks,Count and show an open ask from a populated feed.,crates/web/src/work_rest.rs::feed_asks,normal,done,#1900
 GET /api/indie,The configured proxy cannot be used by the native reader so reopen Indie on a connection that can reach the approved service.,crates/web/src/work_rest/indie/local.rs::cache;crates/web/src/work_rest/indie/local.rs::red_pull_request,state,refuse,
 GET /api/focus;GET /api/focus/*,"A source address includes user information, so update the source to use an address without sign-in details.",crates/web/src/focus_views.rs::block,rare,refuse,
-GET /api/daylog,Show a configured Slack source supplied by a plugin when the day log builds the PM draft.,crates/cbcli/src/steps/rust28c_daylog_web.rs::plugin_slack_source,normal,done,#1900
+GET /api/daylog,Show a configured Slack source supplied by a plugin when the day log builds the PM draft.,crates/cbcli/src/steps/rust28c_daylog_web.rs::has_slack_source,normal,done,#1900
 GET /api/daylog,"Rebuild with a live Outlook calendar or a company ladder and ranking outside the full day-log reader.",crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1923
 POST /api/inbox-group/*,Dismiss the remaining confirmed suggestions when one member was already dismissed.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1900
 GET /api/week,Rank a two-day Week with a replacement promotion ladder from an installed plugin file or folder.,crates/web/src/plan_views.rs::week;crates/career/src/promo.rs::ladder_files,normal,done,#1911
