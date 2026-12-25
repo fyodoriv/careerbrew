@@ -142,9 +142,7 @@ pub fn claim_owner_ui() {
     let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
         return;
     };
-    // The later of the wall clock and `CAREERBREW_NOW`: whoever starts this
-    // binary sets its variables, so a pin must not revive an expired token.
-    let now = careerbrew_web::token::now(&vault).max(chrono::Utc::now().fixed_offset());
+    let now = careerbrew_web::token::proof_now(&vault);
     let proved = careerbrew_web::token::stored_token(&vault).is_some_and(|(token, created)| {
         token == line.trim_end_matches('\n')
             && now < careerbrew_web::token::expires(&vault, created)

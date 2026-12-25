@@ -13,6 +13,16 @@ use std::{
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 
+/// Held by each test that sets this process's environment: `cargo test` runs
+/// the tests of one file at the same time.
+static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn own_environment() -> std::sync::MutexGuard<'static, ()> {
+    ENVIRONMENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -313,6 +323,7 @@ fn views_send_valid_json_and_label_tasks_by_title_and_project() {
         "metrics.jsonl",
         "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
     );
+    let _environment = own_environment();
     std::env::set_var("HOME", home.dir.path());
     std::env::set_var("CAREERBREW_HOME", &home.data);
     std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
@@ -530,4 +541,50 @@ fn the_pro_data_sample_has_dated_changelogs_and_known_sources() {
     }
     let ladder = yaml(sample.join("ladders/gitlab-backend.yaml"));
     assert!(!ladder["changelog"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn the_pro_data_sample_loads_through_the_plugin_path() {
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
+    let sample = repo().join("knowledge/research/pro-data-sample");
+    home.ok(&["plugin", "add", sample.to_str().unwrap()]);
+    let _environment = own_environment();
+    std::env::set_var("HOME", home.dir.path());
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
+    let verified = careerbrew_setup::plugins::verify().unwrap();
+    assert_eq!(verified, [("pro-data-sample".to_owned(), true)]);
+    let ladders = careerbrew_career::promo::ladders().unwrap();
+    let ladder = &ladders["gitlab-backend"];
+    assert_eq!(ladder["origin"], "plugin:pro-data-sample");
+    let levels = ["intermediate", "senior", "staff"];
+    assert_eq!(ladder["levels"], json!(levels));
+    for competency in ladder["competencies"].as_array().unwrap() {
+        for key in ["expect", "descriptions"] {
+            let named: BTreeSet<&str> = competency[key]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(named, BTreeSet::from(levels), "{key}: {competency}");
+        }
+    }
+    let at = chrono::DateTime::parse_from_rfc3339("2026-10-19T09:00:00+00:00").unwrap();
+    let assessed = careerbrew_career::promo::assess("gitlab-backend", "staff", &at).unwrap();
+    assert_eq!(assessed.level, "staff");
+    let vault = Context::from_env().unwrap();
+    let base = repo().join("knowledge");
+    let companies = careerbrew_teacher::interview::companies(&vault, &base).unwrap();
+    let changelog = careerbrew_vault::canon::Canon::Str("changelog".into());
+    for name in ["datadog", "gitlab", "stripe"] {
+        let company = careerbrew_teacher::interview::find_company(&companies, name)
+            .flatten()
+            .unwrap_or_else(|| panic!("no company {name}"));
+        let entry = company.iter().find(|(key, _)| *key == changelog);
+        assert!(
+            matches!(entry, Some((_, careerbrew_vault::canon::Canon::List(rows))) if !rows.is_empty()),
+            "{name}: the plugin's copy is the one read"
+        );
+    }
 }

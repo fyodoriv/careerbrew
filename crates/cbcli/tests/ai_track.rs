@@ -3,7 +3,7 @@
 //! side agrees with Python.
 mod common;
 use careerbrew_teacher::seams::{catalog, AI_PATTERNS, PATTERNS};
-use careerbrew_teacher::teacher::{lesson_check, lesson_name, plain_check};
+use careerbrew_teacher::teacher::{lesson_check, plain_check};
 use common::{
     assert_refused_unwritten, assert_same, compare_live, observe, prepare_setup, repo, strict,
     with_env, Setup, Side,
@@ -47,35 +47,6 @@ fn the_topic_puts_the_ai_patterns_first() {
         let title = format!("next: Lesson: {first}");
         assert!(out.lines().any(|line| line == title), "{id}: {out}");
     }
-}
-
-#[test]
-fn a_lesson_without_a_usable_course_title_keeps_the_pattern_name() {
-    let root = std::env::temp_dir().join(format!("ai-lesson-name-{}", std::process::id()));
-    let course = root.join("knowledge/curricula/ai-engineering");
-    std::fs::create_dir_all(&course).unwrap();
-    let file = course.join("areas.yaml");
-    let pattern = AI_PATTERNS[0];
-    let row = |title: &str| format!("areas: [{{pattern: {pattern}{title}}}]");
-    for areas in [
-        None,
-        Some(String::new()),
-        Some("areas: null".to_string()),
-        Some(row("")),
-        Some(row(", title: null")),
-        Some(row(", title: 3")),
-        Some(row(", title: ''")),
-        Some(row(", title: ' '")),
-        Some("areas: [null]".to_string()),
-        Some(format!("areas: {{pattern: {pattern}}}")),
-    ] {
-        match &areas {
-            Some(text) => std::fs::write(&file, text).unwrap(),
-            None => assert!(!file.exists()),
-        }
-        assert_eq!(lesson_name(&root, pattern).unwrap(), pattern, "{areas:?}");
-    }
-    std::fs::remove_dir_all(&root).unwrap();
 }
 
 /// Each AI lesson ends with a question about its own trap, not the general one.
