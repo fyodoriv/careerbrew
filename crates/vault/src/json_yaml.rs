@@ -833,6 +833,13 @@ pub fn yaml_read(text: &str) -> Result<Canon, String> {
     single_document(text, false, false)
 }
 
+/// True when a hand-written `text` means `value` to PyYAML too: the strict
+/// edit parser reads it to the same value. Flow style and comments pass.
+/// Duplicate keys, anchors, tags and doubtful scalars do not.
+pub fn plain_document(text: &str, value: &Canon) -> bool {
+    settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
+}
+
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
 /// parser events so quotes and comments may contain YAML punctuation.
 pub fn settings_for_edit(text: &str) -> Result<Canon, String> {

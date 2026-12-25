@@ -318,7 +318,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
-            || (focus && (matches!(rel, "mail.yaml" | "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
+            || (focus && (matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
             || unread_record(rel)
             || personal_machine(rel)
@@ -1089,13 +1089,8 @@ struct Home {
 /// planner's suggestion log (`day next`, the watcher) and the change
 /// check's snapshot.
 const UNREAD_FILES: &[&str] = &[
-    "day/watch.json",
-    "day/cursors.json",
-    "day/notifications.json",
-    "day/web.json",
-    "day/web-token.json",
+    // Inputs that the planner never reads.
     "day/suggestions.jsonl",
-    "changes/snapshot.json",
     // Read by the check list, never by the planner.
     "work/checks.yaml",
 ];
@@ -1482,10 +1477,9 @@ fn home(
             }
             continue;
         }
-        if extra(&rel) {
-            continue;
+        if super::rust15::day_input(&rel) && !extra(&rel) {
+            return None;
         }
-        return None;
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
@@ -1784,7 +1778,6 @@ pub(super) fn wall_day(wall: i64) -> String {
 pub(super) fn used_home_record(root: &Path, rel: &str) -> bool {
     crate::steps::rust15::other_record(root, rel)
         || crate::steps::rust15::used_day_file(rel)
-        || rel == "day/work-history.json"
         // The empty lists `careerbrew init` writes.
         || crate::steps::rust15::initial_list_ok(root, rel)
 }
@@ -1804,17 +1797,7 @@ fn dated(rel: &str, prefix: &str) -> bool {
 fn unread_record(rel: &str) -> bool {
     matches!(
         rel,
-        "approvals.json"
-            | "career/gains.jsonl"
-            | "checkup.json"
-            | "day/work-history.json"
-            | "growth/days.jsonl"
-            | "jobs/applications.jsonl"
-            | "jobs/search-hours.jsonl"
-            | "jobs/search.json"
-            | "prep/stories.yaml"
-            | "work/proofs/records.jsonl"
-            | "work/team.yaml"
+        "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
@@ -2502,7 +2485,8 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> O
         }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
-            if folder_as_record(&path) {
+            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            if super::rust15::day_input(rel) && folder_as_record(&path) {
                 return None;
             }
             if !skip_plugins || path != root.join("plugins") {
@@ -2800,6 +2784,8 @@ fn plain(title: &str) -> String {
 
 /// The task fields the planner and the draft read the same way as Python.
 const PLAIN_KEYS: &[&str] = &[
+    "effort_hours",
+    "project",
     "id",
     "title",
     "status",

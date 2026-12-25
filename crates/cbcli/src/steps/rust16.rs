@@ -1624,15 +1624,10 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
                     | "sensitive-terms.txt"
                     | "day/work-history.json"
                     | "day/.work-history.json.lock"
-                    // The web app's sign-in: no plan reads it.
-                    | "day/web-token.json"
-                    | "day/web.lock"
-                    | "work/feed/.lock"
             )
-            || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))
             || super::rust15::initial_list_ok(root, &rel)
             || (plugins && plugin_file(&rel));
-        if !known {
+        if !known && super::rust15::day_input(&rel) {
             return None;
         }
     }
@@ -3757,7 +3752,7 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             return None;
         }
         if kind.is_dir() {
-            if super::rust28c::folder_as_record(&path) {
+            if super::rust15::day_input(&rel) && super::rust28c::folder_as_record(&path) {
                 return None;
             }
             planner_home(root, &path, plan, extra)?;
@@ -3776,7 +3771,7 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel.starts_with("out/reports/")
             || super::rust15::initial_list_ok(root, &rel)
             || (kind.is_file() && extra(&rel));
-        if !known {
+        if !known && super::rust15::day_input(&rel) {
             return None;
         }
     }

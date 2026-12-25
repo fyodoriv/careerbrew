@@ -208,6 +208,20 @@ Web rows come from the fixed route list, so no web route runs in this home.
 Backups lie outside the data folder, so the home holds none. A command that needs Python only there
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
+
+One rule keeps that (#2168): `day_input` in `crates/cbcli/src/steps/rust15.rs`
+names what a day command may read.
+Every walker ignores any other file.
+A command hands over only for an input that it cannot handle, and for a
+symbolic link.
+`a_file_that_no_command_reads_sends_no_command_to_python` in
+`crates/cbcli/tests/python_need.rs` runs every native command with unread files
+in the home.
+Before you add a read of a new file to a day command, add it to `day_input`.
+
+The native task readers also take a `work/tasks.yaml` that a person wrote, such
+as flow style, when the strict edit parser reads the same value
+(`plain_document` in `crates/vault/src/json_yaml.rs`).
 The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to
@@ -11877,7 +11891,7 @@ Every check runs before it claims the day, so a refusal leaves no `end` record.
 
 It still hands over to Python for:
 
-- a loop or session store, or a file the day plan does not read;
+- a loop or session store, or a saved input that the day plan cannot handle;
 - the owner's own edit of the PM draft, or a saved PM edit history it cannot read;
 - settings, rows or calendar data that the day log or the day plan refuses;
 - `--json` on a day that already ended.

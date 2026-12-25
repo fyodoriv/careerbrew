@@ -3337,8 +3337,8 @@ fn plain_date(text: &str) -> bool {
 }
 
 /// `priorities.load()` (copied from `rust09`,
-/// which keeps it private): the tasks when the file is absent, or its text
-/// is exactly what `safe_dump` writes for the value it reads, a mapping
+/// which keeps it private): the tasks when the file is absent, or both
+/// sides read its text alike (`safe_dump` text, or `plain_document`), a mapping
 /// whose `tasks` is a list of mappings, each with an `id` and no old `link`
 /// (which `_migrate` would rewrite).
 /// `old_link` takes a text `link` from an earlier version, for a caller that
@@ -3349,7 +3349,9 @@ fn task_list(store: &Store, path: &Path, old_link: bool) -> Option<Vec<Pairs>> {
         return Some(Vec::new());
     };
     let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
-    if crate::pyyaml::safe_dump(&value)? != raw {
+    if crate::pyyaml::safe_dump(&value)? != raw
+        && !careerbrew_vault::json_yaml::plain_document(&raw, &value)
+    {
         return None;
     }
     let Canon::Map(top) = value else {
