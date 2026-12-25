@@ -40,6 +40,8 @@ pub struct Backend {
     limits: Limits,
     slot: Mutex<Slot>,
     server_header: OnceLock<Option<String>>,
+    /// The server's pinned token; "" when it has none.
+    pub(crate) pinned: String,
 }
 
 #[derive(Default)]
@@ -62,6 +64,7 @@ impl Backend {
             limits,
             slot: Mutex::default(),
             server_header: OnceLock::new(),
+            pinned: String::new(),
         }
     }
 
@@ -158,7 +161,11 @@ impl Backend {
     }
 
     fn spawn(&self) -> Option<Child> {
-        let child = Command::new(&self.python)
+        let mut command = Command::new(&self.python);
+        if !self.pinned.is_empty() {
+            command.env("CAREERBREW_SERVE_TOKEN", &self.pinned);
+        }
+        let child = command
             .args(["-m", "careerbrew", "serve", "--port", "0"])
             // The front owns the sole writer for this child-instance pipe.
             // It never writes. The OS closes it even if the front receives SIGKILL.

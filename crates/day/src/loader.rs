@@ -7,7 +7,7 @@ use crate::meetings;
 use crate::planner::{self as plan, DAY_US};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
-use chrono::{DateTime, FixedOffset, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDateTime, Offset, TimeZone, Utc};
 use chrono_tz::Tz;
 use std::path::Path;
 
@@ -19,6 +19,9 @@ pub fn local_now(pin: Option<&str>, zone: Tz) -> Option<i64> {
         let at = Utc::now().with_timezone(&zone);
         return Some(at.naive_local().and_utc().timestamp_micros());
     };
+    if let Some((clock, offset)) = split_offset(pin) {
+        return zoned(clock, offset, zone);
+    }
     if !plain_pin(pin) {
         return None;
     }
@@ -28,6 +31,42 @@ pub fn local_now(pin: Option<&str>, zone: Tz) -> Option<i64> {
     // A time that a clock change skips is Python's.
     zone.from_local_datetime(&naive).earliest()?;
     Some(naive.and_utc().timestamp_micros())
+}
+
+/// A final `+HH:MM` or `-HH:MM`, in seconds east of UTC.
+fn split_offset(pin: &str) -> Option<(&str, i32)> {
+    let cut = pin.len().checked_sub(6)?;
+    let (clock, tail) = (pin.get(..cut)?, pin.get(cut..)?.as_bytes());
+    let sign = match tail[0] {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let two = |at: usize| {
+        let pair = &tail[at..at + 2];
+        let digits = pair.iter().all(u8::is_ascii_digit);
+        digits.then(|| i32::from(pair[0] - b'0') * 10 + i32::from(pair[1] - b'0'))
+    };
+    let (hours, minutes) = (two(1)?, two(4)?);
+    (tail[3] == b':' && minutes < 60).then(|| (clock, sign * (hours * 3600 + minutes * 60)))
+}
+
+/// A pin with an offset reads as its plain time only when the zone has that
+/// offset for the whole day. Python keeps the pin's offset, so any other
+/// case would give other times (#2111).
+fn zoned(clock: &str, offset: i32, zone: Tz) -> Option<i64> {
+    if !plain_pin(clock) {
+        return None;
+    }
+    let wall = local_now(Some(clock), zone)?;
+    let date = clock.get(..10)?.parse::<chrono::NaiveDate>().ok()?;
+    for (hour, minute) in [(0, 0), (23, 59)] {
+        let edge = zone.from_local_datetime(&date.and_hms_opt(hour, minute, 0)?);
+        if edge.earliest()?.offset().fix().local_minus_utc() != offset {
+            return None;
+        }
+    }
+    Some(wall)
 }
 
 /// `YYYY-MM-DDTHH:MM[:SS]` with no offset: a form both Python's
@@ -56,8 +95,6 @@ fn plain_pin(pin: &str) -> bool {
         }
         rest = &rest[3..];
     }
-    // A pin with an offset keeps that offset, while the work hours use the
-    // local zone: serve only naive pins, which read in the local zone.
     rest.is_empty()
 }
 
@@ -843,7 +880,6 @@ pub fn planner_with_sources(
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
     let zone = careerbrew_tutor::local_zone(root);
 
-    use chrono::{Offset, TimeZone};
     let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
     let secs = zone
         .from_local_datetime(&naive)
@@ -938,9 +974,19 @@ mod tests {
             "2026-13-01T00:00",
             "2026-11-01T00:00Z",
             "noon",
+            // Another zone's offset, a clock-change day and odd offset forms.
+            "1970-01-02T00:00+00:00",
+            "2026-11-01T09:00-05:00",
+            "1970-01-02T00:00-0500",
+            "1970-01-02T00:00-04:60",
+            "1970-01-02T00:00-05:00-05:00",
         ] {
             assert_eq!(local_now(Some(pin), zone), None, "{pin}");
         }
+        assert_eq!(
+            local_now(Some("1970-01-02T00:00-05:00"), zone),
+            Some(DAY_US)
+        );
         assert!(local_now(None, zone).is_some());
     }
 }

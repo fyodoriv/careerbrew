@@ -495,12 +495,15 @@ impl State {
 
     /// Start the Python handler only when a request needs it.
     pub fn handler_on_demand(&self, python: PathBuf) {
-        let _ = self.on_demand.set(Backend::new(
+        let mut backend = Backend::new(
             python,
             self.ctx.root.clone(),
             Arc::clone(&self.backend),
             Limits::default(),
-        ));
+        );
+        // The handler checks each forwarded request, so it needs the token.
+        backend.pinned = self.tokens.pinned.clone();
+        let _ = self.on_demand.set(backend);
     }
 
     /// The handler's port, after starting it when it is not up; 0 when none
@@ -641,6 +644,9 @@ impl State {
     fn store_owner_proof(&self) {
         if !self.tokens.pinned.is_empty() {
             self.web_token_at(token::proof_now(&self.ctx));
+            // The token is not the action's own change, and nothing was
+            // written before it: Python may still run a handed-over action.
+            careerbrew_vault::write_mark::reset();
         }
     }
 
@@ -1348,6 +1354,17 @@ fn post_limit(path: &str) -> i64 {
 }
 
 const HOP: &[&str] = &["host", "connection", "keep-alive", "proxy-connection"];
+
+/// The pinned token, taken out of this process's environment, so that no
+/// program the server starts gets it. Call it before the server starts a
+/// thread or a program.
+pub fn take_pinned_token() -> Option<String> {
+    let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
+        .ok()
+        .filter(|token| !token.is_empty());
+    std::env::remove_var("CAREERBREW_SERVE_TOKEN");
+    pinned
+}
 
 /// Relay one request to the Python handler on `port` and return its raw answer.
 pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>> {
