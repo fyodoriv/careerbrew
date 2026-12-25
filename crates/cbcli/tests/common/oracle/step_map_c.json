@@ -1530,28 +1530,22 @@
             "code": 0,
             "out": "billing: stale after 7d\n  ref    url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n         reference, never stale: careerbrew has no reader for outlook.office.com links (they open a sign-in page) (track it: careerbrew work project reference billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH --off)\n"
           },
-          {
-            "code": 1,
-            "rows": [
-              [
-                "done",
-                "project sources fresh (0 stale)"
-              ]
+          [
+            [
+              "done",
+              "project sources fresh (0 stale)"
             ]
-          },
+          ],
           {
             "code": 0,
             "out": "billing: https://outlook.office.com/mail/inbox/id/AAQkSYNTH is tracked again: it goes stale after the project's limit (read it, then careerbrew work project check billing https://outlook.office.com/mail/inbox/id/AAQkSYNTH)\n"
           },
-          {
-            "code": 1,
-            "rows": [
-              [
-                "blockers",
-                "project sources fresh (1 stale; stalest: billing url https://outlook.office.com/mail/inbox/id/AAQkSYNTH; refreshed 0, proposed 0 new source(s))"
-              ]
+          [
+            [
+              "blockers",
+              "project sources fresh (1 stale; stalest: billing url https://outlook.office.com/mail/inbox/id/AAQkSYNTH; refreshed 0, proposed 0 new source(s))"
             ]
-          },
+          ],
           {
             "code": 0,
             "out": "billing: stale after 7d\n  STALE  url      https://outlook.office.com/mail/inbox/id/AAQkSYNTH  never checked  read by you\n         why stale: reading business data is off here (run checkup in your terminal)\n"
@@ -1577,15 +1571,12 @@
             "code": 0,
             "out": "goal-1                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-10                  sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-11                  sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-12                  sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-2                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-3                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-4                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-5                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-6                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-7                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-8                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\ngoal-9                   sources 4  stale 1  references 3  oldest check never  active  2026-10-01\n"
           },
-          {
-            "code": 1,
-            "rows": [
-              [
-                "blockers",
-                "project sources fresh (12 stale; stalest: goal-1 tracker PROJ-1; refreshed 0, proposed 0 new source(s))"
-              ]
+          [
+            [
+              "blockers",
+              "project sources fresh (12 stale; stalest: goal-1 tracker PROJ-1; refreshed 0, proposed 0 new source(s))"
             ]
-          },
+          ],
           {
             "code": 0,
             "out": "goal-1: stale after 7d\n  STALE  tracker  PROJ-1  never checked  read by careerbrew\n         why stale: reading business data is off here (run checkup in your terminal)\n  ref    tracker  https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=01  never checked  read by you\n         reference, never stale: careerbrew has no reader for docs.google.com links (they open a sign-in page) (track it: careerbrew work project reference goal-1 https://docs.google.com/spreadsheets/d/sheet-goals-1/edit#gid=01 --off)\n  ref    tracker  https://outlook.office.com/mail/inbox/id/AAQkSYNTH1  never checked  read by you\n         reference, never stale: careerbrew has no reader for outlook.office.com links (they open a sign-in page) (track it: careerbrew work project reference goal-1 https://outlook.office.com/mail/inbox/id/AAQkSYNTH1 --off)\n  ref    tracker  https://example.slack.com/archives/C0SYNTH/p16970000000001001  never checked  read by you\n         reference, never stale: careerbrew has no reader for example.slack.com links (they open a sign-in page) (track it: careerbrew work project reference goal-1 https://example.slack.com/archives/C0SYNTH/p16970000000001001 --off)\n"
