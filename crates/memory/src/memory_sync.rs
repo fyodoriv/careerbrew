@@ -641,17 +641,18 @@ pub fn local_naive(
     }
 }
 
+/// Python's `_when`: `datetime.fromisoformat` of the stripped text, a naive
+/// time in the settings zone. A date alone and a time without seconds count.
 fn parse_when(root: &Path, value: &str) -> Option<DateTime<FixedOffset>> {
-    let value = research::normalize_timestamp(value.trim());
+    let (naive, offset) = careerbrew_vault::clock::parse(value.trim()).ok()?;
     let zone = local_zone(root);
-    DateTime::parse_from_rfc3339(&value)
-        .ok()
-        .map(|aware| aware.with_timezone(&zone).fixed_offset())
-        .or_else(|| {
-            chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()
-                .and_then(|naive| local_naive(zone, naive))
-        })
+    match offset {
+        Some(offset) => offset
+            .from_local_datetime(&naive)
+            .single()
+            .map(|aware| aware.with_timezone(&zone).fixed_offset()),
+        None => local_naive(zone, naive),
+    }
 }
 
 pub fn local_time(root: &Path, value: &str) -> Option<String> {
