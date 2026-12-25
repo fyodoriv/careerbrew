@@ -48,8 +48,8 @@ fn plain_files(root: &Path) -> bool {
     days.flatten().all(|entry| {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        let record = name.ends_with(".json")
-            && (name.starts_with("plan-") || name.starts_with("work-"));
+        let record =
+            name.ends_with(".json") && (name.starts_with("plan-") || name.starts_with("work-"));
         !(record && entry.path().is_dir())
     })
 }
@@ -114,9 +114,11 @@ fn evidence(store: &Store<'_>, root: &Path) -> bool {
         return true;
     };
     rows.iter().all(|row| {
-        when_present(row, "at", |at| {
-            matches!(at, Canon::Str(text) if with_offset(text))
-        }) && when_present(row, "title", is_text)
+        when_present(
+            row,
+            "at",
+            |at| matches!(at, Canon::Str(text) if with_offset(text)),
+        ) && when_present(row, "title", is_text)
             && when_present(row, "tags", |tags| each(tags, is_text))
     })
 }
