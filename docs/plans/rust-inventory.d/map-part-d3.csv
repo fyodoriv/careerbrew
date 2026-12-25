@@ -1,0 +1,2 @@
+crates/cbcli/tests/port_pm_lessons.rs,keep-native,rust-00,ported PM update lesson cases on the Rust crates and the native binary (#2088)
+crates/cbcli/tests/port_api_cache.rs,keep-native,rust-00,ported web answer cache cases on the web front and the native binary (#2088)
