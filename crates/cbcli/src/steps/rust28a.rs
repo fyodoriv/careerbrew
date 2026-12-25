@@ -100,14 +100,17 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         None
     };
+    // Before anything else: a start would fail at the token write instead.
+    if let Some(said) = missing_key(&Context::from_env().ok()?) {
+        return Some(said);
+    }
     if let Some(report) = args.text("report").filter(|r| !notify && !r.is_empty()) {
         return open_report(ctx, report);
     }
     if let Some(id) = id {
         if super::rust14::readable(ctx, id).is_none() {
             if super::rust14::unknown_notification(ctx, id) != Some(true) {
-                let vault = Context::from_env().ok()?;
-                return missing_key(&vault).or_else(|| refused(NOTIFICATIONS));
+                return refused(NOTIFICATIONS);
             }
             // Python marks it read first, which names the unknown id.
             let terms = match open_terms(ctx) {
@@ -218,9 +221,6 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
-    }
-    if let Some(said) = missing_key(&vault) {
-        return Some(said);
     }
     if token_broken(&vault, &ctx.root) {
         return refused(BROKEN_TOKEN);

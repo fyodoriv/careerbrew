@@ -563,13 +563,19 @@ fn open_with_sealed_data_and_no_key_names_the_key() {
     let h = prepare_setup(&Setup {
         id: "refuse-no-key",
         cli: &[],
-        files: &[ZONE, ("day/web.json", "{}")],
+        files: &[ZONE, ("settings.yaml", "serve_port: 1024\n")],
     });
+    // One sealed file that no key opens.
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("day/web.json"), careerbrew_vault::MAGIC).unwrap();
+    let browser = fake_browser(&h.home);
     let mut cmd = Command::new(BIN);
     cmd.arg("open");
     base(&mut cmd, &h);
     let out = cmd
         .env("CAREERBREW_KEY_FILE", h.home.join("no-such-key"))
+        .env("CAREERBREW_ENCRYPT", "on")
+        .env("BROWSER", &browser.0)
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
@@ -577,6 +583,7 @@ fn open_with_sealed_data_and_no_key_names_the_key() {
     assert!(said.starts_with("error: the key at "), "{said}");
     assert!(!h.home.join("no-such-key").exists());
     assert!(!h.data.join("day/web-token.json").exists());
+    assert!(!h.data.join("day/web.lock").exists());
 }
 
 /// A broken setup: one sentence, exit 2, nothing more.
