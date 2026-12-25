@@ -6188,7 +6188,9 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. The server also writes its stored web
   token to the child's stdin, and the child then gives the owner's view, as
-  `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
+  `OWNER_UI` does (issue #1838); an expired token grants nothing. A server
+  with a pinned token stores a current one in `day/web-token.json` before an
+  owner action, and requests still need the pinned token (issue #2069). The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. After its checks, only a run
   the CLI refuses with exit 64 still goes to Python. The child gets the argv
