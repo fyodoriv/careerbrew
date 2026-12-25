@@ -179,6 +179,24 @@ fn two_marks_do_not_refuse_the_corporate_switch() {
     hands_over(&goals, &[&["machine", "set", "corporate"]]);
 }
 
+/// These commands stop on a damaged goals file with a line that names it. A
+/// file with two marks is not damaged: PyYAML may read it.
+#[test]
+fn two_marks_on_the_goals_hand_over_the_day_commands() {
+    let goals = marked!("marked-day-goals", "goals.yaml", "queue: []\n");
+    hands_over(
+        &goals,
+        &[
+            &["day", "start"],
+            &["day", "run"],
+            &["day", "next"],
+            &["day", "plan"],
+            &["day", "log"],
+            &["day", "end"],
+        ],
+    );
+}
+
 #[test]
 fn two_marks_do_not_refuse_a_new_story() {
     let stories = marked!("marked-stories", "prep/stories.yaml", "stories: []\n");
