@@ -53,7 +53,7 @@ fn a_start_in_a_used_home_is_like_python() {
             "rust29f-used-question",
             &[PLAIN, USED_TASKS, USED_QUESTION][..],
         ),
-        ("rust29f-used-goals", &[PLAIN, USED_GOALS][..]),
+        ("rust29f-used-goals", &[PLAIN, USED_TASKS, USED_GOALS][..]),
     ] {
         let h = used(id, &[&["init"]], files);
         same(&h, ARGS, false, id);
@@ -78,4 +78,16 @@ fn a_start_in_a_used_home_with_no_refresh_is_like_python() {
     );
     let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
     oracle::assert_same(&h, args, true, "used no refresh");
+}
+
+/// The native day log refuses goals with no task list, so nothing is written.
+#[test]
+fn a_start_with_goals_and_no_task_list_goes_to_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-goals-only",
+        &[&["init"]],
+        &[PLAIN, USED_GOALS],
+    );
+    assert_refused_unwritten(&h, ARGS, "goals and no task list");
 }
