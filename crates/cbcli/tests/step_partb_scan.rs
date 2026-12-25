@@ -4,8 +4,6 @@ mod common;
 mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
-#[path = "common/terminal.rs"]
-mod terminal;
 
 use common::*;
 use oracle::assert_same;
@@ -130,12 +128,49 @@ fn drafts_are_checked_as_python_checks_them() {
     }
 }
 
+/// Hand-written: a recording cannot tell the terminal from the captured
+/// output. The console script of the recorder also prints the two out of order.
 #[test]
-fn show_prints_the_match_to_a_terminal_only() {
+fn show_prints_the_match_to_the_terminal_only() {
+    use std::io::Read;
+    use std::os::unix::process::CommandExt;
+
     strict(NOW);
     let home = owner();
     let file = draft(&home, "shown.md", &format!("x\ny\nthe {EMPLOYER} repo\n"));
-    let args = ["privacy", "scan", "--file", file.as_str(), "--show"];
-    assert_same(&home, &args, true, "--show without a terminal");
-    terminal::assert_same_tty(&home, &args, "--show on a terminal");
+    let (mut screen, terminal) = terminal_pair();
+    let mut command = std::process::Command::new(common::BIN);
+    base(&mut command, &home);
+    command
+        .args(["privacy", "scan", "--file", &file, "--show"])
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    // SAFETY: only async-signal-safe calls, to make the synthetic terminal on
+    // stdin the controlling one, so that `/dev/tty` opens it.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().unwrap();
+    drop(command);
+    drop(terminal);
+    let mut shown = String::new();
+    if let Err(error) = screen.read_to_string(&mut shown) {
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+    let mut piped = String::new();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut piped)
+        .unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(1), "{piped}");
+    assert_eq!(shown.trim_end(), format!("      line 3: {EMPLOYER}"));
+    assert!(!piped.contains(EMPLOYER), "{piped}");
 }
