@@ -3381,7 +3381,7 @@ fn inbox_lines(
 /// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads
 /// it. None for a bracketed (IPv6) host, whose checks this does not repeat.
 fn is_web(url: &str) -> Option<bool> {
-    let Some((scheme, rest)) = url.split_once(':') else {
+    let Some((scheme, rest)) = url.trim().split_once(':') else {
         return Some(false);
     };
     let known = ["http", "https"]

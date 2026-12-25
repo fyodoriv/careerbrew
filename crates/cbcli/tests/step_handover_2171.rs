@@ -8,7 +8,7 @@ mod common;
 mod oracle;
 use oracle::{assert_same, prepare_setup};
 
-use common::{strict, synthetic_index, with_env, Home, Setup};
+use common::{fake_tools, strict, synthetic_index, with_env, Home, Setup};
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -103,6 +103,16 @@ const CLONE: [(&str, &str); 4] = [
 fn corporate(id: &'static str, repo: &str, files: &'static [(&'static str, &'static str)]) -> Home {
     let mut h = home(id, &[], files);
     oracle::checkup_fixture(&mut h);
+    // Readiness adds a row for a native program older than the source, and
+    // only Python can see one here (a test build never adds it). Answer that
+    // one check, so both sides read a current program.
+    fake_tools(
+        &mut h,
+        &[(
+            "bash",
+            "case \"$*\" in *build-native.sh\\ --check) exit 0 ;; esac\nexec /bin/bash \"$@\"",
+        )],
+    );
     let repo = h.data.join(repo).to_str().unwrap().to_owned();
     with_env(&mut h, "CAREERBREW_REPO_DIR", &repo);
     h
