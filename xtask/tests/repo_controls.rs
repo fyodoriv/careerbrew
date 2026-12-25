@@ -1165,3 +1165,18 @@ fn session_host_guide_stays_small() {
         ],
     );
 }
+
+/// `/work` reads the source refresh and the day plan once. Each page that names them again says so.
+#[test]
+fn work_day_pages_read_the_plan_once() {
+    for (page, rule) in [
+        ("commands/work.md", "Run each once when `/work` starts"),
+        ("skills/careerbrew-work-day/SKILL.md", "do not run it again"),
+        (
+            "skills/careerbrew-work-day/tracks.md",
+            "do not run it again",
+        ),
+    ] {
+        contains_all(&text(page), &[rule]);
+    }
+}
