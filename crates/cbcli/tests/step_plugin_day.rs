@@ -149,6 +149,7 @@ fn written_home(files: &[(&str, &str)]) -> Home {
         files: &[(".plaintext", "")],
     });
     common::with_env(&mut h, "TZ", ZONE);
+    common::native_checkout(&mut h);
     for (name, body) in files {
         let path = h._dir.path().join("snap/data").join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
