@@ -117,11 +117,16 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         }
     }
     // Both folders take a write with this key.
+    // The name holds the process id, so two runs at once do not collide.
+    let name = format!(".write-probe-{}.json", std::process::id());
     for folder in ["jobs", "cache"] {
-        let probe = ctx.root.join(folder).join(".write-probe.json");
+        let probe = ctx.root.join(folder).join(&name);
         std::fs::create_dir_all(probe.parent()?).ok()?;
         vault.store().write_text(&probe, "{}").ok()?;
-        std::fs::remove_file(&probe).ok()?;
+        match std::fs::remove_file(&probe) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return None,
+            _ => {}
+        }
     }
     // From here on every outcome is answered natively.
     let mut called = false;

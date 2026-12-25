@@ -3,7 +3,7 @@
 mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -16,6 +16,27 @@ const TOKEN: &str = "synthetic-levels-token";
 /// One request the server saw: its head and its JSON body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
+/// Reads one whole request, head and body: a close with unread bytes can
+/// reset the connection before the client has the reply.
+fn read_request(stream: &TcpStream) -> (String, Vec<u8>) {
+    let mut reader = BufReader::new(stream);
+    let (mut head, mut length) = (String::new(), 0);
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        if line.trim().is_empty() {
+            break;
+        }
+        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap();
+        }
+        head.push_str(&line);
+    }
+    let mut sent = vec![0; length];
+    reader.read_exact(&mut sent).unwrap();
+    (head, sent)
+}
+
 /// Answers each request with `status` and `body`. The reply is chunked and
 /// closes without the last chunk, as levels.fyi does.
 fn server(status: u16, body: String) -> (String, Seen) {
@@ -26,21 +47,7 @@ fn server(status: u16, body: String) -> (String, Seen) {
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let (mut head, mut length) = (String::new(), 0);
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                if line.trim().is_empty() {
-                    break;
-                }
-                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
-                    length = value.trim().parse().unwrap();
-                }
-                head.push_str(&line);
-            }
-            let mut sent = vec![0; length];
-            reader.read_exact(&mut sent).unwrap();
+            let (head, sent) = read_request(&stream);
             log.lock()
                 .unwrap()
                 .push((head, serde_json::from_slice(&sent).unwrap()));
@@ -350,8 +357,7 @@ fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
-            let mut head = [0; 4096];
-            let _ = stream.read(&mut head);
+            read_request(&stream);
             write!(
                 stream,
                 "HTTP/1.1 302 Found\r\nLocation: {other}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
