@@ -53,13 +53,10 @@ fn twenty_refused_commands_print_their_sentence() {
         assert!(!sentences.is_empty(), "{name}: no sentence");
         for line in sentences.lines() {
             let text = line.strip_prefix("refused: ").expect("a sentence line");
-            let text = text
-                .strip_prefix("- ")
-                .or_else(|| text.strip_prefix("known cause: "))
-                .unwrap_or(text);
+            let text = text.strip_prefix("- ").unwrap_or(text);
             assert!(
                 text == "this input is not supported."
-                    || text == "known causes:"
+                    || text == "possible causes; it may be none of these:"
                     || ledger.contains(text)
                     || ledger.contains(&text.replace('"', "\"\"")),
                 "{name}: {text}"

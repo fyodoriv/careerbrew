@@ -23,6 +23,7 @@ fn rows() -> &'static [Row] {
 /// of their sentence. The caller of a refusal knows only the reason.
 pub const GENERAL: &[(&str, &str)] = &[
     ("home", "data folder is unavailable"),
+    ("home", "doubled or trailing slash"),
     ("registry", "command list is incomplete"),
     ("policy", "plugin policy cannot be read"),
     ("policy", "machine file holds an unknown role"),
@@ -30,6 +31,15 @@ pub const GENERAL: &[(&str, &str)] = &[
     ("terminal", "current terminal encoding"),
     ("argv", "argument is not valid UTF-8"),
 ];
+
+/// The `GET` and `POST` patterns of the rows.
+pub fn api_patterns() -> Vec<&'static str> {
+    rows()
+        .iter()
+        .flat_map(|(commands, _)| commands.split(';'))
+        .filter(|pattern| pattern.starts_with("GET ") || pattern.starts_with("POST "))
+        .collect()
+}
 
 /// True when `pattern`, one command of a row, names `name`. A final `*`
 /// matches any rest, and `OTHER` any method but GET and POST.
@@ -70,20 +80,19 @@ pub fn sentences(name: &str, reason: &str) -> Vec<&'static str> {
 }
 
 /// The standard-error lines before the machine-read line. Empty when the
-/// ledger has no sentence. The causes are the known ones: a command can also
-/// refuse an input that no row names yet.
+/// ledger has no sentence. The causes are only possible ones: a command can
+/// also refuse an input that no row names.
 pub fn lines(name: &str, reason: &str) -> String {
     let sentences = sentences(name, reason);
-    let causes = match sentences.as_slice() {
-        [] => return String::new(),
-        [one] => format!("refused: known cause: {one}\n"),
-        several => several
-            .iter()
-            .fold("refused: known causes:\n".to_owned(), |text, sentence| {
-                text + "refused: - " + sentence + "\n"
-            }),
-    };
-    format!("refused: this input is not supported.\n{causes}")
+    if sentences.is_empty() {
+        return String::new();
+    }
+    sentences.iter().fold(
+        "refused: this input is not supported.\n\
+         refused: possible causes; it may be none of these:\n"
+            .to_owned(),
+        |text, sentence| text + "refused: - " + sentence + "\n",
+    )
 }
 
 #[cfg(test)]

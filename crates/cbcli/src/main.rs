@@ -11,10 +11,14 @@ fn main() {
     {
         Ok(args) => args,
         Err(_) => {
-            eprintln!(
-                "{}native: unsupported argv",
-                careerbrew_web::refusal::lines("argv", "argv")
-            );
+            // A hand-over route shares this process's streams, and Python
+            // then runs the command, so say nothing.
+            if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
+                eprintln!(
+                    "{}native: unsupported argv",
+                    careerbrew_web::refusal::lines("argv", "argv")
+                );
+            }
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
