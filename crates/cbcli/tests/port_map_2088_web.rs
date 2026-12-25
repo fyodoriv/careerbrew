@@ -59,6 +59,34 @@ fn json(response: &Response) -> Value {
     serde_json::from_slice(&response.body).unwrap()
 }
 
+// The Day Log route launches the native CLI beside the web executable.
+fn ran_beside_native_cli(case: &str) -> bool {
+    const CHILD: &str = "CAREERBREW_TEST_WEB_2088_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return false;
+    }
+    let bin = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let front = bin.path().join("front");
+    std::fs::hard_link(std::env::current_exe().unwrap(), &front).unwrap();
+    std::fs::hard_link(
+        env!("CARGO_BIN_EXE_careerbrew-native"),
+        bin.path().join("careerbrew-native"),
+    )
+    .unwrap();
+    let out = std::process::Command::new(front)
+        .args(["--exact", case, "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{err}"
+    );
+    true
+}
+
 #[test]
 fn the_tab_key_belongs_to_one_authenticated_server_and_can_be_disabled() {
     let (_env, _home, ctx) = home();
@@ -284,6 +312,9 @@ fn dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry() {
 
 #[test]
 fn a_standalone_inbox_agrees_with_the_day_log() {
+    if ran_beside_native_cli("a_standalone_inbox_agrees_with_the_day_log") {
+        return;
+    }
     let (_env, _home, ctx) = home();
     std::fs::create_dir(ctx.root.join("work")).unwrap();
     std::fs::write(
@@ -354,6 +385,10 @@ fn the_warmer_skips_builds_when_the_cache_is_off() {
 
 #[test]
 fn the_warmer_builds_the_initial_views_and_refreshes_after_a_new_result() {
+    if ran_beside_native_cli("the_warmer_builds_the_initial_views_and_refreshes_after_a_new_result")
+    {
+        return;
+    }
     let (_env, _home, ctx) = home();
     std::env::set_var("CAREERBREW_EVENTS", "on");
     let state = Arc::new(server(&ctx));
