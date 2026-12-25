@@ -600,6 +600,11 @@ fn parallel_replaces_of_one_target_never_interleave() {
     let started = std::time::Instant::now();
     let busy = write("C1/held.1", "second", wait).unwrap_err();
     assert_eq!(busy.class, "DraftBusy");
+    assert!(
+        busy.message.contains("uses: slack-draft:C1/held.1"),
+        "{}",
+        busy.message
+    );
     assert!(started.elapsed() >= wait);
     assert_eq!(
         write("C1/free.1", "other", Duration::ZERO).unwrap()["same"],
