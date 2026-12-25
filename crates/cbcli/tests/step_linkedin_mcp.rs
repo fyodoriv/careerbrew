@@ -29,7 +29,7 @@ while IFS= read -r line; do
     *'"id"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
   esac
 done
-[ "$FAKE_MODE" = ignore-term ] && while :; do sleep 1; done
+if [ "$FAKE_MODE" = ignore-term ]; then while :; do sleep 1; done; fi
 "#;
 
 struct Home {
