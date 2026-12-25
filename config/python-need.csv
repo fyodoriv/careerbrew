@@ -1143,7 +1143,7 @@ day.results,used,native,handled
 day.run,used,native,handled
 day.send,used,native,handled
 day.sessions-page,used,native,handled
-day.start,used,python,exit-64
+day.start,used,native,handled
 day.suggest,used,native,handled
 day.suggestions,used,native,handled
 day.update,used,native,handled

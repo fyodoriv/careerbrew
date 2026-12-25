@@ -206,6 +206,11 @@ synthetic value for test variables. The bare routes use the parity harness.
 The census runs in the America/New_York time zone on every machine. Most
 users are not in UTC, so a command that runs in Rust only in UTC counts as
 Python (#1278).
+`day start` and `day run --json` serve the used home (#1995).
+They read the records of other features, count the running session crons
+and name an active job search, as Python does. A search start in another
+date form than `YYYY-MM-DD` still sends `day run --json` to Python.
+
 **The used home (#1995).** A fresh home hides hand-overs: a step that
 refuses a home because of one more file looks native there. The fourth home,
 `used`, holds made-up data of every kind the app writes in daily use
