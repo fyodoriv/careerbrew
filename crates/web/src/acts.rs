@@ -488,7 +488,10 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
         .flatten()
         .ok_or_else(unavailable)?;
     let value = careerbrew_vault::json_yaml::yaml_read(&raw).map_err(|_| unavailable())?;
-    if !edit && pyyaml::safe_dump(&value).as_deref() != Some(raw.as_str()) {
+    if !edit
+        && pyyaml::safe_dump(&value).as_deref() != Some(raw.as_str())
+        && !careerbrew_vault::json_yaml::plain_document(&raw, &value)
+    {
         return Err(unavailable());
     }
     let Canon::Map(top) = value else {
