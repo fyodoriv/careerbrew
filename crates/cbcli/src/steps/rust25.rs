@@ -4086,6 +4086,7 @@ fn prepare_pivots(
         marks,
         ladder,
         strategy,
+        stop: None,
     })
 }
 
