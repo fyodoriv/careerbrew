@@ -509,8 +509,9 @@ pub(super) fn coverage_after_collect(
 }
 
 /// The error Python's `promo.assess` raises on these rows, in its order: for
-/// each competency every match first (`title.lower()` when no tag matches),
-/// then each match's time (`at - when`).
+/// each competency every match first, then each match's time (`at - when`).
+/// Titles are text: stored rows are checked before the collect, and the
+/// collect stores no other.
 fn python_raises(items: &[Value], lad: &Value) -> Option<&'static str> {
     let texts = |value: Option<&Value>| -> Vec<String> {
         let list = value.and_then(Value::as_array).into_iter().flatten();
@@ -522,13 +523,9 @@ fn python_raises(items: &[Value], lad: &Value) -> Option<&'static str> {
         let mut matched = Vec::new();
         for item in items {
             let tags = texts(item.get("tags"));
-            if !(tags.contains(&dim) || tags.iter().any(|t| wanted.contains(t))) {
-                if item.get("title").is_some_and(|title| !title.is_string()) {
-                    return Some("AttributeError");
-                }
-                if !promo::matches(item, comp) {
-                    continue;
-                }
+            let tagged = tags.contains(&dim) || tags.iter().any(|t| wanted.contains(t));
+            if !tagged && !promo::matches(item, comp) {
+                continue;
             }
             matched.push(item);
         }

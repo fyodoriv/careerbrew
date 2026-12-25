@@ -316,7 +316,9 @@ fn collect_command(src: &CommandSource, changed: &mut bool) -> Result<Vec<Canon>
         };
         let title = match get(&row, "title") {
             Some(Canon::Str(title)) => title.as_str(),
-            _ => "",
+            None => "",
+            // Python's `tags_for` raises on it: no such row may be stored.
+            Some(_) => return Err("plugin command row title must be text".into()),
         };
         let mut tags: std::collections::BTreeSet<String> = tags_for(title).into_iter().collect();
         if let Some(Canon::List(values)) = get(&row, "tags") {

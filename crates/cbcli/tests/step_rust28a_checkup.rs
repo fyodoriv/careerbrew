@@ -343,9 +343,10 @@ fn checkup_reads_day_rows_as_python_does() {
     assert_same(&h, &["checkup"], true, "checkup day");
 }
 
-/// #2162: a number title from a plugin command reads as in Python.
+/// #2162: a title that is no text is never stored. Python stops the whole
+/// collect on it; the port counts a source error.
 #[test]
-fn checkup_reads_title_rows_as_python_does() {
+fn checkup_never_stores_a_title_that_is_no_text() {
     strict(NOW);
     let h = home(
         "rust28a-checkup-title",
@@ -362,7 +363,16 @@ fn checkup_reads_title_rows_as_python_does() {
             ),
         ],
     );
-    assert_same(&h, &["checkup"], true, "checkup title");
+    let seen = observe(&h, &["checkup"], &Side::Native);
+    assert_ne!(seen.code, Some(64), "{seen:?}");
+    assert!(
+        seen.events
+            .iter()
+            .any(|row| row.contains("work.collect.error")),
+        "{seen:?}"
+    );
+    let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap_or_default();
+    assert!(!stored.contains("synth:a"), "{stored}");
 }
 
 /// #2162: a naive row no competency reads from a plugin command reads as in Python.
