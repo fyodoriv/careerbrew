@@ -6051,6 +6051,8 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   that Python's `argv_for` builds, `--flag=value` and `--` included, and
   reads it with the native copy of argparse, so a value that starts with
   `-`, a float, or a number with space, `_` or other digits stays native.
+  From the web, `ops run` refuses the scripts that serve a page and stops any
+  other script after 900 s with its process group, as Python does.
   `checkup`, `ops.run`, `ops.install` and `day start --update-only` or
   `--force` run in the child too: `day start` takes the same `.update.lock`
   as the Python launcher. A list or object value, a null byte, and a missing
