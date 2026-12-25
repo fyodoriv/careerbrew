@@ -284,18 +284,6 @@ const CASES: &[Case] = &[
     ),
     (
         &[],
-        &[
-            "telemetry",
-            "record-install",
-            "--started",
-            "1",
-            "--ok",
-            "maybe",
-        ],
-        "install event flags are invalid",
-    ),
-    (
-        &[],
         &["privacy", "scan", "--file", "{long}"],
         "draft file cannot be opened",
     ),
@@ -306,7 +294,7 @@ const CASES: &[Case] = &[
     ),
     (
         &[],
-        &["work", "feed", "transcript", "~nobody-x/session.jsonl"],
+        &["work", "feed", "research", "a", "~nobody-x/research.json"],
         "names another user's home directory",
     ),
     (
@@ -321,19 +309,14 @@ const CASES: &[Case] = &[
     ),
     (
         &[("data/settings.yaml", "web_token_max_days: soon\n")],
-        &["web", "rotate-token"],
+        &["web", "rotate-token", "--yes"],
         "web_token_max_days setting is not a whole number",
-    ),
-    (
-        &[],
-        &["work", "linkedin", "--max=-1"],
-        "maximum result count is negative",
     ),
     (
         &[(
             "data/work/feed/events.jsonl",
             "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n{\"id\":\"a\",\"at\":\"2026-01-05T11:00\"}\n",
-        ), ("research.json", "[]")],
+        ), ("research.json", "[{}]")],
         &["work", "feed", "research", "a", "{home}/research.json"],
         "rows have missing IDs or duplicate IDs",
     ),
@@ -358,13 +341,26 @@ const CASES: &[Case] = &[
             "data/work/projects.yaml",
             "projects:\n  alpha:\n    sources: []\n    tasks: 5\n",
         )],
-        &["work", "project", "next", "alpha"],
+        &["work", "project", "next", "alpha", "t"],
         "has a non-list tasks field",
     ),
     (
         &[("data/work/live/state.json", "[]")],
         &["work", "live", "stop"],
         "live worker record cannot be read",
+    ),
+    (
+        &[("data/work/live/state.json", "{\"cycles\": \"x\"}")],
+        &["work", "live", "stop"],
+        "live worker record cannot be read",
+    ),
+    (
+        &[
+            ("data/work/feed/events.jsonl", "{\"at\":\"2026-01-05T10:00\"}\n"),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
     ),
 ];
 

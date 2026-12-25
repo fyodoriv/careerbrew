@@ -1719,7 +1719,11 @@ fn prepare_research(
     let mut keyed = Vec::new();
     let mut ids = std::collections::BTreeSet::new();
     for row in rows {
-        let key = (cstr(&row, "at")?.to_owned(), cstr(&row, "id")?.to_owned());
+        let at = cstr(&row, "at")?.to_owned();
+        let Some(id) = cstr(&row, "id") else {
+            return blame("rows have missing IDs or duplicate IDs");
+        };
+        let key = (at, id.to_owned());
         if !ids.insert(key.1.clone()) {
             return blame("rows have missing IDs or duplicate IDs");
         }

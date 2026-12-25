@@ -316,7 +316,7 @@ fn live_stop(ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     // The count is printed as Python prints it: an int only.
     if get(&state, "cycles").is_some() && int(get(&state, "cycles")).is_none() {
-        return None;
+        return blame("live worker record cannot be read");
     }
     let result = careerbrew_live::live::stop(root).ok()?;
     let canon = careerbrew_setup::value::to_canon(&result);
