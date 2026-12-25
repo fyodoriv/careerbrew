@@ -44,12 +44,18 @@ fn ran_beside_the_binary() -> bool {
     let front = dir.path().join("front");
     std::fs::hard_link(std::env::current_exe().unwrap(), &front).unwrap();
     std::fs::hard_link(BIN, dir.path().join("careerbrew-native")).unwrap();
-    let status = std::process::Command::new(front)
+    let out = std::process::Command::new(front)
         .args(["--exact", CASE, "--nocapture"])
         .env("CAREERBREW_TEST_BESIDE", "1")
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success(), "{status}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    // A name that matches no test would pass with nothing run.
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{err}"
+    );
     true
 }
 

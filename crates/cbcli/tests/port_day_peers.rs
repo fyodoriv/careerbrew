@@ -322,6 +322,7 @@ fn one_peer_trial_at_a_time_ends_by_its_number() {
         (Some(3), "L-indie-1", "REVERT", "- [L-indie-1] declined: Give every step a verify command (metric step_fail_rate: 0.4 -> 0.6, REVERT)"),
         (Some(2), "", "NEUTRAL", ""),
         (None, "L-indie-1", "NO-DATA", ""),
+        (Some(3), "", "REVERT", ""),
     ] {
         let home = Home::new(&[("day/work-history.json", &history(&[(10, 4)]))]);
         let (code, said) = peer(&home, STARTED_AT, &start(change, lesson));
@@ -710,6 +711,8 @@ fn closed_work_trials_are_carried_once_to_a_personal_machine() {
         trial("Verify each step before closing", CLOSED_AT),
         trial("Check each result before sharing", CLOSED_AT),
         trial("Still on trial right now", ""),
+        // A reverted change that tried no peer lesson is not carried.
+        trial("Skip the review of each step", CLOSED_AT).replace("KEEP", "REVERT"),
     ]
     .concat();
     let corporate = ("machine.yaml", "role: corporate\n");
@@ -753,4 +756,81 @@ fn closed_work_trials_are_carried_once_to_a_personal_machine() {
     assert!(code == 0 && said.contains("imported 1 "), "{said}");
     let got = status(&home, CLOSED_AT, "work");
     assert_eq!(got["declined"], 1, "{got}");
+}
+
+#[test]
+fn a_trial_with_no_baseline_is_never_a_keep() {
+    let home = Home::new(&[]);
+    let change = "Give every step a verify command";
+    let (code, said) = peer(&home, STARTED_AT, &start(change, ""));
+    assert_eq!(code, 0, "{said}");
+    home.write("day/work-history.json", &history(&[(20, 2)]));
+    let close = ["experiment", "--side", "work", "--close", "--json"];
+    let (code, said) = peer(&home, CLOSED_AT, &close);
+    assert_eq!(code, 0, "{said}");
+    let got: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(got["baseline"], Value::Null, "{said}");
+    assert!(got["value"].is_number(), "{said}");
+    assert_eq!(got["verdict"], "NO-DATA", "{said}");
+}
+
+/// The private term is only in the second lesson, so a scan of the first line
+/// alone would let the batch through.
+#[test]
+fn one_private_term_refuses_the_whole_carried_batch() {
+    let changes = [
+        "Verify each check before closing",
+        "Verify SyntheticCanary before closing",
+    ];
+    let line = "(metric step_fail_rate: 0.2 -> 0.1, KEEP)";
+    let rows: String = changes
+        .iter()
+        .map(|change| {
+            let row = json!({"id": change, "side": "work", "change": change,
+                "started": STARTED_AT, "closed": CLOSED_AT, "lesson": "",
+                "metric": "step_fail_rate", "value": 0.1, "baseline": 0.2, "verdict": "KEEP"});
+            format!("{row}\n")
+        })
+        .collect();
+    let home = Home::new(&[
+        ("peer/experiments.jsonl", &rows),
+        ("machine.yaml", "role: personal\n"),
+        ("sensitive-terms.txt", "SyntheticCanary\n"),
+    ]);
+    let root = checkout(&home);
+    let file = home.base.join("carry.txt");
+    let lines = format!(
+        "- [L-work-1] {} {line}\n- [L-work-2] {} {line}\n",
+        changes[0], changes[1]
+    );
+    std::fs::write(&file, lines).unwrap();
+    let before = std::fs::read(root.join(LESSONS)).unwrap();
+    for args in [
+        &["export"][..],
+        &["import", "--file", file.to_str().unwrap()],
+    ] {
+        let (code, said) = kept(&home, CLOSED_AT, args);
+        assert_eq!(code, 2, "{said}");
+        assert!(!said.contains("SyntheticCanary"), "{said}");
+        assert!(!said.contains("Verify each check"), "{said}");
+    }
+    assert_eq!(std::fs::read(root.join(LESSONS)).unwrap(), before);
+}
+
+/// The paths each side names in `peer status` are real files of this checkout.
+#[test]
+fn each_side_names_a_skill_and_sources_that_exist() {
+    let home = Home::new(&[]);
+    checkout(&home);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for side in ["indie", "work"] {
+        let next = status(&home, STARTED_AT, side)["next"].to_string();
+        let (_, rest) = next.split_once(" -- ").expect("the peer's sources");
+        let (sources, rest) = rest.split_once("), then move the marker line in ").unwrap();
+        let (skill, _) = rest.split_once("/LESSONS.md").unwrap();
+        assert!(repo.join(skill).join("SKILL.md").is_file(), "{skill}");
+        for source in sources.split(' ') {
+            assert!(repo.join(source).exists(), "{source}");
+        }
+    }
 }

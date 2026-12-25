@@ -8,7 +8,14 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::acts;
 use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{collections::BTreeSet, env, fs, path::PathBuf, process::Command};
+
+/// Both tests set process variables, so they take turns under `cargo test`.
+fn env_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 const BILLING: &str = "billing: export (1 PR); next: retries.";
 const LEDGER: &str = "ledger: close the books (1 ticket).";
@@ -78,6 +85,7 @@ fn careerbrew(args: &[&str]) -> String {
 
 #[test]
 fn the_owners_edits_become_lessons_for_the_next_draft() {
+    let _env = env_lock();
     let dir = tempfile::tempdir().unwrap();
     env::set_var("HOME", dir.path().canonicalize().unwrap());
     env::set_var("CAREERBREW_KEY_FILE", dir.path().join("backup.key"));
@@ -150,6 +158,7 @@ fn the_owners_edits_become_lessons_for_the_next_draft() {
 
 #[test]
 fn the_report_the_web_save_and_signals_use_the_lessons() {
+    let _env = env_lock();
     let dir = tempfile::tempdir().unwrap();
     env::set_var("HOME", dir.path().canonicalize().unwrap());
     env::set_var("CAREERBREW_KEY_FILE", dir.path().join("backup.key"));
@@ -187,6 +196,16 @@ fn the_report_the_web_save_and_signals_use_the_lessons() {
         acts::post(&ctx, "/api/pm/draft", &body).unwrap().unwrap();
         careerbrew_feed::read_jsonl(&data, pm_learn::HISTORY).unwrap()
     };
+    // A save never rebuilds the day: it still works on results that stop a build.
+    let rebuild = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .arg("__web-daylog")
+            .output();
+        out.unwrap().status.success()
+    };
+    assert!(rebuild(), "the day log builds before the damage");
+    fs::write(data.join("day/2026-10-21.jsonl"), "{[not: valid\n").unwrap();
+    assert!(!rebuild(), "a rebuild must fail on the damaged results");
     let rows = save("My own words.");
     let row = rows.iter().find(|r| r["day"] == "2026-10-21").unwrap();
     assert_eq!(row["body"], "My own words.");
