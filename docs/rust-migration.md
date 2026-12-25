@@ -140,6 +140,13 @@ both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
+### `data set` on the profile: two differences (#2088)
+
+Both are safe: the profile stays as it was (`crates/cbcli/tests/step_partb_412.rs`).
+
+- A profile shape that the native writer does not support (broken YAML, a repeated key, an anchor, a block value): Python exits 1, and the native binary declines with exit 64.
+- A symlinked profile: both refuse it. Python leaves the lock file `.profile-set.lock` behind, and Rust does not.
+
 ## Unread arguments (#1846)
 
 A native handler must read every argument that the user typed.
@@ -223,6 +230,12 @@ not (`NaN`, `Infinity`, `1e400`, a lone surrogate), a `type` that is a list or a
 map, a number past `9.2e18`, a line break only Python splits on, and, on a
 line, a tool call part that is not a map.
 An event field of another wrong type is not checked.
+
+The work-day plan commands (`day check`, `update`, `render`, `history` and
+`question`) share one list of files that `plan.build` never opens
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
+file there, not to each command.
+
 `work focus`, `day pm-grade` and `day send` accept the records whose content
 does not change their answer (`unread_record` in
 `crates/cbcli/src/steps/rust28c.rs`).
@@ -4189,6 +4202,29 @@ no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).
 
 `day watch once` still runs only the quiet cycle.
+
+Broken saved files (#2083): the turn, and `day watch once`, also hand over
+before the first write for these shapes, which Python stops on or reads in
+another way:
+
+- `day/<today>.jsonl`: a row that is not a map, a row with no `id` or with a
+  list or map as its `id`, or a `title` that is not text;
+- `work/feed/originals.jsonl`: a row with no text `id`;
+- `work/tasks.yaml`: a task whose `id` is not text (a date is written another
+  way), or `links` that are not a list of text or maps;
+- `goals.yaml`: a `long_term` that is there and is not a list of maps. An empty
+  `long_term:` line hands over too, because Python stops on it;
+- `day/cursors.json`: a mail `last_good` that is not a time as the watcher
+  writes it;
+- today's `day/plan-<date>.json`: no `schedule` or `meetings` list, which
+  Python builds again.
+
+A line that is not JSON hands over too. Some of these, such as a number as a
+result title, cost only time.
+
+A `day/watch.json` with a `version` or `pid` that is not a whole number, or that
+is not a map, ends the native watcher with "cannot read or write the watcher state"
+before any write. Python reads some of them (`version: "2"`).
 
 #### `day inbox` in a used home (#1835)
 
