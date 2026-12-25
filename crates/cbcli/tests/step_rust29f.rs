@@ -268,6 +268,15 @@ fn a_refresh_it_cannot_match_goes_to_python() {
 
 /// A broken or old state file stops the start with its fix, before any
 /// write, with no Python in the home.
+/// The `work/` folder `init` makes: a start creates it, empty, when it is
+/// missing, also before it stops.
+fn with_work_folder(h: &Home) {
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.data.clone(), snap.join("data")] {
+        std::fs::create_dir_all(root.join("work")).unwrap();
+    }
+}
+
 #[test]
 fn a_start_over_a_broken_state_file_says_the_fix() {
     strict(NOW);
@@ -314,6 +323,7 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
         // A named server: an unbuilt web app would skip the web step.
         with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/web-component");
+        with_work_folder(&h);
         stopped(&h, args, want);
     }
     for (id, rel, want) in PATHS {
@@ -327,6 +337,7 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
         for root in [h.data.clone(), snap.join("data")] {
             std::fs::create_dir_all(root.join(rel)).unwrap();
         }
+        with_work_folder(&h);
         stopped(&h, &["start", "--no-web"], want);
     }
 }
@@ -381,6 +392,7 @@ fn a_start_with_no_built_web_app_does_the_rest() {
         "CAREERBREW_WEB_BIN",
         "/nonexistent/web-component",
     );
+    with_work_folder(&broken);
     let args = &["start", "--no-watch"];
     assert_stopped_unwritten(&broken, args, "cut token");
     let got = observe(&broken, args, &Side::Native);
@@ -406,6 +418,7 @@ fn a_start_over_a_read_only_state_lock_names_it() {
         let lock = root.join("day/watch.state.lock");
         std::fs::set_permissions(lock, std::fs::Permissions::from_mode(0o400)).unwrap();
     }
+    with_work_folder(&h);
     let args = &["start", "--no-web"];
     assert_stopped_unwritten(&h, args, "read-only lock");
     let got = observe(&h, args, &Side::Native);
