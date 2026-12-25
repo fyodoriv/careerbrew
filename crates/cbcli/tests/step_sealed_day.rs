@@ -384,9 +384,22 @@ fn never_reads(args: &[&str], row: usize) -> bool {
     }
 }
 
-fn serves(h: &Home, args: &[&str]) -> bool {
+fn serves(h: &mut Home, args: &[&str]) -> bool {
     common::restore(h);
-    common::observe_current(h, args, &Side::Native).code != Some(64)
+    // Without the aliases the comparison never opens a sealed file.
+    let aliases = std::mem::take(&mut h.aliases);
+    let got = common::observe_current(h, args, &Side::Native);
+    h.aliases = aliases;
+    let named = common::named_refusal(&got);
+    if got.code != Some(64) {
+        writeln!(
+            std::io::stderr(),
+            "EXIT {:?} named={named} {args:?}",
+            got.code
+        )
+        .unwrap();
+    }
+    got.code != Some(64) && !named
 }
 
 fn unsupported_homes_are_left_alone() {
@@ -399,7 +412,7 @@ fn unsupported_homes_are_left_alone() {
             for change in *changes {
                 apply(&h, change);
             }
-            if serves(&h, args) {
+            if serves(&mut h, args) {
                 writeln!(std::io::stderr(), "PAIR row {n} {args:?}").unwrap();
             }
         }
@@ -410,7 +423,7 @@ fn unsupported_homes_are_left_alone() {
         common::native_checkout(&mut h);
         std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
         apply(&h, &Change::Write(SETTINGS, PARIS));
-        if serves(&h, args) {
+        if serves(&mut h, args) {
             writeln!(std::io::stderr(), "PAIR clock {args:?}").unwrap();
         }
     }
@@ -436,7 +449,7 @@ fn unsupported_homes_are_left_alone() {
                 apply(&h, change);
             }
             common::native_checkout(&mut h);
-            if serves(&h, args) && args != ["day", "run"] {
+            if serves(&mut h, args) && args != ["day", "run"] {
                 if matches!(changes, [Change::Cut(_)]) {
                     // The bytes of a cut file are new in each run, so they
                     // cannot sign the case. Without the alias the comparison
@@ -499,7 +512,7 @@ fn unsupported_homes_are_left_alone() {
             // These read dates or one instant, not the work hours: they follow
             // Python here too.
             common::native_checkout(&mut h);
-            if serves(&h, args) && args != ["day", "run"] {
+            if serves(&mut h, args) && args != ["day", "run"] {
                 oracle::assert_same(&h, args, true, now);
             } else {
                 assert_untouched(&h, args, now);
