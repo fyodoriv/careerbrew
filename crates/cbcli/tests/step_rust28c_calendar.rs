@@ -278,7 +278,11 @@ fn local_calendar_files_match_python() {
         ("calendar-reference", &[PLAIN, UTC, TASKS, REFERENCE]),
     ] {
         for args in FORMS {
-            assert_same(&home(id, files, DAY), args, true, id);
+            let mut home = home(id, files, DAY);
+            // A Mac has a real `security` tool in /usr/bin. Hide it, so both
+            // systems give one answer and no test asks the owner's Keychain.
+            home.path = "/nonexistent".into();
+            assert_same(&home, args, true, id);
         }
     }
 
