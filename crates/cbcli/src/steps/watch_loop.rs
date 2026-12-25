@@ -475,9 +475,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
         Ok(stats) => (
             format!(
                 "cycle: {} new result(s), {} ms CPU, {:?} MB peak memory",
-                stats.added,
-                stats.cpu_ms,
-                stats.rss_mb
+                stats.added, stats.cpu_ms, stats.rss_mb
             ),
             0,
         ),
