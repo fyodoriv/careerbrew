@@ -680,8 +680,8 @@ GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
-jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19ops.rs::run,normal,port,#1835
-linkedin_mcp.serve,Start the read-only LinkedIn server that Agentfile.yaml runs with Python,Agentfile.yaml,normal,port,#1835
+jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19levels.rs::fetch,normal,done,#2127
+linkedin_mcp.serve,Start the read-only LinkedIn server that Agentfile.yaml runs with Python,Agentfile.yaml,normal,done,#2127
 report.html;checkup.sh,"Write a run page from the repo scripts, which start Python",scripts/report-html.sh;scripts/checkup.sh,normal,port,#1835
 work.plan,"A saved task holds text where impact or urgency needs a number, so fix that value in work/tasks.yaml.",crates/cbcli/src/steps/rust18.rs::work_plan,rare,refuse,
 connect,"The Outlook sign-in code shows in your own terminal only, so run careerbrew connect outlook there.",crates/cbcli/src/steps/rust28c_policy.rs::run,state,refuse,
@@ -693,3 +693,4 @@ plugin.add,"A bad plugin name, a path outside the folder or a wrong agent_reads 
 checkup,Project sources that an agent reads itself are labeled and do not fail the step,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,done,#2127
 POST /api/session/open,"No browser can open from the web app, so the answer says to run careerbrew open",crates/web/src/server.rs::session,state,done,#2127
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
+jobs.levels,"A proxy setting that the native client cannot use, or a saved pay band or cache file of a shape the app does not write, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
