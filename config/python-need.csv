@@ -112,6 +112,7 @@ jobs.log,init,native,handled
 jobs.market,init,native,handled
 jobs.metric,init,native,handled
 jobs.plan,init,native,handled
+jobs.profession,init,native,handled
 jobs.search-start,init,native,handled
 jobs.strategy,init,native,handled
 jobs.unchoose,init,native,handled
@@ -471,6 +472,7 @@ jobs.log,plugin,native,handled
 jobs.market,plugin,native,handled
 jobs.metric,plugin,native,handled
 jobs.plan,plugin,native,handled
+jobs.profession,plugin,native,handled
 jobs.search-start,plugin,native,handled
 jobs.strategy,plugin,native,handled
 jobs.unchoose,plugin,native,handled
@@ -830,6 +832,7 @@ jobs.log,tty,native,handled
 jobs.market,tty,native,handled
 jobs.metric,tty,native,handled
 jobs.plan,tty,native,handled
+jobs.profession,tty,native,handled
 jobs.search-start,tty,native,handled
 jobs.strategy,tty,native,handled
 jobs.unchoose,tty,native,handled
