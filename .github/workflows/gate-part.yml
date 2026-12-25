@@ -23,6 +23,10 @@ on:
         description: Rust test group (empty runs the full workspace)
         type: string
         default: ""
+      suites:
+        description: run only these careerbrew-cli test programs (empty runs all)
+        type: string
+        default: ""
       shard:
         description: the e2e share i/n (E2E_SHARD), empty when the part runs no e2e
         type: string
@@ -85,6 +89,12 @@ jobs:
       # A pull request checkout is detached. One story bundles the local `main` branch.
       - name: Local main branch
         run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+
+      - name: Check the suite names
+        if: inputs.suites != ''
+        env:
+          SUITES: ${{ inputs.suites }}
+        run: scripts/native-suites.sh check "$SUITES"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -229,17 +239,28 @@ jobs:
         if: inputs.rust_group == 'cli-nextest'
         id: rust-replay
         continue-on-error: true
+        env:
+          SUITES: ${{ inputs.suites }}
         run: |
+          names=()
+          if [[ -n $SUITES ]]; then
+            list="$(scripts/native-suites.sh replay "$SUITES")"
+            if [[ -z $list ]]; then
+              echo 'No named suite replays recorded answers'
+              exit 0
+            fi
+            read -r -a names <<< "$list"
+          fi
           if ! command -v strace; then
             cargo build --locked -p careerbrew-xtask --bin wait-for-apt
             sudo timeout 120s target/debug/wait-for-apt
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
-          scripts/step-oracle.sh replay --trace
+          scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers
-        if: inputs.rust_group == 'cli-nextest'
+        if: inputs.rust_group == 'cli-nextest' && (inputs.suites == '' || contains(inputs.suites, 'pyyaml_emitter'))
         id: yaml-replay
         continue-on-error: true
         run: scripts/yaml-oracle.sh replay
@@ -281,6 +302,7 @@ jobs:
         env:
           CHECK_STEPS: ${{ inputs.steps }}
           RUST_TEST_GROUP: ${{ inputs.rust_group }}
+          NATIVE_SUITES: ${{ inputs.suites }}
           E2E_SHARD: ${{ inputs.shard }}
           # xtask/tests/resources.rs appends its calibration lines here (docs/rust-migration.md).
           CAREERBREW_RESOURCES_RECORD: ${{ runner.temp }}/resources-calibration.txt

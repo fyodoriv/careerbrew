@@ -1360,7 +1360,8 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx, created: &std::cell::Cell<bool>) -> Optio
 fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust16::{ckey, projects_load, pset, utc_stamp};
     use std::io::IsTerminal;
-    if !args.flag("yes") || !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+    let typed = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    if !args.flag("yes") || !(ctx.owner_in_web_app() || typed) {
         return Some(out(
             "PM promise acceptance needs owner confirmation\n".into(),
             2,

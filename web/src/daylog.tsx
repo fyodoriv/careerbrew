@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, hhmm, localStamp, pmCopyPayload, webUrl } from "./api";
 import type { DayLogView, InboxGroup, InboxGroupResult, InboxItem, InboxView, PmCutCandidate, RowDetail } from "./api";
 import { About } from "./about";
-import { useAct } from "./act";
+import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { TaskLinks } from "./links";
 import { PAGE_SIZE } from "./order";
@@ -237,13 +237,51 @@ function Out({ url, children }: { url: string; children: string }) {
   return href ? <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> : <>{children}</>;
 }
 
-function Item({ item, onDone }: { item: InboxItem; onDone: (v: DayLogView) => void }) {
-  const [text, setText] = useState("");
+// A typed answer lives in the block, not in its row (issue #1877): a live refresh or a dismissal elsewhere removes the row.
+interface Draft { ask: string; text: string; sending?: boolean; error?: string }
+type SetDraft = (id: string, change: (now?: Draft) => Draft | null) => void;
+
+// The answer whose question left the open list: to read and copy. Nothing here writes to the question.
+function KeptAnswer({ draft, onDiscard }: { draft: Draft; onDiscard: () => void }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const { copied, copy } = useCopy();
+  useEffect(() => {
+    if (copied && !copied.ok) box.current?.select();
+  }, [copied]);
+  return (
+    <li data-kept-answer="">
+      <p className="callout callout-warn small">This question left the list before your answer was saved: {draft.ask}</p>
+      {draft.error && <p className="error" role="alert">{withCode(draft.error)}</p>}
+      <textarea ref={box} readOnly aria-label={`Kept answer: ${draft.ask}`} className="pm-body" rows={3} value={draft.text} onFocus={(e) => e.currentTarget.select()} />
+      <div className="quick-add">
+        <button type="button" onClick={() => copy(draft.text)}>{copied?.ok ? "Copied" : "Copy answer"}</button>
+        <button type="button" className="secondary" onClick={onDiscard}>Discard</button>
+      </div>
+      {copied && !copied.ok && <p className="muted small" role="status">The browser did not allow the copy. The text is selected: press Cmd+C (Ctrl+C).</p>}
+    </li>
+  );
+}
+
+function Item({ item, onDone, draft, onDraft }: { item: InboxItem; onDone: (v: DayLogView) => void; draft?: Draft; onDraft?: SetDraft }) {
+  const text = draft?.text ?? "";
   const a = useAct();
   const act = async (fn: () => Promise<DayLogView>) => {
     const v = await a.run(fn);
     if (v) onDone(v);
   };
+  // Answer and Skip: the draft goes only when the server takes the decision; a refusal stays with it.
+  const decide = (action: "answer" | "dismiss") => act(async () => {
+    onDraft?.(item.id, () => ({ ask: item.text, text, sending: true }));
+    try {
+      const v = await api.inbox(item.id, action, action === "answer" ? text : undefined);
+      onDraft?.(item.id, () => null);
+      return v;
+    } catch (e) {
+      // The box stays open to typing while the request runs: keep what it holds now, not what was sent.
+      onDraft?.(item.id, (now) => ({ ask: item.text, text: now?.text ?? text, error: explain(e) }));
+      throw e;
+    }
+  });
   const accept = item.kind === "goal" ? "Approve goal" : "Accept";
   return (
     <li data-inbox={item.kind}>
@@ -266,10 +304,10 @@ function Item({ item, onDone }: { item: InboxItem; onDone: (v: DayLogView) => vo
           <button type="button" className="secondary" disabled={a.busy} onClick={() => act(() => api.inbox(item.id, "dismiss"))}>Dismiss</button>
         </div>
       ) : (
-        <form className="quick-add" onSubmit={(e) => { e.preventDefault(); act(() => api.inbox(item.id, "answer", text)); }}>
-          <input aria-label={`Answer: ${item.text}`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" />
+        <form className="quick-add" onSubmit={(e) => { e.preventDefault(); decide("answer"); }}>
+          <input aria-label={`Answer: ${item.text}`} value={text} onChange={(e) => { const typed = e.target.value; onDraft?.(item.id, (now) => ({ ask: item.text, text: typed, sending: now?.sending })); }} placeholder="Your answer" />
           <button type="submit" disabled={a.busy || !text.trim()}>Answer</button>
-          <button type="button" className="secondary" disabled={a.busy} onClick={() => act(() => api.inbox(item.id, "dismiss"))}>Skip</button>
+          <button type="button" className="secondary" disabled={a.busy} onClick={() => decide("dismiss")}>Skip</button>
         </form>
       )}
       <ActStatus act={a} />
@@ -432,6 +470,15 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
   const b = INBOX[type];
   const rows = items.data?.inbox.filter((i) => i.type === type) ?? [];
   useOpened("inbox", type === "proposal" && rows.length > 0);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const setDraft: SetDraft = (id, change) => setDrafts((all) => {
+    const next = { ...all };
+    const draft = change(all[id]);
+    if (draft) next[id] = draft;
+    else delete next[id];
+    return next;
+  });
+  const kept = items.data ? Object.entries(drafts).filter(([id, d]) => !d.sending && d.text.trim() && !rows.some((r) => r.id === id)) : [];
   return (
     <Section title={items.data ? `${b.title} (${rows.length})` : b.title} block={b.block}>
       {type === "proposal" && <p className="explainer">{EXPLAINER}</p>}
@@ -439,7 +486,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
         {(d) => type === "question" ? (
           rows.length ? (
             <Paged id={b.block} rows={rows} size={PAGE_SIZE[b.block]} noun={b.noun}>
-              {(shown) => <ul className="rows">{shown.map((i) => <Item key={i.id} item={i} onDone={onDone} />)}</ul>}
+              {(shown) => <ul className="rows">{shown.map((i) => <Item key={i.id} item={i} onDone={onDone} draft={drafts[i.id]} onDraft={setDraft} />)}</ul>}
             </Paged>
           ) : <Empty>{b.empty}</Empty>
         ) : (
@@ -453,6 +500,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
           </>
         )}
       </State>
+      {kept.length > 0 && <ul className="rows">{kept.map(([id, d]) => <KeptAnswer key={id} draft={d} onDiscard={() => setDraft(id, () => null)} />)}</ul>}
     </Section>
   );
 }
