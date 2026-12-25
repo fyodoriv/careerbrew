@@ -333,24 +333,6 @@ fn a_replan_change_is_served_like_python() {
     }
 }
 
-/// A coverage file with another metric is not one a re-plan wrote.
-#[test]
-fn a_start_beside_another_metric_goes_to_python() {
-    strict(NOW);
-    let h = started(Setup {
-        id: "rust29f-metrics",
-        cli: &[ARGS],
-        files: &[PLAIN],
-    });
-    for text in [
-        "{\"metric\": \"estimate_ratio\", \"value\": 1.0}\n",
-        "not json\n",
-    ] {
-        std::fs::write(h.data.join("metrics.jsonl"), text).unwrap();
-        assert_refused(&h, ARGS, "another metric");
-    }
-}
-
 /// A stored row with no id stops the results append, so that home is handed
 /// over before anything is written.
 #[test]

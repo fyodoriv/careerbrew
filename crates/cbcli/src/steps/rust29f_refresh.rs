@@ -139,44 +139,11 @@ pub(super) fn pivot_results(root: &Path, rel: &str) -> bool {
     })
 }
 
-/// What a re-plan of a home with no planner inputs leaves behind: the
-/// promotion case, its coverage rows and an empty day plan. The page reads
-/// nothing else from them.
-pub(super) fn replan_file(root: &Path, rel: &str) -> bool {
-    if rel == ".metrics.jsonl.lock" {
-        return true;
-    }
-    if let Some(name) = rel.strip_prefix("out/promo-") {
-        return name.ends_with(".md") && !name.contains('/');
-    }
-    let Some(vault) = careerbrew_vault::transfer::Context::from_env().ok() else {
-        return false;
-    };
-    let text = || {
-        vault
-            .store()
-            .read_text(&root.join(rel), None, false)
-            .ok()
-            .flatten()
-    };
-    let row = |line: &str| serde_json::from_str::<serde_json::Value>(line).ok();
-    if rel == "metrics.jsonl" {
-        return text().is_some_and(|body| {
-            body.lines()
-                .filter(|line| !line.trim().is_empty())
-                .all(|line| row(line).is_some_and(|row| row["metric"] == "promo_coverage"))
-        });
-    }
-    let planned = rel
-        .strip_prefix("day/plan-")
-        .and_then(|name| name.strip_suffix(".json"))
-        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok());
-    planned
-        && text().and_then(|body| row(&body)).is_some_and(|plan| {
-            ["meetings", "schedule"]
-                .iter()
-                .all(|key| plan[*key].as_array().is_some_and(Vec::is_empty))
-        })
+/// The promotion case a re-plan writes. The page reads nothing from it; the
+/// day log's own checks cover the plan and the coverage rows.
+pub(super) fn replan_file(rel: &str) -> bool {
+    rel.strip_prefix("out/promo-")
+        .is_some_and(|name| name.ends_with(".md") && !name.contains('/'))
 }
 
 fn touch(path: &Path) -> Option<()> {
