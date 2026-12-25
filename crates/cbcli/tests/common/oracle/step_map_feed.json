@@ -1,0 +1,821 @@
+{
+  "cases": {
+    "a_cycle_counts_only_what_it_stored_since_the_last_one#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/chat.jsonl"
+      ],
+      "label": "add a JSON line",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 467a352b1f30918a",
+          "work/feed/feed-cycle.json 229 0487ba6339ebb542",
+          "work/feed/originals.jsonl 196 2812133cf514c8a6"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "9ef0c9553729d06db1debc870cf6af63bb047c31cc9279e2f2506a53fa20ba78"
+    },
+    "a_cycle_counts_only_what_it_stored_since_the_last_one#2": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat,jira,mail"
+      ],
+      "label": "chat only",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 2;required\": 3;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 c8d466598afd9494",
+          "work/feed/events.jsonl 437 467a352b1f30918a",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 196 2812133cf514c8a6",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 3 required source(s); coverage 1 of 3\nnot stored  jira: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "c31341346c032d6568b72fe29b50d2aff4d79ce406ecd7cb2e606925733a0eee"
+    },
+    "a_cycle_counts_only_what_it_stored_since_the_last_one#4": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat,jira,mail"
+      ],
+      "label": "the record was cleared",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 3;required\": 3;status\": \"gap\";stored\": 0;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 261 92c05f1b468d5a11",
+          "work/feed/events.jsonl 437 467a352b1f30918a",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 196 2812133cf514c8a6",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 0 of 3 required source(s); coverage 0 of 3\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  jira: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "ec4b6870fb8baa7b597ec8cf3b951e414c5110b2169056d1c2f6a21e1c8c9408"
+    },
+    "a_cycle_counts_only_what_it_stored_since_the_last_one#6": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat,jira,mail"
+      ],
+      "label": "a quiet rerun is stored",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 2;required\": 3;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 3ba848d179805a87",
+          "work/feed/events.jsonl 437 467a352b1f30918a",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 196 2812133cf514c8a6",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 3 required source(s); coverage 1 of 3\nnot stored  jira: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "7a21d136cd0aad2d249b777bcb6ed19968508a24dfc6c97bc0101a3baccc22d4"
+    },
+    "a_cycle_counts_only_what_it_stored_since_the_last_one#7": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat",
+        "--json"
+      ],
+      "label": "all stored",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 0;required\": 1;status\": \"ok\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 3ba848d179805a87",
+          "work/feed/events.jsonl 437 467a352b1f30918a",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 196 2812133cf514c8a6",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "{\"required\": [\"chat\"], \"stored\": [\"chat\"], \"not_stored\": []}\n"
+      },
+      "served": true,
+      "start": "8c1577e5a8df3d722b883973c6d091ca3d523257f4c889bea1638c81234c0d80"
+    },
+    "a_cycle_takes_its_sources_from_the_tool_map#0": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "nothing required",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true,
+      "start": "d85e889a4e3c47bed3dc968377b90c804d9e1e0b58f7bd2ed12855a5d9948381"
+    },
+    "a_cycle_takes_its_sources_from_the_tool_map#2": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "tool map sources",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 2;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 62 b2f3898bf7c17dca",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 362 107b1e81de1f912d",
+          "work/feed/events.jsonl 437 467a352b1f30918a",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 196 2812133cf514c8a6",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 2 required source(s); coverage 1 of 2\nnot stored  jira: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "0b39b46bf7c048d9535aed723cb6bce4d173acf229c5d0779c0db5e777f9e233"
+    },
+    "a_transcript_stores_raw_replies_and_keeps_fixture_ids#0": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "<home>/raw.jsonl"
+      ],
+      "label": "transcript",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 2;skipped\": 1;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 82 ce37d2e8d2d940ee",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1058 ad3a399e5733720d",
+          "work/feed/feed-cycle.json 365 8f0e4b5d9943d5c3",
+          "work/feed/originals.jsonl 623 c6c9a2fb67f23a4c"
+        ],
+        "stdout": "stored 2 new event(s), 0 updated, 0 already stored, 1 skipped (no id, time, or title)\nreplies: chat=0, jira=1, mail=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "served": true,
+      "start": "7ebfbd75ad202fc39a0e1543ea99a720d25507d8cd63593ccd34597648c1cd40"
+    },
+    "a_transcript_stores_raw_replies_and_keeps_fixture_ids#2": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "after the transcript",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 3;status\": \"gap\";stored\": 2;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 82 ce37d2e8d2d940ee",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 427 b11c80dcf870835e",
+          "work/feed/events.jsonl 1058 ad3a399e5733720d",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 623 c6c9a2fb67f23a4c",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 2 of 3 required source(s); coverage 2 of 3\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "c8dc90160926277e01523a41b5a03654e3b9f3f29554ac64ec21b08a5f801645"
+    },
+    "a_transcript_stores_raw_replies_and_keeps_fixture_ids#3": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "<home>/projects/p/feed-cycle.jsonl"
+      ],
+      "label": "transcript",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.transcript\";gaps\": 1;new\": 4;skipped\": 1;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 85 38f6cc3e08f67bed",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1938 6ae03bf6e4001700",
+          "work/feed/feed-cycle.json 371 535dbe1e7910dd37",
+          "work/feed/originals.jsonl 3092 c5cf0e973fcb73cd"
+        ],
+        "stdout": "stored 4 new event(s), 0 updated, 0 already stored, 1 skipped (no id, time, or title)\nreplies: chat=2, tickets=1, mail=1; 1 error(s); saved-output files: 1 read, 0 refused (outside the transcript's folder or missing)\ngap  mail: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "served": true,
+      "start": "e0531859e0e3d1e0e6f5ea8bdf4fbda9b229371cd5a67c1fafbeb66e16a2a71a"
+    },
+    "a_transcript_stores_raw_replies_and_keeps_fixture_ids#5": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "after the transcript",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 3;status\": \"gap\";stored\": 2;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 85 38f6cc3e08f67bed",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 450 5190e00ab7b7cb5e",
+          "work/feed/events.jsonl 1938 6ae03bf6e4001700",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 3092 c5cf0e973fcb73cd",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 2 of 3 required source(s); coverage 2 of 3\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "4fdd1869f00b6e8658b136d1f9a2fa553b87533850eb002732d888ea9d274bda"
+    },
+    "an_empty_reply_is_a_stored_source#1": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat,jira,mail"
+      ],
+      "label": "quiet source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 2;required\": 3;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 77805c631a5f94e2",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 3 required source(s); coverage 1 of 3\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "e4b1d9ce27f783024defe17165db63484276ea8c63fc94bd244041f5ef44d100"
+    },
+    "raw_replies_store_one_event_per_item#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/mail.json"
+      ],
+      "label": "mail",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 918 8fb9c40ebd167a18",
+          "work/feed/feed-cycle.json 252 65894b9eb75d3b90",
+          "work/feed/originals.jsonl 539 095d003a70c96d61"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "bb8cb2956f82bb065f9729ffd4fa5f5a0f5725b074e2afdc629a5ac30577da7e"
+    },
+    "raw_replies_store_one_event_per_item#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/aliases.json",
+        "--source",
+        "chat"
+      ],
+      "label": "aliases",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 5;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 2145 50088c730546f2ca",
+          "work/feed/feed-cycle.json 289 dd8e83fe5ff7367c",
+          "work/feed/originals.jsonl 774 161d03a258c95096"
+        ],
+        "stdout": "added 5 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "8bbac5cd7263a5b00ed0284a2bf1205d492b335b983d2c46781a4a5d7f81b98d"
+    },
+    "raw_replies_store_one_event_per_item#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/jira.json",
+        "--source",
+        "jira"
+      ],
+      "label": "a ticket search",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1058 ad3a399e5733720d",
+          "work/feed/feed-cycle.json 312 a25ebb6815266a3d",
+          "work/feed/originals.jsonl 623 c6c9a2fb67f23a4c"
+        ],
+        "stdout": "added 2 event(s), updated 0, 1 skipped (no id, time, or title); originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "38406e8ff6478261ce3bedd5640fcbf97a2e8ccbfb86e4091ed1734334c96bf8"
+    },
+    "raw_replies_store_one_event_per_item#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/moved.json",
+        "--source",
+        "jira"
+      ],
+      "label": "a status change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1556 1d47df0b964e1688",
+          "work/feed/feed-cycle.json 357 cabf900273d3dfb6",
+          "work/feed/originals.jsonl 847 dcf6cfadb911fc44"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "d43be6c5a883256175e58514992e169cddf3bf9097b722158a715c8bb07d581f"
+    },
+    "raw_replies_store_one_event_per_item#5": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat,jira,mail"
+      ],
+      "label": "after tickets",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 2;required\": 3;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 77805c631a5f94e2",
+          "work/feed/events.jsonl 1058 ad3a399e5733720d",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/feed/originals.jsonl 623 c6c9a2fb67f23a4c",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 3 required source(s); coverage 1 of 3\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "493b56eb92e627d86db6d974fec9b5d8ec97be5d405955961d7d0ef3986d949e"
+    },
+    "setup/a_cycle_counts_only_what_it_stored_since_the_last_one#1": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T13:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:C0\", \"importance\": \"\", \"kind\": \"message\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"hello 0\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"chat\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"ids\": [\n    \"chat:C0\"\n  ],\n  \"stored\": [\n    \"chat\"\n  ]\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"kind\": \"message\", \"source\": \"chat\", \"title\": \"hello 0\"}, \"text\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "add",
+            "<home>/in/chat.jsonl"
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "874769bbcddeab608d70e5b495a5163ecf256db4f29bc6d58c49221ae5f2be32"
+    },
+    "setup/a_cycle_counts_only_what_it_stored_since_the_last_one#3": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/direct-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {},\n  \"checked_at\": \"2026-10-21T16:00:00+00:00\",\n  \"cycles\": 1,\n  \"errors\": false,\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"required\": [],\n  \"status\": \"failed\",\n  \"stored\": [\n    \"chat\"\n  ]\n}"
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T13:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:C0\", \"importance\": \"\", \"kind\": \"message\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"hello 0\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"stored\": []\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"kind\": \"message\", \"source\": \"chat\", \"title\": \"hello 0\"}, \"text\": \"\"}\n"
+          },
+          "work/live/.cycle.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/live/state.json": {
+            "sealed": false,
+            "text": "{\n  \"attached\": {},\n  \"cursors\": {},\n  \"cycles\": 0,\n  \"followed\": [],\n  \"running\": false,\n  \"seen\": {},\n  \"validated\": {}\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "cycle",
+            "--require",
+            "chat,jira,mail"
+          ],
+          "start": "8222811b40563e5f6ccbc941ff814575f4185f0d24a8d2164f454fd6b84b8c13"
+        }
+      },
+      "start": "2dee4b646c77238b2dff5bb99fd01da586f3c79a0e4f79817fe46f5bb677b941"
+    },
+    "setup/a_cycle_counts_only_what_it_stored_since_the_last_one#5": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/direct-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {},\n  \"checked_at\": \"2026-10-21T16:00:00+00:00\",\n  \"cycles\": 1,\n  \"errors\": false,\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"required\": [],\n  \"status\": \"failed\",\n  \"stored\": [\n    \"chat\"\n  ]\n}"
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T13:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:C0\", \"importance\": \"\", \"kind\": \"message\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"hello 0\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"chat\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"ids\": [\n    \"chat:C0\"\n  ],\n  \"stored\": [\n    \"chat\"\n  ]\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"kind\": \"message\", \"source\": \"chat\", \"title\": \"hello 0\"}, \"text\": \"\"}\n"
+          },
+          "work/live/.cycle.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/live/state.json": {
+            "sealed": false,
+            "text": "{\n  \"attached\": {},\n  \"cursors\": {},\n  \"cycles\": 0,\n  \"followed\": [],\n  \"running\": false,\n  \"seen\": {},\n  \"validated\": {}\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "add",
+            "<home>/in/chat.jsonl"
+          ],
+          "start": "53f8ac1ed7725af2679d403a149884bc77d75adf78f9ca1e4a2b6b3807865379"
+        }
+      },
+      "start": "f1022706fa1fe78106c86b73079cb4f1fcc5dc517dbd1549593472f200b40668"
+    },
+    "setup/a_cycle_takes_its_sources_from_the_tool_map#1": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=jira\n"
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T13:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:C0\", \"importance\": \"\", \"kind\": \"message\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"hello 0\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"chat\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"3b9f259ad46c8b4176b7437aa163cd847592868b4902424b7bdb7b2facd9ae28\",\n  \"ids\": [\n    \"chat:C0\"\n  ],\n  \"stored\": [\n    \"chat\"\n  ]\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C0\", \"kind\": \"message\", \"source\": \"chat\", \"title\": \"hello 0\"}, \"text\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "add",
+            "<home>/in/chat.jsonl"
+          ],
+          "start": "d1e318488dde586022902ecd7e1602ef453c1bb2b35f02bde5204112bf2e7a66"
+        }
+      },
+      "start": "f093e673b7ea2b08087a105d6afc2704f7ce132a5d628dd3b6edc99e0612dada"
+    },
+    "setup/a_transcript_stores_raw_replies_and_keeps_fixture_ids#1": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=jira\n- mcp__mail__*=mail\n"
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T12:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"jira:PROJ-7:2026-10-21T12:00:00Z:In Progress\", \"importance\": \"\", \"kind\": \"ticket\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"jira\", \"status\": \"In Progress\", \"tags\": [], \"team\": [], \"thread\": \"jira:PROJ-7\", \"title\": \"PROJ-7 Fix the login bug\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"https://tickets.example.com/browse/PROJ-7\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T12:30:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"jira:PROJ-8:2026-10-21T12:30:00Z:To Do\", \"importance\": \"\", \"kind\": \"ticket\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"Docs\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"jira\", \"status\": \"To Do\", \"tags\": [], \"team\": [], \"thread\": \"jira:PROJ-8\", \"title\": \"PROJ-8 Write the API docs\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"jira\": \"2026-10-21T16:00:00+00:00\",\n    \"mail\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"a9a62baee1d476ffdfe437e7300eb199ce0520912e0e31a9a1a5c544c3a7e2d9\",\n  \"ids\": [\n    \"jira:PROJ-7:2026-10-21T12:00:00Z:In Progress\",\n    \"jira:PROJ-8:2026-10-21T12:30:00Z:To Do\"\n  ],\n  \"stored\": [\n    \"jira\",\n    \"mail\"\n  ]\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T12:00:00Z\", \"id\": \"jira:PROJ-7:2026-10-21T12:00:00Z:In Progress\", \"origin\": \"user\", \"original\": {\"description\": \"Steps CANARYTICKET\", \"key\": \"PROJ-7\", \"status\": \"In Progress\", \"summary\": \"Fix the login bug\", \"updated\": \"2026-10-21T12:00:00Z\", \"url\": \"https://tickets.example.com/browse/PROJ-7\"}, \"text\": \"Steps CANARYTICKET\"}\n{\"at\": \"2026-10-21T12:30:00Z\", \"id\": \"jira:PROJ-8:2026-10-21T12:30:00Z:To Do\", \"origin\": \"user\", \"original\": {\"fields\": {\"project\": {\"name\": \"Docs\"}, \"status\": {\"name\": \"To Do\"}, \"summary\": \"Write the API docs\", \"updated\": \"2026-10-21T12:30:00Z\"}, \"key\": \"PROJ-8\"}, \"text\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "transcript",
+            "<home>/raw.jsonl"
+          ],
+          "start": "af1d9cd3dadb0efbf1775cd394ef82223778422bc6a79b9dd946514843d860c4"
+        }
+      },
+      "start": "29b354b738128774c34a588f3eca4101aa267405e64ac62449ceb35fd01f023f"
+    },
+    "setup/a_transcript_stores_raw_replies_and_keeps_fixture_ids#4": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n- mcp__mail__*=mail\n"
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T12:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"tickets:PROJ-7\", \"importance\": \"\", \"kind\": \"assigned\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"tickets\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"Fix the login bug CANARYTICKET\", \"to_me\": true, \"triage\": \"fyi\", \"url\": \"https://tickets.example.com/browse/PROJ-7\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T12:30:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"tickets:PROJ-8\", \"importance\": \"\", \"kind\": \"assigned\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"tickets\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"Write the API docs\", \"to_me\": true, \"triage\": \"fyi\", \"url\": \"https://tickets.example.com/browse/PROJ-8\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T13:00:00Z\", \"channel\": \"team-api\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:C1-1001\", \"importance\": \"\", \"kind\": \"mention\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"asked-me\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"Can you look at the deploy? CANARYCHAT\", \"to_me\": true, \"triage\": \"act\", \"url\": \"\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T13:05:00Z\", \"channel\": \"random\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"chat:C1-1002\", \"importance\": \"\", \"kind\": \"message\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"chat\", \"status\": \"\", \"tags\": [], \"team\": [], \"thread\": \"\", \"title\": \"Lunch?\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"chat\": \"2026-10-21T16:00:00+00:00\",\n    \"tickets\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [\n    \"mail\"\n  ],\n  \"identity\": \"6eb6823c6d555c3c81e488b2e0c5930e541942e0a455a741891bb1b4fd4be39e\",\n  \"ids\": [\n    \"chat:C1-1001\",\n    \"chat:C1-1002\",\n    \"tickets:PROJ-7\",\n    \"tickets:PROJ-8\"\n  ],\n  \"stored\": [\n    \"chat\",\n    \"tickets\"\n  ]\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T12:00:00Z\", \"id\": \"tickets:PROJ-7\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T12:00:00Z\", \"id\": \"PROJ-7\", \"kind\": \"assigned\", \"pad\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"title\": \"Fix the login bug CANARYTICKET\", \"to_me\": true, \"url\": \"https://tickets.example.com/browse/PROJ-7\"}, \"text\": \"\"}\n{\"at\": \"2026-10-21T12:30:00Z\", \"id\": \"tickets:PROJ-8\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T12:30:00Z\", \"id\": \"PROJ-8\", \"kind\": \"assigned\", \"title\": \"Write the API docs\", \"to_me\": true, \"url\": \"https://tickets.example.com/browse/PROJ-8\"}, \"text\": \"\"}\n{\"at\": \"2026-10-21T13:00:00Z\", \"id\": \"chat:C1-1001\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T13:00:00Z\", \"channel\": \"team-api\", \"id\": \"C1-1001\", \"kind\": \"mention\", \"text\": \"Can you look at the deploy? CANARYCHAT\", \"title\": \"Can you look at the deploy? CANARYCHAT\", \"to_me\": true}, \"text\": \"Can you look at the deploy? CANARYCHAT\"}\n{\"at\": \"2026-10-21T13:05:00Z\", \"id\": \"chat:C1-1002\", \"origin\": \"user\", \"original\": {\"at\": \"2026-10-21T13:05:00Z\", \"channel\": \"random\", \"id\": \"C1-1002\", \"kind\": \"message\", \"title\": \"Lunch?\"}, \"text\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "transcript",
+            "<home>/projects/p/feed-cycle.jsonl"
+          ],
+          "start": "2acd96574434c941784462f573fc1ef4ed9306b55c87099267297ddb33351ae1"
+        }
+      },
+      "start": "92785ba09572c1243d441d0fbfcd47af4eb4fe6a7ab1b05f190ba0dc52776c32"
+    },
+    "setup/an_empty_reply_is_a_stored_source#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"jira\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"ids\": [],\n  \"stored\": [\n    \"jira\"\n  ]\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "add",
+            "<home>/in/empty.json",
+            "--source",
+            "jira"
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "c1e3e41024348d8af68e8562f9c021893e6ff575d47ef3f97b9bb0311835dc7c"
+    },
+    "setup/raw_replies_store_one_event_per_item#3": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T12:00:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"jira:PROJ-7:2026-10-21T12:00:00Z:In Progress\", \"importance\": \"\", \"kind\": \"ticket\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"jira\", \"status\": \"In Progress\", \"tags\": [], \"team\": [], \"thread\": \"jira:PROJ-7\", \"title\": \"PROJ-7 Fix the login bug\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"https://tickets.example.com/browse/PROJ-7\"}\n{\"actor\": \"other\", \"actor_id\": \"\", \"at\": \"2026-10-21T12:30:00Z\", \"channel\": \"\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": \"\", \"id\": \"jira:PROJ-8:2026-10-21T12:30:00Z:To Do\", \"importance\": \"\", \"kind\": \"ticket\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"Docs\", \"rule\": \"default\", \"signal\": \"\", \"source\": \"jira\", \"status\": \"To Do\", \"tags\": [], \"team\": [], \"thread\": \"jira:PROJ-8\", \"title\": \"PROJ-8 Write the API docs\", \"to_me\": false, \"triage\": \"fyi\", \"url\": \"\"}\n"
+          },
+          "work/feed/feed-cycle.json": {
+            "sealed": false,
+            "text": "{\n  \"acquired\": {\n    \"jira\": \"2026-10-21T16:00:00+00:00\"\n  },\n  \"failed_sources\": [],\n  \"identity\": \"ab856231575fe18cf50f343f340085a9d2ab769b49450e9a742cbe49eaa4ee8e\",\n  \"ids\": [\n    \"jira:PROJ-7:2026-10-21T12:00:00Z:In Progress\",\n    \"jira:PROJ-8:2026-10-21T12:30:00Z:To Do\"\n  ],\n  \"stored\": [\n    \"jira\"\n  ]\n}"
+          },
+          "work/feed/originals.jsonl": {
+            "sealed": false,
+            "text": "{\"at\": \"2026-10-21T12:00:00Z\", \"id\": \"jira:PROJ-7:2026-10-21T12:00:00Z:In Progress\", \"origin\": \"user\", \"original\": {\"description\": \"Steps CANARYTICKET\", \"key\": \"PROJ-7\", \"status\": \"In Progress\", \"summary\": \"Fix the login bug\", \"updated\": \"2026-10-21T12:00:00Z\", \"url\": \"https://tickets.example.com/browse/PROJ-7\"}, \"text\": \"Steps CANARYTICKET\"}\n{\"at\": \"2026-10-21T12:30:00Z\", \"id\": \"jira:PROJ-8:2026-10-21T12:30:00Z:To Do\", \"origin\": \"user\", \"original\": {\"fields\": {\"project\": {\"name\": \"Docs\"}, \"status\": {\"name\": \"To Do\"}, \"summary\": \"Write the API docs\", \"updated\": \"2026-10-21T12:30:00Z\"}, \"key\": \"PROJ-8\"}, \"text\": \"\"}\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            "work",
+            "feed",
+            "add",
+            "<home>/in/jira.json",
+            "--source",
+            "jira"
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "ea94cd68ba0bdc7f9d3f49edfad314487b6b24104c43839b17b0841539e40ac4"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}
