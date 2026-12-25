@@ -1945,12 +1945,11 @@ def _team_home(root: Path) -> None:
     files = {
         ".plaintext": "",
         "settings.yaml": "selected_team: team-a\n",
-        "plugins.lock.json": json.dumps({"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo"}}}),
+        "plugins.lock.json": json.dumps({"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": False}}}),
         "plugins/demo/careerbrew-plugin.yaml": "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', work_end: '16:00', feed_ask_overdue_hours: 2, target_level: staff, pm_report_title: Team update, notify_min_priority: 2, standup_time: '08:30'}\n",
         "plugins/demo/teams.yaml": "team-a: {project_priority: ['beta', 'alpha'], work_days: [0, 1, 2, 3, 4]}\n",
         "work/tasks.yaml": "tasks:\n- id: t001\n  status: open\n  title: alpha task\n- id: t002\n  status: open\n  title: beta fix\n",
         "work/feed/events.jsonl": "".join(f"{json.dumps(row)}\n" for row in asks),
-        "dist/index.html": "<!doctype html>",
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -1965,17 +1964,21 @@ def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> d
     token = "synthetic-team-token"
     env |= {"CAREERBREW_SERVE_TOKEN": token, "CAREERBREW_ENCRYPT": "off"}
     data = Path(env["CAREERBREW_HOME"])
-    _team_home(data)
-    # `--serve-python` serves the dist the oracle names.
-    (data / oracle.DIST).mkdir(parents=True, exist_ok=True)
-    (data / oracle.DIST / "index.html").write_text("<!doctype html>")
+    # Outside the data root: the native day log refuses a file it does not know.
+    dist = data.parent / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
     answers: dict[str, dict[str, tuple[int, Any]]] = {}
     commands = {
-        "native": lambda port: [str(candidate), "serve", "--port", str(port), "--python", "/nonexistent", "--dist", str(data / "dist")],
+        "native": lambda port: [str(candidate), "serve", "--port", str(port), "--python", "/nonexistent", "--dist", str(dist)],
         "python": lambda port: [sys.executable, "-I", "-B", str(ORACLE), "--serve-python", str(port)],
     }
-    # One server at a time: neither reads what the other's warmer wrote a moment ago.
+    # One server at a time, each on the same new home at the same path.
     for side, command in commands.items():
+        shutil.rmtree(data)
+        _team_home(data)
+        if side == "python":  # `--serve-python` serves the dist the oracle names, inside the home.
+            shutil.copytree(dist, data / oracle.DIST)
         port = oracle._free_port()
         with subprocess.Popen(command(port), cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:  # noqa: S603
             try:
@@ -1983,7 +1986,10 @@ def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> d
                 for path in TEAM_GETS:
                     case = {"method": "GET", "path": path, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
                     head, _, body = oracle.send_raw(port, oracle.request_bytes(case, port, token)).partition(b"\r\n\r\n")
-                    answers.setdefault(path, {})[side] = (int(head.split()[1]), json.loads(body))
+                    answer = json.loads(body)
+                    if path == "/api/teach":  # the wall clock of the request, in both servers
+                        answer.get("step", {}).pop("started", None)
+                    answers.setdefault(path, {})[side] = (int(head.split()[1]), answer)
             finally:
                 proc.terminate()
     return answers
