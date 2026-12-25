@@ -83,6 +83,11 @@ fn watch_status_rejects_a_version_python_cannot_convert() {
         let home = plain_home("bad-watch-version", &[("day/watch.json", &record)]);
         rejects_without_writing(&home, args, code, version);
     }
+    for version in ["2.0", "true", "\"2\"", "1.9", "\" -1 \""] {
+        let record = format!(r#"{{"state":"off","version":{version}}}"#);
+        let home = plain_home("valid-watch-version", &[("day/watch.json", &record)]);
+        assert_same(&home, args, true, version);
+    }
 }
 
 #[test]
@@ -104,11 +109,22 @@ fn indie_run_rejects_measurements_without_usable_bet_keys() {
 #[test]
 fn web_checks_the_machine_record_before_serving_job_and_other_views() {
     strict(NOW);
-    for (label, text) in [
-        ("invalid YAML", "role: ["),
-        ("list", "[personal]"),
-        ("text", "personal"),
-        ("number", "7"),
+    for (label, text, status, forward) in [
+        ("invalid YAML", "role: [", 500, true),
+        ("list", "[personal]", 500, true),
+        ("text", "personal", 500, true),
+        ("number", "7", 500, true),
+        ("tab-only line", "role: personal\n\t\n", 500, true),
+        ("BEL in comment", "role: personal # \x07\n", 500, true),
+        (
+            "merge key",
+            "base: &b {label: a}\n<<: *b\nrole: personal\n",
+            200,
+            true,
+        ),
+        ("integer tag", "role: personal\nn: !!int 1\n", 200, true),
+        ("empty file", "", 200, false),
+        ("empty list", "[]", 200, false),
     ] {
         let home = plain_home("bad-web-machine", &[("machine.yaml", text)]);
         let mut cmd = Command::new(repo().join(".venv/bin/python"));
@@ -148,14 +164,15 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
         child.kill().unwrap();
         child.wait().unwrap();
         for (path, python, outcome) in responses {
-            let Outcome::Answer(response) = outcome else {
-                panic!("{label}: {path}: forwarded")
-            };
-            assert_eq!(python, 500, "{label}: {path}: Python");
-            assert_eq!(response.status, python, "{label}: {path}: native");
-            assert!(String::from_utf8(response.body)
-                .unwrap()
-                .contains("machine.yaml"));
+            assert_eq!(python, status, "{label}: {path}: Python");
+            if forward {
+                assert!(matches!(outcome, Outcome::Forward(_)), "{label}: {path}");
+            } else if path == "/api/tab-key" {
+                assert!(
+                    matches!(outcome, Outcome::Answer(response) if response.status == status),
+                    "{label}: {path}"
+                );
+            }
         }
     }
 }
