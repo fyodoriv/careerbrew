@@ -846,7 +846,23 @@ fn a_damaged_history_is_set_aside_and_an_old_day_is_dropped() {
     assert_eq!(kept.len(), 120);
     assert!(kept.contains_key("2026-10-28") && !kept.contains_key("2026-05-24"));
 
-    // Python drops a day that is not a mapping. Native refuses it (ledger).
+    // Python writes over a day that is not a mapping. Native refuses (ledger).
     fs::write(h.data.join(HISTORY), r#"{"days": {"2026-10-27": "junk"}}"#).unwrap();
-    refused_unwritten(&h, &["day", "history"], HISTORY);
+    let done = ["day", "update", "/careerbrew", "--status", "done"];
+    refused_unwritten(&h, &done, HISTORY);
+}
+
+#[test]
+fn a_day_that_is_not_a_mapping_is_left_out_of_the_history() {
+    const NOW: &str = "2026-10-28T09:00:00+00:00";
+    const DAYS: &str = r#"{"days": {"2026-10-27": "junk",
+        "2026-10-28": {"/careerbrew": {"seconds": 240, "status": "done"}}}}"#;
+    strict(NOW);
+    let h = home(
+        "a6-junk-day",
+        &[],
+        &[PLAIN, ZONE_ONLY],
+        &[("day/work-history.json", DAYS.as_bytes())],
+    );
+    chain(&h, &at(NOW, &[argv("day history --json")]));
 }
