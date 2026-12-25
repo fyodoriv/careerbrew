@@ -162,6 +162,8 @@ day.watch;POST /api/watch/on,"A watcher turn on a home with a results file of an
 day.watch;POST /api/watch/on,A watcher turn with the daily job scan on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#2138
 day.watch;POST /api/watch/on,"A work turn beside kept evidence, feed events and rules, notices, signal resets or an empty connector file",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#2138
 day.watch;POST /api/watch/on,A work turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2138
+day.watch;POST /api/watch/on,"A watcher turn on an edited settings file: empty, one line, or with keys no turn reads",crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#2138
+day.watch;POST /api/watch/on,A watcher turn with a setting that no native turn reads yet,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that has new evidence of today or a marked feed event to keep,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835

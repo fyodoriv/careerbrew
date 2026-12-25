@@ -39,8 +39,33 @@ const STEPS: &str = "feed, evidence, memory, calendar, mail, changes, finish, pl
 /// `watch.BASE_INTERVAL`.
 const BASE_INTERVAL: u64 = 300;
 
-/// Switches the turn reads itself, so a changed one does not hand it over.
-const TURN_SETTINGS: &[&str] = &["jobs_scan_daily", "metrics_share"];
+/// An edited `settings.yaml` a watcher turn serves: a missing key reads as
+/// its default, a key the turn reads holds the type `config set` writes, and
+/// no other key could change what the turn reads. Some(false) and None
+/// refuse.
+fn turn_settings(store: &Store<'_>) -> Option<bool> {
+    let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
+        return Some(false);
+    };
+    let clock =
+        |text: &str| text.len() == 5 && chrono::NaiveTime::parse_from_str(text, "%H:%M").is_ok();
+    Some(held.iter().all(|(name, value)| {
+        let Canon::Str(name) = name else {
+            return false;
+        };
+        let typed = match name.as_str() {
+            "timezone" | "ladder" | "target_level" => matches!(value, Canon::Str(_)),
+            "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
+            "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
+            "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
+            | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
+            "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
+            "telemetry_consent" => matches!(value, Canon::Str(v) if v == "yes" || v == "no"),
+            _ => true,
+        };
+        typed && refresh::GAP_KEYS.contains(&name.as_str())
+    }))
+}
 
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
 const PROBE_WAIT: Duration = Duration::from_secs(2);
@@ -512,7 +537,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, TURN_SETTINGS)?;
+    unedited(&store, root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -647,7 +672,7 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, TURN_SETTINGS)?;
+    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)

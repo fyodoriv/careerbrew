@@ -176,6 +176,26 @@ fn turn_files(h: &Home) -> Vec<String> {
         }
         *line = format!("day/watch.json {state}");
     }
+    // A review row holds the watcher's measured CPU time: compare the rows
+    // themselves, without that value.
+    for line in &mut files {
+        if !line.starts_with("review.jsonl ") {
+            continue;
+        }
+        let rows: Vec<serde_json::Value> = std::fs::read_to_string(h.data.join("review.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|row| {
+                let mut row: serde_json::Value = serde_json::from_str(row).unwrap();
+                let cpu = &mut row["values"]["watcher_cpu_ms"];
+                if !cpu.is_null() {
+                    *cpu = "*".into();
+                }
+                row
+            })
+            .collect();
+        *line = format!("review.jsonl {}", serde_json::Value::from(rows));
+    }
     files
 }
 
@@ -366,6 +386,36 @@ fn a_work_turn_reads_kept_records_like_python() {
         });
         plant(&h, &[("work/tasks.yaml", TASKS)]);
         plant(&h, kept);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// An edited settings file is normal use: a missing key reads as its
+/// default, and a key no turn reads changes nothing.
+#[test]
+fn a_work_turn_reads_edited_settings_like_python() {
+    strict(NOW);
+    for (id, settings) in [
+        ("rust29f-settings-empty", "{}\n"),
+        ("rust29f-settings-zone", "timezone: Europe/Berlin\n"),
+        (
+            "rust29f-settings-unread",
+            "work_start: '08:00'\nweb_cache_seconds: 5\nindie_roots: ~/apps\nstt_model: base\nfirst_run_checklist: false\ntelemetry_consent: 'no'\n",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(
+            &h,
+            &[("work/tasks.yaml", TASKS), ("settings.yaml", settings)],
+        );
         edit_state(&h, |state| {
             state.insert("state".into(), "on".into());
         });

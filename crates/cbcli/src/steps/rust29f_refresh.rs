@@ -44,9 +44,9 @@ const SOURCES: [(&str, i64); 6] = [
     ("changes", 3600),
 ];
 
-/// The settings keys a served `settings.yaml` may hold (the example's and
-/// the start's); none of them moves the top promotion gap.
-const GAP_KEYS: &[&str] = &[
+/// The settings keys a served `settings.yaml` may hold: the ones a turn
+/// reads as Python does, and the ones no turn reads.
+pub(super) const GAP_KEYS: &[&str] = &[
     "ladder",
     "target_level",
     "timezone",
@@ -61,6 +61,25 @@ const GAP_KEYS: &[&str] = &[
     "watch_weekends",
     "jobs_scan_daily",
     "metrics_share",
+    "telemetry_consent",
+    "telemetry",
+    // Read by the web server, the tutor or the indie day, not by a turn.
+    "web_cache_seconds",
+    "web_token_max_days",
+    "web_tab_cache",
+    "stt_command",
+    "stt_model",
+    "live_open_links",
+    "first_run_checklist",
+    "jobs_last_funnel",
+    "jobs_weakest_first",
+    "indie_roots",
+    "indie_repos",
+    "indie_agent_time_command",
+    "indie_red_first",
+    "indie_session_model",
+    "indie_session_effort",
+    "backup_icloud",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings

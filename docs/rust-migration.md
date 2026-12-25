@@ -4193,6 +4193,12 @@ Python records `day.source.error` and finishes the turn. The native turn stops:
 no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).
 
+An edited `settings.yaml` is normal use. A missing setting reads as its
+default, as `config get` does, so `{}` or one `timezone` line is served. The
+turn also serves the settings no turn reads (web server, tutor and indie day).
+It hands over for another key, for `work_start` or `work_end` that is not
+`HH:MM`, and for a switch or number of another type.
+
 `day watch once` still runs only the quiet cycle.
 
 Broken saved files (#2083): the turn, and `day watch once`, also hand over

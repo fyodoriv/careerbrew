@@ -318,7 +318,7 @@ fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
-    also: &[&str],
+    settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
     let mut own_profile = false;
@@ -338,7 +338,7 @@ fn unedited(
             continue;
         }
         let equivalent = match rel.as_str() {
-            "settings.yaml" => start_settings(store, text, also)?,
+            "settings.yaml" => settings(text)?,
             "work/sources.yaml" | "day/calendars.yaml" | "mail.yaml" => {
                 careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?
                     == careerbrew_vault::json_yaml::yaml_read(text).ok()?
@@ -384,7 +384,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_profile) = unedited(&store, &root, &examples, &[])?;
+    let (missing, own_profile) = unedited(&store, &root, &examples, |text| {
+        start_settings(&store, text)
+    })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -734,7 +736,7 @@ const WATCH_WAIT_TRIES: u32 = 50;
 /// `settings.yaml` holds the example's settings, each with the example's
 /// value, plus only `START_KEYS` (as `careerbrew config set` writes them).
 /// Some(false) and None refuse.
-fn start_settings(store: &Store<'_>, example: &str, also: &[&str]) -> Option<bool> {
+fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
     let Canon::Map(want) = careerbrew_vault::json_yaml::yaml_read(example).ok()? else {
         return Some(false);
     };
@@ -763,10 +765,6 @@ fn start_settings(store: &Store<'_>, example: &str, also: &[&str]) -> Option<boo
             ("telemetry", Canon::Bool(_)) => true,
             _ => false,
         };
-        // A switch the caller reads itself (`also`).
-        if also.contains(&name.as_str()) && matches!(value, Canon::Bool(_)) {
-            continue;
-        }
         if !ok || !START_KEYS.contains(&name.as_str()) {
             return Some(false);
         }

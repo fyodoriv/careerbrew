@@ -521,6 +521,20 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "a setting the turn reads and does not serve",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_backend: osascript\n".to_owned()),
+            ],
+        ),
+        (
+            "a work start that is not a time",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "work_start: 9am\n".to_owned()),
+            ],
+        ),
+        (
             "a marked feed event that is not kept yet",
             vec![
                 ("work/tasks.yaml", open.clone()),
