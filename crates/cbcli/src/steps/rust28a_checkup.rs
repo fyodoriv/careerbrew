@@ -567,7 +567,7 @@ fn projects_step(
                 None | Some(Canon::Null) => None,
                 Some(Canon::Str(stamp)) if stamp.is_empty() => None,
                 Some(Canon::Str(stamp)) => {
-                    let age = now - chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
+                    let age = now - careerbrew_vault::clock::aware_at(stamp)?;
                     if age <= limit {
                         continue;
                     }

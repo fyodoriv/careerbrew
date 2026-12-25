@@ -70,7 +70,7 @@ impl Workspace {
 }
 
 fn t0() -> DateTime<FixedOffset> {
-    DateTime::parse_from_rfc3339("2026-10-26T09:00:00+00:00").expect("fixed time")
+    careerbrew_vault::clock::aware_at("2026-10-26T09:00:00+00:00").expect("fixed time")
 }
 
 fn error_of<T>(result: Result<T>) -> String {

@@ -508,8 +508,9 @@ fn plan_as(
                 if last.len() != 19 {
                     return None;
                 }
-                let last =
-                    chrono::NaiveDateTime::parse_from_str(&last, "%Y-%m-%dT%H:%M:%S").ok()?;
+                let (last, None) = careerbrew_vault::clock::parse(&last).ok()? else {
+                    return None;
+                };
                 if gap > 0 && now - last < chrono::Duration::seconds(gap) {
                     continue;
                 }

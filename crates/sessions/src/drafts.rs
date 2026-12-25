@@ -152,7 +152,7 @@ fn claim(target: &str, session: &str) -> Result<()> {
                 "{} is claimed by session {} until {}: skip it, or pass that session's --session",
                 sessions::shown(&resource),
                 text(field(&held, "session")),
-                &text(field(&held, "until"))[11..16]
+                sessions::clock_of(&text(field(&held, "until")))
             ),
         ));
     }

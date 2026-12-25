@@ -995,9 +995,7 @@ fn when_of(at: Option<&Canon>) -> Option<Option<chrono::DateTime<chrono::FixedOf
     if zone != b"Z" && !offset {
         return None;
     }
-    chrono::DateTime::parse_from_rfc3339(&text.replace('Z', "+00:00"))
-        .ok()
-        .map(Some)
+    careerbrew_vault::clock::aware_at(text).map(Some)
 }
 
 /// One `memory_sync.candidates` item from an evidence row: the fields

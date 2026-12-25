@@ -1861,7 +1861,7 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !bets.iter().any(|id| id == project) || field("day") != today {
             continue;
         }
-        let parse = |text: &str| chrono::DateTime::parse_from_rfc3339(text).ok();
+        let parse = careerbrew_vault::clock::aware_at;
         let stop = match field("ended") {
             "" => now,
             ended => parse(ended)?,

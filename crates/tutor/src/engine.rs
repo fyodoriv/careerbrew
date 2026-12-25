@@ -740,12 +740,12 @@ pub fn feedback(
         "Score {:.0}% -> {}; next review {}.",
         score * 100.0,
         text(field(row, "rating")),
-        DateTime::parse_from_rfc3339(&text(field(row, "due")))
+        careerbrew_vault::clock::aware_at(&text(field(row, "due")))
             .map(|due| due
                 .with_timezone(&crate::local_zone(root))
                 .date_naive()
                 .to_string())
-            .unwrap_or_else(|_| chars(&text(field(row, "due")), 10))
+            .unwrap_or_else(|| chars(&text(field(row, "due")), 10))
     )];
     for id in crate::strings(field(row, "missed")) {
         let criterion = criteria

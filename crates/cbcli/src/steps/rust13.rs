@@ -359,7 +359,7 @@ fn printable_event(row: &serde_json::Value) -> bool {
     ["id", "at", "triage", "source", "title"]
         .iter()
         .all(|key| line(&row[*key]))
-        && chrono::DateTime::parse_from_rfc3339(row["at"].as_str().unwrap_or("")).is_ok()
+        && careerbrew_vault::clock::aware_at(row["at"].as_str().unwrap_or("")).is_some()
         && lines(&row["links"])
         && lines(&row["team"])
         && row.get("agent_analysis").is_none_or(|a| {
@@ -2523,8 +2523,9 @@ fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
             row.as_object().is_some_and(|row| {
                 row.get("title").is_none_or(Value::is_string)
                     && row.get("at").is_none_or(|at| {
-                        at.as_str()
-                            .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+                        at.as_str().is_some_and(|at| {
+                            careerbrew_vault::clock::aware_at(&at.replace('Z', "+00:00")).is_some()
+                        })
                     })
                     && row.get("tags").is_none_or(|tags| {
                         tags.as_array()
@@ -2721,8 +2722,7 @@ fn complete_proposals(
     created: &str,
 ) -> Option<(usize, usize)> {
     use careerbrew_setup::value::{from_canon, to_canon};
-    let now = chrono::DateTime::parse_from_rfc3339(created)
-        .ok()?
+    let now = careerbrew_vault::clock::aware_at(created)?
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let (mut expired, mut maybe) = (0, 0);

@@ -577,7 +577,7 @@ mod tests {
         let ladder = json!({"origin": "base", "levels": ["senior"], "competencies": [
             comp("alpha", 3), comp("beta", 3), comp("gamma", 2), comp("delta", 1),
         ]});
-        let at = DateTime::parse_from_rfc3339("2026-11-30T10:00:00+00:00").unwrap();
+        let at = careerbrew_vault::clock::aware_at("2026-11-30T10:00:00+00:00").unwrap();
         let evidence = [json!({"title": "synthetic", "tags": ["dim:alpha"],
                                "at": "2026-11-20T10:00:00+00:00"})];
         let asm = careerbrew_career::promo::assess_inputs(

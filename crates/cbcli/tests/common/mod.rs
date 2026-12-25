@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! The parity harness every native CLI test shares (`parity.rs` and each
 //! `step_<module>.rs`): fresh synthetic homes built by each suite, and
 //! one observation (stdout, exit code, data-root files, event rows) per side.

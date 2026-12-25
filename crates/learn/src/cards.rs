@@ -135,10 +135,10 @@ fn states(root: &Path, folder: &Path) -> Result<BTreeMap<String, CardState>> {
         };
         let last = field(value, "last_review")
             .and_then(Value::as_str)
-            .and_then(|stamp| DateTime::parse_from_rfc3339(stamp).ok());
+            .and_then(careerbrew_vault::clock::aware_at);
         let due = field(value, "due")
             .and_then(Value::as_str)
-            .and_then(|stamp| DateTime::parse_from_rfc3339(stamp).ok())
+            .and_then(careerbrew_vault::clock::aware_at)
             .unwrap_or_else(now);
         out.insert(
             id.clone(),

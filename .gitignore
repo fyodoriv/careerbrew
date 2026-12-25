@@ -15,6 +15,7 @@
 !/AGENTS.md
 !/CLAUDE.md
 !/CHANGELOG.md
+!/clippy.toml
 !/CONTRIBUTING.md
 !/INSTALL.md
 !/LICENSE
@@ -220,6 +221,10 @@ __pycache__/
 !/crates/vault/src/synthetic_transfer.rs
 !/crates/vault/src/write_mark.rs
 !/crates/vault/src/bin/
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/saved_time.rs
+!/crates/vault/tests/saved_time.json
 !/crates/depvec/
 /crates/depvec/*
 !/crates/depvec/Cargo.toml

@@ -140,7 +140,7 @@ pub fn read_plain(path: &Path) -> Result<String> {
 }
 
 pub fn parse_time(value: &str) -> Option<DateTime<FixedOffset>> {
-    DateTime::parse_from_rfc3339(&value.replace("Z", "+00:00")).ok()
+    careerbrew_vault::clock::aware_at(&value.replace("Z", "+00:00"))
 }
 
 pub fn parse_utc(value: &str) -> Option<DateTime<Utc>> {
