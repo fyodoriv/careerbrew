@@ -770,9 +770,12 @@ fn publish(
     ready: &Ready,
     run: &Run,
     stamp: &Stamp,
-    mut link: String,
+    link: String,
     stdout: String,
 ) -> Option<Outcome> {
+    // Python's `say` redacts every line it prints.
+    let mut link = crate::say_lines(&link, &run.terms);
+    let stdout = crate::say_lines(&stdout, &run.terms);
     let html = page(run, &stamp.when);
     let data = summary(run, &stamp.page_path, stamp.seq);
     let pages = [

@@ -35,6 +35,8 @@ const PROFILE: (&str, &str) = (
     "profile.yaml",
     "name: Synthetic Person\nemployer: Globexum\ncurrent_level: 3\n",
 );
+/// A profile term that the printed `next:` command holds.
+const COMMAND_TERM: (&str, &str) = ("profile.yaml", "employer: answer\n");
 /// Two spaces, a profile term and more than 300 characters.
 const LONG_TASK: (&str, &str) = (
     "work/tasks.yaml",
@@ -131,6 +133,21 @@ fn the_page_keeps_the_raw_text_and_the_summary_does_not() {
     let summary = report(&h, "latest.json");
     assert!(!summary.contains("Globexum"), "{summary}");
     assert!(!summary.contains(&"x".repeat(301)), "{summary}");
+}
+
+/// Each printed line is redacted, the summary line too.
+#[test]
+fn the_printed_lines_are_redacted_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-printed",
+        &[&["init"]],
+        &[PLAIN, COMMAND_TERM, USED_QUESTION],
+    );
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, true, "used printed");
+    let printed = observe(&h, args, &Side::Native).stdout;
+    assert!(printed.contains("day [REDACTED] q1"), "{printed}");
 }
 
 /// Open proposals, more next actions than the page holds, and a task done today.
