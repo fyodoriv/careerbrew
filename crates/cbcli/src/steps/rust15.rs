@@ -330,7 +330,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         .text("text")
         .is_some_and(|text| one_line(text).is_empty())
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     let actual = match (args.text("actual_model"), args.text("actual_effort")) {
         (None, None) => None,
@@ -360,7 +360,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if text.is_empty()
         || !(link.is_empty() || link.starts_with("https://") || link.starts_with("http://"))
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
@@ -3809,12 +3809,15 @@ fn url_has_host(netloc: &str) -> Option<bool> {
     }
     let host = netloc.rsplit('@').next().unwrap_or("");
     if netloc.contains(['[', ']']) {
-        let (address, tail) = host.strip_prefix('[')?.split_once(']')?;
-        if tail.contains(['[', ']']) || !(tail.is_empty() || tail.starts_with(':')) {
-            return None;
-        }
-        address.parse::<std::net::Ipv6Addr>().ok()?;
-        return Some(true);
+        let bracketed = || {
+            let (address, tail) = host.strip_prefix('[')?.split_once(']')?;
+            if tail.contains(['[', ']']) || !(tail.is_empty() || tail.starts_with(':')) {
+                return None;
+            }
+            address.parse::<std::net::Ipv6Addr>().ok()?;
+            Some(true)
+        };
+        return bracketed().or_else(|| blame("malformed bracketed host"));
     }
     Some(!host.split(':').next().unwrap_or("").is_empty())
 }

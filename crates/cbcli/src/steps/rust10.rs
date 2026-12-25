@@ -1343,6 +1343,9 @@ pub(crate) mod work {
     /// `urlsplit(url)` has an http(s) scheme and a host; None when Python's
     /// `urlsplit` could raise (brackets: an IPv6 host).
     fn url_ok(url: &str) -> Option<bool> {
+        if url.contains("://[") {
+            return crate::handover::blame("uses a bracketed IPv6 address");
+        }
         if url.contains('[') || url.contains(']') {
             return None;
         }

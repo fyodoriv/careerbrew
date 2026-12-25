@@ -265,7 +265,7 @@ pub(super) fn prepare_source(
     if real_root.starts_with(&local)
         || (!matches!(mode, SourceMode::Git { .. }) && local.starts_with(&real_root))
     {
-        return None;
+        return blame("plugin folder and the data folder overlap");
     }
     let mut entries = Vec::new();
     let include_git = matches!(
