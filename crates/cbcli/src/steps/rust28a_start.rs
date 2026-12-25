@@ -329,6 +329,7 @@ fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
+    settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
     let mut own_profile = false;
@@ -348,7 +349,7 @@ fn unedited(
             continue;
         }
         let equivalent = match rel.as_str() {
-            "settings.yaml" => start_settings(store, text)?,
+            "settings.yaml" => settings(text)?,
             "work/sources.yaml" | "day/calendars.yaml" | "mail.yaml" => {
                 careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?
                     == careerbrew_vault::json_yaml::yaml_read(text).ok()?
@@ -399,7 +400,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_profile) = unedited(&store, &root, &examples)?;
+    let (missing, own_profile) = unedited(&store, &root, &examples, |text| {
+        start_settings(&store, text)
+    })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;

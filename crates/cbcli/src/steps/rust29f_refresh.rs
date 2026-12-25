@@ -44,9 +44,9 @@ const SOURCES: [(&str, i64); 6] = [
     ("changes", 3600),
 ];
 
-/// The settings keys a served `settings.yaml` may hold (the example's and
-/// the start's); none of them moves the top promotion gap.
-const GAP_KEYS: &[&str] = &[
+/// The settings keys a served `settings.yaml` may hold: the ones a turn
+/// reads as Python does, and the ones no turn reads.
+pub(super) const GAP_KEYS: &[&str] = &[
     "ladder",
     "target_level",
     "timezone",
@@ -59,8 +59,27 @@ const GAP_KEYS: &[&str] = &[
     "work_end",
     "watch_interval_s",
     "watch_weekends",
+    "jobs_scan_daily",
+    "metrics_share",
     "telemetry_consent",
     "telemetry",
+    // Read by the web server, the tutor or the indie day, not by a turn.
+    "web_cache_seconds",
+    "web_token_max_days",
+    "web_tab_cache",
+    "stt_command",
+    "stt_model",
+    "live_open_links",
+    "first_run_checklist",
+    "jobs_last_funnel",
+    "jobs_weakest_first",
+    "indie_roots",
+    "indie_repos",
+    "indie_agent_time_command",
+    "indie_red_first",
+    "indie_session_model",
+    "indie_session_effort",
+    "backup_icloud",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
@@ -384,15 +403,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 7] = [
-    "work/evidence.jsonl",
-    "work/feed/events.jsonl",
-    "work/feed-rules.yaml",
-    "work/connectors.yaml",
-    "work/projects.yaml",
-    "day/notifications.json",
-    "day/signal-resets.json",
-];
+const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
 
 /// The work turn's plan. `also`: the files the caller checks itself.
 pub(super) fn plan_work(
@@ -424,6 +435,17 @@ pub(super) fn plan_work(
         cycle.work = Some(Work { inbox, wall });
     }
     Some(cycle)
+}
+
+/// `watch._weekly_metrics`: a failed step is named and the cycle goes on.
+fn weekly_metrics(ctx: &Ctx) {
+    if crate::steps::rust28e3::watch_weekly(ctx).is_none() {
+        emit_fields(
+            &ctx.root,
+            "day.source.error",
+            &[("source_kind", key("metrics")), ("error", key("OSError"))],
+        );
+    }
 }
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
@@ -809,6 +831,7 @@ impl Refresh {
                 return Err("day-log");
             }
             sent_locks()?;
+            weekly_metrics(ctx);
             notice(p, q)?;
         } else if let Some(inbox) = &self.rebuild {
             refreshed()?;
@@ -839,6 +862,7 @@ impl Refresh {
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
             sent_locks()?;
+            weekly_metrics(ctx);
             notice(p, q)?;
         } else {
             sent_locks()?;
@@ -858,6 +882,7 @@ impl Refresh {
         );
         // `watch._telemetry`: a watcher makes the day's send too (#1947).
         crate::steps::rust24::daily_send(ctx);
+        crate::steps::rust19ops::watch_scan(ctx, store, pop_up);
         let (cpu_after, rss) = usage();
         let cpu_ms = (((cpu_after - cpu_before) * 1000.0) as i64).max(0);
         let rss_mb = (rss * 10.0).round() / 10.0;

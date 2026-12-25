@@ -349,7 +349,18 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         format!("tasks:\n- id: t1\n  title: Ship the parser cleanup\n{extra}  source: user\n")
     };
     let open = tasks("  status: open\n");
+    let kept_row = |title: &str, more: &str| {
+        format!("{{\"id\": \"e1\", \"at\": \"2026-11-20T09:00:00-05:00\", \"kind\": \"feed\", \"title\": \"{title}\"{more}}}\n")
+    };
+    let marked = "{\"id\": \"e1\", \"at\": \"2026-11-20T14:00:00Z\", \"evidence\": true, \"source\": \"github\", \"title\": \"New title\"}\n".to_owned();
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
+    let from_one_place = |more: &str| -> String {
+        (1..=3)
+            .map(|n| {
+                format!("{{\"id\": \"e{n}\", \"source\": \"slack\", \"channel\": \"c\", {more}}}\n")
+            })
+            .collect()
+    };
     // Two fresh candidates of different kinds beside three dismissed goals:
     // a reset changes their order, so the turn must not weigh them itself.
     let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
@@ -507,10 +518,163 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "daily job scan",
+            "an evidence row with no time",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", "{\"id\": \"a\", \"title\": \"t\"}\n".to_owned()),
+            ],
+        ),
+        (
+            "evidence of today that the results do not hold",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"a\", \"at\": \"2026-12-03T09:00:00-05:00\", \"title\": \"t\"}\n"
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
+            "a setting the turn reads and does not serve",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_backend: osascript\n".to_owned()),
+            ],
+        ),
+        (
+            "a work start that is not a time",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "work_start: 9am\n".to_owned()),
+            ],
+        ),
+        (
+            "a kept evidence row with an old title",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", kept_row("Old title", ", \"feed_source\": \"github\"")),
+                ("work/feed/events.jsonl", marked.clone()),
+            ],
+        ),
+        (
+            "a kept evidence row with no feed source",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", kept_row("New title", "")),
+                ("work/feed/events.jsonl", marked.clone()),
+            ],
+        ),
+        (
+            "an evidence id kept twice",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", kept_row("one", "") + &kept_row("two", "")),
+            ],
+        ),
+        (
+            "an agent review that is no review",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"agent_analysis\": null}\n".to_owned(),
+                ),
+            ],
+        ),
+        (
+            "a reviewed event that needs the owner",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"agent_analysis\": {\"needs_user\": true, \"summary\": \"s\", \"project\": \"\"}}\n"
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
+            "three not-ask marks from one channel",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                ("work/feed/events.jsonl", from_one_place("\"ask_mark\": \"not-ask\"")),
+            ],
+        ),
+        (
+            "three personal marks from one channel",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                ("work/feed/events.jsonl", from_one_place("\"marked\": true")),
+            ],
+        ),
+        (
+            "a saved open feed task",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "day/inbox.json",
+                    "{\"items\": [{\"id\": \"feed-task-1\", \"type\": \"proposal\", \"kind\": \"feed-task\", \"status\": \"open\", \"data\": {}}]}"
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
+            "dismissed notices that make three marks",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                ("work/feed/events.jsonl", from_one_place("\"triage\": \"act\"")),
+                (
+                    "day/notifications.json",
+                    "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"status\": \"dismissed\", \"ref\": \"e1\"}, {\"id\": \"b\", \"key\": \"feed:e2\", \"status\": \"dismissed\", \"ref\": \"e2\"}, {\"id\": \"c\", \"key\": \"feed:e3\", \"status\": \"dismissed\", \"refs\": [\"e3\"]}]}"
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
+            "a marked feed event that is not kept yet",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/feed/events.jsonl", "{\"id\": \"e1\", \"evidence\": true}\n".to_owned()),
+            ],
+        ),
+        (
+            "a feed rule with a number to match",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/feed-rules.yaml", "rules:\n- when: {kind: 5}\n  triage: fyi\n".to_owned()),
+            ],
+        ),
+        (
+            "a configured connector",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/connectors.yaml", "connectors:\n- kind: github\n".to_owned()),
+            ],
+        ),
+        (
+            "notices with no list",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/notifications.json", "{\"items\": 5}".to_owned()),
+            ],
+        ),
+        (
+            "signal resets with no map",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/signal-resets.json", "{\"resets\": null}".to_owned()),
+            ],
+        ),
+        (
+            "daily job scan with a broken record",
             vec![
                 ("work/tasks.yaml", open),
                 ("settings.yaml", settings + "jobs_scan_daily: true\n"),
+                ("jobs/daily-scan.json", "{\"runs\": 3}".to_owned()),
             ],
         ),
     ];
@@ -556,9 +720,30 @@ fn a_work_home_with_shapes_python_reads_needs_no_python() {
         "work/feed/originals.jsonl",
         "{\"id\": \"o1\", \"at\": \"2026-12-02T09:00:00Z\"}\n",
     );
+    // Two marks of one place suggest no rule, and a finished or dropped ask
+    // is no longer open.
+    let ask = r#""agent_analysis": {"needs_user": true, "project": "", "summary": "Sample"}"#;
+    let events: String = [
+        r#""channel": "a", "ask_mark": "not-ask""#.to_owned(),
+        r#""channel": "a", "ask_mark": "not-ask""#.to_owned(),
+        r#""channel": "b", "marked": true"#.to_owned(),
+        r#""channel": "b", "marked": true"#.to_owned(),
+        format!(r#""channel": "c", "ask_mark": "done", {ask}"#),
+        format!(r#""channel": "d", "ask_mark": "not-ask", {ask}"#),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(n, more)| format!("{{\"id\": \"m{n}\", \"source\": \"slack\", {more}}}\n"))
+    .collect();
+    home.write("work/feed/events.jsonl", &events);
     home.write(
         "day/cursors.json",
         r#"{"mail": {"last_good": "2026-12-02T09:00:00"}}"#,
+    );
+    // What a turn that wrote the weekly numbers leaves behind.
+    home.write(
+        "metrics-share.json",
+        r#"{"machine_id": "0123456789abcdef"}"#,
     );
     home.turn();
     assert_eq!(home.python_starts(), Vec::<String>::new());
