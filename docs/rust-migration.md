@@ -13283,7 +13283,7 @@ A ladder or plugin change needs a re-plan, so that start still runs in Python.
 The two ledger rows for it stay `port` until the re-plan is native.
 
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f`.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
 - Success: 0 differences from Python in output, files and events over 3 synthetic homes.
 - Pivot: 1 difference after 2 fix rounds; then that start stays in Python.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
