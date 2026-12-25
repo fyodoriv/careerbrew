@@ -1,0 +1,457 @@
+{
+  "cases": {
+    "chain/a_promise_lives_until_it_is_closed_and_bad_input_names_the_fix#0": {
+      "answer": [
+        [
+          [
+            0,
+            "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          ],
+          [
+            0,
+            "promise promise-22142d30 tracked; close it with: careerbrew work promise done promise-22142d30\n"
+          ],
+          [
+            0,
+            "promise promise-d81c120f tracked; close it with: careerbrew work promise done promise-d81c120f\n"
+          ],
+          [
+            0,
+            "promise promise-e7dde0db tracked; close it with: careerbrew work promise done promise-e7dde0db\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-22142d30\", \"due\": \"2026-10-30\", \"overdue\": true, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-d81c120f\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-e7dde0db\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ],
+          [
+            0,
+            "promise promise-4fde10e7: research recorded; next: draft\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-22142d30\", \"due\": \"2026-10-30\", \"overdue\": true, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {\"research\": \"2026-11-02T09:00:00+00:00\"}, \"next\": \"draft\", \"closed\": \"\"}, {\"name\": \"promise-d81c120f\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-e7dde0db\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ],
+          [
+            0,
+            "promise promise-4fde10e7: draft recorded; next: status\n"
+          ],
+          [
+            0,
+            "handoff: added h-808d9ee5 to promises for tomorrow\n"
+          ],
+          [
+            0,
+            "handoff from 2026-11-02: 4 item(s). Verify each one live before acting.\nPromises you made (4):\n- [promise-22142d30] (text hidden)\n- [promise-4fde10e7] (text hidden) https://slack.example.com/archives/D1/p2\n- [promise-d81c120f] (text hidden)\n- [promise-e7dde0db] (text hidden)\n"
+          ],
+          [
+            0,
+            "promise-4fde10e7 archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive promise-4fde10e7)\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-22142d30\", \"due\": \"2026-10-30\", \"overdue\": true, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-d81c120f\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-e7dde0db\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {\"research\": \"2026-11-02T09:00:00+00:00\", \"draft\": \"2026-11-02T09:00:00+00:00\"}, \"next\": \"status\", \"closed\": \"done\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ],
+          [
+            0,
+            "promise-4fde10e7 is watched again: its sources go stale after their limit\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-22142d30\", \"due\": \"2026-10-30\", \"overdue\": true, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {\"research\": \"2026-11-02T09:00:00+00:00\", \"draft\": \"2026-11-02T09:00:00+00:00\"}, \"next\": \"status\", \"closed\": \"\"}, {\"name\": \"promise-d81c120f\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-e7dde0db\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ],
+          [
+            0,
+            "promise promise-4fde10e7 done: it left Commitments and the handoff\n"
+          ],
+          [
+            0,
+            "handoff from 2026-11-02: 3 item(s). Verify each one live before acting.\nPromises you made (3):\n- [promise-22142d30] (text hidden)\n- [promise-d81c120f] (text hidden)\n- [promise-e7dde0db] (text hidden)\n"
+          ],
+          [
+            0,
+            "added 0 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          ],
+          [
+            0,
+            "promises: 0 new from 1 sent message(s) still kept\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-22142d30\", \"due\": \"2026-10-30\", \"overdue\": true, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-d81c120f\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-e7dde0db\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {\"research\": \"2026-11-02T09:00:00+00:00\", \"draft\": \"2026-11-02T09:00:00+00:00\"}, \"next\": \"status\", \"closed\": \"done\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ],
+          [
+            0,
+            "promise-4fde10e7 is watched again: its sources go stale after their limit\n"
+          ],
+          [
+            0,
+            "handoff: promise promise-4fde10e7 done\n"
+          ],
+          [
+            2,
+            "error: no promise promise-00000000 (see: careerbrew work promise list) (breaks US-99)\n"
+          ],
+          [
+            2,
+            "error: the due day looks like 2026-11-03, not 'next friday' (breaks US-99)\n"
+          ],
+          [
+            2,
+            "error: a promise's link is an http(s) link (breaks US-99)\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-22142d30\", \"due\": \"2026-10-30\", \"overdue\": true, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-d81c120f\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-e7dde0db\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T09:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {\"research\": \"2026-11-02T09:00:00+00:00\", \"draft\": \"2026-11-02T09:00:00+00:00\"}, \"next\": \"status\", \"closed\": \"done\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ]
+        ],
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-02.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-02.json 206 66a1f2257df977a9",
+          "in/events.jsonl 440 5631e74963ac397a",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 952 b81dc83a2a19a487",
+          "work/feed/feed-cycle.json 252 2dfd2ecc3c284022",
+          "work/feed/originals.jsonl 730 5e1f81c598139282"
+        ],
+        [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "action\": \"track\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"research\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"draft\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"archive\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"unarchive\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"done\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"work.feed.ingest\";new\": 0;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"unarchive\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"done\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": {
+            "promise-22142d30": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-10-30",
+                "event": "",
+                "made_at": "2026-11-02T09:00:00+00:00",
+                "steps": {},
+                "to": "Kim"
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Send-the-synthetic-notes"
+            },
+            "promise-4fde10e7": {
+              "archived_at": "2026-11-02T09:00:00+00:00",
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "closed": "done",
+                "due": "",
+                "event": "slack:D1:2",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {
+                  "draft": "2026-11-02T09:00:00+00:00",
+                  "research": "2026-11-02T09:00:00+00:00"
+                },
+                "to": "Sam"
+              },
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "chat",
+                  "ref": "https://slack.example.com/archives/D1/p2",
+                  "reference": true,
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Look into the timeout",
+              "updates": [
+                {
+                  "at": "2026-11-02T09:00:00+00:00",
+                  "kind": "project",
+                  "text": "research: read the job log"
+                },
+                {
+                  "at": "2026-11-02T09:00:00+00:00",
+                  "kind": "project",
+                  "text": "draft: follow-up drafted for Sam"
+                }
+              ]
+            },
+            "promise-d81c120f": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "",
+                "event": "",
+                "made_at": "2026-11-02T09:00:00+00:00",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Send-the-notes"
+            },
+            "promise-e7dde0db": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "",
+                "event": "",
+                "made_at": "2026-11-02T09:00:00+00:00",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Send-the-notes"
+            }
+          }
+        }
+      ],
+      "start": "7df8dcdfb2c0909481fa27d9f07f79f72b2e92ef4241cd060d9aee0ba7c88fb0"
+    },
+    "chain/sent_messages_become_promises#0": {
+      "answer": [
+        [
+          [
+            0,
+            "added 19 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          ],
+          [
+            0,
+            "promises: 8 open\n- promise-75d649ed due 2026-11-02: (text hidden) next: research\n- promise-40567ebc due 2026-11-03: (text hidden) next: research https://slack.example.com/archives/D1/p2\n- promise-97d78ba2 due 2026-11-03: (text hidden) next: research\n- promise-7bdee8b4 due 2026-11-04: (text hidden) next: research\n- promise-bd513865 due 2026-11-04: (text hidden) next: research\n- promise-970c1569 due 2026-11-06: (text hidden) next: research\n- promise-6bf67bb1 due 2026-11-09: (text hidden) next: research\n- promise-4fde10e7: (text hidden) next: research https://slack.example.com/archives/D1/p2\n"
+          ],
+          [
+            0,
+            "{\"promises\": [{\"name\": \"promise-75d649ed\", \"due\": \"2026-11-02\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:T2:1\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-40567ebc\", \"due\": \"2026-11-03\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:C1:9\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"billing\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-97d78ba2\", \"due\": \"2026-11-03\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:T0:1\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-7bdee8b4\", \"due\": \"2026-11-04\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:T4:1\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-bd513865\", \"due\": \"2026-11-04\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:T5:1\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-970c1569\", \"due\": \"2026-11-06\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:T1:1\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-6bf67bb1\", \"due\": \"2026-11-09\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:T3:1\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}, {\"name\": \"promise-4fde10e7\", \"due\": \"\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+          ],
+          [
+            0,
+            "handoff from 2026-11-02: 8 item(s). Verify each one live before acting.\nPromises you made (8):\n- [promise-75d649ed] (text hidden)\n- [promise-40567ebc] (text hidden) https://slack.example.com/archives/D1/p2\n- [promise-97d78ba2] (text hidden)\n- [promise-7bdee8b4] (text hidden)\n- [promise-bd513865] (text hidden)\n- [promise-970c1569] (text hidden)\n- [promise-6bf67bb1] (text hidden)\n- [promise-4fde10e7] (text hidden) https://slack.example.com/archives/D1/p2\n"
+          ],
+          [
+            0,
+            "billing                  sources 0  stale 0  oldest check never  active\npromise-40567ebc         sources 1  stale 0  references 1  oldest check never  parent billing  active  2026-11-02\npromise-4fde10e7         sources 1  stale 0  references 1  oldest check never  active  2026-11-02\npromise-6bf67bb1         sources 0  stale 0  oldest check never  active  2026-11-02\npromise-75d649ed         sources 0  stale 0  oldest check never  active  2026-11-02\npromise-7bdee8b4         sources 0  stale 0  oldest check never  active  2026-11-02\npromise-970c1569         sources 0  stale 0  oldest check never  active  2026-11-02\npromise-97d78ba2         sources 0  stale 0  oldest check never  active  2026-11-02\npromise-bd513865         sources 0  stale 0  oldest check never  active  2026-11-02\n"
+          ]
+        ],
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 3539 f2c21f29b3cb1c75",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 8795 e1cdc7920ee5d818",
+          "work/feed/feed-cycle.json 560 616570e3968fd985",
+          "work/feed/originals.jsonl 6150 3ad18b243541da71"
+        ],
+        [
+          "event\": \"work.feed.ingest\";new\": 19;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "action\": \"track\";count\": 8;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": {
+            "billing": {
+              "kind": "work",
+              "sources": [],
+              "tasks": [],
+              "title": "Billing service"
+            },
+            "promise-40567ebc": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "parent": "billing",
+              "promise": {
+                "due": "2026-11-03",
+                "event": "slack:C1:9",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": "#billing"
+              },
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "chat",
+                  "ref": "https://slack.example.com/archives/D1/p2",
+                  "reference": true,
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Send the rollout notes tomorrow"
+            },
+            "promise-4fde10e7": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "",
+                "event": "slack:D1:2",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": "Sam"
+              },
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "chat",
+                  "ref": "https://slack.example.com/archives/D1/p2",
+                  "reference": true,
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Look into the timeout"
+            },
+            "promise-6bf67bb1": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-11-09",
+                "event": "slack:T3:1",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Write the doc next week"
+            },
+            "promise-75d649ed": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-11-02",
+                "event": "slack:T2:1",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Check the logs today"
+            },
+            "promise-7bdee8b4": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-11-04",
+                "event": "slack:T4:1",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Review it by 2026-11-04"
+            },
+            "promise-970c1569": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-11-06",
+                "event": "slack:T1:1",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Fix the flaky test by Friday"
+            },
+            "promise-97d78ba2": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-11-03",
+                "event": "slack:T0:1",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Send it tomorrow"
+            },
+            "promise-bd513865": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-11-04",
+                "event": "slack:T5:1",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Ping the owners in 2 days"
+            }
+          }
+        }
+      ],
+      "start": "28cc8311e6d0fbfca2fdb2723907d0457d22a4109253a6876f48ae0c96de1a1d"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}
