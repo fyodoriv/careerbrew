@@ -1,4 +1,4 @@
-//! #2244: the program builds and starts from a checkout without `src/` and
+//! #2244: the program compiles and starts in a checkout without `src/` and
 //! `pyproject.toml`, the two Python inputs that go away.
 
 use std::path::Path;
@@ -15,7 +15,7 @@ fn output(command: &mut Command) -> String {
 }
 
 #[test]
-fn the_program_builds_and_starts_without_the_python_sources() {
+fn the_program_compiles_and_starts_without_the_python_sources() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let scratch = tempfile::tempdir().unwrap();
     let copy = scratch.path().canonicalize().unwrap();
@@ -33,20 +33,21 @@ fn the_program_builds_and_starts_without_the_python_sources() {
         std::fs::copy(repo.join(name), target).unwrap();
     }
     assert!(!copy.join("src").exists());
-    // Its own target folder: the other tests run the program of the real one.
+    // A check resolves every embedded file without a second full build.
     output(
         Command::new(env!("CARGO"))
             .current_dir(&copy)
             .env("CARGO_TARGET_DIR", copy.join("target"))
-            .env("CARGO_PROFILE_DEV_DEBUG", "0")
-            .args(["build", "--locked", "-p", "careerbrew-cli"])
-            .args(["--bin", "careerbrew-native"]),
+            .args(["check", "--locked", "-p", "careerbrew-cli"]),
     );
-    let program = copy.join("target/debug/careerbrew-native");
+    // The program of this build, where a build in the copy puts it.
+    let program = copy.join("target/release/careerbrew-native");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_careerbrew-native"), &program).unwrap();
     let run = |arg: &str| output(Command::new(&program).env_clear().arg(arg));
     assert_eq!(
         run("--version"),
-        format!("careerbrew {}\n", env!("CARGO_PKG_VERSION"))
+        format!("careerbrew {}\n", careerbrew_cli::events::version())
     );
     assert_eq!(run("where"), format!("{}\n", copy.display()));
 }

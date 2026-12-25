@@ -1041,6 +1041,10 @@ fn precheck() -> bool {
             let Some(dir) = code_dir() else {
                 return false;
             };
+            // A checkout without `src/` has no Python code to break (#2244).
+            if !dir.is_dir() {
+                return true;
+            }
             let mut cmd = Command::new(python);
             cmd.args(["-c", CHECK]).arg(dir);
             cmd

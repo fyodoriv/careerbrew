@@ -163,6 +163,12 @@ fn release_moves_the_native_version_with_the_project_version() {
     git(root, &["add", "crates", "Cargo.lock"]);
     git(root, &["commit", "-qm", "chore: add the crate"]);
     git(root, &["switch", "-qc", "release"]);
+    let manifest = root.join("crates/vault/Cargo.toml");
+    fs::write(&manifest, vault.replace("0.1.0", "0.1.5")).unwrap();
+    let refused = run(root, "0.2.0", false);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    fs::write(&manifest, vault).unwrap();
+    assert!(git(root, &["status", "--porcelain"]).is_empty());
     let done = run(root, "0.2.0", false);
     assert!(done.status.success(), "{done:?}");
     let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();

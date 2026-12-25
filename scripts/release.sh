@@ -2,12 +2,12 @@
 # Cut a careerbrew release in two steps.
 #
 #   scripts/release.sh <x.y.z>   on a branch: set the version in pyproject.toml and uv.lock
-#                                (`uv version`), add a CHANGELOG.md entry from the merged pull
+#                                (`uv version`), in crates/vault/Cargo.toml and Cargo.lock; add a CHANGELOG.md entry from the merged pull
 #                                request titles since the last tag, and commit. Then open a PR.
 #   scripts/release.sh tag       after that PR merged: tag main's tip `v<version>` and push the tag.
 #
 # Automatic releases run in .github/workflows/release-on-need.yml on green main pushes;
-# this script moves pyproject.toml (and is the manual fallback when Actions cannot release).
+# this script moves pyproject.toml and the vault crate (and is the manual fallback when Actions cannot release).
 #
 # The version is a plain x.y.z (telemetry sends only that). It must be higher than the current one.
 set -euo pipefail
@@ -43,9 +43,13 @@ branch="$(git rev-parse --abbrev-ref HEAD)"
 
 last="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
 range="${last:+$last..}HEAD"
-uv version --quiet "$arg"
 # The native program takes its version from the vault crate (#2244).
 crate=crates/vault/Cargo.toml
+if [ -f "$crate" ] && [ "$(current "$crate")" != "$now" ]; then
+  echo "release: $crate has version $(current "$crate"), not $now; make them equal first" >&2
+  exit 1
+fi
+uv version --quiet "$arg"
 if [ -f "$crate" ]; then
   sed -i.bak "s/^version = \"$now\"$/version = \"$arg\"/" "$crate"
   sed -i.bak "/^name = \"careerbrew-vault\"$/{n;s/^version = .*/version = \"$arg\"/;}" Cargo.lock
