@@ -682,6 +682,24 @@ fn a_review_asked_of_you_opens_one_review_session() {
 }
 
 #[test]
+fn a_claimed_draft_target_does_not_stop_the_live_cycle() {
+    let sources = "sources:\n- {name: chat, kind: chat, required: true, adapter: file, inbox: '$D/inbox/chat.json'}\n";
+    let chat = common::repo().join("tests/fixtures/live/listen/chat.json");
+    let chat = fs::read_to_string(chat).unwrap();
+    let script = "@10-25T16:00
+         work project add billing
+         work session open billing --id other
+         work claim take slack-draft:chat:a1 --session other
+         work live start --sources $D/sources.yaml
+         work live cycle";
+    let files = [
+        ("sources.yaml", sources),
+        ("inbox/chat.json", chat.as_str()),
+    ];
+    run("269-claimed", &files, script);
+}
+
+#[test]
 fn a_review_ask_names_enough_people() {
     let shop = "https://github.com/example/shop/pull/7";
     let tools = "https://github.com/example/tools/pull/3";

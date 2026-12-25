@@ -107,7 +107,28 @@ fn thread(
 }
 
 fn save_draft(root: &Path, target: &str, text_: &str) -> Result<Option<String>> {
-    let result = drafts::replace(root, target, text_, true, "")?;
+    let result = match drafts::replace(root, target, text_, true, "") {
+        Ok(result) => result,
+        Err(error) => {
+            let message = &error.message;
+            let line = message
+                .split_once("at line ")
+                .and_then(|(_, rest)| rest.split(' ').next()?.parse::<u64>().ok());
+            let status = match error.class {
+                "DraftClaimed" => "claimed",
+                "DraftBusy" => "busy",
+                "DraftMismatch" if line.is_some() => "mismatch",
+                "DraftMismatch" => "not_cleared",
+                _ => return Err(error.into()),
+            };
+            let mut fields = vec![("status", Canon::Str(status.into()))];
+            if let Some(line) = line {
+                fields.push(("line", Canon::Int(line.into())));
+            }
+            emit(root, "draft.replace", fields)?;
+            return Err(error.into());
+        }
+    };
     let kept = truthy(field(&result, "kept"));
     let mut fields = vec![("status", Canon::Str("ok".into()))];
     if kept {
@@ -149,7 +170,7 @@ pub fn draft_reply(root: &Path, row: &Value, thread: &[Value]) -> String {
                 match save_draft(root, &target, text_) {
                     Ok(Some(target)) => Ok(format!("reply draft saved: {target}")),
                     Ok(None) => Ok(format!("draft kept: {target} already has one")),
-                    Err(_) => unreachable!(),
+                    Err(error) => Err(error),
                 }
             }
         }
