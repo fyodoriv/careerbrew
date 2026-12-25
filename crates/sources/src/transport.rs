@@ -159,14 +159,15 @@ impl Transport {
         }
     }
 
-    /// A public page, read under this `User-Agent` like `connectors.http_get`.
+    /// A public page, read under this `User-Agent` like `connectors.http_get`,
+    /// with the proxy that `urllib` picks.
     pub fn get_page(&self, url: &str, agent: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, false, false,
+                    url, &headers, None, *deadline, allowed, None, false, false, true, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
