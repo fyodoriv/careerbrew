@@ -318,6 +318,17 @@ CASES |= {
     ),
     "target weeks with odd spaces": (noticed('notice_weeks: "\\x1C4"\nmax_gap_weeks: "4\\x1F"\nnegotiate_weeks: "\\x1D2"\nloop_weeks: "\\t3\\n"\nresponse_weeks: "\\xA02"\n'), False),
 }
+# A byte-order mark at the start of a saved file (#2094).
+MARK = "\ufeff"
+_WEEKS = "notice_weeks: '4'\nloop_weeks: '3'\n"
+CASES |= {
+    "target text weeks after a byte-order mark": (noticed(MARK + _WEEKS), False),
+    "target number weeks after a byte-order mark": (noticed(MARK + "notice_weeks: 4\nloop_weeks: 3\n"), False),
+    "goals after a byte-order mark": (variant({"goals.yaml": MARK + GOALS}), False),
+    "preferences after a byte-order mark": (prefs(MARK + FILLED["jobs/preferences-2027.yaml"]), False),
+    "switch after a byte-order mark": (switched(MARK + json.dumps(STUDY)), False),
+}
+
 # A date as a number or in a compact or week form: only Python reads it.
 ONLY_PYTHON_DATES = {}
 for _label, _date in (("number", 20261116.0), ("whole number", 20261116), ("compact", "20261116"), ("week", "2026-W47-1")):

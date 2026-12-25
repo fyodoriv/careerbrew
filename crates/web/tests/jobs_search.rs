@@ -295,6 +295,13 @@ fn switch_files_that_python_refuses(recorded: &Value) {
     fs::create_dir(folder.data.join(newest)).unwrap();
     assert_eq!(ask(&front(recorded, now, &folder)), None, "a folder");
 
+    // Python fails on a second byte-order mark; the reader drops only one.
+    let marked = home(recorded, case("target text weeks after a byte-order mark"));
+    let target = marked.data.join("jobs/target.yaml");
+    let text = fs::read_to_string(&target).unwrap();
+    fs::write(&target, format!("\u{feff}{text}")).unwrap();
+    assert_eq!(ask(&front(recorded, now, &marked)), None, "two marks");
+
     let sealed = home(recorded, case("switch encrypted"));
     fs::write(sealed.data.join(newest), b"CBV1\ndamaged").unwrap();
     assert_eq!(
