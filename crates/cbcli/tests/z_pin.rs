@@ -28,6 +28,30 @@ fn saved(folder: &Path, root: &Path, out: &mut BTreeMap<String, String>) {
     }
 }
 
+/// What `careerbrew init` writes, and one day file with an open question.
+/// The day commands are served only from such a home.
+const DAY: &[(&str, &str)] = &[
+    (
+        "settings.yaml",
+        "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nrun_pages: false\nwork_checkouts: []\n",
+    ),
+    ("day/calendars.yaml", "calendars: []\n"),
+    ("mail.yaml", "accounts: []\n"),
+    ("work/sources.yaml", "sources: []\n"),
+    (
+        "day/work-2026-11-20.json",
+        r#"{"day":"2026-11-20","handled":{},"rows":[],"questions":[{"id":"q1","step":"/careerbrew","text":"is the page up?","recheck":"https://example.com/x","createdAt":"2026-11-20T08:00:00+00:00"}]}"#,
+    ),
+];
+
+const WORK: &[(&str, &str)] = &[
+    (
+        "settings.yaml",
+        "timezone: Etc/UTC\nrun_pages: false\nwork_checkouts: []\n",
+    ),
+    ("work/feed/events.jsonl", EVENT),
+];
+
 struct Run {
     code: Option<i32>,
     said: String,
@@ -39,12 +63,9 @@ fn run(zone: &str, args: &[&str]) -> Run {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path().canonicalize().unwrap();
     put(&home, ".plaintext", "");
-    put(
-        &home,
-        "settings.yaml",
-        "timezone: Etc/UTC\nrun_pages: false\nwork_checkouts: []\n",
-    );
-    put(&home, "work/feed/events.jsonl", EVENT);
+    for (name, text) in if args[0] == "day" { DAY } else { WORK } {
+        put(&home, name, text);
+    }
     let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(args)
         .current_dir(&home)
@@ -114,10 +135,10 @@ writers! {
     notify_check: ["notify", "check"],
     day_start: ["day", "start"],
     day_run: ["day", "run"],
-    day_update: ["day", "update", "/planned", "--status", "running"],
+    day_update: ["day", "update", "/careerbrew", "--status", "running"],
     day_render: ["day", "render"],
     day_end: ["day", "end"],
-    day_question_add: ["day", "question", "add", "/planned", "Synthetic question"],
+    day_question_add: ["day", "question", "add", "/careerbrew", "Synthetic question"],
     day_question_recheck: ["day", "question", "recheck"],
     day_question_stamp: ["day", "question", "stamp", "q1", "--evidence", "Synthetic"],
     indie_run: ["indie", "run"],
