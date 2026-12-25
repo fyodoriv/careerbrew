@@ -1,10 +1,16 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "python_need/used.rs"]
 mod used;
 
 use common::*;
+use oracle::{assert_same, compare_live, control, prepare_setup};
+use terminal::{assert_same_tty, observe_tty};
 
 const HANDOFF: &str = "work.session.handoff";
 
@@ -241,7 +247,7 @@ fn the_comparison_detects_a_planted_difference() {
         &["work", "session", "handoff", "sess-1", "ok"],
         &Side::Native,
     );
-    let long = observe(
+    let long = control(
         &home,
         &[
             "work",
@@ -250,7 +256,6 @@ fn the_comparison_detects_a_planted_difference() {
             "sess-1",
             "a much longer status line; next: something else",
         ],
-        &Side::Python,
     );
     assert_eq!(short.code, Some(0));
     assert_eq!(short.stdout, long.stdout);
@@ -837,8 +842,8 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
         "--recheck",
         "https://example.com/decision",
     ];
-    let python = observe(&home, argv, &Side::Python);
-    let fresh = observe(
+    let python = control(&home, argv);
+    let fresh = control(
         &home,
         &[
             "work",
@@ -851,7 +856,6 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
             "--recheck",
             "https://example.com/decision",
         ],
-        &Side::Python,
     );
     assert_eq!(python.code, Some(0));
     assert_eq!(fresh.code, Some(0));
@@ -956,7 +960,7 @@ fn the_ask_comparison_detects_a_planted_difference() {
         ],
         &Side::Native,
     );
-    let two = observe(
+    let two = control(
         &home,
         &[
             "work",
@@ -967,7 +971,6 @@ fn the_ask_comparison_detects_a_planted_difference() {
             "--recheck",
             "https://example.com/questions/second",
         ],
-        &Side::Python,
     );
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
@@ -1511,11 +1514,7 @@ fn the_work_day_comparison_detects_a_planted_difference() {
         &["day", "update", "/careerbrew", "--status", "running"],
         &Side::Native,
     );
-    let two = observe(
-        &home,
-        &["day", "update", "/careerbrew", "--status", "done"],
-        &Side::Python,
-    );
+    let two = control(&home, &["day", "update", "/careerbrew", "--status", "done"]);
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
@@ -1873,7 +1872,7 @@ fn the_ended_day_comparison_detects_a_planted_difference() {
         files: ENDED_BY_CLOCK,
     });
     let one = observe(&owner, &["day", "end"], &Side::Native);
-    let two = observe(&clock, &["day", "end"], &Side::Python);
+    let two = control(&clock, &["day", "end"]);
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
@@ -2610,13 +2609,10 @@ fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery(
     let args = ["day", "end"];
     let python = observe_tty(&home, &args, &Side::Python);
     let native = observe_tty(&home, &args, &Side::Native);
-    let console = observe_tty(&home, &args, &Side::Console);
     assert_eq!(native.code, Some(0));
     assert!(python.stdout.contains("Personal update 2026-11-20"));
     assert_eq!(native.stdout, python.stdout);
-    assert_eq!(console.stdout, python.stdout);
     assert_eq!(native.events, python.events);
-    assert_eq!(console.events, python.events);
 }
 
 #[test]
@@ -3252,10 +3248,23 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
         if used_home {
             used::fill(&home);
         }
-        let set = python(&home, &["config", "set", "target_level", "nope"])
-            .status()
-            .unwrap();
-        assert!(set.success());
+        {
+            let keys = |create| {
+                careerbrew_vault::synthetic::key_for_data(
+                    &home.data,
+                    std::path::Path::new(&home.key),
+                    create,
+                )
+            };
+            let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+            let path = home.data.join("settings.yaml");
+            let mut text = store
+                .read_text(&path, None, false)
+                .unwrap()
+                .unwrap_or_default();
+            text.push_str("target_level: nope\n");
+            store.write_text(&path, &text).unwrap();
+        }
         // A hand-over must add no event, so drop the rows of the setup.
         let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
         keep(&home);

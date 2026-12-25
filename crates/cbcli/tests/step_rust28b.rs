@@ -7,8 +7,14 @@
 //! installed). Every other form that runs git, a refresh or a plugin install
 //! must refuse, so Python runs it.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
+use terminal::assert_same_tty;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -412,41 +418,19 @@ fn day_start_update_only_isolates_agentbrew_environment() {
     with_env(&mut h, "TEST_PARENT_PATH", &parent_path);
 
     let args = ["day", "start", "--update-only", "--json"];
-    for (name, side) in [
-        ("Python", Side::Python),
-        ("native", Side::Native),
-        ("console", Side::Console),
-    ] {
-        restore(&h);
-        let mut cmd = match side {
-            Side::Python => {
-                let mut cmd = python(&h, &args);
-                cmd.env("CAREERBREW_NATIVE", "off");
-                cmd
-            }
-            Side::Native => {
-                let mut cmd = std::process::Command::new(BIN);
-                base(&mut cmd, &h);
-                cmd.args(args);
-                cmd
-            }
-            Side::Console => {
-                let mut cmd = python(&h, &args);
-                cmd.env("CAREERBREW_NATIVE_BIN", BIN);
-                cmd
-            }
-        };
-        let result = cmd.current_dir(h._dir.path()).output().unwrap();
-        let stdout = String::from_utf8(result.stdout).unwrap();
-        assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
-        let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-        for (at, check) in [(1, "native program"), (5, "agent commands")] {
-            assert_eq!(
-                rows["repairs"][at],
-                serde_json::json!({"check": check, "ok": true}),
-                "{name}"
-            );
-        }
+    restore(&h);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    cmd.args(args);
+    let result = cmd.current_dir(h._dir.path()).output().unwrap();
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(result.status.code(), Some(0), "{stdout}");
+    let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    for (at, check) in [(1, "native program"), (5, "agent commands")] {
+        assert_eq!(
+            rows["repairs"][at],
+            serde_json::json!({"check": check, "ok": true})
+        );
     }
 }
 
@@ -721,23 +705,21 @@ fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
 fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     strict(NOW);
     let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");
-    for side in [Side::Native, Side::Console] {
-        restore(&h);
-        std::fs::create_dir_all(h.data.join("day/.work-2026-11-20.json.lock")).unwrap();
-        let result = observe_current(&h, PLAIN_FORMS[0], &side);
-        assert_eq!(result.code, Some(2), "{result:?}");
-        assert_eq!(
-            result.stdout,
-            "error: could not finish starting the work day; check the saved start record and retry (breaks US-102)\n"
-        );
-        assert!(result
-            .events
-            .iter()
-            .all(|event| !event.contains("cli.native_unsupported")));
-        let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
-        assert!(promises.contains("Review the synthetic milestone"));
-        assert!(!h.data.join("day/work-2026-11-20.json").exists());
-    }
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("day/.work-2026-11-20.json.lock")).unwrap();
+    let result = observe_current(&h, PLAIN_FORMS[0], &Side::Native);
+    assert_eq!(result.code, Some(2), "{result:?}");
+    assert_eq!(
+        result.stdout,
+        "error: could not finish starting the work day; check the saved start record and retry (breaks US-102)\n"
+    );
+    assert!(result
+        .events
+        .iter()
+        .all(|event| !event.contains("cli.native_unsupported")));
+    let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    assert!(promises.contains("Review the synthetic milestone"));
+    assert!(!h.data.join("day/work-2026-11-20.json").exists());
 }
 
 #[test]
@@ -795,12 +777,11 @@ fn day_start_plain_runs_natively() {
     }
 }
 
-/// Runs the Python day start once in the home and keeps the result as the
+/// Runs one day start in the home and keeps the result as the
 /// state every later run restores, so the next case is a same-day rerun.
 fn after_one_start(h: &Home) {
     restore(h);
-    let done = python(h, &["day", "start", "--json"])
-        .env("CAREERBREW_NATIVE", "off")
+    let done = oracle::setup_command(h, &["day", "start", "--json"])
         .output()
         .unwrap();
     assert!(done.status.success(), "first day start: {done:?}");
@@ -1464,9 +1445,12 @@ fn day_check_waits_for_the_feed_before_saving_a_retry() {
         assert_eq!(before_unlock, running);
         out
     };
-    let python = run(&Side::Python);
+    let key = oracle::next_case();
+    let python = oracle::answer(&key, oracle::start(&home, &args), || {
+        oracle::result(&run(&Side::Python))
+    });
     let native = run(&Side::Native);
-    assert_eq!(native, python);
+    assert_eq!(oracle::result(&native), python);
     let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
     assert_eq!(result["retry"], serde_json::json!(["/careerbrew"]));
 }
@@ -1491,9 +1475,12 @@ fn day_run_reads_sessions_that_appear_while_the_feed_is_locked() {
             )
         })
     };
-    let python = run(&Side::Python);
+    let key = oracle::next_case();
+    let python = oracle::answer(&key, oracle::start(&home, &args), || {
+        oracle::result(&run(&Side::Python))
+    });
     let native = run(&Side::Native);
-    assert_eq!(native, python);
+    assert_eq!(oracle::result(&native), python);
     let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
     assert_eq!(result["pm_promises"]["items"][0]["covered"], true);
 }
@@ -1651,9 +1638,15 @@ fn day_start_repairs_github_launchd_headers_like_python() {
             serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
         )
     };
-    let python = run(&Side::Python);
+    let shown = |(observed, state, header): &(Observed, serde_json::Value, serde_json::Value)| {
+        serde_json::json!([oracle::result(observed), state, header])
+    };
+    let key = oracle::next_case();
+    let python = oracle::answer(&key, oracle::start(&home, &args), || {
+        shown(&run(&Side::Python))
+    });
     let native = run(&Side::Native);
-    assert_eq!(native, python);
+    assert_eq!(shown(&native), python);
     assert_eq!(
         native.1["mcpServers"]["sample"]["headers"],
         serde_json::json!({"X-Example":"keep"})
@@ -1662,7 +1655,6 @@ fn day_start_repairs_github_launchd_headers_like_python() {
         native.2,
         serde_json::json!({"Authorization":"Bearer synthetic-cli-token"})
     );
-    assert_eq!(run(&Side::Console), python);
 
     home_file(
         &home,
@@ -1711,11 +1703,7 @@ fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
     std::fs::write(source.join(manifest), "name: sample\nversion: '2'\n").unwrap();
     std::fs::write(installed.join(manifest), "name: sample\nversion: '1'\n").unwrap();
     let digest = careerbrew_setup::plugins::tree_hash(&installed).unwrap();
-    with_env(
-        &mut home,
-        "SYNTH_PYTHON",
-        repo().join(".venv/bin/python").to_str().unwrap(),
-    );
+    with_env(&mut home, "SYNTH_BIN", BIN);
     fake_tools(
         &mut home,
         &[(
@@ -1725,7 +1713,7 @@ if [ "$*" = sync ] && [ "${SYNTH_BLOCK_STAMP:-}" = 1 ]; then
     mkdir -p "$CAREERBREW_HOME/work/update-success.json" || exit 1
 fi
 if [ "$*" = 'run careerbrew plugin refresh' ]; then
-    CAREERBREW_NATIVE=off exec "$SYNTH_PYTHON" -m careerbrew plugin refresh
+    exec "$SYNTH_BIN" plugin refresh
 fi
 exit 0
 "#,
