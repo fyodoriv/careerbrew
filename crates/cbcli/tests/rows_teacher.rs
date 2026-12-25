@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 const MONDAY: &str = "2027-01-04T09:00+00:00";
+/// The same instant for the writers that read a plain pinned time only.
+const PLAIN_MONDAY: &str = "2027-01-04T09:00:00";
 const LATER: &str = "2027-01-07T10:00+00:00";
 const CRASH: &str = "def contains_duplicate(nums):\n    return nums[0] in nums[1:]\n";
 const GOOD: &str = "def contains_duplicate(nums):\n    seen = set()\n    for x in nums:\n        if x in seen:\n            return True\n        seen.add(x)\n    return False\n";
@@ -108,7 +110,7 @@ fn the_setup_of_a_home_with_no_goal_is_one_command_that_runs() {
     );
     std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
     let args: Vec<_> = argv[1..].iter().map(String::as_str).collect();
-    let (code, out, err) = home.run_with(MONDAY, &[("CAREERBREW_TEST_OWNER", "1")], &args);
+    let (code, out, err) = home.run_with(PLAIN_MONDAY, &[("CAREERBREW_TEST_OWNER", "1")], &args);
     assert_eq!(code, 0, "{out}{err}");
     assert!(home.read("goals.yaml").contains("<your goal>"));
 }
@@ -314,7 +316,10 @@ fn every_teaching_rule_cites_a_known_source() {
 #[test]
 fn an_invalid_tier_is_refused_before_any_write() {
     let home = home("queue: []\n");
-    let (code, out, err) = home.run(MONDAY, &["jobs", "log", "Example", "applied", "applied"]);
+    let (code, out, err) = home.run(
+        PLAIN_MONDAY,
+        &["jobs", "log", "Example", "applied", "applied"],
+    );
     assert_eq!(code, 2, "{out}{err}");
     assert!(format!("{out}{err}").contains("tier"), "{out}{err}");
     assert!(rows(&home, "jobs/applications.jsonl").is_empty());
@@ -356,7 +361,10 @@ fn web_and_saved_record_cases() {
 fn approvals_come_first_and_only_the_decision_is_recorded() {
     let home = home("queue: []\n");
     std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
-    home.ok(MONDAY, &["approvals", "request", "Delete the old branch"]);
+    home.ok(
+        PLAIN_MONDAY,
+        &["approvals", "request", "Delete the old branch"],
+    );
     let saved =
         |home: &Home| -> Value { serde_json::from_str(&home.read("approvals.json")).unwrap() };
     let id = saved(&home)[0]["id"].as_str().unwrap().to_owned();
@@ -370,7 +378,7 @@ fn approvals_come_first_and_only_the_decision_is_recorded() {
     assert_eq!(saved(&home)[0]["status"], "approved");
     let envs = [("CAREERBREW_TEST_OWNER", "1")];
     let args = ["approvals", "decide", id.as_str(), "rejected"];
-    let (code, out, err) = home.run_with(MONDAY, &envs, &args);
+    let (code, out, err) = home.run_with(PLAIN_MONDAY, &envs, &args);
     assert!(code != 0 && code != 64, "{code} {out}{err}");
     let said = format!("{out}{err}");
     assert!(said.contains("already approved"), "{said}");

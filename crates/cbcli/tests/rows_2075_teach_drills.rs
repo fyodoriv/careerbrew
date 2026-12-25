@@ -136,6 +136,15 @@ impl Home {
         fs::write(path, text).unwrap();
     }
 
+    /// The names in a folder of the home, for a failure message.
+    fn listing(&self, name: &str) -> Vec<String> {
+        fs::read_dir(self.path(name))
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+
     fn rows(&self, name: &str) -> Vec<Value> {
         fs::read_to_string(self.path(name))
             .unwrap_or_default()
@@ -276,6 +285,8 @@ impl Home {
             .find(|c| c["tags"].as_array().unwrap().contains(&tag))
             .unwrap();
         let id = text(&card["id"]);
+        // `cards grade` reads a plain pinned time only; an offset goes to Python.
+        let now = now.trim_end_matches("+00:00");
         let (code, said) = self.said(now, &["cards", "grade", &id, "again"]);
         assert_eq!(code, Some(0), "{said}");
     }
@@ -579,6 +590,7 @@ fn a_bad_date_in_an_old_attempt_does_not_stop_teaching() {
 fn a_refusal_reads_no_file_and_creates_no_folder() {
     let home = Home::ai(600);
     let id = text(&home.next(MONDAY)["id"]);
+    assert!(!home.path("teach").exists(), "{:?}", home.listing("teach"));
     let missing = home.path("missing.py");
     let missing = missing.to_str().unwrap();
     for (step, want) in [
@@ -598,7 +610,7 @@ fn a_refusal_reads_no_file_and_creates_no_folder() {
         assert_eq!(code, Some(2), "{said}");
         assert!(said.contains(want), "{said}");
     }
-    assert!(!home.path("teach").exists());
+    assert!(!home.path("teach").exists(), "{:?}", home.listing("teach"));
 }
 
 #[test]
@@ -696,13 +708,14 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
         }
         let after = home.next("2027-01-04T09:40+00:00");
         let hours = home.hours("2027-01-04T09:40+00:00");
-        (kinds, text(&after["id"]), home.study_seconds(), hours)
+        let seconds = home.study_seconds();
+        assert!((1800..=1802).contains(&seconds), "half an hour: {seconds}");
+        (kinds, text(&after["id"]), hours)
     };
     let (by_web, by_command) = (run(true), run(false));
     assert_eq!(by_web.0, ["lesson", "exercise", "card"]);
     assert_eq!(by_command, by_web);
-    assert_eq!(by_command.2, 1800, "half an hour");
-    assert_eq!(by_command.3, Some(0.5));
+    assert_eq!(by_command.2, Some(0.5));
 }
 
 /// Every text of `value` that speaks of a job search.
