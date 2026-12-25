@@ -1,0 +1,109 @@
+{
+  "cases": {
+    "adding_a_teammate_re_reads_the_kept_events#0": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Ana Ruiz",
+        "--chat",
+        "U0ANA"
+      ],
+      "label": "add a teammate with kept events",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 1;count\": 1;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 80 474ed9e80b1508a5",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 454 a6383106738d4880",
+          "work/feed/originals.jsonl 85 da42c496e7c93842",
+          "work/team.yaml 37 6db1e5f886964c67"
+        ],
+        "stdout": "on your team: a teammate (chat); feed events retriaged: 1 changed\n"
+      },
+      "served": true,
+      "start": "3f7ac2c061b0dc94c5e36e96ace083d9da3f1f2a0fcefa7224c7bd06905007ad"
+    },
+    "an_agent_sees_no_teammate_names_or_links#0": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "what an agent sees",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 575 41cc373b3775e1b3",
+          "work/team.yaml 39 bc81da5590b608ef"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "0be35324720b15d4cb365531aa725d7718f11d408bba4645325c629adb11d938"
+    },
+    "an_agent_sees_no_teammate_names_or_links#1": {
+      "args": [
+        "work",
+        "feed",
+        "links",
+        "--pending"
+      ],
+      "label": "what an agent sees",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 575 41cc373b3775e1b3",
+          "work/team.yaml 39 bc81da5590b608ef"
+        ],
+        "stdout": "1 kept event(s) with links; 1 link(s) not researched yet\n- slack:C1:1  1 link(s), 1 to research\nlinks hidden: stdout is not a terminal and no plugin policy allows agents to read business data\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "b1439683b2077c6fe74224c787b2b703c24ce2306983d63f5f1f31d77024f2d5"
+    },
+    "links_are_found_in_slack_and_bare_form#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/added.jsonl"
+      ],
+      "label": "add events with links",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/added.jsonl 573 16e3a7465f2ba6ac",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1155 1acb5cb6d3fae5fe",
+          "work/feed/feed-cycle.json 252 a130e4c8b28b9088",
+          "work/feed/originals.jsonl 1082 187b874431d8683f",
+          "work/team.yaml 39 bc81da5590b608ef"
+        ],
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "a7b329816960eaa5399ac2d49760518f1283017e0a784d351b26efb7ba7962b3"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
