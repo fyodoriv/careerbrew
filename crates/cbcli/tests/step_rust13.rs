@@ -907,11 +907,210 @@ fn day_inbox_matches_python() {
     assert_same(&staff, &["day", "inbox"], true, "day.inbox staff");
 }
 
+/// A home in daily use (#1835): more settings, a git source, projects with
+/// no notes file, a saved goal, an unread notification and a decided item.
+const USED_INBOX: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "settings.yaml",
+        "ladder: generic-swe\ntarget_level: senior\nwork_start: '09:00'\nwork_end: '17:30'\npm_send_via: email\npm_email: pm@example.invalid\nrun_pages: false\nwork_steps: [/sample-step]\nfeed_tool_sources: ['mcp__chat__*=chat']\ntelemetry_consent: 'no'\n",
+    ),
+    (
+        "work/sources.yaml",
+        "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+    ),
+    (
+        "work/projects.yaml",
+        "projects:\n  zeta: {memory: '', sources: []}\n  child: {memory: '', parent: zeta, sources: []}\n  alpha: {memory: '', sources: [], proposed: []}\n  kept: {memory: /synthetic/notes.md, sources: []}\n  vow: {memory: '', kind: promise, sources: []}\n  old: {memory: '', archived_at: '2026-01-05', sources: []}\n",
+    ),
+    (
+        "goals.yaml",
+        "queue:\n- {id: loop, kind: interview, title: Synthetic loop, date: null}\n",
+    ),
+    (
+        "day/notifications.json",
+        r#"{"items": [{"id": "n-1", "key": "feed:ev-1", "kind": "ask", "status": "new"}], "popups": []}"#,
+    ),
+    (
+        "day/inbox.json",
+        r#"{"items": [{"id": "agent-task-91bd8eea", "type": "proposal", "kind": "agent-task", "status": "accepted", "data": {"source": "agent", "task": "t001"}, "created_at": "2026-11-18T09:00:00+00:00", "decided_at": "2026-11-18T10:00:00+00:00"}]}"#,
+    ),
+];
+
+#[test]
+fn day_inbox_in_a_used_home_matches_python() {
+    strict(NOW);
+    let used = prepare_setup(&Setup {
+        id: "inbox-used",
+        cli: &[],
+        files: USED_INBOX,
+    });
+    assert_same(&used, &["day", "inbox"], true, "day.inbox used");
+    let passed = prepare_setup(&Setup {
+        id: "inbox-passed-goal",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "queue:\n- {id: old, title: Synthetic goal, date: '2026-01-05'}\n",
+            ),
+        ],
+    });
+    assert_same(&passed, &["day", "inbox"], true, "day.inbox passed goal");
+    // The good shape of each file the hand-over cases below break.
+    let shapes = prepare_setup(&Setup {
+        id: "inbox-good-shapes",
+        cli: &[],
+        files: GOOD_SHAPES,
+    });
+    assert_same(&shapes, &["day", "inbox"], true, "day.inbox good shapes");
+}
+
+const GOOD_SHAPES: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "settings.yaml",
+        "project_priority: [synthetic=sample/*]\n",
+    ),
+    ("work/sources.yaml", "sources: {}\n"),
+    (
+        "work/projects.yaml",
+        "projects:\n  zeta: {memory: '', sources: [{kind: url, ref: synthetic}], tasks: [], proposed: []}\n  child: {parent: zeta, sources: []}\n  old: {archived_at: '2026-01-05', sources: [], proposed: [{kind: url, ref: other}]}\n",
+    ),
+    (
+        "goals.yaml",
+        "long_term: []\nqueue:\n- {id: a, date: null}\n- {id: b, date: '2026-01-05'}\n",
+    ),
+    (
+        "day/notifications.json",
+        r#"{"items": [{"id": "n-1", "key": "x:1", "status": "dismissed"}]}"#,
+    ),
+    (
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Synthetic done task\n  status: done\n  measured_impact:\n    result: one hour\n    evidence:\n    - synthetic\n",
+    ),
+    (
+        "work/evidence.jsonl",
+        "{\"kind\": \"note\", \"id\": \"note:1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"title\": \"Synthetic note\", \"tags\": []}\n",
+    ),
+];
+
+/// Python stops on each of these files, so the native step hands over before
+/// it writes.
+#[test]
+fn day_inbox_hands_over_each_shape_python_stops_on() {
+    strict(NOW);
+    const PROJECTS: &str = "work/projects.yaml";
+    let cases: [(&'static str, &'static str, &'static str); 22] = [
+        (
+            "no-sources",
+            PROJECTS,
+            "projects:\n  synth: {memory: ''}\n",
+        ),
+        (
+            "archived-no-sources",
+            PROJECTS,
+            "projects:\n  synth: {archived_at: '2026-01-05'}\n",
+        ),
+        (
+            "source-no-ref",
+            PROJECTS,
+            "projects:\n  synth: {sources: [{kind: url}]}\n",
+        ),
+        (
+            "sources-null",
+            PROJECTS,
+            "projects:\n  synth: {sources: null}\n",
+        ),
+        (
+            "proposed-null",
+            PROJECTS,
+            "projects:\n  synth: {sources: [], proposed: null}\n",
+        ),
+        ("projects-list", PROJECTS, "[synthetic]\n"),
+        (
+            "archived-parent",
+            PROJECTS,
+            "projects:\n  synth: {sources: [], archived_at: '2026-01-05', parent: [x]}\n",
+        ),
+        (
+            "tasks-null",
+            PROJECTS,
+            "projects:\n  synth: {sources: [], tasks: null}\n",
+        ),
+        ("home-sources-null", "work/sources.yaml", "sources: null\n"),
+        ("home-sources-list", "work/sources.yaml", "[synthetic]\n"),
+        ("home-sources-text", "work/sources.yaml", "synthetic\n"),
+        (
+            "goal-null-date-then-passed",
+            "goals.yaml",
+            "queue: [{id: a, date: null}, {id: b, date: 5}]\n",
+        ),
+        (
+            "goal-then-text",
+            "goals.yaml",
+            "queue: [{id: a, date: null}, text]\n",
+        ),
+        (
+            "goal-yaml-date-ahead",
+            "goals.yaml",
+            "queue: [{id: a, date: 2027-01-05}]\n",
+        ),
+        ("long-term-null", "goals.yaml", "long_term: null\nqueue: []\n"),
+        (
+            "notification-text",
+            "day/notifications.json",
+            r#"{"items": ["x"]}"#,
+        ),
+        (
+            "priority-number",
+            "settings.yaml",
+            "project_priority: 5\n",
+        ),
+        (
+            "evidence-title",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"title\": 5}\n",
+        ),
+        (
+            "evidence-tags",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"tags\": null}\n",
+        ),
+        (
+            "record-text",
+            "work/tasks.yaml",
+            "tasks:\n- id: t1\n  title: T\n  status: done\n  measured_impact: x\n",
+        ),
+        (
+            "record-title",
+            "work/tasks.yaml",
+            "tasks:\n- id: t1\n  status: done\n  measured_impact:\n    result: r\n",
+        ),
+        (
+            "record-evidence",
+            "work/tasks.yaml",
+            "tasks:\n- id: t1\n  title: T\n  status: done\n  measured_impact:\n    result: r\n    evidence: 5\n",
+        ),
+    ];
+    for (id, path, text) in cases {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, (path, text)]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+    }
+}
+
 #[test]
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -923,8 +1122,41 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
                 ),
             ],
         ),
-        // A saved goal: `goals.load` stays Python.
-        ("inbox-goals", vec![PLAIN, ("goals.yaml", "queue: []\n")]),
+        // A passed YAML date: Python cannot compare it with today's text.
+        (
+            "inbox-goals",
+            vec![
+                PLAIN,
+                ("goals.yaml", "queue:\n- {id: g, date: 2026-01-05}\n"),
+            ],
+        ),
+        // A home Jira source gives assigned tickets.
+        (
+            "inbox-jira",
+            vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
+        ),
+        // A dismissed feed ask can propose a feed rule.
+        (
+            "inbox-dismissed-ask",
+            vec![
+                PLAIN,
+                (
+                    "day/notifications.json",
+                    r#"{"items": [{"key": "feed:ev-1", "status": "dismissed"}]}"#,
+                ),
+            ],
+        ),
+        // Python words a project's proposed source.
+        (
+            "inbox-proposed-source",
+            vec![
+                PLAIN,
+                (
+                    "work/projects.yaml",
+                    "projects:\n  synth:\n    sources: []\n    proposed: [{kind: url, ref: synthetic}]\n",
+                ),
+            ],
+        ),
         // A setting `config.get` reads.
         (
             "inbox-config",

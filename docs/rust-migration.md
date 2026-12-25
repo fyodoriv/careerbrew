@@ -4158,6 +4158,34 @@ next turn tries again (#2040).
 
 `day watch once` still runs only the quiet cycle.
 
+#### `day inbox` in a used home (#1835)
+
+`day inbox` runs in Rust in the census `used` home. It reads the settings keys
+the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
+unread notifications, decided items and `work/projects.yaml`. It asks where
+the notes of each project tree go, as Python does.
+
+It still hands over with results of today, feed rules, connectors, signal
+resets, a home Jira source, a dismissed feed ask, a proposed project source,
+or three skipped questions when it has a question to ask.
+
+It also hands over, before any write, each saved shape Python stops on (#1835):
+
+- `work/projects.yaml`: a project, archived or not, with no `sources` list of
+  maps with a text `ref`, a `parent` that is not text, or `tasks` that are not a
+  list; on a project that is not archived, any `proposed` but an empty list;
+- `work/sources.yaml`: a file that is not a map, or `sources` that is null or
+  text;
+- `goals.yaml`: a `long_term` that is not a list of maps, or any queue entry
+  that is not a map or has a date that is not text;
+- `day/notifications.json`: an item that is not a map;
+- `settings.yaml`: a `project_priority` that is a number, `true` or a date;
+- `work/evidence.jsonl`: a `title` that is not text, or `tags` that are not a
+  list of text;
+- `work/tasks.yaml`: a recorded impact Python cannot read.
+
+The watcher shares the `goals.yaml` rule.
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise
