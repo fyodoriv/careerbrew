@@ -4,8 +4,8 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
-use common::{strict, Setup};
-use oracle::{assert_same, prepare_setup};
+use common::{observe, strict, Setup, Side};
+use oracle::{answer, prepare_setup, result, start};
 
 #[test]
 fn an_inbox_cut_counts_the_hidden_items_and_names_the_total() {
@@ -26,5 +26,13 @@ fn an_inbox_cut_counts_the_hidden_items_and_names_the_total() {
         cli: &[],
         files,
     });
-    assert_same(&home, &["day", "inbox"], true, "inbox count after cut");
+    let args = &["day", "inbox"];
+    // The pinned console adds a dispatch event before calling the Python
+    // handler. Compare the two handlers' answers, files and events directly.
+    let want = answer("inbox-count", start(&home, args), || {
+        result(&observe(&home, args, &Side::Python))
+    });
+    let native = observe(&home, args, &Side::Native);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert_eq!(result(&native), want);
 }

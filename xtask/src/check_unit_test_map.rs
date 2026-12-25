@@ -363,15 +363,14 @@ mod tests {
             check(root).map_err(|error| error.to_string())
         };
         assert_eq!(proofs(&format!("{one}{two}")), Ok(1));
-        let internal = "tests/unit/test_a.py,TestB.test_two,Python internal: Python import routing\n";
+        let internal =
+            "tests/unit/test_a.py,TestB.test_two,Python internal: Python import routing\n";
         assert_eq!(proofs(&format!("{one}{internal}")), Ok(1));
-        assert!(
-            proofs(&format!(
-                "{one}{}",
-                internal.replace(" Python import routing", "")
-            ))
-            .is_err()
-        );
+        assert!(proofs(&format!(
+            "{one}{}",
+            internal.replace(" Python import routing", "")
+        ))
+        .is_err());
 
         let error = proofs(one).unwrap_err();
         assert!(error.contains("TestB.test_two has no line"), "{error}");

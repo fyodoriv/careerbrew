@@ -3814,7 +3814,9 @@ mod map_2088_tests {
                 }
             }
         }
-        assert!(citing(&companies, "synthetic-unknown-source").unwrap().is_empty());
+        assert!(citing(&companies, "synthetic-unknown-source")
+            .unwrap()
+            .is_empty());
     }
 }
 
