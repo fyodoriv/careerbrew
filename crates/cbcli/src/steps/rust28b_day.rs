@@ -1348,7 +1348,12 @@ fn cron_row(goal: &str, root: &Path) -> Option<J> {
     } else {
         "unknown"
     };
-    let loops = careerbrew_workexec::watch::load(root).ok()?;
+    // The loader makes `day/`, so a home with no loop record skips it.
+    let loops = if root.join("day/loops.json").exists() {
+        careerbrew_workexec::watch::load(root).ok()?
+    } else {
+        Value::Null
+    };
     let crons = loops["loops"]
         .as_array()
         .into_iter()
