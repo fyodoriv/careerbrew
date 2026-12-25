@@ -367,10 +367,8 @@ fn work_project_absorb_on_a_terminal_through_the_console_script() {
     strict(NOW);
     let h = saved_home("rust28absorb-tty");
     let read = ["work", "project", "absorb", "ABC-7"];
-    native_tty_refusal(&h, &read, "absorb a tracker key on a terminal");
-    if oracle::recording() {
-        assert_console_tty(&h, &read, "absorb a tracker key on a terminal");
-    }
+    // No jira connector: the reason is recorded, as Python records it.
+    assert_same_tty(&h, &read, "absorb a tracker key on a terminal");
     let want = observe_tty(&h, &read, &Side::Python);
     assert!(
         !want.stdout.contains("reading business data is off"),

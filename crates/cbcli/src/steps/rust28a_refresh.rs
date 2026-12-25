@@ -542,7 +542,7 @@ impl Refresh {
         let store = vault.store();
         let failed = || careerbrew_memory::error("OSError", "could not save the source states");
         let load = || load_projects(&store, &ctx.root).ok_or_else(failed);
-        let checks = with_lock(&ctx.root, || {
+        let write = || {
             careerbrew_projects::projects::with_lock(&ctx.root, || {
                 let order = whole(load()?);
                 // Each append first imports what the notes file holds, which
@@ -575,8 +575,13 @@ impl Refresh {
                 }
                 Ok(checks)
             })
-        })
-        .ok()?;
+        };
+        // Python takes the memory lock only to write a note.
+        let checks = if self.memory.is_empty() {
+            write().ok()?
+        } else {
+            with_lock(&ctx.root, write).ok()?
+        };
         let event = |action: &str, count: usize| {
             emit_json(
                 ctx,
