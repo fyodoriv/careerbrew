@@ -6,6 +6,9 @@
 !/.agents/
 /.agents/*
 !/.agents/local-models
+!/.config/
+/.config/*
+!/.config/nextest.toml
 !/.github/
 !/.env.example
 !/.python-version

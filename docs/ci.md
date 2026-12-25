@@ -424,6 +424,18 @@ macOS has no nextest and runs
 skips those names. Each group builds the binaries its integration tests
 call and runs with `--no-fail-fast`, so it lists every failed test file. The CLI
 part uses its own binary from Cargo's test build.
+
+### Test time limits
+
+[`.config/nextest.toml`](../.config/nextest.toml) limits every test that nextest runs (issue #2022).
+A test over its limit is stopped and reported as `TIMEOUT` with its name.
+The other tests go on, and the part fails.
+The default limit is 5 minutes.
+Known slow tests have a longer limit, from 10 to 51 minutes.
+Each limit is at least 3 times the slowest green time in 5 `native-cli` and 5 `xtask` runs of 25 December 2026 (UTC).
+If the limit stops a healthy test, raise it for that test only.
+After 3 such changes, use a job limit of 45 minutes in place of this.
+Cargo does not read this file, so the doctests and the macOS runs have no test limit.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
