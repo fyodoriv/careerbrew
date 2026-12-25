@@ -421,7 +421,7 @@ fn a_bad_or_missing_source_is_refused_with_the_fix() {
     let cycle = |required: &[String]| {
         feed::mark_cycle(root, Some(required), &NoTools)
             .unwrap_err()
-            .to_string()
+            .message
     };
     let none = cycle(&[]);
     assert!(none.contains("--require"), "{none}");
@@ -430,6 +430,6 @@ fn a_bad_or_missing_source_is_refused_with_the_fix() {
     let reply = r#"{"tickets": [{"key": "ABC-1", "summary": "one"}]}"#;
     let add = feed::add_lines(root, reply, "", "Bad Source", &NoTools)
         .unwrap_err()
-        .to_string();
+        .message;
     assert!(add.contains("short lowercase name"), "{add}");
 }
