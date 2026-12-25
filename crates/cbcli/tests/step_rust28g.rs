@@ -34,10 +34,6 @@ fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
 }
 
-fn refused(home: &Home, args: &[&str], label: &str) {
-    assert!(!assert_same(home, args, false, label), "{label}: served");
-}
-
 #[test]
 fn telemetry_users_matches_python() {
     strict(NOW);
