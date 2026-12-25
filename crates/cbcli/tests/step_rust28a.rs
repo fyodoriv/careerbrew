@@ -113,6 +113,8 @@ struct Run {
     stdout: String,
     links: Vec<String>,
     events: Vec<String>,
+    /// Not part of a saved answer: only a native run is asked about it.
+    stderr: String,
 }
 
 /// A built web app and a named front (`CAREERBREW_WEB_BIN`) that is the
@@ -161,6 +163,7 @@ fn run(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str], native: bool) -
             .filter(|row| row.contains("\"cli."))
             .map(|row| normalize(row))
             .collect(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
     }
 }
 
@@ -198,6 +201,7 @@ fn reference(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str]) -> Run {
         stdout,
         links,
         events,
+        stderr: String::new(),
     }
 }
 
@@ -296,6 +300,11 @@ fn open_starts_and_reuses_the_selected_native_front() {
     let _server = Server::of(&h);
     let first = run(&h, &browser, &["open"], true);
     assert_eq!(first.code, Some(0), "native open must start the front");
+    assert!(
+        first.stderr.contains("fix: unset CAREERBREW_WEB_BIN"),
+        "a start from a named front says so: {}",
+        first.stderr
+    );
     let tracked = std::fs::read(h.data.join("day/web.json")).unwrap();
     let second = run(&h, &browser, &["open"], true);
     assert_eq!(second.code, Some(0));
