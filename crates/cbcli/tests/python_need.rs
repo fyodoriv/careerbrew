@@ -2,6 +2,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "python_need/writers.rs"]
+mod writers;
 
 use careerbrew_cli::{args, registry::Registry};
 use careerbrew_web::server::{Owner, ROUTES};
@@ -227,7 +229,7 @@ fn measure(cases: &Cases) -> String {
         let mut cli = 0;
         let mut usage = Vec::new();
         for (name, words) in cases {
-            home::restore(&h);
+            writers::restore(&h);
             let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
             if reason == "exit-2" {
                 usage.push(name.as_str());
@@ -251,10 +253,10 @@ fn measure(cases: &Cases) -> String {
         }
         // day.watch in the step tests asks for status. Starting the separate
         // loop is the operation in us-23-day-watch.sh.
-        home::restore(&h);
+        writers::restore(&h);
         let reason = watcher(&h, kind);
         let reason = if kind == "plugin" && reason == "ok" {
-            home::restore(&h);
+            writers::restore(&h);
             fs::write(
                 h.data.join("goals.yaml"),
                 "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
@@ -431,7 +433,7 @@ fn a_leftover_writer_is_stopped() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(late.exists(), "the writer did not start");
-    home::stop_writers(&data);
+    writers::stop_writers(&data);
     assert_eq!(writer.wait().unwrap().signal(), Some(libc::SIGKILL));
     fs::remove_dir_all(&data).unwrap();
 }
