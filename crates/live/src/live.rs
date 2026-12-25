@@ -351,7 +351,7 @@ pub fn identity(root: &Path, source: &Value) -> Result<String> {
     if text(field(&bound, "adapter")) == "file" {
         let inbox = text(field(&bound, "inbox"));
         let path = PathBuf::from(shellexpand(&inbox));
-        bound["inbox"] = json!(path.canonicalize().unwrap_or(path).to_string_lossy());
+        bound["inbox"] = json!(crate::resolve(&path).unwrap_or(path).to_string_lossy());
     }
     json_digest(&bound)
 }

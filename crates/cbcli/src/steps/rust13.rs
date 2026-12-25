@@ -875,7 +875,7 @@ fn vault_context() -> Option<Context> {
 }
 
 /// Python's truth value of a loaded value.
-fn truthy(value: &Canon) -> bool {
+pub(super) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,
@@ -1850,7 +1850,7 @@ fn researched(id: &str, row: &Canon, entries: &[Canon]) -> Option<Result<Vec<Can
 }
 
 /// What Python's `json.loads` does with a text.
-enum PyJson {
+pub(super) enum PyJson {
     Reads,
     Rejects,
     /// Too deep or a very long integer: Python raises another error, or not.
@@ -1858,7 +1858,7 @@ enum PyJson {
 }
 
 /// The grammar of `json.loads`, with no values built.
-fn python_json(text: &str) -> PyJson {
+pub(super) fn python_json(text: &str) -> PyJson {
     fn space(b: &[u8], at: &mut usize) {
         while matches!(b.get(*at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             *at += 1;
@@ -2045,6 +2045,15 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// Whether Python surely keeps an item of this session, and so reads the
+/// team roster.
+fn holds_items(root: &Path, session: &Path) -> bool {
+    use careerbrew_feed::transcript;
+    transcript::tool_map(root)
+        .and_then(|pairs| transcript::keeps_an_item(session, &pairs))
+        .unwrap_or(false)
+}
+
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. None where Python stops or reads another way.
 fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
@@ -2077,7 +2086,7 @@ fn python_reads_transcript(bytes: &[u8]) -> bool {
 }
 
 /// False for a text `str.splitlines` splits at more places than `lines`.
-fn python_splits_alike(text: &str) -> bool {
+pub(super) fn python_splits_alike(text: &str) -> bool {
     !text.chars().any(|c| {
         matches!(
             c,
@@ -2167,7 +2176,11 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let file = args.text("file")?;
     let root = &ctx.root;
-    let tools = tool_source_count(root)?;
+    let Some(tools) = tool_source_count(root) else {
+        use super::rust12::{refuse_damaged, Kind};
+        let settings = [("settings.yaml", Kind::Mapping)];
+        return refuse_damaged(ctx, "work.feed", &settings, "restore it from a good backup");
+    };
     if tools == 0 {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TOOL_MAP);
@@ -2176,6 +2189,19 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !path.is_file() {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
+    }
+    // Python reads the roster only to store an item, after the feed rules:
+    // with a rules file it may stop there first.
+    if args.text("since").unwrap_or("").is_empty()
+        && !root.join("work/feed-rules.yaml").exists()
+        && holds_items(root, &path)
+    {
+        use super::rust12::{refuse_damaged, Kind};
+        let team = [("work/team.yaml", Kind::Mapping)];
+        let fix = "restore it from a good backup";
+        if let Some(refused) = refuse_damaged(ctx, "work.feed", &team, fix) {
+            return Some(refused);
+        }
     }
     transcript_inputs(root, &path)?;
 

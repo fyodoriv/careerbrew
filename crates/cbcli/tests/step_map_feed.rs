@@ -190,3 +190,22 @@ fn only_completion_moves_the_health_version() {
     assert_eq!(run(&add), before);
     assert_ne!(run(REQUIRED), before);
 }
+
+#[test]
+fn a_source_name_that_is_not_short_and_lowercase_writes_nothing() {
+    strict(NOW);
+    let h = home("map-feed-bad-source", &[]);
+    let tickets = input(&h, "in/jira.json", TICKETS);
+    restore(&h);
+    let cycle = ["work", "feed", "cycle", "--require", "Not A Source"];
+    assert_refused_unwritten(&h, &cycle, "a bad required source");
+    let add = [
+        "work",
+        "feed",
+        "add",
+        tickets.as_str(),
+        "--source",
+        "Bad Source",
+    ];
+    assert_refused_unwritten(&h, &add, "a bad source of a reply");
+}

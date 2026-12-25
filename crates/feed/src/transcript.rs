@@ -348,10 +348,33 @@ fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
 /// or the saved-output file it points to. A caller checks them before the
 /// first write.
 pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
+    let found = replies_by_source(path, pairs)?;
+    Ok(found.into_iter().map(|(_, text)| text).collect())
+}
+
+/// Whether `store` would keep at least one event of this transcript, so that
+/// it reads the rules and the team roster. A reply with no items does not count.
+pub fn keeps_an_item(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
+    for (source, text) in replies_by_source(path, pairs)? {
+        let data = unwrap(&parse(&text));
+        let keeps = match feed::raw_events(&data, &source)? {
+            Some((events, _, _)) => !events.is_empty(),
+            None => candidates(&data)
+                .iter()
+                .any(|object| matches!(event(object, &source), Ok(Some(_)))),
+        };
+        if keeps {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(String, String)>> {
     let path = expand(path);
     let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
     let bytes = std::fs::read(&path)?;
-    let mut tools = BTreeSet::new();
+    let mut tools = BTreeMap::new();
     let mut texts = Vec::new();
     for line in String::from_utf8_lossy(&bytes).lines() {
         let Some(raw) = read_row(line) else {
@@ -360,21 +383,24 @@ pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String
         let row = normalized(&raw);
         for block in blocks(&row, "tool_use") {
             let id = text(field(&block, "id"));
-            if !source(&text(field(&block, "name")), pairs).is_empty() && !id.is_empty() {
-                tools.insert(id);
+            let source = source(&text(field(&block, "name")), pairs);
+            if !source.is_empty() && !id.is_empty() {
+                tools.insert(id, source);
             }
         }
         for block in blocks(&row, "tool_result") {
-            if !tools.contains(&text(field(&block, "tool_use_id")))
-                || truthy(field(&block, "is_error"))
-            {
+            let Some(source) = tools.get(&text(field(&block, "tool_use_id"))) else {
+                continue;
+            };
+            if truthy(field(&block, "is_error")) {
                 continue;
             }
             let value = content_text(field(&block, "content").unwrap_or(&Value::Null));
-            texts.push(match saved_output(&value, &folder) {
+            let value = match saved_output(&value, &folder) {
                 Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
                 _ => value,
-            });
+            };
+            texts.push((source.clone(), value));
         }
     }
     Ok(texts)
