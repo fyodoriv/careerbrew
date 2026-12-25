@@ -455,19 +455,33 @@ fn start_asks_the_telemetry_question_as_python_does() {
 }
 
 /// A save that fails at the question names the file to check, in both
-/// programs. The file is damaged while the question waits.
+/// programs. The file is damaged, or replaced by a folder, while the question
+/// waits.
 #[test]
 fn a_failed_save_at_the_telemetry_question_names_the_file() {
     let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
     // `ANSWER_PTY`, which damages `argv[2]` before it types the answer.
+    let damage = "        p, k = sys.argv[2], sys.argv[3]\n        if k == 'folder':\n            os.path.exists(p) and os.remove(p)\n            os.mkdir(p)\n        else:\n            open(p, 'w').write('{')\n        os.write(fd,";
     let script = ANSWER_PTY
-        .replace("sys.argv[2], sys.argv[2:]", "sys.argv[3], sys.argv[3:]")
-        .replace(
-            "        os.write(fd,",
-            "        open(sys.argv[2], 'w').write('{')\n        os.write(fd,",
-        );
+        .replace("sys.argv[2], sys.argv[2:]", "sys.argv[4], sys.argv[4:]")
+        .replace("        os.write(fd,", damage);
     let mut wrong = Vec::new();
-    for answer in ["y", "n"] {
+    let answer_lost = "error: could not save the answer; check telemetry.json, then retry";
+    let time_lost =
+        "error: saved the answer, but not the consent time; check telemetry.json, then retry";
+    let settings_lost =
+        "error: could not save settings.yaml; check the settings file and local data key, then retry";
+    let cases = [
+        ("y", "telemetry.json", "text", answer_lost),
+        ("n", "telemetry.json", "text", time_lost),
+        ("y", "telemetry.json", "folder", answer_lost),
+        ("n", "telemetry.json", "folder", time_lost),
+        ("y", "settings.yaml", "text", settings_lost),
+        ("n", "settings.yaml", "text", settings_lost),
+        ("y", "settings.yaml", "folder", settings_lost),
+        ("n", "settings.yaml", "folder", settings_lost),
+    ];
+    for (answer, file, kind, expected) in cases {
         let h = prepare_setup(&Setup {
             id: "handover-start-question-failed",
             cli: &[],
@@ -480,7 +494,8 @@ fn a_failed_save_at_the_telemetry_question_names_the_file() {
             cmd.arg("-c")
                 .arg(&script)
                 .arg(answer)
-                .arg(h.data.join("telemetry.json"));
+                .arg(h.data.join(file))
+                .arg(kind);
             if native {
                 cmd.arg(BIN).args(args);
             } else {
@@ -497,9 +512,21 @@ fn a_failed_save_at_the_telemetry_question_names_the_file() {
             }
             let out = cmd.output().unwrap();
             let text = String::from_utf8_lossy(&out.stdout);
-            assert!(text.contains("careerbrew: share"), "{native}: {text}");
-            if !text.contains("check telemetry.json, then retry") {
-                wrong.push(format!("native {native}, {answer}: {text}"));
+            let case = format!("native {native}, {answer}, {file} {kind}");
+            assert!(text.contains("careerbrew: share"), "{case}: {text}");
+            // The question may share its line with the error.
+            let said = text
+                .lines()
+                .find_map(|line| line.find("error: ").map(|at| &line[at..]));
+            if said != Some(expected) {
+                wrong.push(format!("{case}: said {said:?}"));
+            }
+            if out.status.code() != Some(0) {
+                wrong.push(format!("{case}: exit {:?}", out.status.code()));
+            }
+            let settings = std::fs::read_to_string(h.data.join("settings.yaml"));
+            if settings.is_ok_and(|text| text.contains("telemetry_consent: 'yes'")) {
+                wrong.push(format!("{case}: saved a yes"));
             }
         }
     }
