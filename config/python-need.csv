@@ -1092,7 +1092,7 @@ cards.review,used,python,exit-64
 cards.stats,used,native,handled
 cards.unsuspend,used,native,handled
 career.gain.add,used,native,handled
-career.gain.judge,used,python,exit-64
+career.gain.judge,used,native,handled
 career.gains,used,native,handled
 changes,used,native,handled
 checklist,used,native,handled
@@ -1166,7 +1166,7 @@ goals.show,used,native,handled
 import.notion,used,native,handled
 indie.bet,used,native,handled
 indie.bets,used,native,handled
-indie.dashboard,used,python,exit-64
+indie.dashboard,used,native,handled
 indie.decide,used,native,handled
 indie.end,used,native,handled
 indie.goal,used,native,handled
@@ -1220,9 +1220,9 @@ metrics.weekly,used,native,handled
 notify.act,used,native,handled
 notify.check,used,native,handled
 notify.list,used,native,handled
-notify.open,used,native,handled
+notify.open,used,python,python-exec
 notify.status,used,native,handled
-open,used,native,handled
+open,used,python,python-exec
 ops.coverage,used,native,handled
 ops.install,used,native,handled
 ops.mode,used,native,handled
