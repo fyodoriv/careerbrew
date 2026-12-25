@@ -47,7 +47,7 @@ cb() {
     python_cb "$@"; return
   fi
   # These stream and hand over to Python by themselves, in the same process.
-  case "${1:-start}" in start|checkup|serve|ops) HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@"; return ;; esac
+  case "${1:-start} ${2:-}" in start\ *|checkup\ *|serve\ *|"ops run"|"ops install") HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@"; return ;; esac
   local errors status=0
   errors="$(mktemp "$SCRATCH/cb-errors.XXXXXX")"
   HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
