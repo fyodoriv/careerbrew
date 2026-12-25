@@ -689,10 +689,17 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
     let command = value
         .as_str()
         .ok_or_else(|| error(format!("`{field}` must be a command")))?;
-    if command.trim().is_empty()
-        || command.len() > 500
-        || command.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
-    {
+    if command.trim().is_empty() {
+        let example = if field == "verify" {
+            "careerbrew feed check"
+        } else {
+            "careerbrew work feed cycle"
+        };
+        return Err(error(format!(
+            "`{field}` must be a command, such as `{example}`"
+        )));
+    }
+    if command.len() > 500 || command.chars().any(|c| matches!(c, '\n' | '\r' | '\0')) {
         return Err(error(format!(
             "`{field}` must be one line of at most 500 characters"
         )));
