@@ -462,7 +462,8 @@ pub(super) fn plan_work(
 /// The `memory` source with no plugin, so no note goes out.
 /// Err names the class Python records on the `memory` cursor.
 fn sync_memory(root: &Path) -> Result<(), &'static str> {
-    let found = careerbrew_memory::memory_sync::run(root, false).map_err(|error| error.class)?;
+    let found = careerbrew_memory::memory_sync::run(root, false)
+        .map_err(|error| damaged_record(root).unwrap_or(error.class))?;
     let count = |name: &str| found["in"][name].as_u64().unwrap_or(0) as usize;
     let errors = count("errors");
     if count("files") > 0 || errors > 0 {
@@ -490,6 +491,15 @@ fn sync_memory(root: &Path) -> Result<(), &'static str> {
         );
     }
     Ok(())
+}
+
+/// Python's class for a notes record that is not JSON: the storage error
+/// keeps none.
+fn damaged_record(root: &Path) -> Option<&'static str> {
+    let text = careerbrew_memory::read_text(&root.join("work/memory-sync.json")).ok()??;
+    serde_json::from_str::<serde_json::Value>(&text)
+        .err()
+        .map(|_| "JSONDecodeError")
 }
 
 /// Some(true) for a projects file every step of a turn can read.
