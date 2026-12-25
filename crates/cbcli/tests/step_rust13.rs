@@ -1151,11 +1151,129 @@ fn day_inbox_hands_over_each_shape_python_stops_on() {
     }
 }
 
+/// Task list as `store` writes it: the inbox reads no other form.
+const NORMAL_TASKS: &str = "tasks:\n- id: t1\n  title: Improve checkout latency dashboard\n  status: open\n  competencies:\n  - delivery\n- id: t2\n  title: Write the retry budget note\n  status: open\n- id: t3\n  title: Old measured work item\n  status: done\n  measured_impact:\n    result: 2 hours\n    evidence:\n    - https://example.invalid/pr/5\n";
+
+const NORMAL_RESULTS: &str = concat!(
+    "{\"id\": \"r1\", \"kind\": \"pr\", \"title\": \"Checkout latency dashboard improvements ABC-12\", \"url\": \"https://example.invalid/pr/1\"}\n",
+    "{\"id\": \"r2\", \"kind\": \"commit\", \"title\": \"t2: retry budget DEF-3 and ZZ-1\"}\n",
+    "{\"id\": \"r3\", \"kind\": \"jira\", \"title\": \"Named by a note\", \"ref\": \"x\"}\n",
+    "{\"id\": \"r4\", \"kind\": \"github\", \"title\": \"Answered by a link\", \"url\": \"https://example.invalid/pr/5\"}\n",
+    "{\"id\": \"r5\", \"kind\": \"pr\", \"title\": \"Old measured work item\"}\n",
+    "{\"id\": \"r6\", \"kind\": \"pr\", \"title\": \"   \"}\n",
+);
+
+const NORMAL_PROJECTS: &str = "projects:\n  zeta:\n    memory: ''\n    sources: [{kind: tracker, ref: ABC-12}]\n    proposed:\n    - {kind: tracker, ref: ABC-20, title: '  Child   ticket ', parent: ABC-12}\n    - {kind: tracker, ref: ABC-21, via: memory}\n    - {kind: url, ref: synthetic, title: null, parent: null}\n  old: {archived_at: '2026-01-05', sources: [{kind: tracker, ref: DEF-3}], proposed: [{kind: url, ref: hidden}]}\n";
+
+const ASKS_FEED: &str = concat!(
+    "{\"id\": \"e1\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Team [a]*?\", \"title\": \"One\"}\n",
+    "{\"id\": \"e2\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Team [a]*?\", \"title\": \"Two\"}\n",
+    "{\"id\": \"e3\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Team [a]*?\", \"title\": \"Three\"}\n",
+    "{\"id\": \"e4\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"mail\", \"from\": \"Pat Sample\", \"title\": \"Four\"}\n",
+);
+
+const ASKS_DISMISSED: &str = r#"{"items": [{"key": "feed:e1", "ref": "e1", "status": "dismissed"}, {"key": "feed:e2", "ref": "e2", "status": "dismissed"}, {"key": "feed:e3", "refs": ["gone", "e3"], "status": "dismissed"}, {"key": "feed:e4", "ref": "e4", "status": "dismissed"}, {"key": "feed:ev-1", "status": "dismissed"}, {"key": "x:e1", "ref": "e1", "status": "dismissed"}]}"#;
+
+/// Three skipped competency questions mute that kind; three old impact
+/// ones do not.
+const SKIPPED: &str = r#"{"items": [
+{"id": "c-1", "type": "question", "kind": "competency", "data": {"source": "user"}, "status": "dismissed", "decided_at": "2026-11-19T10:00:00+00:00"},
+{"id": "c-2", "type": "question", "kind": "competency", "data": {"source": "user"}, "status": "dismissed", "decided_at": "2026-11-19T10:00:00+00:00"},
+{"id": "c-3", "type": "question", "kind": "competency", "data": {"source": "user"}, "status": "dismissed", "decided_at": "2026-11-19T10:00:00+00:00"},
+{"id": "i-1", "type": "question", "kind": "impact", "data": {"source": "pr"}, "status": "dismissed", "decided_at": "2026-10-01T10:00:00+00:00"},
+{"id": "i-2", "type": "question", "kind": "impact", "data": {"source": "pr"}, "status": "dismissed", "decided_at": "2026-10-01T10:00:00+00:00"},
+{"id": "i-3", "type": "question", "kind": "impact", "data": {"source": "pr"}, "status": "dismissed", "decided_at": "2026-10-01T10:00:00+00:00"}]}"#;
+
+#[test]
+fn day_inbox_in_normal_use_matches_python() {
+    strict(NOW);
+    let results = ("day/2026-11-20.jsonl", NORMAL_RESULTS);
+    let tasks = ("work/tasks.yaml", NORMAL_TASKS);
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+        (
+            "inbox-results",
+            vec![
+                PLAIN,
+                tasks,
+                results,
+                ("work/projects.yaml", NORMAL_PROJECTS),
+                (
+                    "work/evidence.jsonl",
+                    "{\"kind\": \"note\", \"id\": \"note:1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"title\": \"Named by a note\", \"impact\": \"saved\", \"tags\": []}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-asks",
+            vec![
+                PLAIN,
+                ("work/feed/events.jsonl", ASKS_FEED),
+                ("day/notifications.json", ASKS_DISMISSED),
+            ],
+        ),
+        (
+            "inbox-muted",
+            vec![PLAIN, tasks, results, ("day/inbox.json", SKIPPED)],
+        ),
+        // Nothing listens: a Jira source that is down gives no ticket.
+        (
+            "inbox-jira-down",
+            vec![
+                PLAIN,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'http://127.0.0.1:1', token: 'env:SYNTH_JIRA'}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-jira-tickets",
+            vec![
+                PLAIN,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+                ),
+                (
+                    "work/tasks.yaml",
+                    "tasks:\n- id: t1\n  title: ABC-8 tracked\n  status: open\n",
+                ),
+                (
+                    "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+                    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "  Synthetic   ticket "}}, {"key": "ABC-8", "fields": {}}, {"key": "ABC-9", "fields": {}}]}"#,
+                ),
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        if id == "inbox-jira-tickets" {
+            let fixtures = home.data.join("fixtures");
+            common::with_env(
+                &mut home,
+                "CAREERBREW_HTTP_FIXTURES",
+                fixtures.to_str().unwrap(),
+            );
+        }
+        assert_same(&home, &["day", "inbox"], true, id);
+        // A terminal also prints what each answer does.
+        if matches!(id, "inbox-results" | "inbox-asks") {
+            assert_same_tty(&home, &["day", "inbox"], id);
+        }
+    }
+}
+
 #[test]
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -1179,28 +1297,6 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
         (
             "inbox-jira",
             vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
-        ),
-        // A dismissed feed ask can propose a feed rule.
-        (
-            "inbox-dismissed-ask",
-            vec![
-                PLAIN,
-                (
-                    "day/notifications.json",
-                    r#"{"items": [{"key": "feed:ev-1", "status": "dismissed"}]}"#,
-                ),
-            ],
-        ),
-        // Python words a project's proposed source.
-        (
-            "inbox-proposed-source",
-            vec![
-                PLAIN,
-                (
-                    "work/projects.yaml",
-                    "projects:\n  synth:\n    sources: []\n    proposed: [{kind: url, ref: synthetic}]\n",
-                ),
-            ],
         ),
         // A setting `config.get` reads.
         (
