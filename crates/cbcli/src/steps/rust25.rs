@@ -3780,16 +3780,17 @@ mod map_2088_tests {
 
     #[test]
     fn company_source_lookup_reads_top_level_policy_and_tip_citations() {
-        let stripe = careerbrew_vault::json_yaml::yaml_read(include_str!(
-            "../../../../knowledge/companies/stripe.yaml"
-        ))
-        .unwrap();
-        let amazon = careerbrew_vault::json_yaml::yaml_read(include_str!(
-            "../../../../knowledge/companies/amazon.yaml"
-        ))
-        .unwrap();
+        let knowledge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/companies");
+        let read = |file| {
+            let text = std::fs::read_to_string(knowledge.join(file)).unwrap();
+            careerbrew_vault::json_yaml::yaml_read(&text).unwrap()
+        };
         let companies = Companies {
-            records: [("stripe".into(), stripe), ("amazon".into(), amazon)].into(),
+            records: [
+                ("stripe".into(), read("stripe.yaml")),
+                ("amazon".into(), read("amazon.yaml")),
+            ]
+            .into(),
             ..Companies::default()
         };
         let stripe = &companies.records["stripe"];

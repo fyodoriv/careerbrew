@@ -130,21 +130,18 @@ mod tests {
 
     #[test]
     fn the_work_views_subscribe_to_live_changes() {
-        let views = include_str!("../../../web/src/views.tsx");
-        let hooks = include_str!("../../../web/src/useDayLog.ts");
-        for (source, api) in [
-            (views, "api.today"),
-            (views, "api.week("),
-            (views, "api.focusBlock("),
-            (views, "api.feedAsksUpTo("),
-            (hooks, "api.daylog"),
-            (hooks, "api.inboxItems"),
-            (
-                include_str!("../../../web/src/notifications.tsx"),
-                "api.notifications",
-            ),
-            (include_str!("../../../web/src/standup.tsx"), "api.standup"),
+        let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src");
+        for (file, api) in [
+            ("views.tsx", "api.today"),
+            ("views.tsx", "api.week("),
+            ("views.tsx", "api.focusBlock("),
+            ("views.tsx", "api.feedAsksUpTo("),
+            ("useDayLog.ts", "api.daylog"),
+            ("useDayLog.ts", "api.inboxItems"),
+            ("notifications.tsx", "api.notifications"),
+            ("standup.tsx", "api.standup"),
         ] {
+            let source = std::fs::read_to_string(web.join(file)).unwrap();
             assert!(
                 source.lines().any(|line| line.contains("useData")
                     && line.contains(api)
