@@ -135,6 +135,8 @@ const UNREAD: &[&str] = &[
     "run_pages",
     "metrics_share",
     "telemetry_consent",
+    // Not a `config.DEFAULTS` key: the old switch that only telemetry reads.
+    "telemetry",
     "checkup_artifact_url",
     "pro_data_url",
     "feed_keep_days",
