@@ -246,7 +246,7 @@ fn pings(h: &Home, port: &u16) -> bool {
 
 /// A start of the web app needs a built one, and a port no other program
 /// holds: a start stops a careerbrew server on its port.
-fn web_app(h: &Home, cmd: &mut Command) -> u16 {
+fn web_app(h: &Home, cmd: &mut Command, name: &str) -> u16 {
     let checkout = h._dir.path().join("web-checkout");
     fs::create_dir_all(checkout.join("web/dist")).unwrap();
     fs::write(checkout.join("web/dist/index.html"), "<!doctype html>").unwrap();
@@ -268,6 +268,10 @@ fn web_app(h: &Home, cmd: &mut Command) -> u16 {
     }
     settings.push_str(&format!("serve_port: {port}\n"));
     store.write_text(&path, &settings).unwrap();
+    // `serve` reads no setting: it takes the port from its option alone.
+    if name == "serve" {
+        cmd.args(["--port", &port.to_string()]);
+    }
     port
 }
 
@@ -337,7 +341,7 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             let _ = io::copy(&mut master, &mut io::sink());
         })
     });
-    let free = matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd));
+    let free = matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name));
     let port = cmd
         .get_args()
         .skip_while(|arg| *arg != "--port")
