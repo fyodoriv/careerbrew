@@ -1194,7 +1194,7 @@ ladder.levels,used,native,handled
 ladder.list,used,native,handled
 learn.answer,used,native,handled
 learn.concepts,used,native,handled
-learn.list,used,python,exit-64
+learn.list,used,native,handled
 learn.next,used,native,handled
 learn.note,used,native,handled
 learn.replay.check,used,native,handled
@@ -1253,7 +1253,7 @@ review,used,native,handled
 secret.set,used,native,handled
 serve,used,python,python-exec
 settings.team,used,native,handled
-signals,used,python,exit-64
+signals,used,native,handled
 start,used,python,python-exec
 sync.export,used,native,handled
 sync.import,used,native,handled
