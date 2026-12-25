@@ -1,5 +1,12 @@
 use careerbrew_live::{listen, live, notify, review};
+use careerbrew_sessions::drafts;
 use serde_json::json;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+#[path = "../../sessions/tests/support/environment.rs"]
+mod environment;
 
 #[test]
 fn verdict_preserves_personal_and_evidence_rules() {
@@ -186,4 +193,71 @@ fn notifications_batch_once_and_respect_quiet_hours_and_caps() {
     assert_eq!(timed["capped"]["reason"], "cap");
     assert_eq!(timed["early"]["reason"], "");
     assert_eq!(timed["due"]["reason"], "sent");
+}
+
+/// A draft store that gives the listed read-backs in turn.
+struct OtherText {
+    root: PathBuf,
+    reads: Mutex<VecDeque<Option<&'static str>>>,
+}
+
+impl drafts::Backend for OtherText {
+    fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn clear(&self, _target: &str) -> careerbrew_projects::Result<()> {
+        Ok(())
+    }
+
+    fn save(&self, _target: &str, _text: &str) -> careerbrew_projects::Result<()> {
+        Ok(())
+    }
+
+    fn read(&self, _target: &str) -> careerbrew_projects::Result<Option<String>> {
+        Ok(self
+            .reads
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap()
+            .map(str::to_owned))
+    }
+}
+
+/// test_issue_269: the live save tells a draft that was not cleared from a
+/// saved draft that differs. The reads are: before the save, after the
+/// clear, after the save.
+#[test]
+fn a_draft_the_store_keeps_wrong_is_logged_by_its_cause() {
+    let _environment = environment::RestoreEnv::capture(&[
+        "HOME",
+        "CAREERBREW_HOME",
+        "CAREERBREW_KEY_FILE",
+        "CAREERBREW_EVENTS",
+        "CAREERBREW_ENCRYPT",
+    ]);
+    for (reads, status, line) in [
+        (vec![None, Some("an old draft")], "not_cleared", None),
+        (vec![None, None, Some("first\nother")], "mismatch", Some(2)),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        std::fs::create_dir_all(&root).unwrap();
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("backup.key"));
+        std::env::set_var("CAREERBREW_ENCRYPT", "off");
+        std::env::remove_var("CAREERBREW_EVENTS");
+        let backend = OtherText {
+            root: root.join("other"),
+            reads: Mutex::new(reads.into()),
+        };
+        listen::save_draft_to(&root, "C1/kept.1", "first\nsecond", &backend).unwrap_err();
+        let logged = careerbrew_live::read_jsonl(&root, "logs/events.jsonl").unwrap();
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert_eq!(logged[0]["event"], "draft.replace");
+        assert_eq!(logged[0]["status"], status);
+        assert_eq!(logged[0].get("line").and_then(|v| v.as_u64()), line);
+    }
 }
