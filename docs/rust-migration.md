@@ -11105,6 +11105,11 @@ Its rows in `config/python-need.csv`:
 | tty | `python,exit-64` | `native,handled` |
 
 Rust sends the request through the proxy the shared client picks, as `urllib` does (#1838).
+
+`indie dashboard` builds the same board as `GET /api/indie`, with `--refresh`, `--json` and the live `gh`, `git` and Stripe reads.
+A Stripe read now goes through a supported proxy; unsupported proxy settings stop the dashboard with one sentence.
+`career gain add` and `career gain judge` run in Rust, with the same evidence checks, budget check, judge routes and task.
+A damaged gain ledger, Indie record, event log or task list stops with one sentence and exit 1 (#1838).
 Proxy settings the client cannot use end the command with one sentence.
 So does `CAREERBREW_POSTHOG_API_URL` set to anything but a plain HTTP address on 127.0.0.1 for a role that may send.
 

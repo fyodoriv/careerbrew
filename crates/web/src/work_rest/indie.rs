@@ -11,6 +11,25 @@ use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeDelta};
 use std::path::Path;
 use std::sync::OnceLock;
 
+/// Why a board gave no answer, when the proxy settings are the reason and no
+/// saved file is damaged.
+#[derive(Clone, Copy)]
+pub enum ProxyStop {
+    /// The red pull request read needs a proxy this client refuses.
+    RedPullRequest,
+    /// The Stripe read cannot use the proxy settings.
+    Stripe,
+}
+
+thread_local! {
+    static PROXY_STOP: std::cell::Cell<Option<ProxyStop>> = const { std::cell::Cell::new(None) };
+}
+
+/// The reason the last board on this thread stopped, read once.
+pub fn take_proxy_stop() -> Option<ProxyStop> {
+    PROXY_STOP.take()
+}
+
 const WINDOW_DAYS: i64 = 28;
 
 fn fields(value: &Canon) -> Option<&Pairs> {
@@ -216,6 +235,7 @@ struct Snapshot<'a> {
     days: &'a [Canon],
     facts: &'a [Canon],
     income: &'a [Canon],
+    refresh: bool,
 }
 
 struct Project {
@@ -304,7 +324,14 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         None
     };
     let cache = if exists {
-        Some(local::cache(snapshot.ctx, path, bet, id, repo)?)
+        Some(local::cache(
+            snapshot.ctx,
+            path,
+            bet,
+            id,
+            repo,
+            snapshot.refresh,
+        )?)
     } else {
         None
     };
@@ -671,6 +698,7 @@ impl Board {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn board(
     ctx: &Context,
     at: DateTime<FixedOffset>,
@@ -679,6 +707,7 @@ pub(super) fn board(
     days: &[Canon],
     income: &[Canon],
     facts: impl FnOnce() -> Option<Vec<Canon>>,
+    refresh: bool,
 ) -> Option<Board> {
     let today = at.date_naive();
     let entries = match bets {
@@ -722,6 +751,7 @@ pub(super) fn board(
             days,
             facts: &facts,
             income,
+            refresh,
         };
         live.sort_by_key(|(id, _)| *id);
         for (id, bet) in live {
