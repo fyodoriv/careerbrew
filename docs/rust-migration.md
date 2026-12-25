@@ -13522,6 +13522,7 @@ A half-made or partly deleted data folder is served as before.
 A start in a home with planned tasks, goals or results handed over, because the first start of a day rebuilds the log.
 The native start now runs the watcher's work turn as its refresh, saves the log as `day log` does, and lists the overdue tasks, open questions and open proposals on the run page, at most 12 next actions.
 The page keeps each text as it is stored. Only the JSON summary, which an agent reads, is redacted and cut to 300 characters, as Python's `report` does.
+A start with a refresh still uses Python when a task title is very long or holds a profile term.
 A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.

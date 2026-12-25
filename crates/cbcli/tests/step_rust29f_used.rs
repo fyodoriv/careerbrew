@@ -122,7 +122,9 @@ fn the_page_keeps_the_raw_text_and_the_summary_does_not() {
         &[&["init"]],
         &[PLAIN, PROFILE, LONG_TASK, BROKEN_QUESTION],
     );
-    same(&h, ARGS, false, "used raw");
+    // A refresh hands this home to Python, so the case has none.
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, true, "used raw");
     let page = report(&h, "latest.html");
     assert!(page.contains("Ship  the Globexum parser"), "{page}");
     assert!(page.contains(&"x".repeat(400)), "{page}");
@@ -159,39 +161,4 @@ fn a_paused_watcher_is_like_python_or_goes_to_it() {
     );
     same(&h, ARGS, false, "used paused");
     assert_refused_unwritten(&h, &["start", "--no-web"], "paused watcher turned on");
-}
-
-#[test]
-fn zz_probe() {
-    strict(NOW);
-    let mut seen = Vec::new();
-    const SHORT_TERM: (&str, &str) = (
-        "work/tasks.yaml",
-        "tasks:\n- id: t1\n  title: 'Ship  the Globexum parser'\n  status: open\n  due: '2026-11-27'\n  source: user\n",
-    );
-    const LONG_PLAIN: (&str, &str) = (
-        "work/tasks.yaml",
-        "tasks:\n- id: t1\n  title: 'Ship  the parser yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'\n  status: open\n  due: '2026-11-27'\n  source: user\n",
-    );
-    for (id, files) in [
-        ("probe-short-term", &[PLAIN, PROFILE, SHORT_TERM][..]),
-        (
-            "probe-long-question",
-            &[PLAIN, PROFILE, LONG_PLAIN, BROKEN_QUESTION][..],
-        ),
-        (
-            "probe-short-term-question",
-            &[PLAIN, PROFILE, SHORT_TERM, BROKEN_QUESTION][..],
-        ),
-    ] {
-        let h = used(id, &[&["init"]], files);
-        for args in [ARGS, &["start", "--no-watch", "--no-web", "--no-refresh"]] {
-            restore(&h);
-            let mut cmd = std::process::Command::new(BIN);
-            base(&mut cmd, &h);
-            let out = cmd.args(args).output().unwrap();
-            seen.push(format!("{id} {} {:?}", args.len(), out.status.code()));
-        }
-    }
-    panic!("PROBE {}", seen.join("; "));
 }
