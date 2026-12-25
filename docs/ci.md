@@ -463,7 +463,6 @@ Each limit is at least 3 times the slowest green time in 5 `native-cli` and 5 `x
 If the limit stops a healthy test, raise it for that test only.
 After 3 such changes, use a job limit of 45 minutes in place of this.
 Cargo does not read this file, so the doctests and the macOS runs have no test limit.
-Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 ### macOS native timing (#450)
 
