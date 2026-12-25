@@ -335,6 +335,12 @@ pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
     assert_unwritten(home, args, 2, label);
 }
 
+/// The native binary answers `args` with exit 1 and writes nothing.
+#[allow(dead_code)]
+pub fn assert_failed_unwritten(home: &Home, args: &[&str], label: &str) {
+    assert_unwritten(home, args, 1, label);
+}
+
 #[allow(dead_code)]
 fn assert_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
     fn folders(root: &Path, dir: &Path, out: &mut Vec<String>) {

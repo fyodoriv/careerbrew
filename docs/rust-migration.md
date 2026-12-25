@@ -13770,3 +13770,17 @@ A plugin command row whose `title` is not text, or whose `tags` are not a list, 
 The native collect stores no row of that source, keeps the other sources and counts one source error.
 `careerbrew work collect` prints the reason.
 Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
+
+## Damaged files of the day commands (#1995)
+
+`day next`, `day plan`, `day log` and `day end` stop on a saved file that stops Python.
+They print one line that names the file, and they write nothing.
+`day start` and `day run` do the same for a goals queue that is not a list of goals.
+A search start that is not a date counts as no start, as in Python.
+
+Where native differs from Python:
+
+- In a meeting, or just before one, Python `day next` answers without reading the evidence, task, goal or plan file.
+  Native stops on a damaged one.
+- Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
+- Some shapes that Python reads still go to Python. Their open rows are in `config/handover-ledger.csv`.

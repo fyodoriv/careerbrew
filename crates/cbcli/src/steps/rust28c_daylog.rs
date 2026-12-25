@@ -510,10 +510,10 @@ fn save<T>(
         Some(file) => housekeeping(&file, now, !ctx.plugins_present())?,
         None => Vec::new(),
     };
-    notes.extend(careerbrew_projects::checks::due_lines(
-        root,
-        NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?,
-    ));
+    // Python's log names no checks from a list that cannot be read.
+    let checked = NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?;
+    let due = careerbrew_projects::checks::due(root, checked).unwrap_or_default();
+    notes.extend(due.iter().map(careerbrew_projects::checks::due_line));
     let other_focus;
     let (focus_planner, focus_home) = if historical.is_some() {
         let today_home = load_home(today.day)?;
@@ -572,7 +572,12 @@ fn save<T>(
         .map(|task| task.as_str().map(str::to_owned))
         .collect::<Option<BTreeSet<_>>>()?;
     let of = projects::task_projects(root).ok()?;
-    let advice = parts.advice();
+    // Python drops the advice when the focus page fails on a task's links.
+    let advice = if tasks.iter().all(links_read) {
+        parts.advice()
+    } else {
+        Vec::new()
+    };
     let built = log_build::build(&log_build::Sources {
         day: date,
         tomorrow,
@@ -660,4 +665,16 @@ fn save<T>(
 /// `calendar.is_workday` of the settings' days, Monday first.
 pub(in crate::steps) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
     days[date.weekday().num_days_from_monday() as usize]
+}
+
+/// `priorities.links`: a text or a mapping for each link.
+fn links_read(task: &Value) -> bool {
+    match task.get("links") {
+        Some(Value::Array(links)) => links
+            .iter()
+            .all(|link| link.is_string() || link.is_object()),
+        Some(Value::Number(number)) => number.as_f64() == Some(0.0),
+        Some(Value::Bool(set)) => !set,
+        _ => true,
+    }
 }

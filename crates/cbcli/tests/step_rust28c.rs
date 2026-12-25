@@ -522,8 +522,168 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
     }
 }
 
+/// A made-up plaintext home with one task and the one file under test.
+fn day_home(id: &'static str, rel: &'static str, text: &'static str) -> Home {
+    let mut files = vec![
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (rel, text),
+    ];
+    if rel != "work/tasks.yaml" {
+        files.push((
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: Alpha task, status: todo, estimate_h: 1}]\n",
+        ));
+    }
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    })
+}
+
+const DAY: &[&str] = &["next", "plan", "log", "end"];
+
+/// Python stops on each of these files, so the command names the file and
+/// writes nothing (#1995).
+fn day_commands_name_a_file_python_stops_on() {
+    strict("2026-11-30T10:00:00");
+    let not_plan = &["next", "log", "end"][..];
+    for (id, rel, text, commands) in [
+        ("stop-note-row", "work/evidence.jsonl", "[1]\n", DAY),
+        (
+            "stop-note-title",
+            "work/evidence.jsonl",
+            "{\"title\": 5}\n",
+            DAY,
+        ),
+        (
+            "stop-note-tags",
+            "work/evidence.jsonl",
+            "{\"tags\": null}\n",
+            DAY,
+        ),
+        (
+            "stop-note-time",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
+            DAY,
+        ),
+        ("stop-tasks-text", "work/tasks.yaml", "tasks: soon\n", DAY),
+        ("stop-tasks-yaml", "work/tasks.yaml", "tasks: [\n", DAY),
+        ("stop-goals-top", "goals.yaml", "[1]\n", DAY),
+        ("stop-goals-queue", "goals.yaml", "queue: soon\n", DAY),
+        ("stop-goals-long", "goals.yaml", "long_term: false\n", DAY),
+        ("stop-projects", "work/projects.yaml", "projects: 5\n", DAY),
+        (
+            "stop-sources",
+            "work/projects.yaml",
+            "projects: {alpha: {}}\n",
+            not_plan,
+        ),
+        (
+            "stop-inbox",
+            "day/inbox.json",
+            "{\"items\": 5}",
+            &["log", "end"],
+        ),
+        (
+            "stop-handoff",
+            "day/handoff-2026-11-30.json",
+            "{\"items\": [{}]}",
+            &["end"],
+        ),
+        ("stop-sessions", "work/sessions.json", "[]", &["end"]),
+        (
+            "stop-plan",
+            "day/plan-2026-11-30.json",
+            "{\"schedule\": 5}",
+            &["next"],
+        ),
+    ] {
+        let home = day_home(id, rel, text);
+        for command in commands {
+            let args = ["day", command];
+            if *command == "log" {
+                assert_failed_unwritten(&home, &args, id);
+            } else {
+                assert_stopped_unwritten(&home, &args, id);
+            }
+        }
+    }
+}
+
+/// Shapes the app does not write that Python reads: the same answer here.
+fn day_commands_read_odd_files_as_python_does() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text, commands) in [
+        (
+            "odd-note-time",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"at\": \"yesterday\"}\n",
+            DAY,
+        ),
+        (
+            "odd-note-tags",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": \"design\"}\n",
+            DAY,
+        ),
+        (
+            "odd-links",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: a, status: todo, links: 5}]\n",
+            DAY,
+        ),
+        ("odd-sessions", "work/sessions.json", "{}", DAY),
+        (
+            "odd-sessions-empty",
+            "work/sessions.json",
+            "{\"sessions\": []}",
+            DAY,
+        ),
+    ] {
+        let home = day_home(id, rel, text);
+        for command in commands {
+            assert!(assert_same(&home, &["day", command], true, id));
+        }
+    }
+}
+
+/// `day start` and `day run`: a search start that is no date counts as none,
+/// an empty queue holds no goal, and any other queue that is not a list stops.
+fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("search-word", "jobs/search.json", "{\"started\": \"soon\"}"),
+        (
+            "search-compact",
+            "jobs/search.json",
+            "{\"started\": \"20261101\"}",
+        ),
+        ("queue-empty-text", "goals.yaml", "queue: \"\"\n"),
+        ("queue-empty-map", "goals.yaml", "queue: {}\n"),
+    ] {
+        let home = day_home(id, rel, text);
+        assert!(assert_same(&home, &["day", "run", "--json"], true, id));
+    }
+    for (id, text) in [
+        ("queue-word", "queue: soon\n"),
+        ("queue-number", "queue: 0\n"),
+        ("queue-items", "queue: [1]\n"),
+    ] {
+        let home = day_home(id, "goals.yaml", text);
+        for command in ["run", "start"] {
+            assert_stopped_unwritten(&home, &["day", command], id);
+        }
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
+    day_commands_name_a_file_python_stops_on();
+    day_commands_read_odd_files_as_python_does();
+    day_start_and_run_read_the_search_and_the_queue_as_python_does();
     the_used_home_is_served();
     unreadable_session_records_are_refused();
     broken_files_python_reads_are_refused();
