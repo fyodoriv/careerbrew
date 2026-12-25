@@ -1,6 +1,7 @@
 //! `__report-html`, the run page of `scripts/report-html.sh` and
 //! `scripts/checkup.sh`, with no uv and no Python. Synthetic data only.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -334,4 +335,115 @@ fn open_work_is_told_as_python_tells_it() {
         labels(&summary, "blockers").contains(&"1 open work item(s) to finish first".to_owned())
     );
     assert!(!page.contains("cd ~w"), "{page}");
+}
+
+/// As a user starts it: nothing but `PATH` and `HOME`.
+#[test]
+fn only_path_and_home_are_enough() {
+    let home = Home::new();
+    home.write("repo/src/careerbrew/console.py", "");
+    home.write("repo/pyproject.toml", "");
+    home.write("repo/private/.plaintext", "");
+    home.write("run.log", "== build\nok\ncheckup: healthy\n");
+    let program = home.path("repo/target/release/careerbrew-native");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::copy(BIN, &program).unwrap();
+    let output = Command::new(&program)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home.path("home"))
+        .current_dir(home.dir.path())
+        .args(["__report-html", "html", "t", "run.log", "page.html"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(home.read("page.html").contains("healthy"));
+}
+
+fn checkup_summary(sections: &[(&str, i32, &str)]) -> Value {
+    let home = Home::new();
+    for (n, (id, code, log)) in (1..).zip(sections) {
+        home.section(n, id, *code, log);
+    }
+    let output = home.run(&["html", "careerbrew checkup", "logs", "page.html", "1"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    home.summary()
+}
+
+#[test]
+fn a_landed_branch_is_cleanup_and_a_missing_skill_is_said() {
+    let landed = "- branch feat/old: likely landed (95% of its added lines are on main): look\n";
+    let own = format!(
+        "{landed}- branch fix/old: 8 commit(s) not in main, never pushed (if its work landed elsewhere, retire it: git tag archive/fix/old fix/old)\n"
+    );
+    let summary = checkup_summary(&[
+        ("open-work-skill", 0, "wrap-up skill not installed\n"),
+        ("open-work", 1, &own),
+    ]);
+    assert!(labels(&summary, "done")
+        .contains(&"Wrap-up skill not installed: showed git status only".to_owned()));
+    assert!(
+        labels(&summary, "blockers").contains(&"1 open work item(s) to finish first".to_owned())
+    );
+    let next = labels(&summary, "next");
+    for want in [
+        "Clean up: branch feat/old: likely landed (95% of its added lines are on main)",
+        "Retire: branch fix/old (only if its work landed elsewhere)",
+    ] {
+        assert!(next.contains(&want.to_owned()), "{want}: {next:?}");
+    }
+    let summary = checkup_summary(&[("open-work", 1, landed)]);
+    assert_eq!(labels(&summary, "blockers"), Vec::<String>::new());
+}
+
+#[test]
+fn a_failed_gate_a_broken_story_and_the_last_run_are_told() {
+    let many: String = (1..=14)
+        .map(|n| format!("- synthetic task {n}\n"))
+        .collect();
+    let summary = checkup_summary(&[
+        ("gate", 1, "step 'synthetic-step' failed\n"),
+        ("broken-stories", 1, "  3 \"story\":\"US-0\"\n"),
+        ("last-run", 0, "last run: synthetic\n  passed\n"),
+        ("p0", 0, &many),
+    ]);
+    let blockers = labels(&summary, "blockers");
+    for want in ["Gate failed", "Story US-0 is broken"] {
+        assert!(blockers.contains(&want.to_owned()), "{want}: {blockers:?}");
+    }
+    assert!(labels(&summary, "done").contains(&"Last run: synthetic".to_owned()));
+    let next = labels(&summary, "next");
+    assert_eq!(next.len(), 12, "{next:?}");
+    // Two fixes and 14 tasks: 11 are shown, the rest counted.
+    assert_eq!(next[11], "5 more: see the page");
+}
+
+#[test]
+fn the_script_asks_python_when_the_binary_does_not_know_the_entry() {
+    let home = Home::new();
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/report-html.sh");
+    home.write(
+        "repo/scripts/report-html.sh",
+        &std::fs::read_to_string(script).unwrap(),
+    );
+    for (name, body) in [
+        (
+            "repo/target/release/careerbrew-native",
+            "#!/bin/sh\nexit 64\n",
+        ),
+        ("repo/.venv/bin/python", "#!/bin/sh\necho \"python $*\"\n"),
+    ] {
+        home.write(name, body);
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(home.path(name), mode).unwrap();
+    }
+    let mut command = Command::new("/bin/bash");
+    home.env(&mut command);
+    let output = command
+        .arg(home.path("repo/scripts/report-html.sh"))
+        .args(["t", "a", "b"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(said(&output), "python -m careerbrew.report html t a b\n");
 }

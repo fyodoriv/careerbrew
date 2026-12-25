@@ -21,8 +21,10 @@ enabled=64
 if [ -x "$native" ]; then
   "$native" __report-html enabled >/dev/null 2>&1
   enabled=$?
+  # Only 0 and 1 are its answer; a broken or older one asks Python, and says so.
+  [ "$enabled" = 0 ] || [ "$enabled" = 1 ] ||
+    echo "checkup: $native did not answer (exit $enabled): asking Python. Fix: scripts/build-native.sh" >&2
 fi
-# Only 0 and 1 are the binary's answer; a broken or older one asks Python.
 if [ "$enabled" != 0 ] && [ "$enabled" != 1 ]; then
   "${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1
   enabled=$?

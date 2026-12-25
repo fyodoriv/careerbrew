@@ -970,27 +970,15 @@ fn page(title: &str, source: &Path, out: &Path, code: i64) -> Result<(), String>
     Ok(())
 }
 
-/// Python's data root, set for the readers below: `CAREERBREW_HOME`, else
-/// `<checkout>/private`. None when only Python can tell it (no `HOME`, an
-/// empty or `~user` value, a copied binary).
-fn set_home() -> Option<()> {
-    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
-    let data = match std::env::var("CAREERBREW_HOME") {
-        Ok(value) if value.trim().is_empty() => return None,
-        Ok(value) => crate::events::expand_user(&value, Some(home))?,
-        Err(_) => format!("{}/private", crate::checkout()?),
-    };
-    // No thread has started.
-    std::env::set_var("CAREERBREW_HOME", data);
-    Some(())
-}
-
 /// `enabled`, or `html <title> <log file|section dir> <out.html> [<exit code>]`.
-pub fn main(args: &[String]) -> i32 {
+/// `home`: `main` set the data root. Without it, or without `HOME` (the page
+/// then could not shorten home paths), only Python can tell: exit 64.
+pub fn main(args: &[String], home: bool) -> i32 {
+    let known = home && std::env::var_os("HOME").is_some_and(|dir| !dir.is_empty());
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (title, source, out, code) = match words[..] {
         ["enabled"] => {
-            if set_home().is_none() {
+            if !known {
                 return 64;
             }
             let on = careerbrew_live::root().map_or(true, |root| enabled(&root));
@@ -1007,7 +995,7 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("report-html: the exit code must be a number");
         return 1;
     };
-    if set_home().is_none() {
+    if !known {
         // Before any write: the script runs the Python renderer.
         return 64;
     }
