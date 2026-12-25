@@ -958,6 +958,152 @@ fn day_inbox_in_a_used_home_matches_python() {
         ],
     });
     assert_same(&passed, &["day", "inbox"], true, "day.inbox passed goal");
+    // The good shape of each file the hand-over cases below break.
+    let shapes = prepare_setup(&Setup {
+        id: "inbox-good-shapes",
+        cli: &[],
+        files: GOOD_SHAPES,
+    });
+    assert_same(&shapes, &["day", "inbox"], true, "day.inbox good shapes");
+}
+
+const GOOD_SHAPES: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "settings.yaml",
+        "project_priority: [synthetic=sample/*]\n",
+    ),
+    ("work/sources.yaml", "sources: {}\n"),
+    (
+        "work/projects.yaml",
+        "projects:\n  zeta: {memory: '', sources: [{kind: url, ref: synthetic}], tasks: [], proposed: []}\n  child: {parent: zeta, sources: []}\n  old: {archived_at: '2026-01-05', sources: [], proposed: [{kind: url, ref: other}]}\n",
+    ),
+    (
+        "goals.yaml",
+        "long_term: []\nqueue:\n- {id: a, date: null}\n- {id: b, date: '2026-01-05'}\n",
+    ),
+    (
+        "day/notifications.json",
+        r#"{"items": [{"id": "n-1", "key": "x:1", "status": "dismissed"}]}"#,
+    ),
+    (
+        "work/tasks.yaml",
+        "tasks:\n- {id: t1, title: Synthetic done task, status: done, measured_impact: {result: one hour, evidence: [synthetic]}}\n",
+    ),
+    (
+        "work/evidence.jsonl",
+        "{\"kind\": \"note\", \"id\": \"note:1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"title\": \"Synthetic note\", \"tags\": []}\n",
+    ),
+];
+
+/// Python stops on each of these files, so the native step hands over before
+/// it writes.
+#[test]
+fn day_inbox_hands_over_each_shape_python_stops_on() {
+    strict(NOW);
+    const PROJECTS: &str = "work/projects.yaml";
+    let cases: [(&'static str, &'static str, &'static str); 22] = [
+        (
+            "no-sources",
+            PROJECTS,
+            "projects:\n  synth: {memory: ''}\n",
+        ),
+        (
+            "archived-no-sources",
+            PROJECTS,
+            "projects:\n  synth: {archived_at: '2026-01-05'}\n",
+        ),
+        (
+            "source-no-ref",
+            PROJECTS,
+            "projects:\n  synth: {sources: [{kind: url}]}\n",
+        ),
+        (
+            "sources-null",
+            PROJECTS,
+            "projects:\n  synth: {sources: null}\n",
+        ),
+        (
+            "proposed-null",
+            PROJECTS,
+            "projects:\n  synth: {sources: [], proposed: null}\n",
+        ),
+        ("projects-list", PROJECTS, "[synthetic]\n"),
+        (
+            "archived-parent",
+            PROJECTS,
+            "projects:\n  synth: {sources: [], archived_at: '2026-01-05', parent: [x]}\n",
+        ),
+        (
+            "tasks-null",
+            PROJECTS,
+            "projects:\n  synth: {sources: [], tasks: null}\n",
+        ),
+        ("home-sources-null", "work/sources.yaml", "sources: null\n"),
+        ("home-sources-list", "work/sources.yaml", "[synthetic]\n"),
+        ("home-sources-text", "work/sources.yaml", "synthetic\n"),
+        (
+            "goal-null-date-then-passed",
+            "goals.yaml",
+            "queue: [{id: a, date: null}, {id: b, date: 5}]\n",
+        ),
+        (
+            "goal-then-text",
+            "goals.yaml",
+            "queue: [{id: a, date: null}, text]\n",
+        ),
+        (
+            "goal-yaml-date-ahead",
+            "goals.yaml",
+            "queue: [{id: a, date: 2027-01-05}]\n",
+        ),
+        ("long-term-null", "goals.yaml", "long_term: null\nqueue: []\n"),
+        (
+            "notification-text",
+            "day/notifications.json",
+            r#"{"items": ["x"]}"#,
+        ),
+        (
+            "priority-number",
+            "settings.yaml",
+            "project_priority: 5\n",
+        ),
+        (
+            "evidence-title",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"title\": 5}\n",
+        ),
+        (
+            "evidence-tags",
+            "work/evidence.jsonl",
+            "{\"kind\": \"note\", \"tags\": null}\n",
+        ),
+        (
+            "record-text",
+            "work/tasks.yaml",
+            "tasks:\n- {id: t1, title: T, status: done, measured_impact: x}\n",
+        ),
+        (
+            "record-title",
+            "work/tasks.yaml",
+            "tasks:\n- {id: t1, status: done, measured_impact: {result: r}}\n",
+        ),
+        (
+            "record-evidence",
+            "work/tasks.yaml",
+            "tasks:\n- {id: t1, title: T, status: done, measured_impact: {result: r, evidence: 5}}\n",
+        ),
+    ];
+    for (id, path, text) in cases {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, (path, text)]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+    }
 }
 
 #[test]
