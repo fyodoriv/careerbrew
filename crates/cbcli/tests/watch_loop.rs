@@ -477,10 +477,11 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "daily job scan",
+            "daily job scan with a broken record",
             vec![
                 ("work/tasks.yaml", open),
                 ("settings.yaml", settings + "jobs_scan_daily: true\n"),
+                ("jobs/daily-scan.json", "{\"runs\": 3}".to_owned()),
             ],
         ),
     ];

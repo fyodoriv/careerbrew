@@ -265,6 +265,66 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+const RECEIPT: &str = r#"mkdir -p "$CAREER_OPS_ROOT"
+echo "$*" >>"$CAREER_OPS_ROOT/asked"
+echo 'scanning'
+echo '{"version":"careerops.scan.receipt@1","scanned":3,"found":5,"filtered":2,"duplicates":1,"added":2,"errors":[],"failed_boards":["x"]}'"#;
+
+/// A watcher turn with the daily job scan on runs the scan once a day and
+/// records its counts, or why it has none.
+#[test]
+fn a_work_turn_runs_the_daily_scan_like_python() {
+    strict(NOW);
+    for (id, npm, installed) in [
+        ("rust29f-scan-ok", RECEIPT, true),
+        ("rust29f-scan-silent", "echo nope; exit 3", true),
+        ("rust29f-scan-missing", RECEIPT, false),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        fake_tools(&mut h, &[("npm", npm)]);
+        let checkout = h.home.join("career-ops");
+        std::fs::create_dir_all(&checkout).unwrap();
+        if installed {
+            std::fs::write(checkout.join("package.json"), "{}\n").unwrap();
+        }
+        with_env(
+            &mut h,
+            "CAREERBREW_CAREER_OPS_DIR",
+            checkout.to_str().unwrap(),
+        );
+        std::fs::create_dir_all(h.data.join("work")).unwrap();
+        std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+        let settings = h.data.join("settings.yaml");
+        let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+        text.push_str("jobs_scan_daily: true\n");
+        std::fs::write(settings, text).unwrap();
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+        let first = one_turn(&h, &Side::Native);
+        assert!(
+            first.events.iter().any(|e| e.contains("jobs.scan.daily")),
+            "{id}: {:?}",
+            first.events
+        );
+        // The second turn of the day has its run already.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+        age_cursors(&h);
+        same_turn(&h, &format!("{id}-again"));
+    }
+}
+
 /// A changed ladder re-plans: that start is still Python's.
 #[test]
 fn a_ladder_change_goes_to_python() {

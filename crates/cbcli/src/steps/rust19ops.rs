@@ -287,6 +287,237 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
     }
 }
 
+/// `career_ops.SCAN_TIMEOUT` and `SCAN_KEEP`.
+const SCAN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+const SCAN_KEEP: usize = 14;
+
+/// The watcher's desktop notice.
+type Notify = fn(&str) -> Option<()>;
+
+/// The scan one watch turn owes: today's date and the runs kept so far.
+struct Due {
+    day: String,
+    at: String,
+    runs: Vec<Canon>,
+}
+
+/// `daily_scan` up to the run itself. None: a setting or record Python reads
+/// another way. `Some(None)`: off, done today, or a corporate machine.
+fn scan_due(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>) -> Option<Option<Due>> {
+    let settings = store
+        .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    match super::rust14::get(&settings, "jobs_scan_daily") {
+        None | Some(Canon::Null | Canon::Bool(false)) => return Some(None),
+        Some(Canon::Bool(true)) => {}
+        Some(_) => return None,
+    }
+    let machine = peek_map_yaml(&ctx.root.join("machine.yaml"))?;
+    if let Some(role) = machine.get("role") {
+        if careerbrew_setup::machine::guard_decision("jobs", role.as_str()?).is_some() {
+            return Some(None);
+        }
+    }
+    let path = ctx.root.join("jobs/daily-scan.json");
+    let record = if path.exists() {
+        store.read_json(&path, Canon::Null, false).ok()?
+    } else {
+        Canon::Map(Vec::new())
+    };
+    let Canon::Map(_) = &record else {
+        return None;
+    };
+    let runs: Vec<Canon> = match super::rust14::get(&record, "runs") {
+        None | Some(Canon::Null) => Vec::new(),
+        Some(Canon::List(rows)) => rows
+            .iter()
+            .filter(|row| match super::rust14::get(row, "day") {
+                None | Some(Canon::Null) => false,
+                Some(Canon::Str(day)) => !day.is_empty(),
+                Some(_) => true,
+            })
+            .cloned()
+            .collect(),
+        Some(_) => return None,
+    };
+    let now = super::rust18::py_now(ctx)?;
+    let day = now.date_naive().to_string();
+    let done = runs.last().is_some_and(
+        |row| matches!(super::rust14::get(row, "day"), Some(Canon::Str(last)) if *last == day),
+    );
+    Some((!done).then(|| Due {
+        at: careerbrew_career::when::iso_seconds(&now),
+        day,
+        runs,
+    }))
+}
+
+/// Read before a watch turn writes: whether it can repeat today's scan.
+pub(super) fn watch_scan_readable(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>) -> bool {
+    scan_due(ctx, store).is_some()
+}
+
+/// `parse_receipt`: the counts of the scan's receipt line, or None.
+fn scan_receipt(stdout: &str) -> Option<Vec<(&'static str, Option<i64>)>> {
+    for line in careerbrew_day::splitlines(stdout).iter().rev() {
+        let line = line.trim();
+        if !line.starts_with('{') {
+            continue;
+        }
+        let Ok(data) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if !data["version"]
+            .as_str()
+            .is_some_and(|v| v.starts_with("careerops.scan.receipt@"))
+        {
+            continue;
+        }
+        let mut out: Vec<(&str, Option<i64>)> =
+            ["scanned", "found", "filtered", "duplicates", "added"]
+                .iter()
+                .map(|name| (*name, data[*name].as_i64()))
+                .collect();
+        for (name, list) in [("errors", "errors"), ("boards_failed", "failed_boards")] {
+            let count = data[list].as_array().map_or(0, Vec::len);
+            out.push((name, i64::try_from(count).ok()));
+        }
+        return Some(out);
+    }
+    None
+}
+
+/// `npm run --silent scan -- --json`: its stdout and exit code, or the word
+/// for why there is none.
+fn run_scan(home: &Path, data: &Path) -> Result<(Vec<u8>, i32), &'static str> {
+    let mut sink = tempfile::tempfile().map_err(|_| "cannot-start")?;
+    let mut command = Command::new("npm");
+    command
+        .args(["run", "--silent", "scan", "--", "--json"])
+        .current_dir(home)
+        .env("CAREER_OPS_ROOT", data)
+        .stdin(Stdio::null())
+        .stdout(sink.try_clone().map_err(|_| "cannot-start")?)
+        .stderr(Stdio::null())
+        .process_group(0);
+    for name in ["HANDOFF", "PYTHON", "REASON", "REPO", "STDOUT_TTY"] {
+        command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
+    }
+    let mut child = command.spawn().map_err(|_| "cannot-start")?;
+    let Some(status) = child.wait_timeout(SCAN_TIMEOUT).ok().flatten() else {
+        if let Ok(group) = i32::try_from(child.id()) {
+            // SAFETY: kill reads no memory; the group is the child's own.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
+        let _ = child.wait();
+        return Err("timeout");
+    };
+    let code = status
+        .code()
+        .unwrap_or_else(|| -status.signal().unwrap_or(0));
+    let mut output = Vec::new();
+    sink.seek(SeekFrom::Start(0))
+        .and_then(|_| sink.read_to_end(&mut output))
+        .map_err(|_| "cannot-start")?;
+    Ok((output, code))
+}
+
+/// `watch._daily_scan`: once a day when `jobs_scan_daily` is on. A failure is
+/// recorded and never stops the turn.
+pub(super) fn watch_scan(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>, notify: Notify) {
+    let Some(Some(due)) = scan_due(ctx, store) else {
+        return;
+    };
+    if record_scan(ctx, store, due, notify).is_none() {
+        super::unowned::emit_fields(
+            &ctx.root,
+            "day.source.error",
+            &[
+                ("source_kind", Canon::Str("jobs-scan".into())),
+                ("error", Canon::Str("oserror".into())),
+                ("story", Canon::Str("us-126".into())),
+            ],
+        );
+    }
+}
+
+fn record_scan(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+    due: Due,
+    notify: Notify,
+) -> Option<()> {
+    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
+    let home = checkout(
+        manifest["tag"].as_str()?,
+        manifest["commit"].as_str()?.get(..12)?,
+    )?;
+    let text = |s: &str| Canon::Str(s.to_owned());
+    let number = |n: i64| Canon::Int(n.into());
+    let mut row = vec![(text("day"), text(&due.day)), (text("at"), text(&due.at))];
+    let mut added = None;
+    let ran = if home.join("package.json").is_file() {
+        run_scan(&home, &ctx.root.join("career-ops"))
+    } else {
+        Err("not-installed")
+    };
+    let (result, error) = match ran {
+        Ok((output, code)) => {
+            let receipt = scan_receipt(std::str::from_utf8(&output).ok()?);
+            let count = |name: &str| {
+                receipt
+                    .as_ref()
+                    .and_then(|r| r.iter().find(|(k, _)| *k == name))
+                    .and_then(|(_, n)| *n)
+            };
+            added = count("added");
+            let scanned = count("scanned").unwrap_or(0);
+            let failed = count("boards_failed").unwrap_or(0);
+            for (name, n) in receipt.iter().flatten() {
+                row.push((text(name), n.map_or(Canon::Null, number)));
+            }
+            row.push((text("exit"), number(code.into())));
+            match receipt {
+                None => ("failed", Some("no-receipt")),
+                Some(_) if scanned != 0 && failed >= scanned => ("failed", None),
+                Some(_) => ("ok", None),
+            }
+        }
+        Err(why) => ("failed", Some(why)),
+    };
+    row.push((text("result"), text(result)));
+    if let Some(error) = error {
+        row.push((text("error"), text(error)));
+    }
+    let mut runs = due.runs;
+    runs.push(Canon::Map(row));
+    runs.drain(..runs.len().saturating_sub(SCAN_KEEP));
+    store
+        .write_json(
+            &ctx.root.join("jobs/daily-scan.json"),
+            &Canon::Map(vec![(text("runs"), Canon::List(runs))]),
+        )
+        .ok()?;
+    super::unowned::emit_fields(
+        &ctx.root,
+        "jobs.scan.daily",
+        &[
+            ("status", text(result)),
+            ("error", error.map_or(Canon::Null, text)),
+            ("added", added.map_or(Canon::Null, number)),
+            ("story", text("us-126")),
+        ],
+    );
+    if let Some(added) = added.filter(|n| *n != 0) {
+        let said = format!("Daily job scan: {added} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline");
+        let said = careerbrew_policy::outputs::redact(&said, &ctx.say_terms()?);
+        // The record is written: a notice that fails is not a failed scan.
+        let _ = notify(&said);
+    }
+    Some(())
+}
+
 /// `career_ops.run` in a terminal or a pipe: `npm run` on the careerbrew
 /// data root, sharing this process's streams.
 fn run_script(script: &str, args: &[String], home: &Path, data: &Path) -> Option<Outcome> {

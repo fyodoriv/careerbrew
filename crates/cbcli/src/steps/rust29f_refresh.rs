@@ -59,6 +59,7 @@ const GAP_KEYS: &[&str] = &[
     "work_end",
     "watch_interval_s",
     "watch_weekends",
+    "jobs_scan_daily",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
@@ -852,6 +853,7 @@ impl Refresh {
                 ("status", key("off")),
             ],
         );
+        crate::steps::rust19ops::watch_scan(ctx, store, pop_up);
         let (cpu_after, rss) = usage();
         let cpu_ms = (((cpu_after - cpu_before) * 1000.0) as i64).max(0);
         let rss_mb = (rss * 10.0).round() / 10.0;

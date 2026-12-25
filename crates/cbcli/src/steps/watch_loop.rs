@@ -39,6 +39,9 @@ const STEPS: &str = "feed, evidence, memory, calendar, mail, changes, finish, pl
 /// `watch.BASE_INTERVAL`.
 const BASE_INTERVAL: u64 = 300;
 
+/// Switches the turn reads itself, so a changed one does not hand it over.
+const TURN_SETTINGS: &[&str] = &["jobs_scan_daily"];
+
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
 const PROBE_WAIT: Duration = Duration::from_secs(2);
 
@@ -300,7 +303,10 @@ fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .all(|name| matches!(field(&plan, name), Some(Canon::List(_))))
     };
 
-    (results_read && originals_read && tasks_read && checked_read && plan_read).then_some(())
+    let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
+
+    (results_read && originals_read && tasks_read && checked_read && plan_read && scan_read)
+        .then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -315,7 +321,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples)?;
+    unedited(&store, root, examples, TURN_SETTINGS)?;
     read_as_python(ctx, &store)?;
     let extra = |rel: &str| watch_extra(root, examples, rel);
     let terms = ctx.say_terms()?;
@@ -418,6 +424,9 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The daily scan keeps its own record and career-ops its own data.
+        || rel == "jobs/daily-scan.json"
+        || rel.starts_with("career-ops/")
 }
 
 /// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.
@@ -440,7 +449,7 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples)?;
+    unedited(&store, &ctx.root, examples, TURN_SETTINGS)?;
     read_as_python(ctx, &store)?;
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
