@@ -11,7 +11,7 @@ use crate::{args::Parsed, Outcome};
 use careerbrew_setup::value::{from_canon, to_canon};
 use careerbrew_sources::{
     http,
-    transport::{secret, Transport},
+    transport::{secret, ProxyProblem, Transport},
     SourceError,
 };
 use careerbrew_vault::{atomic::StoreError, canon::Canon, helpers, transfer::Context};
@@ -80,9 +80,13 @@ fn cut_short(vault: &Context, path: &std::path::Path) -> bool {
 /// also only before the first request.
 pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result<(), Outcome>> {
     let stop = |message: &str| Some(Err(out(super::say_text(message, terms), 1)));
-    // As the other network steps: before the token is read.
-    if Transport::from_env().requires_proxy_handoff() {
-        return None;
+    // Before the token is read. The proxy is the one `urllib` takes (#2274).
+    match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
+        None => {}
+        Some(ProxyProblem::Stops(setting)) => {
+            return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
+        }
+        Some(_) => return None,
     }
     let reference = args.text("token")?;
     let location = args.text("location")?;
@@ -274,7 +278,7 @@ fn call(arguments: &Value, token: &str, allowed: Option<&[String]>) -> Result<Ca
         let local = (server != ENDPOINT).then(|| vec!["127.0.0.1".to_owned()]);
         let bytes = transport
             .within(TIMEOUT)
-            .post_stream(
+            .post_stream_as_urllib(
                 &server,
                 &headers,
                 &body.to_string(),

@@ -768,3 +768,9 @@ pub(crate) fn no_json_at_start(text: &str) -> bool {
         .next()
         .is_some_and(|c| !(c.is_ascii_whitespace() || "{[\"-0123456789tfnNI\u{feff}".contains(c)))
 }
+
+/// The one answer for a proxy setting that a `urllib`-like read cannot use,
+/// without its value (#2274).
+pub(crate) fn unusable_proxy(setting: &str, command: &str) -> String {
+    format!("careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again")
+}

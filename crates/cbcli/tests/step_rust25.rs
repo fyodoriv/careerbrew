@@ -3,7 +3,10 @@
 //! cases the handler must refuse and one negative control.
 mod common;
 use careerbrew_vault::{canon::Canon, store::Store, synthetic::key_for_data};
-use common::{assert_same, observe, observe_current, prepare_setup, strict, Home, Setup, Side};
+use common::{
+    assert_same, assert_stopped_unwritten, observe, observe_current, prepare_setup, strict, Home,
+    Setup, Side,
+};
 use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -1728,56 +1731,63 @@ fn changes_fetch_sends_its_pages_through_the_proxy_like_python() {
     use std::sync::Arc;
 
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "changes-pages-proxy",
-        cli: BASELINE,
-        files: &[
-            PLAIN,
-            (
-                "jobs/strategy.json",
-                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
-            ),
-        ],
-    });
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let proxy = format!("http://{}", listener.local_addr().unwrap());
-    common::with_env(&mut home, "https_proxy", &proxy);
-    let tunnels = Arc::new(AtomicUsize::new(0));
-    let seen = Arc::clone(&tunnels);
-    // The thread ends with the test process.
-    std::thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_err() {
-                continue;
-            }
-            if line.starts_with("CONNECT stripe.com:443 ") {
-                seen.fetch_add(1, Ordering::SeqCst);
-            }
-            while !line.trim().is_empty() {
-                line.clear();
-                if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                    break;
+    // `urllib` sends CONNECT to the proxy's host whatever its scheme says, so
+    // a SOCKS scheme asks the same stand-in (#2274).
+    for (id, scheme) in [
+        ("changes-pages-proxy", "http"),
+        ("changes-pages-proxy-socks", "socks5"),
+    ] {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: BASELINE,
+            files: &[
+                PLAIN,
+                (
+                    "jobs/strategy.json",
+                    r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+                ),
+            ],
+        });
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let proxy = format!("{scheme}://{}", listener.local_addr().unwrap());
+        common::with_env(&mut home, "https_proxy", &proxy);
+        let tunnels = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&tunnels);
+        // The thread ends with the test process.
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
                 }
+                if line.starts_with("CONNECT stripe.com:443 ") {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }
+                while !line.trim().is_empty() {
+                    line.clear();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(
+                    b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
             }
-            let _ = stream.write_all(
-                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-        }
-    });
-    let native = observe(&home, &["changes", "--fetch"], &Side::Native);
-    assert_eq!(native.code, Some(0), "{native:?}");
-    assert!(
-        tunnels.load(Ordering::SeqCst) > 0,
-        "no tunnel was asked for"
-    );
-    assert_same(
-        &home,
-        &["changes", "--fetch"],
-        true,
-        "changes proxied pages",
-    );
+        });
+        let native = observe(&home, &["changes", "--fetch"], &Side::Native);
+        assert_eq!(native.code, Some(0), "{native:?}");
+        assert!(
+            tunnels.load(Ordering::SeqCst) > 0,
+            "no tunnel was asked for"
+        );
+        assert_same(
+            &home,
+            &["changes", "--fetch"],
+            true,
+            "changes proxied pages",
+        );
+    }
 }
 
 /// The demo plugin, a Stripe pipeline and recorded pages (#1835).
@@ -1845,29 +1855,29 @@ fn changes_keeps_the_plugin_host_limit_like_python() {
     assert!(!home.data.join("research/pages").exists());
 }
 
-/// The job strategy reads plugin files, so a page change that would rebuild
-/// it stays with Python, before any fetch.
+/// A page change in a plugin home rebuilds the job strategy as Python does
+/// (#2274): neither reads a company file of the plugin.
 #[test]
-fn changes_hands_a_strategy_rebuild_with_a_plugin_to_python() {
+fn changes_rebuilds_the_strategy_in_a_plugin_home_like_python() {
     strict(NOW);
     let home = plugin_pages_home("changes-plugin-report", true);
-    assert_same(&home, &["changes", "--fetch"], true, "plugin first pages");
     let first = observe(&home, &["changes", "--fetch"], &Side::Native);
     assert_eq!(first.code, Some(0), "{first:?}");
     move_page(&home);
-    let mut before = Vec::new();
-    common::walk(&home.data, &home.data, &mut before);
-    before.sort();
-    // The second run keeps the home of the first one.
-    let seen = observe_current(&home, &["changes", "--fetch"], &Side::Native);
-    assert_eq!(seen.code, Some(64), "{seen:?}");
-    assert_eq!(seen.files, before);
+    let saved = home._dir.path().join("snap/data/changes");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::copy(
+        home.data.join("changes/snapshot.json"),
+        saved.join("snapshot.json"),
+    )
+    .unwrap();
+    assert_same(&home, &["changes", "--fetch"], true, "plugin strategy");
 }
 
-/// A name with `/` cannot name the promotion document: the run hands over
-/// before any write.
+/// A `/` in a ladder name is a folder of the document: `paths.sub` makes it
+/// (src/careerbrew/paths.py:35), and so does the binary (#2274).
 #[test]
-fn changes_ladder_replan_hands_over_a_name_with_a_slash() {
+fn changes_ladder_replan_writes_a_name_with_a_slash_like_python() {
     strict(NOW);
     let mut home = ladder_home(&[
         PLAIN,
@@ -1878,13 +1888,101 @@ fn changes_ladder_replan_hands_over_a_name_with_a_slash() {
         ("settings.yaml", "ladder: a/b\ntarget_level: one\n"),
     ]);
     common::with_env(&mut home, "CAREERBREW_LLM", "off");
-    let data = home._dir.path().join("snap/data");
-    let mut before = Vec::new();
-    common::walk(&data, &data, &mut before);
-    before.sort();
+    assert_same(&home, &["changes"], true, "a slash in a ladder name");
+}
+
+/// Python multiplies by the weight (src/careerbrew/work/promo.py:120), so a
+/// text one stops it; one sentence names the ladder file first.
+#[test]
+fn changes_ladder_replan_names_a_field_python_stops_on() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/heavy.yaml",
+            "id: heavy\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: heavy\n    signals: {tags: [quality]}\n    expect: {one: 1}\n",
+        ),
+        ("settings.yaml", "ladder: heavy\ntarget_level: one\n"),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_stopped_unwritten(&home, &["changes"], "a weight in text");
     let native = observe(&home, &["changes"], &Side::Native);
-    assert_eq!(native.code, Some(64), "{native:?}");
-    assert_eq!(native.files, before);
+    let said = format!("{native:?}");
+    assert!(said.contains("ladders/heavy.yaml"), "{said}");
+}
+
+const FORMS_EVIDENCE: (&str, &str) = (
+    "work/evidence.jsonl",
+    "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\",\"quality\"]}\n",
+);
+
+/// Ladder fields in other forms that Python accepts are read the same way.
+#[test]
+fn changes_ladder_replan_reads_other_field_forms_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/forms.yaml",
+            "id: forms\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: métier\n    name: Craft\n    weight: true\n    signals: {tags: quality, keywords: ab}\n    expect: {one: ' 2 '}\n    effort: '1.5'\n    how_to_close:\n    descriptions: {one: 7}\n    examples: {one: {looks_like: [1, true], doesnt_look_like: ''}}\n",
+        ),
+        ("settings.yaml", "ladder: forms\ntarget_level: one\n"),
+        FORMS_EVIDENCE,
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_same(&home, &["changes"], true, "other ladder forms");
+}
+
+/// Python writes a replan through a linked output, and so does the binary.
+#[cfg(unix)]
+#[test]
+fn changes_replan_writes_through_linked_outputs_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let snap = home._dir.path().join("snap");
+    let data = snap.join("data");
+    std::fs::create_dir_all(snap.join("kept-out")).unwrap();
+    std::fs::write(snap.join("kept-metrics"), "").unwrap();
+    std::os::unix::fs::symlink("../kept-out", data.join("out")).unwrap();
+    std::os::unix::fs::symlink("../kept-metrics", data.join("metrics.jsonl")).unwrap();
+    assert_same(&home, &["changes"], true, "linked outputs");
+}
+
+/// Python stops on a broken `out` link (src/careerbrew/paths.py:35).
+#[cfg(unix)]
+#[test]
+fn changes_replan_stops_on_a_broken_output_link() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let data = home._dir.path().join("snap/data");
+    std::os::unix::fs::symlink("../gone/out", data.join("out")).unwrap();
+    assert_stopped_unwritten(&home, &["changes"], "a broken output link");
+}
+
+/// Python stops on a proxy port that is not a number (`InvalidURL` out of
+/// src/careerbrew/connectors.py:131, caught by no caller), so the run stops
+/// before its first request and names the setting.
+#[test]
+fn changes_fetch_stops_on_a_proxy_address_nothing_can_use() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-bad-proxy",
+        cli: BASELINE,
+        files: &[
+            PLAIN,
+            (
+                "jobs/strategy.json",
+                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+            ),
+        ],
+    });
+    common::with_env(&mut home, "https_proxy", "http://proxy.example.com:port");
+    assert_stopped_unwritten(&home, &["changes", "--fetch"], "a bad proxy");
+    let native = observe(&home, &["changes", "--fetch"], &Side::Native);
+    let said = format!("{native:?}");
+    assert!(said.contains("https_proxy"), "{said}");
 }
 
 /// Every input a fetch run needs is read before the first request, so a

@@ -6031,8 +6031,8 @@ promotion case.
 - **Anchor**: [Python pivot](../src/careerbrew/changes.py) at `3dfebeb06`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
-Some parts still return to Python before the first write: a plugin home with
-source pages, a home the native planner cannot read, and damaged saved files.
+Some parts still return to Python before the first write: a home the native
+planner cannot read, and damaged saved files.
 Each has a row in `config/handover-ledger.csv`.
 
 Beside the files of the promotion case, a re-plan takes the shared rule of the
@@ -6043,10 +6043,39 @@ A ladder may write `window_months` as plain digits in text (`'6'`), and `expect`
 `work promo` reads ladders the same way.
 A run with `--fetch` builds the plan once, before
 the first request.
-A ladder or level name may hold any printable ASCII text, such as spaces and
-brackets, as in Python. A name with `/` or of more than 100 characters stays
-with Python.
+A ladder or level name may hold letters, digits and printable ASCII, such as
+spaces and brackets, as in Python.
 
+#### The last four `changes` hand-overs (#2274)
+
+- **Hypothesis**: `changes` needs no Python for the four inputs it still handed
+  over: a proxy, a strategy rebuild with a plugin, and two shapes of a
+  promotion replan.
+- **Measurement**: `python3 -c "import csv;print(sum(r['decision']=='port' and 'rust25.rs' in r['where'] for r in csv.DictReader(open('config/handover-ledger.csv'))))"`
+  and `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust25 step_replan step_jobs_levels"`.
+- **Success**: the count goes from 4 to 0 by 4 January 2027.
+- **Pivot**: a row that needs more than 300 new lines of Rust gets a sentence.
+- **Anchor**: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+The count is now 2: the proxy and plugin rows are `done`. The two replan rows
+stay `port` for the cases listed last.
+
+The replan now does this:
+
+- It reads ladder forms Python accepts, such as a `weight` of `true`, one text
+  in place of a list of `tags` or `keywords`, and an empty `how_to_close`.
+- It writes the document of a ladder name with `/` into folders, as Python does.
+- With no task or goal, it writes through a linked `out` folder, plan, metrics,
+  evidence, goal or event file.
+
+It stops before the first write, with exit 2 and one sentence, only where
+Python stops too: a name part over 255 bytes, a ladder field Python fails on,
+an `out` that is a file or a broken link, or a day file Python cannot use.
+
+Still handed over: a linked output in a home with tasks or goals (the full
+planner's home check), a day file in an odd shape that Python reads, a ladder
+`id` or `name` that is not text, odd `signals`, and number text that only
+Python reads.
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
@@ -13740,9 +13769,12 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
-The pages go through the proxy that Python's `urllib` picks; a proxy the Rust client cannot use, such as SOCKS, still runs in Python (#1835).
+The pages go through the proxy that Python's `urllib` picks (#2274).
+`urllib` sends `CONNECT` to the proxy's host whatever its scheme says, so `socks5://host:port` is used as that address, and a real SOCKS server answers no page, as in Python.
+A proxy port that is not a number ends the run with exit 2 and names the setting, before the first request, as Python fails there.
+A proxy value with no `//` after its scheme leaves every page out, as in Python.
 A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
-It runs in Python only when a page change would rebuild the job strategy from scored reports, because that rebuild reads plugin files.
+A page change there rebuilds the job strategy natively: the rebuild reads no company file of a plugin, in either language (#2274).
 The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
@@ -13868,7 +13900,9 @@ These are still handed over:
 - A saved `jobs/pay-bands.json` or cache file that is not valid JSON: native names it, exits 2 and sends nothing. Python stops on it only after the request.
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
-These inputs go to Python before the token is read: a proxy the native client cannot use, a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
+A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
+A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read.
+These inputs go to Python before the token is read: a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
 
 ## Plugin command rows the native collect refuses (#2162)
 
