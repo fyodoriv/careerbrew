@@ -4411,6 +4411,8 @@ A value that is not `true` or `false` still uses Python.
 - Success: 0 differences from Python with the setting absent, `true` and `false`.
 - Pivot: 1 difference that 2 fix rounds do not remove; then a home with the setting keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+A review of yours with no time counts as after the ask, as in Python.
+Before, Rust asked Jira and then handed over.
 
 #### Populated inbox and task writes (#929, 2026-12-15)
 

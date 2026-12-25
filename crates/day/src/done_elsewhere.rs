@@ -294,6 +294,8 @@ impl Signals {
                 if signal.verb == verb
                     && own.contains(key)
                     && (matches!(verb, "merge" | "ticket")
+                        // A signal with no time counts as after the ask.
+                        || signal.at.is_empty()
                         || careerbrew_vault::clock::aware_at(&signal.at)?
                             >= careerbrew_vault::clock::aware_at(created)?)
                 {
