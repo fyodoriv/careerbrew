@@ -13797,6 +13797,12 @@ A second web token in `day/web.json` still stops the native start; Python starts
 - Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+Settings that daily use saves and that neither a start nor a turn reads keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
+A start and a watcher turn serve `jobs/search.json`, the file of an active job search.
+The census home `used` still hands over: its git source, its `.ics` calendar, its projects and its `project_priority` need Python.
+
+
 ## Four saved inputs (#1835, #1995)
 
 Four inputs no longer hand over to Python.
