@@ -163,7 +163,9 @@ fn changes_replan_with_an_odd_saved_file_goes_to_python() {
     offline(&mut home);
     let day = home._dir.path().join("snap/data/day");
     std::fs::create_dir_all(&day).unwrap();
-    std::fs::write(day.join("inbox.json"), r#"{"items": [1]}"#).unwrap();
+    // The planner skips an expired item, so only the shape check sees its `data`.
+    let inbox = r#"{"items": [{"status": "expired", "type": "x", "data": 1}]}"#;
+    std::fs::write(day.join("inbox.json"), inbox).unwrap();
     assert_refused_unwritten(&home, &["changes"], "an odd inbox");
 }
 
