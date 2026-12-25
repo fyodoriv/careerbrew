@@ -258,6 +258,8 @@ fn a_checkout_needs_no_careerbrew_home() {
     let output = run(&["html", "careerbrew checkup", "logs", "page.html", "1"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(home.path("repo/private/out/reports/latest.json").exists());
+    let private = std::fs::metadata(home.path("repo/private")).unwrap();
+    assert_eq!(private.permissions().mode() & 0o777, 0o700);
     assert_eq!(run(&["enabled"]).status.code(), Some(0));
     home.write("repo/private/settings.yaml", "run_pages: false\n");
     assert_eq!(run(&["enabled"]).status.code(), Some(1));
@@ -292,7 +294,8 @@ fn a_carriage_return_ends_a_line_and_an_empty_verdict_has_words() {
 fn open_work_is_told_as_python_tells_it() {
     let run = |skill: &str, code: i32, own: &str| {
         let home = Home::new();
-        home.section(1, "open-work-skill", code, skill);
+        let user = home.path("home").display().to_string();
+        home.section(1, "open-work-skill", code, &skill.replace("{home}", &user));
         home.section(2, "open-work", 0, own);
         let env_home = format!("{}/", home.path("home").display());
         let mut command = Command::new(BIN);
@@ -326,11 +329,8 @@ fn open_work_is_told_as_python_tells_it() {
     assert!(labels(&summary, "done")
         .contains(&"No open work: 1 item(s) on retired branches".to_owned()));
 
-    let dirty = format!(
-        "  worktree  {}/wt [feat/old]: 1 commit(s), 2 uncommitted file(s)\n",
-        "~"
-    );
-    let (summary, page) = run(&dirty, 1, landed);
+    let dirty = "  worktree  {home}/wt [feat/old]: 1 commit(s), 2 uncommitted file(s)\n";
+    let (summary, page) = run(dirty, 1, landed);
     assert!(
         labels(&summary, "blockers").contains(&"1 open work item(s) to finish first".to_owned())
     );

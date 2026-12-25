@@ -846,6 +846,8 @@ fn enabled(root: &Path) -> bool {
 
 /// `report.write`: the page, its content-free summary, and pruning.
 fn write(root: &Path, run: &Run, terms: &[String]) -> Option<PathBuf> {
+    // The first page can make the data folder: for the owner only, as Python does.
+    careerbrew_career::root().ok()?;
     let folder = root.join("out").join("reports");
     std::fs::create_dir_all(&folder).ok()?;
     let kept = super::unowned::summaries(&folder).unwrap_or_default();

@@ -18,7 +18,7 @@ native="$root/target/release/careerbrew-native"
 if [ -x "$native" ]; then
   code=0
   "$native" __report-html html "$@" || code=$?
-  # 64: a binary older than this script.
+  # 64: a binary older than this script, or one that cannot tell the data folder or HOME.
   [ "$code" = 64 ] || exit "$code"
 fi
 if [ -x "$root/.venv/bin/python" ]; then
