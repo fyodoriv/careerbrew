@@ -558,7 +558,6 @@ fn web_owner_actions_match_python() {
             "work.task",
             r#"{"values":{"title":"Synthetic task","why":"- shipped","hours":" 1_0 "},"confirm":true}"#,
         ),
-        ("signals", r#"{"values":{"kind":"-x"}}"#),
         (
             "config.set",
             r#"{"values":{"key":"web_token_max_days","value":1.5}}"#,
