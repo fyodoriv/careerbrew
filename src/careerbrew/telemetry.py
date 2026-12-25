@@ -349,6 +349,22 @@ def _accept() -> None:
     _patch(telemetry_consent_time=_now_ts(), offset=_log_end())
 
 
+def consent_saved(was: object, answer: object) -> None:
+    """The one step after each save of the answer (`telemetry on` and `off`, `config set` and `unset`, the settings page).
+    A yes covers only what is recorded after it: every other answer forgets the last yes, and leaving a no restarts the
+    company sink's cursor (the native sender's `telemetry-hec.json`)."""
+    company = paths.sub("telemetry-hec.json")
+    if was == "no" and answer != "no" and (sink := store.read_json(company, {})) and "destination" in sink:
+        store.write_json_if_changed(company, {**sink, "since": _now_ts(), "offset": _log_end()})
+    state = _state()
+    if was == answer == "yes" and state.get("telemetry_consent_time"):
+        return
+    if answer == "yes" and not _destination_block(endpoint()):
+        _accept()
+    elif state.pop("telemetry_consent_time", None) is not None:
+        _save(state)
+
+
 def set_consent(answer: str) -> str | None:
     """Save the answer (`telemetry on`, `telemetry off`, the question). A new yes covers only what happens after it,
     and then emits the saved install numbers once (task telemetry-outcome-events)."""
@@ -356,11 +372,8 @@ def set_consent(answer: str) -> str | None:
         raise ValueError("use yes or no")
     if answer == "yes" and (why := _destination_block(endpoint())):
         return why
-    was = config._file().get("telemetry_consent")
-    config.set_value("telemetry_consent", answer)
+    config.set_value("telemetry_consent", answer)  # runs `consent_saved`
     if answer == "yes":
-        if was != "yes" or not _state().get("telemetry_consent_time"):
-            _accept()
         _emit_install()
     return None
 

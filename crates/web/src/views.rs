@@ -214,7 +214,17 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
     };
     plan()?;
     let lock = ctx.root.join(".settings.yaml.lock");
+    let mut was = String::new();
     let answer = careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<J> {
+        if let Canon::Map(pairs) = stored_settings(ctx)? {
+            for (name, value) in pairs {
+                if let (Canon::Str(name), Canon::Str(value)) = (name, value) {
+                    if name == "telemetry_consent" {
+                        was = value;
+                    }
+                }
+            }
+        }
         let (text, answer) = plan()?;
         let path = ctx.root.join("settings.yaml");
         ctx.store().write_text(&path, &text).ok()?;
@@ -226,7 +236,30 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         "config.set",
         vec![("status", Canon::Str("ok".into()))],
     );
+    // After the row, so the yes does not cover its own `config.set`.
+    if key == "telemetry_consent"
+        && crate::consent::saved(&ctx.store(), &ctx.root, &was, raw, personal(ctx)).is_none()
+    {
+        let text = "saved the answer, but not the consent time; check telemetry.json, then retry";
+        return Some(Err((500, text.into())));
+    }
     Some(Ok(answer))
+}
+
+/// No machine record, or a personal role: PostHog is permitted. Elsewhere a
+/// yes gets its time at the first read, which checks the destination.
+fn personal(ctx: &Context) -> bool {
+    let path = ctx.root.join("machine.yaml");
+    if std::fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return true;
+    }
+    matches!(
+        ctx.store().read_yaml(&path, Canon::Null, false),
+        Ok(Canon::Map(pairs)) if pairs.iter().any(|(name, value)| {
+            matches!(name, Canon::Str(name) if name == "role")
+                && matches!(value, Canon::Str(role) if role == "personal")
+        })
+    )
 }
 
 /// `{r["key"]: r["value"] for r in config.effective()}` for the stored settings.

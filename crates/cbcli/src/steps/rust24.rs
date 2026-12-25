@@ -6595,7 +6595,7 @@ fn send_of(
     let blocked = telemetry_blocked(refusal, consent)?;
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
-        accept_consent(&store, &path, &log)?;
+        accept_consent(&store, &path)?;
         state = json_map(&store, &path)?;
     }
     let miss = |missing: bool| {
@@ -6828,7 +6828,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         && !get(&state, "telemetry_consent_time").is_some_and(truthy)
     {
         make_dirs(&ctx.root, &["logs"])?;
-        accept_consent(&store, &path, &ctx.root.join("logs/events.jsonl"))?;
+        accept_consent(&store, &path)?;
     }
     let state = json_map(&store, &path)?;
     let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
@@ -7034,7 +7034,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     }
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
-        accept_consent(&store, &path, &log)?;
+        accept_consent(&store, &path)?;
         state = json_map(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
@@ -7175,11 +7175,7 @@ pub(super) fn stamp_on_start(ctx: &Ctx) {
 fn stamp(ctx: &Ctx) -> Option<()> {
     let vault = vault_context()?;
     make_dirs(&ctx.root, &["logs"])?;
-    accept_consent(
-        &vault.store(),
-        &ctx.root.join("telemetry.json"),
-        &ctx.root.join("logs/events.jsonl"),
-    )
+    accept_consent(&vault.store(), &ctx.root.join("telemetry.json"))
 }
 
 /// `_ask_locked`: the question on stderr, at most once a day and three
@@ -7255,6 +7251,10 @@ fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
         Some(Canon::Str(answer.into())),
     )?;
     emit(ctx, "config.set", &[("status", "ok")]);
+    if answer != "yes" {
+        // Best effort: the answer is saved, and nothing is sent without a yes.
+        let _ = careerbrew_web::consent::saved(store, &ctx.root, "", answer, false);
+    }
     Some(())
 }
 
@@ -7266,7 +7266,7 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
         return Some(());
     }
     save_consent(ctx, store, "yes")?;
-    accept_consent(store, path, &ctx.root.join("logs/events.jsonl"))?;
+    accept_consent(store, path)?;
     let state = json_map(store, path)?;
     if !get(&state, "install_sent").is_some_and(truthy)
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
@@ -7278,21 +7278,16 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
     Some(())
 }
 
-/// The consent clock follows events.utc_now even when the planner is pinned.
-/// Read the latest state again so an unrelated update survives the patch.
-fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
-    let stamp = crate::events::stamp(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_secs(),
-    );
-    let offset = consent_offset(log)?;
-    let mut state = json_map(store, path)?;
-    put(&mut state, "telemetry_consent_time", Canon::Str(stamp));
-    put(&mut state, "offset", Canon::Int((offset as u64).into()));
-    store.write_json_if_changed(path, &Canon::Map(state)).ok()?;
-    Some(())
+/// A first yes, or a yes with no time: the shared step gives it its time.
+fn accept_consent(store: &Store, path: &Path) -> Option<()> {
+    json_map(store, path)?;
+    careerbrew_web::consent::saved(store, path.parent()?, "", "yes", true)
+}
+
+/// Whether a yes saved now may start its time: PostHog is permitted here.
+/// None hands an uncertain machine record to Python.
+pub(super) fn consent_open(ctx: &Ctx) -> Option<bool> {
+    Some(destination_refusal(ctx)?.is_none())
 }
 
 /// `telemetry._emit_install()`: the one install event, after a yes, then
@@ -7513,7 +7508,7 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     )?;
     // The config.set event predates consent, so include it in the offset.
     emit(ctx, "config.set", &[("status", "ok")]);
-    if accept && accept_consent(&store, &path, &log).is_none() {
+    if accept && accept_consent(&store, &path).is_none() {
         return cli_error(
             ctx,
             "telemetry.on",

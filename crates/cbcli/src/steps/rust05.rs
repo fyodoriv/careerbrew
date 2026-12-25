@@ -240,15 +240,42 @@ fn settings_text(
 const SETTING_RETRY: &str =
     "could not save settings.yaml; check the settings file and local data key, then retry";
 
+const CONSENT: &str = "telemetry_consent";
+const CONSENT_RETRY: &str =
+    "saved the answer, but not the consent time; check telemetry.json, then retry";
+
+/// The saved answer, empty for none.
+fn saved_answer(ctx: &Ctx, store: &Store) -> Option<String> {
+    let saved = editable_settings(&ctx.root, store)?;
+    Some(match super::rust24::get(&saved, CONSENT) {
+        Some(Canon::Str(answer)) => answer.clone(),
+        _ => String::new(),
+    })
+}
+
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
+    let consent = key == CONSENT;
+    let was = if consent {
+        saved_answer(ctx, store)?
+    } else {
+        String::new()
+    };
     if edit_setting_checked(&ctx.root, store, None, key, None)?.is_err() {
         return Some(super::rust14::cli_error(
             ctx,
             "config",
             "oserror",
             SETTING_RETRY,
+        ));
+    }
+    if consent && careerbrew_web::consent::saved(store, &ctx.root, &was, "", false).is_none() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            CONSENT_RETRY,
         ));
     }
     // `cli.main` names this run `config` (the subparser's dest is `action`,
@@ -509,6 +536,14 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
+    // Read what the shared consent step needs before the write.
+    let consent = key == CONSENT;
+    let was = if consent {
+        saved_answer(ctx, store)?
+    } else {
+        String::new()
+    };
+    let open = consent && shown == "yes" && super::rust24::consent_open(ctx)?;
     if edit_setting_checked(&ctx.root, store, None, key, Some(value))?.is_err() {
         return Some(super::rust14::cli_error(
             ctx,
@@ -518,6 +553,15 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
         ));
     }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
+    // After the row, so the yes does not cover its own `config.set`.
+    if consent && careerbrew_web::consent::saved(store, &ctx.root, &was, &shown, open).is_none() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            CONSENT_RETRY,
+        ));
+    }
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
     Some(Outcome {
@@ -533,6 +577,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
+    let was = saved_answer(ctx, store).unwrap_or_default();
     if edit_setting_checked(
         &ctx.root,
         store,
@@ -550,6 +595,8 @@ fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
         ));
     }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
+    // Best effort: the answer is saved, and nothing is sent without a yes.
+    let _ = careerbrew_web::consent::saved(store, &ctx.root, &was, "no", false);
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "telemetry.off", true, ms);
     Some(Outcome {
