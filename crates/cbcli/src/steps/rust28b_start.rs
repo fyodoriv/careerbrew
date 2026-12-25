@@ -946,3 +946,94 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         emit_event: true,
     })
 }
+
+#[cfg(test)]
+mod start_of_day_tests {
+    use super::{refresh_one, Command, Path};
+    use serde_json::json;
+
+    fn git(dir: &Path, args: &str) {
+        let done = Command::new("git")
+            .current_dir(dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .args(["-c", "user.name=Synthetic"])
+            .args(["-c", "user.email=synthetic@example.com"])
+            .args(args.split(' '))
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args}: {done:?}");
+    }
+
+    fn commit(repo: &Path, name: &str) {
+        std::fs::write(repo.join(name), format!("{repo:?}\n")).unwrap();
+        git(repo, "add .");
+        git(repo, "commit -q -m synthetic");
+    }
+
+    #[test]
+    fn local_work_is_reported_and_never_touched() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let seed = root.join("seed");
+        git(&root, "init -q --bare -b main remote.git");
+        git(&root, "clone -q remote.git seed");
+        git(&seed, "checkout -q -b main");
+        commit(&seed, "README.md");
+        git(&seed, "push -q -u origin main");
+        git(&root, "clone -q remote.git dirty");
+        git(&root, "clone -q remote.git diverged");
+        git(&root, "clone -q remote.git behind");
+        std::fs::write(seed.join("README.md"), "upstream\n").unwrap();
+        git(&seed, "commit -q -a -m upstream");
+        git(&seed, "push -q");
+        std::fs::write(root.join("dirty/README.md"), "my unsaved edit\n").unwrap();
+        commit(&root.join("diverged"), "mine.txt");
+        git(&root, "clone -q remote.git ahead");
+        commit(&root.join("ahead"), "mine.txt");
+        git(&root.join("ahead"), "checkout -q --detach");
+        git(&root, "init -q lone");
+        let status = |name: &str| refresh_one(root.join(name).to_str().unwrap()).status;
+        for (name, want) in [
+            ("dirty", "local changes"),
+            ("diverged", "diverged"),
+            ("ahead", "detached"),
+            ("lone", "no upstream"),
+            ("gone", "missing"),
+            (".", "not a git checkout"),
+        ] {
+            let before = super::commit(&root.join(name));
+            assert_eq!(status(name), want, "{name}");
+            assert_eq!(super::commit(&root.join(name)), before, "{name}");
+        }
+        assert_eq!(status("behind"), "fast-forwarded");
+        let edit = std::fs::read_to_string(root.join("dirty/README.md")).unwrap();
+        assert_eq!(edit, "my unsaved edit\n");
+        git(&root.join("ahead"), "checkout -q main");
+        assert_eq!(status("ahead"), "local commits");
+    }
+
+    #[test]
+    fn a_url_plugin_and_a_copied_step_have_no_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        git(&root, "init -q");
+        let installed = [careerbrew_setup::plugins::Installed {
+            name: "start-co".into(),
+            entry: json!({"local_path": null}),
+            manifest: json!({}),
+            root: root.join("plugins/start-co"),
+        }];
+        std::fs::create_dir_all(&installed[0].root).unwrap();
+        let source = |step| crate::steps::rust15::step_source(&root, &step, &installed);
+        let file = |path: &str| {
+            std::fs::write(root.join(path), "# synthetic\n").unwrap();
+            json!({"from": "settings", "path": root.join(path)})
+        };
+        assert_eq!(source(json!({"from": "plugin:start-co"})), Some(None));
+        assert_eq!(source(file("plugins/start-co/copied.md")), Some(None));
+        let own = root.to_str().map(str::to_owned);
+        assert_eq!(source(file("own.md")), Some(own));
+    }
+}

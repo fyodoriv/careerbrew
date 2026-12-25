@@ -1,0 +1,215 @@
+//! scripts/build-native.sh, run in a made-up checkout with a fake rustc and cargo.
+//! Each case is bash under `set -eux`, so a failed command is the last one in the trace. Use one
+//! command per check, and `[ ... ]` for "not": `set -e` skips `! command` and all but the end of `&&`.
+#![cfg(unix)]
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+// A temporary HOME with `checkout/` and the fake `tools/`. The fake cargo puts its output under
+// CARGO_TARGET_DIR/<--target>, as cargo does. Marker files in HOME make the download or build fail,
+// produce nothing, or change the source while it runs.
+const SETUP: &str = r##"set -euo pipefail
+mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
+for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh; do cp "$REPO/scripts/$name" scripts/; done
+cp "$REPO/rust-toolchain.toml" .
+listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
+for name in ${listed%%)*}; do
+    if [ -d "$REPO/$name" ]; then mkdir -p "$name"; elif [ ! -e "$name" ]; then mkdir -p "$(dirname "$name")"; : >"$name"; fi
+done
+: >crates/cbcli/Cargo.toml; : >crates/cbcli/src/lib.rs; git init -q
+pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"; echo "$pin" >"$HOME/pin"
+tool() { printf '#!/bin/sh\n%s\n' "$2" >"$HOME/tools/$1"; chmod +x "$HOME/tools/$1"; }
+tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; *) echo "rustc $pin (fixture)" ;; esac'
+tool rustfmt "echo 'rustfmt 1'"; tool clippy-driver "echo 'clippy 1'"
+tool cargo 'case "$1" in --version) echo "cargo $(cat "$HOME/pin") (fixture)" ;;
+fetch) echo "$*" >>"$HOME/fetches"; [ ! -f "$HOME/no-network" ] || exit 101 ;;
+build) echo build >>"$HOME/builds"
+  [ ! -f "$HOME/break-build" ] || exit 101
+  [ ! -f "$HOME/no-output" ] || exit 0
+  [ ! -f "$HOME/pull-during-build" ] || echo pulled >>"$HOME/checkout/Cargo.lock"
+  while [ "$1" != --target ]; do shift; done; mkdir -p "$CARGO_TARGET_DIR/$2/release"
+  printf "#!/bin/sh\necho built\n" >"$CARGO_TARGET_DIR/$2/release/careerbrew-native"
+  chmod +x "$CARGO_TARGET_DIR/$2/release/careerbrew-native" ;; esac'
+P=target/release/careerbrew-native
+build() { bash scripts/build-native.sh "$@"; }
+old() { rc=0; build --check || rc=$?; [ "$rc" = 1 ]; }
+pull() { echo changed >>Cargo.lock; }
+old_rust() { tool rustc 'case "$1" in -Vv) echo "release: 1.0.0" ;; *) echo "rustc 1.0.0 (fixture)" ;; esac'; }
+says() { rc=0; out="$(build)" || rc=$?; [ "$rc" = "$1" ]; grep -qF -- "$2" <<<"$out"; }
+builds() { [ "$(grep -c . "$HOME/builds")" = "$1" ]; }
+no_partial_file() { [ -z "$(find target -name '.careerbrew-native.*')" ]; }
+install() {
+    tool uv 'exit 0'; tool stub 'exit 0'
+    out="$(CAREERBREW_BIN="$HOME/tools/stub" HW_ARCH=x86_64 bash scripts/install.sh --role corporate)"
+    last="$(tail -n 1 <<<"$out")"
+}
+set -x
+"##;
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn env(home: &Path) -> [(&'static str, String); 4] {
+    let (home, repo) = (home.display().to_string(), repo().display().to_string());
+    let path = format!("{home}/tools:/usr/bin:/bin");
+    [
+        ("PATH", path),
+        ("HOME", home),
+        ("REPO", repo),
+        ("GIT_CONFIG_NOSYSTEM", "1".into()),
+    ]
+}
+
+fn shell(case: &str) -> tempfile::TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    let mut command = Command::new("bash");
+    command
+        .args(["-c", &format!("{SETUP}{case}")])
+        .current_dir(temp.path());
+    let out = command.env_clear().envs(env(temp.path())).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    temp
+}
+
+macro_rules! cases {
+    ($($name:ident: $case:expr,)*) => {$(
+        #[test]
+        fn $name() {
+            shell($case);
+        }
+    )*};
+}
+
+cases! {
+    a_whole_program_is_put_in_place_and_a_current_one_is_left_alone: r#"
+        old; build  # no program yet, then one
+        [ ! $P -ef target/native-build/fixture-host/release/careerbrew-native ]  # a copy, never cargo's file
+        no_partial_file; build --check
+        touch -t 210001010000 Cargo.lock  # a new time, the same content
+        ln $P "$HOME/first"; old_rust  # a machine with no usable cargo keeps a current program
+        build; builds 1; [ $P -ef "$HOME/first" ]"#,
+    the_libraries_of_the_doctor_checks_are_downloaded_and_tried_again: r#"
+        touch "$HOME/no-network"; says 0 'run: cargo fetch --locked'
+        build --check  # a failed download never costs the program
+        rm "$HOME/no-network"
+        for run in repairs nothing; do out="$(build)"; [ -z "$(grep 'cargo fetch' <<<"$out")" ]; done
+        [ "$(cat "$HOME/fetches")" = "$(printf 'fetch --locked\n%.0s' 1 2)" ]; builds 1
+        pull; build  # a new Cargo.lock is downloaded again
+        [ "$(cat "$HOME/fetches")" = "$(printf 'fetch --locked\n%.0s' 1 2 3)" ]"#,
+    a_changed_file_with_an_old_time_is_old_and_compiled_again: r#"
+        build; pull
+        touch -t 200001010000 crates/cbcli/src/lib.rs Cargo.lock; touch -t 200101010000 "$HOME/later"
+        old; build
+        [ crates/cbcli/src/lib.rs -nt "$HOME/later" ]  # a new time, so cargo compiles the crate
+        build --check; builds 2"#,
+    a_missing_input_or_key_means_old: r#"
+        build; mv $P.key "$HOME/key"; old; mv "$HOME/key" $P.key; build --check
+        rm Cargo.lock; old"#,
+    a_source_that_changes_during_the_build_is_not_published: r#"
+        touch "$HOME/pull-during-build"; says 1 'changed during the build'; [ ! -e $P ]"#,
+    a_build_target_setting_cannot_move_the_program: r#"
+        export CARGO_BUILD_TARGET=some-other-target; build; [ -x $P ]; build --check"#,
+    a_build_that_leaves_no_program_is_not_a_success: r#"
+        touch "$HOME/no-output"; says 1 'no program that runs'; [ ! -e $P.key ]"#,
+    a_failed_copy_leaves_no_partial_file: r#"
+        tool cp 'case "$2" in */.careerbrew-native.*) printf half >"$2"; exit 1 ;; esac
+exec /bin/cp "$@"'
+        says 1 ''; no_partial_file; [ ! -e $P ]"#,
+    // Root can write a read-only folder, so there is nothing to see then.
+    a_read_only_folder_is_reported_with_its_fix: r#"
+        build; pull; chmod 500 target/release
+        if ! touch target/release/probe; then
+            says 1 'chmod u+w target/release' 2>"$HOME/err"
+            grep -qi 'denied' "$HOME/err"  # the real error is printed too
+        fi
+        chmod 755 target/release"#,
+    a_failed_build_never_leaves_an_old_program_in_use: r#"
+        build; touch "$HOME/break-build"; pull; says 1 'Python answers'; [ ! -e $P ]
+        rm "$HOME/break-build"; build; [ ! -e $P.old ]"#,
+    the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit: r#"
+        build; old_rust; pull; says 3 "pins Rust $pin, found 1.0.0"
+        [ "$(grep -c . <<<"$out")" = 1 ]; grep -qF scripts/build-native.sh <<<"$out"; [ ! -e $P ]"#,
+    install_builds_the_program_with_the_pinned_rust: r#"
+        install; [ -x $P ]; [ -z "$(grep 'run scripts/build-native.sh' <<<"$last")" ]"#,
+    install_says_what_is_missing_with_an_old_rust: r#"
+        old_rust; install; [ ! -e $P ]; grep -q 'run scripts/build-native.sh' <<<"$last""#,
+    the_guides_give_the_same_time_limit: r#"
+        cd "$REPO"
+        for path in skills/careerbrew-work-day/tracks.md skills/careerbrew-work-day/SKILL.md docs/corporate-machine.md; do
+            grep -q 'up to 30 minutes' "$path"; [ -z "$(grep '10 minutes' "$path")" ]
+        done"#,
+}
+
+/// The daily refresh after a pull runs the script through `preflight::repair_detail`. That the later
+/// repairs still run, and that a failure is retried, is proven in step_rust28b.rs.
+#[test]
+fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
+    for (old, pulled) in [(false, "build; pull"), (true, "build; pull; old_rust")] {
+        let temp = shell(pulled);
+        let mut argv = vec!["/usr/bin/env".to_owned(), "-i".to_owned()];
+        argv.extend(env(temp.path()).map(|(name, value)| format!("{name}={value}")));
+        argv.extend(["bash".to_owned(), "scripts/build-native.sh".to_owned()]);
+        let root = temp.path().join("checkout");
+        let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root);
+        let built = root.join("target/release/careerbrew-native").exists();
+        let got = (ok, built, detail.contains("found 1.0.0"));
+        assert_eq!(got, (!old, !old, old), "{detail}");
+    }
+}
+
+fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.unwrap().path())
+}
+
+#[test]
+fn check_looks_at_every_file_a_crate_embeds() {
+    let root = repo();
+    let script = fs::read_to_string(root.join("scripts/build-native.sh")).unwrap();
+    let after = script.split_once("sources=(").unwrap().1;
+    let listed: Vec<&str> = after[..after.find(')').unwrap()]
+        .split_whitespace()
+        .collect();
+    assert!(
+        listed.iter().all(|entry| root.join(entry).exists()),
+        "a missing input makes it old"
+    );
+    let pattern = regex::Regex::new(r#"include_(?:str|bytes)!\(\s*"([^"]+)""#).unwrap();
+    let mut files: Vec<PathBuf> = entries(&root.join("crates"))
+        .map(|m| m.join("src"))
+        .collect();
+    let mut embedded = Vec::new();
+    while let Some(source) = files.pop() {
+        if source.extension().is_none_or(|ext| ext != "rs") {
+            files.extend(entries(&source));
+            continue;
+        }
+        for found in pattern.captures_iter(&fs::read_to_string(&source).unwrap()) {
+            let target = source
+                .parent()
+                .unwrap()
+                .join(&found[1])
+                .canonicalize()
+                .unwrap();
+            embedded.push(target.strip_prefix(&root).unwrap().to_owned());
+        }
+    }
+    embedded.retain(|path| !path.starts_with("crates"));
+    assert!(!embedded.is_empty(), "the scan finds the embedded files");
+    embedded.retain(|path| !listed.iter().any(|entry| path.starts_with(entry)));
+    assert!(
+        embedded.is_empty(),
+        "add to sources= in scripts/build-native.sh: {embedded:?}"
+    );
+}
