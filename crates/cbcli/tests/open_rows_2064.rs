@@ -170,7 +170,8 @@ fn a_near_due_date_and_a_promotion_gap_move_tasks_up_the_plan() {
 
 #[test]
 fn a_review_says_keep_watch_or_pivot_and_no_data() {
-    let tasks = "tasks:\n- {id: t001, title: a, impact: 3, urgency: 3, estimate_h: 2, competencies: [], status: open}\n";
+    // `work done` rewrites only the layout `store.write_yaml` writes.
+    let tasks = "tasks:\n- id: t001\n  title: a\n  impact: 3\n  urgency: 3\n  estimate_h: 2\n  status: open\n";
     let temp = home(&[
         ("settings.yaml", "timezone: Etc/UTC\n"),
         ("work/tasks.yaml", tasks),
@@ -233,10 +234,8 @@ fn a_planned_block_uses_the_median_of_its_projects_own_ratios() {
         .unwrap_or_else(|| panic!("no block: {plan}"));
     let at = |key: &str| {
         let text = block[key].as_str().unwrap();
-        chrono::DateTime::parse_from_rfc3339(text)
+        chrono::DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M%:z")
             .map(|t| t.naive_local())
-            .or_else(|_| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S"))
-            .or_else(|_| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M"))
             .unwrap_or_else(|e| panic!("{text}: {e}"))
     };
     assert_eq!((at("end") - at("start")).num_minutes(), 120, "{plan}");
