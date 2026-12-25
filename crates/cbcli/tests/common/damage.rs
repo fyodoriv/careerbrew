@@ -96,19 +96,29 @@ fn mode(path: &Path) -> Option<u32> {
         .map(|meta| meta.permissions().mode() & 0o777)
 }
 
-/// Gives back the rights a damage took, then restores the good home.
-fn reset(home: &Home) {
-    fn open_up(dir: &Path) {
-        if mode(dir) == Some(0) {
-            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
-        }
-        for entry in fs::read_dir(dir).into_iter().flatten() {
-            let path = entry.unwrap().path();
-            if path.is_dir() && !path.is_symlink() {
-                open_up(&path);
-            }
+fn open_up(dir: &Path) {
+    if mode(dir) == Some(0) {
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() && !path.is_symlink() {
+            open_up(&path);
         }
     }
+}
+
+/// Opens the folders of mode 0 when a thread ends, also by a panic.
+struct Reopen<'a>(&'a Home);
+
+impl Drop for Reopen<'_> {
+    fn drop(&mut self) {
+        open_up(live(self.0));
+    }
+}
+
+/// Gives back the rights a damage took, then restores the good home.
+fn reset(home: &Home) {
     open_up(live(home));
     common::restore(home);
 }
@@ -159,8 +169,9 @@ fn tree(home: &Home) -> BTreeMap<String, Node> {
 /// A new id differs on each run.
 fn masked(text: &str) -> String {
     static ID: LazyLock<Regex> = LazyLock::new(|| {
-        // Random ids, and a clock in seconds since 1970.
-        Regex::new("[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\\b1[0-9]{9}\\.[0-9]+")
+        // Random ids, and a clock in seconds since 1970. Whole words only: a
+        // SHA-256 is compared as it is.
+        Regex::new(r"\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|1[0-9]{9}\.[0-9]+)\b")
             .unwrap()
     });
     ID.replace_all(text, "<id>").into_owned()
@@ -556,6 +567,13 @@ fn events(got: &Observed) -> Vec<String> {
 
 /// Runs one damaged copy on both sides. `None` means they keep the rule.
 /// Returns the outcome, Python's answer and Rust's answer.
+/// Runs the command from the made-up home folder, not from the checkout.
+fn away(home: &Home, argv: &[&str], side: &Side) -> common::Observed {
+    common::observe_configured(home, argv, side, |cmd| {
+        cmd.current_dir(&home.home);
+    })
+}
+
 fn differs(
     home: &Home,
     argv: &[&str],
@@ -570,7 +588,7 @@ fn differs(
     prepare();
     let key = key(home);
     let before = tree(home);
-    let rust = common::observe_current(home, argv, &Side::Native);
+    let rust = away(home, argv, &Side::Native);
     let after = tree(home);
     let unwritten = before == after;
     let quiet = rust
@@ -585,8 +603,9 @@ fn differs(
     }
     let saved = opened(&key, after);
     prepare();
-    let python = common::observe_current(home, argv, &Side::Python);
+    let python = away(home, argv, &Side::Python);
     let mut what = Vec::new();
+    let mut detail = String::new();
     if rust.code == Some(64) {
         what.push(if unwritten {
             "events".to_owned()
@@ -610,39 +629,62 @@ fn differs(
         if other != saved {
             what.push(format!("files[{}]", apart(&other, &saved)));
         }
-        // A difference of the good home hides every other one: show it whole.
         if matches!(damage, Damage::Nothing) && !what.is_empty() {
-            println!(
-                "control Python:\n{}control Rust:\n{}",
-                python.stdout, rust.stdout
-            );
-            for name in saved.keys().chain(other.keys()).collect::<BTreeSet<_>>() {
-                let (was, is) = (saved.get(name), other.get(name));
-                if was != is {
-                    let text = |node: Option<&Node>| match node {
-                        Some(Node::File(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
-                        Some(_) => "(folder or unreadable)".into(),
-                        None => "(absent)".into(),
-                    };
-                    println!(
-                        "control {name}\n Python: {}\n Rust: {}",
-                        text(is),
-                        text(was)
-                    );
-                }
-            }
+            detail = control(&python, &rust, &other, &saved);
         }
         if what.is_empty() {
             return None;
         }
     }
-    let outcome = format!(
+    let mut outcome = format!(
         "py={} rust={} {}",
         code(&python),
         code(&rust),
         what.join("+")
     );
+    outcome.push_str(&detail);
     Some((outcome, short(&python), short(&rust)))
+}
+
+/// A difference of the good home hides every other one: print it whole, and
+/// give a hash of what differs, so a known row fails when the details change.
+fn control(
+    python: &common::Observed,
+    rust: &common::Observed,
+    python_files: &BTreeMap<String, Node>,
+    rust_files: &BTreeMap<String, Node>,
+) -> String {
+    println!(
+        "control Python:\n{}control Rust:\n{}",
+        python.stdout, rust.stdout
+    );
+    let (left, right) = (masked(&python.stdout), masked(&rust.stdout));
+    let only = |one: &str, other: &str| -> String {
+        let other: BTreeSet<&str> = other.lines().collect();
+        one.lines().filter(|line| !other.contains(line)).collect()
+    };
+    let mut apart = format!("{}|{}", only(&left, &right), only(&right, &left));
+    let text = |node: Option<&Node>| match node {
+        Some(Node::File(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+        Some(_) => "(folder or unreadable)".into(),
+        None => "(absent)".into(),
+    };
+    for name in python_files
+        .keys()
+        .chain(rust_files.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        let (was, is) = (python_files.get(name), rust_files.get(name));
+        if was != is {
+            println!(
+                "control {name}\n Python: {}\n Rust: {}",
+                text(was),
+                text(is)
+            );
+            apart.push_str(&format!("|{}|{}", text(was), text(is)));
+        }
+    }
+    format!(" detail={:016x}", fnv(&apart))
 }
 
 /// The plain text of a file of the good home, and whether it is sealed. A
@@ -683,14 +725,18 @@ fn shard() -> (usize, usize) {
     (index - 1, count)
 }
 
+/// The copies of one run, as (file, damage).
+pub struct Run {
+    /// Every copy the command has, in every shard.
+    pub all: Vec<(String, String)>,
+    /// The copies this run took.
+    pub tried: Vec<(String, String)>,
+    pub found: Vec<Difference>,
+}
+
 /// Runs every damaged copy of every file the command reads, on `homes`
-/// threads, each with its own home. Returns the copies tried, as
-/// (file, damage), and the differences.
-pub fn run(
-    case: &Case,
-    homes: usize,
-    build: &(dyn Fn() -> Home + Sync),
-) -> (Vec<(String, String)>, Vec<Difference>) {
+/// threads, each with its own home.
+pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run {
     let first = build();
     let argv = args(&first, case);
     let data = first.data.strip_prefix(live(&first)).unwrap().to_owned();
@@ -705,7 +751,12 @@ pub fn run(
             python,
             rust,
         };
-        return (vec![("-".into(), "none".into())], vec![found]);
+        let control = vec![("-".to_owned(), "none".to_owned())];
+        return Run {
+            all: control.clone(),
+            tried: control,
+            found: vec![found],
+        };
     }
     let files = if case.only.is_empty() {
         read_by(&first, case)
@@ -713,6 +764,21 @@ pub fn run(
         vec![data.join(case.only)]
     };
     assert!(!files.is_empty(), "{}: reads no file", case.name);
+    // A file the home does not hold gets no damaged field. Days without work
+    // notes have the shape of the days that have them.
+    let lacking: Vec<&PathBuf> = files
+        .iter()
+        .filter(|rel| !live(&first).join(rel).exists())
+        .filter(|rel| {
+            let name = rel.display().to_string();
+            !name.contains("day/work-2026-1")
+        })
+        .collect();
+    assert!(
+        !case.only.is_empty() || lacking.is_empty(),
+        "{}: add a small valid copy to broken_inputs/samples.json: {lacking:?}",
+        case.name
+    );
     println!("{} reads: {files:?}", case.name);
     reset(&first);
     let mut work = Vec::new();
@@ -722,6 +788,10 @@ pub fn run(
             work.push((rel.clone(), label, damage, seal));
         }
     }
+    let all = work
+        .iter()
+        .map(|(rel, label, ..)| (rel.display().to_string(), label.clone()))
+        .collect();
     work.retain(|(rel, label, ..)| !thinned(case.name, &rel.display().to_string(), label));
     if case.name == "checkup" && work.len() > CHECKUP_COPIES {
         let step = work.len() / CHECKUP_COPIES;
@@ -739,6 +809,7 @@ pub fn run(
         for _ in 0..homes {
             scope.spawn(|| {
                 let home = build();
+                let _reopen = Reopen(&home);
                 let argv = args(&home, case);
                 let argv = words(&argv);
                 while let Some((rel, label, damage, seal)) =
@@ -769,10 +840,11 @@ pub fn run(
         .iter()
         .map(|(rel, label, ..)| (rel.display().to_string(), label.clone()))
         .collect();
-    (tried, found)
+    Run { all, tried, found }
 }
 
-/// One past fault: the damage must be among the copies of its file, and a
+/// One past fault: the damage must be among the copies of its file. This shows
+/// that Python reacts to it, not that the suite's comparison catches it: a
 /// Rust that never looks at the damage (the test double: it gives the answer
 /// of the good home) must differ from Python. The real Rust is printed too.
 pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) {

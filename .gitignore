@@ -323,6 +323,7 @@ __pycache__/
 !/crates/cbcli/tests/broken_inputs/
 /crates/cbcli/tests/broken_inputs/*
 !/crates/cbcli/tests/broken_inputs/known.csv
+!/crates/cbcli/tests/broken_inputs/samples.json
 !/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs

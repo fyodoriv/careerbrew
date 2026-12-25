@@ -165,6 +165,10 @@ const INPUTS: &[(&str, &str)] = &[
     ),
 ];
 
+/// A small valid copy of each file the commands read that the used home
+/// lacks, so that its fields are damaged too.
+const SAMPLES: &str = include_str!("broken_inputs/samples.json");
+
 fn used_home(files: &[(&str, &str)]) -> Home {
     let mut h = home::snapshot(false);
     used::fill(&h);
@@ -173,12 +177,22 @@ fn used_home(files: &[(&str, &str)]) -> Home {
     }
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
+    let samples: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(SAMPLES).unwrap();
+    for (name, text) in &samples {
+        let path = h.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if !path.exists() {
+            store.write_text(&path, text).unwrap();
+        }
+    }
     for (name, text) in files {
         let path = h.data.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         store.write_text(&path, text).unwrap();
     }
     common::with_env(&mut h, "TZ", "America/New_York");
+    common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
     // The rows of `init` would count as a write of every command.
     let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
     let live = h.home.parent().unwrap();
@@ -207,7 +221,7 @@ fn check(command: &str) {
     common::strict(NOW);
     let case = named(command);
     let started = std::time::Instant::now();
-    let (tried, found) = damage::run(case, 2, &|| used_home(case.files));
+    let damage::Run { all, tried, found } = damage::run(case, 2, &|| used_home(case.files));
     println!(
         "{command}: {} damaged copies, {} differences, {:.0}s",
         tried.len(),
@@ -226,6 +240,18 @@ fn check(command: &str) {
         .filter(|d| !known.contains(&row(d).as_str()))
         .map(Difference::row)
         .collect();
+    let mistyped: Vec<&&str> = known
+        .iter()
+        .filter(|line| {
+            let mut fields = line.split(',').skip(1);
+            let (file, damage) = (fields.next().unwrap(), fields.next().unwrap());
+            !all.iter().any(|(f, d)| f == file && d == damage)
+        })
+        .collect();
+    assert!(
+        mistyped.is_empty(),
+        "known.csv rows that name no copy: {mistyped:?}"
+    );
     let gone: Vec<&&str> = known
         .iter()
         .filter(|line| {
