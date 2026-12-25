@@ -51,4 +51,4 @@ Keep every worker alive:
 
 Issue poll (`/careerbrew-grind` step 5):
 
-Run the poll outside the sandbox when the available permission controls allow it. A Monitor runs sandboxed, and `gh` fails there with a TLS error. Start the poll loop with Bash `run_in_background` (sandbox off), write its lines to a log, and let a Monitor follow that log for new-item and error lines.
+Run the poll outside the sandbox when the available permission controls allow it. A Monitor runs sandboxed, and `gh` fails there with a TLS error. On Claude Code only, start the poll loop with Bash `run_in_background` (sandbox off), write its lines to a log, and let a Monitor follow that log for new-item and error lines.

@@ -387,8 +387,6 @@ fn grind_ownership_order_and_failures() {
     .map(text)
     .join("\n");
     assert!(command.starts_with("---\ndescription: "));
-    // agentbrew refuses a command above 8,000 characters (#1953).
-    assert!(text("commands/careerbrew-grind.md").len() <= 8_000);
     assert!(ordered(
         &command,
         &[
@@ -679,9 +677,15 @@ fn run(command: &mut Command, seconds: u64) -> (Option<i32>, String, String) {
 fn agent_guide_and_careerbrew_command_budgets() {
     // The always-loaded agent guide stays within the repository budget (#532).
     assert!(fs::metadata(root().join("AGENTS.md")).unwrap().len() < 16_000);
-    // agentbrew refuses a command above 8,000 bytes (#523).
+    // agentbrew refuses a command above 8,000 bytes (#523, #1953).
+    for entry in fs::read_dir(root().join("commands")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "md") {
+            let bytes = fs::metadata(&path).unwrap().len();
+            assert!(bytes <= 8_000, "{}: {bytes} bytes", path.display());
+        }
+    }
     let command = text("commands/careerbrew.md");
-    assert!(command.len() <= 8_000);
     let flat = command.split_whitespace().collect::<Vec<_>>().join(" ");
     contains_all(
         &flat,
