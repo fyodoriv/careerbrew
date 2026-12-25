@@ -1,4 +1,36 @@
 {
+ "busy_turn": {
+  "events": [
+   {
+    "errors": 0,
+    "event": "work.collect",
+    "new": 0,
+    "status": "ok"
+   },
+   {
+    "batched": 0,
+    "capped": 0,
+    "event": "notify.check",
+    "held": 0,
+    "new": 0,
+    "sent": 0,
+    "source_kind": "none",
+    "status": "off"
+   },
+   {
+    "added": 0,
+    "event": "day.cycle"
+   }
+  ],
+  "suggestion": "task:T1",
+  "suggestions": [
+   {
+    "at": "2026-12-03T10:00-05:00",
+    "task": "T1"
+   }
+  ],
+  "tasks": "tasks:\n  - {id: T1, title: Write the synthetic note, estimate_hours: 1}\n"
+ },
  "now": "2026-12-03T10:00:00",
  "quiet_turns": {
   "events": [

@@ -4025,9 +4025,12 @@ Keep the 25 assertion sources for the full comparison.
 `day watch on` now starts `careerbrew-native __day-watch`. The loop keeps
 Python's lock, signals, interval rules and code reload, and it also stops
 cleanly on SIGINT. A turn runs in Rust in the homes the native start serves,
-with no planned task or goal and no result today. Any other turn is one
-`python -m careerbrew.day.watch --turn` process, and `logs/watcher.log`
-names its steps. The Monday-to-Friday rule stays as in Python (#819).
+Since #1835, a later turn of the day can also hold a task, a goal or results:
+when today's log and plan exist and the plan step already ran, the turn says
+Python's next step, keeps `last_suggestion` and logs task and gate steps in
+`day/suggestions.jsonl`. The day's first turn with one of these, and any other
+turn, is one `python -m careerbrew.day.watch --turn` process, and
+`logs/watcher.log` names its steps. The Monday-to-Friday rule stays as in Python (#819).
 That child keeps the watcher's lock, so a killed loop cannot leave two cycles
 running. A reload starts the binary on disk only when it answers
 `__day-watch --probe`. To go back to an older build, run

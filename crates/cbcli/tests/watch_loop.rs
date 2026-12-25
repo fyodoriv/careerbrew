@@ -313,6 +313,37 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
         .all(|argv| argv == "-m careerbrew.day.watch --turn --interval=1"));
 }
 
+/// A day's later turn with a task: no Python, and Python's next step.
+#[test]
+fn a_later_turn_with_a_task_suggests_it_without_python() {
+    let want = &record()["busy_turn"];
+    let home = Home::new();
+    home.turn();
+    home.write("work/tasks.yaml", want["tasks"].as_str().unwrap());
+    let before = home.events().len();
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    let events: Vec<Value> = home.events()[before..]
+        .iter()
+        .filter(|row| !row["event"].as_str().unwrap().starts_with("day.watch."))
+        .cloned()
+        .collect();
+    assert_eq!(serde_json::json!(events), want["events"]);
+    assert_eq!(home.state()["last_suggestion"], want["suggestion"]);
+    let rows = || -> Vec<Value> {
+        fs::read_to_string(home.data().join("day/suggestions.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    assert_eq!(serde_json::json!(rows()), want["suggestions"]);
+    // The same step is not logged twice.
+    home.turn();
+    assert!(home.python_starts().is_empty());
+    assert_eq!(rows().len(), 1);
+}
+
 #[test]
 fn a_manual_cycle_runs_while_the_watcher_is_off() {
     let home = Home::new();
