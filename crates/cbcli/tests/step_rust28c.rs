@@ -121,6 +121,87 @@ fn broken_files_python_reads_are_refused() {
     }
 }
 
+/// Shapes of a saved record that Python stops on or reads another way
+/// (#2121).
+fn damaged_records_of_the_focus_family_are_refused() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("long-term-false", "goals.yaml", "long_term: false\n"),
+        ("long-term-empty", "goals.yaml", "long_term:\n"),
+        (
+            "long-term-twice",
+            "goals.yaml",
+            "long_term: []\nlong_term: []\n",
+        ),
+        (
+            "calendar-owner",
+            "day/calendars.yaml",
+            "calendars: [{me: 5}]\n",
+        ),
+        (
+            "note-date",
+            "work/evidence.jsonl",
+            "{\"at\": \"2026-11-29\"}\n",
+        ),
+        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
+        ("note-title", "work/evidence.jsonl", "{\"title\": []}\n"),
+        ("note-tags", "work/evidence.jsonl", "{\"tags\": 5}\n"),
+        ("plan-folder", "day/plan-2026-11-30.json/x", ""),
+        (
+            "plan-step",
+            "day/plan-2026-11-30.json",
+            "{\"schedule\": [{}]}",
+        ),
+        ("work-folder", "day/work-2026-11-20.json/x", ""),
+        ("tasks-folder", "work/tasks.yaml/x", ""),
+        ("metrics-folder", "metrics.jsonl/x", ""),
+        (
+            "task-links",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, links: 5}]\n",
+        ),
+        (
+            "task-link",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, links: [5]}]\n",
+        ),
+        (
+            "project-empty",
+            "work/projects.yaml",
+            "projects: {alpha: {}}\n",
+        ),
+        (
+            "project-sources",
+            "work/projects.yaml",
+            "projects: {alpha: {sources: 5}}\n",
+        ),
+        (
+            "project-promise",
+            "work/projects.yaml",
+            "projects: {alpha: {sources: [], promise: []}}\n",
+        ),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+            assert_refused(&home, args, id);
+        }
+    }
+    let home = prepare_setup(&Setup {
+        id: "level-unknown",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "target_level: sample\n"),
+        ],
+    });
+    assert_refused(&home, &["work", "focus"], "level-unknown");
+}
+
 /// A goal makes Python read the exercise records and, with a job-switch plan,
 /// the search settings. Damaged ones are Python's.
 fn broken_records_behind_a_goal_are_refused() {
@@ -387,6 +468,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     unreadable_session_records_are_refused();
     broken_files_python_reads_are_refused();
     broken_records_behind_a_goal_are_refused();
+    damaged_records_of_the_focus_family_are_refused();
     good_records_behind_a_goal_are_served();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
