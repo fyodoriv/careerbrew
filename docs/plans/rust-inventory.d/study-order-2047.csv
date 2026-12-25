@@ -1,1 +1,3 @@
 crates/tutor/tests/study_order.rs,keep-native,rust-00,the drill order after a due review
+crates/cbcli/tests/lesson_names.rs,keep-native,rust-00,lesson names without a course title
+crates/cbcli/tests/standup_publish.rs,keep-native,rust-00,what a live cycle does with the saved standup

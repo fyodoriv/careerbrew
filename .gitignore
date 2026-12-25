@@ -391,6 +391,8 @@ __pycache__/
 !/crates/cbcli/tests/day_active.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
+!/crates/cbcli/tests/lesson_names.rs
+!/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/
