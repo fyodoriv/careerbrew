@@ -4,21 +4,23 @@
 //! Every refusal `actions.run` and `server.post` make before the handler
 //! runs is answered here: an unknown action, a terminal-only one, a missing
 //! confirm, `values` that is not an object, and each `argv_for` check.
-//! A run itself goes to the native CLI binary (`careerbrew-native`) for the
-//! actions in `RUN`: the same argv, `--yes` from the confirm, the output
-//! captured, the exit code passed on. The child logs its own `cli.run` row
-//! with via `ui` (`CAREERBREW_NATIVE_VIA`), as Python's `ran_via` does
-//! under `OWNER_UI`.
+//! A run itself goes to the native CLI binary (`careerbrew-native`) for every
+//! action the console script runs there: the same argv, `--yes` from the
+//! confirm, the output captured, the exit code passed on. The child logs its
+//! own `cli.run` row with via `ui` (`CAREERBREW_NATIVE_VIA`), as Python's
+//! `ran_via` does under `OWNER_UI`. It also gets the owner's view, as under
+//! `OWNER_UI`: the server writes its stored web token to the child's stdin.
 //!
 //! None means "not this shape": the front forwards the request to Python.
 //! It is returned only before anything was written: for a value whose
 //! Python text (`str(x)`) or number check this module does not decide, for
-//! an action outside `RUN`, and when the binary
+//! an action Python runs, and when the binary
 //! refuses with exit 64 (it writes nothing then).
 
 use crate::json::{self, J};
 use crate::views::Answer;
 use serde_json::{Map, Value};
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -31,12 +33,22 @@ const OUTPUT_KEEP: usize = 20_000;
 /// The native CLI's "hand this to Python" exit code.
 const UNSUPPORTED: i32 = 64;
 
-/// Actions whose run goes to the native binary. Each one is native in
-/// `config/native-routes.txt`, never reads `OWNER_UI` or
-/// `may_show_business` (so a run here prints what Python's in-process run
-/// prints), logs no `saves` field, and prints nothing to stderr on its
-/// own paths. Every other action forwards to Python after its checks.
-pub const RUN: &[&str] = &[
+/// Each action's route: `<action> <python|native>`.
+const ROUTES: &str = include_str!("../../../config/native-routes.txt");
+
+/// Actions the console script also hands to Python (`console.NATIVE_HANDOFF`).
+const HANDOVER: &[&str] = &["start", "checkup", "serve", "ops.run", "ops.install"];
+
+fn native_launch(name: &str) -> bool {
+    !HANDOVER.contains(&name)
+        && ROUTES
+            .lines()
+            .any(|line| line.split_once(' ') == Some((name, "native")))
+}
+
+/// Actions that print the same with or without the owner's view, so they run
+/// even when no web token is stored.
+pub const OWNER_FREE: &[&str] = &[
     "config.show",
     "config.set",
     "config.unset",
@@ -396,7 +408,7 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
         argv.shown.push("--".into());
         argv.shown.extend(argv.positional.iter().cloned());
     }
-    if !RUN.contains(&name.as_str()) {
+    if !native_launch(&name) {
         return None;
     }
     run_native(&name, argv)
@@ -418,14 +430,35 @@ fn run_native(name: &str, argv: Argv) -> Option<Answer> {
     let mut native = name.split('.').map(str::to_owned).collect::<Vec<_>>();
     native.extend(argv.positional);
     native.extend(argv.native_options);
-    let Ok(done) = Command::new(bin)
+    let token = careerbrew_vault::transfer::Context::from_env()
+        .ok()
+        .and_then(|vault| crate::token::stored_token(&vault))
+        .map(|(token, _)| token);
+    if token.is_none() && !OWNER_FREE.contains(&name) {
+        return None;
+    }
+    let mut command = Command::new(bin);
+    command
         .args(&native)
         .env("CAREERBREW_NATIVE_VIA", "ui")
+        .env("CAREERBREW_NATIVE_STDOUT_TTY", "0")
+        .env_remove("CAREERBREW_OWNER_PROOF")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-    else {
+        .stderr(Stdio::piped());
+    if token.is_some() {
+        command
+            .env("CAREERBREW_OWNER_PROOF", "stdin")
+            .stdin(Stdio::piped());
+    }
+    let ran = command.spawn().and_then(|mut child| {
+        if let (Some(mut pipe), Some(token)) = (child.stdin.take(), token) {
+            // A child that ended early closed the pipe: its exit code says why.
+            let _ = writeln!(pipe, "{token}");
+        }
+        child.wait_with_output()
+    });
+    let Ok(done) = ran else {
         return Some(Err((500, NO_PROGRAM.into())));
     };
     // The child ran the action unless it says it cannot: from here on the
@@ -549,11 +582,11 @@ mod tests {
     }
 
     #[test]
-    fn every_run_action_is_in_the_registry_and_native() {
+    fn every_owner_free_action_is_in_the_registry_and_native() {
         let registry: Value = serde_json::from_str(REGISTRY).unwrap();
         let rows = registry["rows"].as_array().unwrap();
         let routes = include_str!("../../../config/native-routes.txt");
-        for name in RUN {
+        for name in OWNER_FREE {
             assert!(rows.iter().any(|r| r["name"] == *name), "{name}");
             assert!(
                 routes.lines().any(|l| l == format!("{name} native")),
@@ -629,10 +662,14 @@ print(json.dumps(dict(
         assert!(probe.status.success(), "console inventory failed");
         let live: Value = serde_json::from_slice(&probe.stdout).unwrap();
         let has = |key: &str, value: &str| live[key].as_array().unwrap().iter().any(|v| v == value);
-        let names: std::collections::BTreeSet<_> = RUN.iter().copied().collect();
+        let names: std::collections::BTreeSet<_> = OWNER_FREE.iter().copied().collect();
         assert!(!names.is_empty());
-        assert_eq!(names.len(), RUN.len(), "duplicate native action");
+        assert_eq!(names.len(), OWNER_FREE.len(), "duplicate native action");
+        let handed: Vec<_> = live["handoff"].as_array().unwrap().iter().collect();
+        assert_eq!(handed.len(), HANDOVER.len());
+        assert!(HANDOVER.iter().all(|name| has("handoff", name)));
         for name in names {
+            assert!(native_launch(name), "{name}");
             assert!(has("ui", name) && !has("saves", name), "{name}");
             assert!(!has("handoff", name.split('.').next().unwrap()), "{name}");
         }

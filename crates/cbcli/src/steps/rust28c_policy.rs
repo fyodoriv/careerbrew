@@ -428,6 +428,9 @@ fn outlook_device(
             + &say("A manual token instead: careerbrew connect outlook --paste (only a token your admin issued or allows; it expires after about an hour).");
         return served(out, 2);
     }
+    if ctx.owner_in_web_app() {
+        return served(say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal"), 3);
+    }
     if !std::io::stdout().is_terminal() {
         return None;
     }
