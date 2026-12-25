@@ -280,7 +280,9 @@ targets. Paired timing is no longer a condition for merging a port.
 ## Damaged records of the focus family (#2121)
 
 `work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
-The records are goals, calendars, projects, task links, evidence notes, saved plans, a folder where a file belongs, and for `work focus` a level the ladder does not have.
+The records are goals, calendars, projects, task links, evidence notes and a folder where a file belongs.
+Only `work focus` checks today's saved plan and a level the ladder does not have.
+An empty value that Python reads as no value stays native, such as `links: null`, `promise: false` or an archived project with no sources.
 The check is `crates/cbcli/src/steps/rust28c_inputs.rs`, and its cases are in `crates/cbcli/tests/step_rust28c.rs`.
 When Python leaves the repository, each hand-over becomes a refusal that names the file.
 

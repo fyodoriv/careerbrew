@@ -136,9 +136,14 @@ fn damaged_records_of_the_focus_family_are_refused() {
         (
             "note-date",
             "work/evidence.jsonl",
-            "{\"at\": \"2026-11-29\"}\n",
+            "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
         ),
         ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
+        (
+            "note-null",
+            "work/evidence.jsonl",
+            "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": null}\n",
+        ),
         ("note-title", "work/evidence.jsonl", "{\"title\": []}\n"),
         ("note-tags", "work/evidence.jsonl", "{\"tags\": 5}\n"),
         ("plan-folder", "day/plan-2026-11-30.json/x", ""),
@@ -173,7 +178,7 @@ fn damaged_records_of_the_focus_family_are_refused() {
         (
             "project-promise",
             "work/projects.yaml",
-            "projects: {alpha: {sources: [], promise: []}}\n",
+            "projects: {alpha: {sources: [], promise: 5}}\n",
         ),
     ] {
         let files = [(".plaintext", ""), (rel, text)];
@@ -182,8 +187,14 @@ fn damaged_records_of_the_focus_family_are_refused() {
             cli: &[],
             files: Box::leak(Box::new(files)),
         });
-        for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
-            assert_refused(&home, args, id);
+        // Only the focus page reads today's plan.
+        let others: &[&[&str]] = if id == "plan-step" {
+            &[]
+        } else {
+            &[&["day", "pm-grade"], &["day", "send"]]
+        };
+        for args in [&["work", "focus"][..]].iter().chain(others) {
+            assert_refused_unwritten(&home, args, id);
         }
     }
     let home = prepare_setup(&Setup {
@@ -195,6 +206,67 @@ fn damaged_records_of_the_focus_family_are_refused() {
         ],
     });
     assert_refused(&home, &["work", "focus"], "level-unknown");
+}
+
+/// Records with an empty or unusual value that Python reads stay native.
+fn shapes_python_reads_are_served() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        (
+            "links-null",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: Synthetic, links: null}]\n",
+        ),
+        (
+            "links-text",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: Synthetic, links: ['https://example.invalid/x']}]\n",
+        ),
+        (
+            "archived-project",
+            "work/projects.yaml",
+            "projects: {alpha: {archived_at: '2026-11-01T10:00:00+00:00', tasks: []}}\n",
+        ),
+        (
+            "promise-false",
+            "work/projects.yaml",
+            "projects: {alpha: {sources: [], tasks: [], promise: false}}\n",
+        ),
+        (
+            "owner-false",
+            "day/calendars.yaml",
+            "calendars: [{kind: ics, name: a, path: none.ics, me: false}]\n",
+        ),
+        (
+            "note-word",
+            "work/evidence.jsonl",
+            "{\"id\": \"n\", \"kind\": \"note\", \"title\": \"design\", \"tags\": [\"design\"], \"at\": \"yesterday\"}\n",
+        ),
+        (
+            "plan-without-schedule",
+            "day/plan-2026-11-30.json",
+            "{\"schedule\": null}",
+        ),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        // `work focus` reads today's plan, and Python stops on an empty one.
+        let focus: &[&[&str]] = if id == "plan-without-schedule" {
+            &[]
+        } else {
+            &[&["work", "focus"]]
+        };
+        for args in focus
+            .iter()
+            .chain(&[&["day", "pm-grade"][..], &["day", "send"]])
+        {
+            assert!(assert_same(&home, args, true, id));
+        }
+    }
 }
 
 /// A goal makes Python read the exercise records and, with a job-switch plan,
@@ -464,6 +536,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     broken_files_python_reads_are_refused();
     broken_records_behind_a_goal_are_refused();
     damaged_records_of_the_focus_family_are_refused();
+    shapes_python_reads_are_served();
     good_records_behind_a_goal_are_served();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();

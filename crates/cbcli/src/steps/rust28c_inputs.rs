@@ -11,19 +11,32 @@ use std::path::Path;
 
 use crate::steps::rust14::{get, read_yaml};
 
-/// Every saved input has a shape both sides read alike.
-pub(super) fn readable(store: &Store<'_>, root: &Path, today: &str) -> bool {
+/// Every saved input has a shape both sides read alike. Only `work.focus`
+/// reads today's saved plan, so only its `today` is given.
+pub(super) fn readable(store: &Store<'_>, root: &Path, today: Option<&str>) -> bool {
     plain_files(root)
         && goals(root)
         && calendars(root)
         && projects(root)
         && tasks(root)
         && evidence(store, root)
-        && todays_plan(store, root, today)
+        && today.is_none_or(|today| todays_plan(store, root, today))
 }
 
 fn is_text(value: &Canon) -> bool {
     matches!(value, Canon::Str(_))
+}
+
+/// Python reads `value or default`, so an empty value is no value.
+fn falsy(value: &Canon) -> bool {
+    match value {
+        Canon::Null | Canon::Bool(false) => true,
+        Canon::Int(number) => number.to_string() == "0",
+        Canon::Str(text) => text.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        _ => false,
+    }
 }
 
 /// `test` holds for the value under `key`, when the mapping has the key.
@@ -62,7 +75,7 @@ fn goals(root: &Path) -> bool {
     when_present(&goals, "long_term", |value| matches!(value, Canon::List(_)))
 }
 
-/// A calendar's owner is one address or a list of them.
+/// A calendar's owner is empty, one address or a list of them.
 fn calendars(root: &Path) -> bool {
     let Some(file) = read_yaml(root, "day/calendars.yaml") else {
         return true;
@@ -71,13 +84,14 @@ fn calendars(root: &Path) -> bool {
         !matches!(list, Canon::List(_))
             || each(list, |calendar| {
                 when_present(calendar, "me", |me| {
-                    is_text(me) || matches!(me, Canon::Null) || each(me, is_text)
+                    falsy(me) || is_text(me) || each(me, is_text)
                 })
             })
     })
 }
 
-/// Each project has a list of sources, and a promise is a mapping.
+/// Each open project has a list of sources, and a promise is empty or a
+/// mapping. Python does not read the sources of an archived project.
 fn projects(root: &Path) -> bool {
     let Some(file) = read_yaml(root, "work/projects.yaml") else {
         return true;
@@ -86,14 +100,15 @@ fn projects(root: &Path) -> bool {
         return true;
     };
     projects.iter().all(|(_, project)| {
-        get(project, "sources").is_some_and(|sources| matches!(sources, Canon::List(_)))
+        let archived = get(project, "archived_at").is_some_and(|at| !falsy(at));
+        get(project, "sources").map_or(archived, |sources| matches!(sources, Canon::List(_)))
             && when_present(project, "promise", |promise| {
-                matches!(promise, Canon::Map(_) | Canon::Null)
+                falsy(promise) || matches!(promise, Canon::Map(_))
             })
     })
 }
 
-/// A task's links are a list of mappings.
+/// A task's links are empty, or a list of texts and mappings.
 fn tasks(root: &Path) -> bool {
     let Some(file) = read_yaml(root, "work/tasks.yaml") else {
         return true;
@@ -103,12 +118,15 @@ fn tasks(root: &Path) -> bool {
     };
     tasks.iter().all(|task| {
         when_present(task, "links", |links| {
-            each(links, |link| matches!(link, Canon::Map(_)))
+            matches!(links, Canon::Null)
+                || each(links, |link| matches!(link, Canon::Str(_) | Canon::Map(_)))
         })
     })
 }
 
-/// A note's time has an offset, its title is text and its tags are words.
+/// A note's time is text that is not a time without an offset, its title is
+/// text and its tags are words. A note that counts for a competency stops
+/// Python when its time is null or a date only.
 fn evidence(store: &Store<'_>, root: &Path) -> bool {
     let Ok(rows) = store.read_jsonl(&root.join("work/evidence.jsonl"), false) else {
         return true;
@@ -117,15 +135,17 @@ fn evidence(store: &Store<'_>, root: &Path) -> bool {
         when_present(
             row,
             "at",
-            |at| matches!(at, Canon::Str(text) if with_offset(text)),
+            |at| matches!(at, Canon::Str(text) if !without_offset(text)),
         ) && when_present(row, "title", is_text)
             && when_present(row, "tags", |tags| each(tags, is_text))
     })
 }
 
-fn with_offset(text: &str) -> bool {
+/// Python cannot subtract such a time from the clock. Text that is no time
+/// at all counts as now.
+fn without_offset(text: &str) -> bool {
     let text = text.replace('Z', "+00:00");
-    matches!(careerbrew_career::when::parse(&text), Ok((_, Some(_))))
+    matches!(careerbrew_career::when::parse(&text), Ok((_, None)))
 }
 
 /// Every study and gate step of today's saved plan has a title. A task's

@@ -203,7 +203,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
-    if !inputs::readable(&store, &ctx.root, &today) {
+    let planned = (name == "work.focus").then_some(today.as_str());
+    if !inputs::readable(&store, &ctx.root, planned) {
         return None;
     }
     let cfg = if focus_or_grade {
