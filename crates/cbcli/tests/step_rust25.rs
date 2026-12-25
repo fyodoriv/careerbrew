@@ -2526,6 +2526,23 @@ fn changes_ladder_replan_matches_python() {
     }
 }
 
+/// A file that no day command reads does not stop a re-plan (#2168).
+#[test]
+fn changes_ladder_replan_ignores_unread_files_like_python() {
+    strict(NOW);
+    let tasks = "tasks:\n  - {id: t1, title: Synthetic task, status: todo}\n";
+    let mut home = ladder_home(Box::leak(Box::new([
+        PLAIN,
+        LADDER,
+        ("work/tasks.yaml", tasks),
+        ("notes/own.txt", "synthetic\n"),
+        ("work/own.bin", "synthetic\n"),
+    ])));
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "replan beside unread files");
+}
+
 #[test]
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
