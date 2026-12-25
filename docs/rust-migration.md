@@ -4100,6 +4100,10 @@ the day log, the day's plan and the next step. `tests/oracles/day_watch_loop.py`
 records Python's answers for tasks, a goal, results, tasks with a matching
 result, and an empty goal.
 
+A results file of an earlier day (`day/<date>.jsonl`) does not stop a native
+turn (#1835). No turn reads it. The oracle records such a home with and without
+tasks.
+
 One Python process still runs the whole turn, before the first write, in these
 cases.
 

@@ -6,8 +6,9 @@
 //! with no planned task or goal and no result today: the cycle is `rust29f_refresh`
 //! and no next step can be new there. A home with planned tasks, goals or
 //! results runs in Rust too (`work_turn`, #1665): the cycle, the day's plan
-//! and the next step. Any other turn is one Python process
-//! (`careerbrew.day.watch --turn`), and `logs/watcher.log` names its steps.
+//! and the next step. Results files of earlier days stop neither. Any other
+//! turn is one Python process (`careerbrew.day.watch --turn`), and
+//! `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
 use super::refresh::pop_up;
 use super::{
@@ -343,7 +344,16 @@ fn suggest(
 }
 
 fn watch_extra(examples: &[(String, String)], rel: &str) -> bool {
-    crate::steps::rust28c::output_terms_file(rel) || served_extra(examples, rel)
+    crate::steps::rust28c::output_terms_file(rel)
+        || served_extra(examples, rel)
+        || results_file(rel)
+}
+
+/// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.
+fn results_file(rel: &str) -> bool {
+    rel.strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.

@@ -267,12 +267,21 @@ fn two_quiet_turns_leave_what_python_leaves() {
 }
 
 /// Twenty turns in a home with planned tasks, a goal, results of today, both
-/// tasks and results, and an empty goal (#1665): no Python starts, and the
+/// tasks and results, and an empty goal (#1665), and with a results file of
+/// an earlier day, with and without tasks (#1835): no Python starts, and the
 /// first two turns leave what Python's two turns leave.
 #[test]
 fn twenty_turns_with_work_need_no_python() {
     let record = record();
-    for name in ["tasks", "goals", "results", "shipped", "empty_goal"] {
+    for name in [
+        "tasks",
+        "goals",
+        "results",
+        "shipped",
+        "empty_goal",
+        "earlier_results",
+        "earlier_shipped",
+    ] {
         let want = &record["work_turns"][name];
         let home = Home::new();
         let text = |value: &Value| value.as_str().unwrap().to_owned();
