@@ -74,6 +74,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("jobs.profession", &["office", "--f"]),
     ("interview", &["--level", "-1", "--help"]),
     ("cards.explain-queue", &[]),
+    ("work.priority.set", &["--", "tools", "--rank", "1"]),
+    ("ops.run", &["--", "scan", "--help"]),
 ];
 
 const WORDS: &[&str] = &[

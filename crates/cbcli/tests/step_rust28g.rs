@@ -92,8 +92,8 @@ fn telemetry_users_matches_python() {
         &["telemetry", "users", "--project", "abc"],
         "users bad project",
     );
-    refused(&h, &["telemetry", "users", "--days", "0"], "users days 0");
-    refused(
+    same(&h, &["telemetry", "users", "--days", "0"], "users days 0");
+    same(
         &h,
         &["telemetry", "users", "--days", "x"],
         "users days text",

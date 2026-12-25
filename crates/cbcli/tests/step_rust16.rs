@@ -1888,8 +1888,10 @@ fn day_history_refuses_what_it_cannot_match() {
         refuses(&home, &["day", "history"], "day.history");
     }
     let home = prepare_setup(&HISTORY);
+    // `_history_days` refuses these while parsing: argparse's usage error.
     for days in ["0", "121", "+3", "x"] {
-        refuses(&home, &["day", "history", "--days", days], "day.history");
+        let args = ["day", "history", "--days", days];
+        assert_same(&home, &args, true, "day.history");
     }
 }
 
