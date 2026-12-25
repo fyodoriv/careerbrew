@@ -374,7 +374,7 @@ def consent_saving(was: object, answer: object) -> bool:
             name = "telemetry.json"
         if (state := _state()).pop("telemetry_consent_time", None) is not None:
             _save(state)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise ValueError(f"could not save the answer; check {name}, then retry") from e
     return True
 
@@ -386,7 +386,7 @@ def consent_saved(answer: object) -> None:
             _accept()
         elif answer == "no" and (state := _state()).pop("telemetry_consent_time", None) is not None:
             _save(state)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise ValueError("saved the answer, but not the consent time; check telemetry.json, then retry") from e
 
 
@@ -874,6 +874,15 @@ def _ask_lock():
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
+def _save_asked(answer: str, write) -> str | None:
+    """`set_consent` for the question. The question fails no command, but a failed save names the file (#2159)."""
+    try:
+        return set_consent(answer)
+    except Exception as exc:  # noqa: BLE001 (only our own ValueError text is short and holds no path)
+        write(f"error: {exc if type(exc) is ValueError else 'could not save settings.yaml; check the settings file and local data key, then retry'}\n")
+        raise
+
+
 def _ask_locked(read, write) -> str | None:
     """The question itself, under the ask lock: the answer and the day are read again here."""
     if consent() != "unset":
@@ -890,13 +899,13 @@ def _ask_locked(read, write) -> str | None:
         write(QUESTION)
         answer = (read() or "").strip().lower()
         if answer in ("y", "yes"):
-            if why := set_consent("yes"):
+            if why := _save_asked("yes", write):
                 write(f"{why}\n")
                 return None
             write("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off\n")
             return "yes"
         if answer in ("n", "no"):
-            set_consent("no")
+            _save_asked("no", write)
             write("Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on\n")
             return "no"
         if not answer:

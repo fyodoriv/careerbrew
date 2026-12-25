@@ -1,0 +1,2 @@
+crates/web/src/refusal.rs,keep-native,rust-00,Sentences a refused input prints (#2148)
+crates/cbcli/tests/refusals.rs,keep-native,rust-00,Refused commands print their sentence (#2148)

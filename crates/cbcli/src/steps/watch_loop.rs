@@ -39,6 +39,34 @@ const STEPS: &str = "feed, evidence, memory, calendar, mail, changes, finish, pl
 /// `watch.BASE_INTERVAL`.
 const BASE_INTERVAL: u64 = 300;
 
+/// An edited `settings.yaml` a watcher turn serves: a missing key reads as
+/// its default, a key the turn reads holds the type `config set` writes, and
+/// no other key could change what the turn reads. Some(false) and None
+/// refuse.
+fn turn_settings(store: &Store<'_>) -> Option<bool> {
+    let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
+        return Some(false);
+    };
+    let clock =
+        |text: &str| text.len() == 5 && chrono::NaiveTime::parse_from_str(text, "%H:%M").is_ok();
+    Some(held.iter().all(|(name, value)| {
+        let Canon::Str(name) = name else {
+            return false;
+        };
+        let typed = match name.as_str() {
+            "timezone" | "ladder" | "target_level" => matches!(value, Canon::Str(_)),
+            "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
+            "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
+            "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
+            | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
+            "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
+            "telemetry_consent" => matches!(value, Canon::Str(v) if v == "yes" || v == "no"),
+            _ => true,
+        };
+        typed && refresh::GAP_KEYS.contains(&name.as_str())
+    }))
+}
+
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
 const PROBE_WAIT: Duration = Duration::from_secs(2);
 
@@ -310,8 +338,318 @@ fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .all(|name| matches!(field(&plan, name), Some(Canon::List(_))))
     };
 
-    (results_read && originals_read && tasks_read && goals_read && checked_read && plan_read)
-        .then_some(())
+    let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
+
+    (results_read
+        && originals_read
+        && tasks_read
+        && goals_read
+        && checked_read
+        && plan_read
+        && scan_read)
+        .then_some(())?;
+    records_read(ctx, store)?;
+    crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
+}
+
+/// The values of one owner rule, as `feed._check_rule` takes them.
+fn rule_values(rule: &Canon) -> bool {
+    let word = |value: &Canon| matches!(value, Canon::Str(text) if !text.is_empty());
+    let Canon::Map(pairs) = rule else {
+        return false;
+    };
+    let triage = matches!(
+        crate::steps::rust14::get(rule, "triage"),
+        None | Some(Canon::Str(_))
+    );
+    triage
+        && pairs
+            .iter()
+            .filter(|(key, _)| matches!(key, Canon::Str(k) if k == "when"))
+            .all(|(_, when)| match when {
+                Canon::Null => true,
+                Canon::Map(wanted) => wanted.iter().all(|(key, value)| {
+                    let flag = matches!(key, Canon::Str(k) if k == "to_me" || k == "team");
+                    match value {
+                        Canon::Bool(_) => flag,
+                        Canon::List(words) => !flag && !words.is_empty() && words.iter().all(word),
+                        other => !flag && word(other),
+                    }
+                }),
+                _ => false,
+            })
+}
+
+/// The agent's review of an event, as `feed.store_analysis` writes it.
+fn reviewed(event: &Canon) -> bool {
+    let field = crate::steps::rust14::get;
+    field(event, "agent_analysis").is_none_or(|review| {
+        matches!(field(review, "needs_user"), Some(Canon::Bool(_)))
+            && ["summary", "project"]
+                .iter()
+                .all(|name| matches!(field(review, name), Some(Canon::Str(_))))
+    })
+}
+
+/// Python's evidence source upserts `feed.as_evidence` of each marked event
+/// that is not personal. The native source does not, so the kept row must
+/// hold that form already, in each of `results.VERSION_FIELDS`.
+fn evidence_current(event: &Canon, kept: &[Canon]) -> bool {
+    let field = crate::steps::rust14::get;
+    let flag = |name: &str| match field(event, name) {
+        None | Some(Canon::Null) => Some(false),
+        Some(Canon::Bool(on)) => Some(*on),
+        Some(_) => None,
+    };
+    let (Some(marked), Some(personal)) = (flag("evidence"), flag("personal")) else {
+        return false;
+    };
+    if !marked || personal {
+        return true;
+    }
+    let tags = match field(event, "tags") {
+        None | Some(Canon::Null) => true,
+        Some(Canon::List(tags)) => tags.iter().all(|tag| matches!(tag, Canon::Str(_))),
+        Some(_) => false,
+    };
+    let (Some(source @ Canon::Str(from)), Some(title @ Canon::Str(_)), Some(Canon::Str(_))) = (
+        field(event, "source"),
+        field(event, "title"),
+        field(event, "at"),
+    ) else {
+        return false;
+    };
+    let kind = Canon::Str(
+        if from == "pagerduty" {
+            "pagerduty"
+        } else {
+            "feed"
+        }
+        .into(),
+    );
+    tags && kept.iter().any(|row| {
+        field(row, "id") == field(event, "id")
+            && field(row, "kind") == Some(&kind)
+            && field(row, "title") == Some(title)
+            && field(row, "feed_source") == Some(source)
+            && ["draft", "state", "merged_at"]
+                .iter()
+                .all(|name| matches!(field(row, name), None | Some(Canon::Null)))
+    })
+}
+
+/// Python's evidence source adds each evidence row of today to today's
+/// results; the native source does not, so they must hold it already.
+fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
+    let field = crate::steps::rust14::get;
+    let now = crate::steps::rust18::py_now(ctx)?;
+    let today = now.date_naive();
+    let held = store
+        .read_jsonl(&ctx.root.join(format!("day/{today}.jsonl")), false)
+        .ok()?;
+    for row in rows {
+        let Some(Canon::Str(at)) = field(row, "at") else {
+            return None;
+        };
+        let at = careerbrew_vault::clock::aware_at(at)?;
+        let at = at.with_timezone(now.offset());
+        // An hour each way covers a clock change between the two times.
+        let near = [-1, 1]
+            .iter()
+            .any(|hours| (at + chrono::Duration::hours(*hours)).date_naive() == today);
+        // The fields by which Python replaces a stored row.
+        let same = |held: &Canon| {
+            field(held, "id") == field(row, "id")
+                && [("kind", "other"), ("title", "")]
+                    .into_iter()
+                    .all(|(name, default)| {
+                        let or = |from| field(from, name).cloned();
+                        let default = || Canon::Str(default.into());
+                        or(held).unwrap_or_else(default) == or(row).unwrap_or_else(default)
+                    })
+                && ["draft", "state", "merged_at", "feed_source"]
+                    .into_iter()
+                    .all(|name| field(held, name) == field(row, name))
+        };
+        if near && !held.iter().any(same) {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// Checks `refresh::WORK_RECORDS`. A broken one hands the turn over before
+/// its first write.
+fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+    let root = ctx.root.as_path();
+    let field = crate::steps::rust14::get;
+    let there = |rel: &str| root.join(rel).exists();
+    let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
+    let map = |value: &Canon| matches!(value, Canon::Map(_));
+    let mut kept = Vec::new();
+    let mut events = Vec::new();
+    let mut notices = Vec::new();
+    if there("work/evidence.jsonl") {
+        let rows = store
+            .read_jsonl(&root.join("work/evidence.jsonl"), false)
+            .ok()?;
+        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_vault::clock::aware_at(at).is_some());
+        rows.iter()
+            .all(|row| {
+                text(field(row, "id"))
+                    && text(field(row, "title"))
+                    && zoned(field(row, "at"))
+                    && match field(row, "tags") {
+                        None => true,
+                        Some(Canon::List(tags)) => tags.iter().all(|tag| text(Some(tag))),
+                        Some(_) => false,
+                    }
+            })
+            .then_some(())?;
+        let mut ids = std::collections::BTreeSet::new();
+        rows.iter()
+            .all(|row| matches!(field(row, "id"), Some(Canon::Str(id)) if ids.insert(id.clone())))
+            .then_some(())?;
+        evidence_held(ctx, store, &rows)?;
+        kept = rows;
+    }
+    if there("work/feed/events.jsonl") {
+        let rows = store
+            .read_jsonl(&root.join("work/feed/events.jsonl"), false)
+            .ok()?;
+        rows.iter()
+            .all(|row| text(field(row, "id")) && reviewed(row) && evidence_current(row, &kept))
+            .then_some(())?;
+        events = rows;
+    }
+    if there("work/feed-rules.yaml") {
+        let saved = store
+            .read_yaml(&root.join("work/feed-rules.yaml"), Canon::Null, false)
+            .ok()?;
+        let listed = saved == Canon::Null
+            || (map(&saved) && matches!(field(&saved, "rules"), None | Some(Canon::List(_))));
+        listed.then_some(())?;
+        careerbrew_feed::feed::rules(root).ok()?;
+        if let Some(Canon::List(rules)) = field(&saved, "rules") {
+            rules.iter().all(rule_values).then_some(())?;
+        }
+    }
+    if there("work/connectors.yaml") {
+        // A configured connector is collected by Python only.
+        let saved = store
+            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
+            .ok()?;
+        let none = saved == Canon::Null
+            || (map(&saved)
+                && match field(&saved, "connectors") {
+                    None => true,
+                    Some(Canon::List(rows)) => rows.is_empty(),
+                    Some(_) => false,
+                });
+        none.then_some(())?;
+    }
+    if there("day/notifications.json") {
+        let saved = store
+            .read_json(&root.join("day/notifications.json"), Canon::Null, false)
+            .ok()?;
+        let Some(Canon::List(items)) = field(&saved, "items") else {
+            return None;
+        };
+        items
+            .iter()
+            .all(|item| text(field(item, "id")) && text(field(item, "key")))
+            .then_some(())?;
+        notices.clone_from(items);
+    }
+    no_feed_proposal(&events, &notices)?;
+    if there("day/inbox.json") {
+        // The native rebuild would drop an open proposal from the feed.
+        let saved = store
+            .read_json(&root.join("day/inbox.json"), Canon::Null, false)
+            .ok()?;
+        if let Some(Canon::List(items)) = field(&saved, "items") {
+            items
+                .iter()
+                .all(|item| {
+                    let is = |name: &str, want: &str| {
+                        matches!(field(item, name), Some(Canon::Str(v)) if v == want)
+                    };
+                    !is("status", "open") || !(is("kind", "feed-task") || is("kind", "feed-rule"))
+                })
+                .then_some(())?;
+        }
+    }
+    Some(())
+}
+
+/// Python's inbox proposes a `feed-task` for a reviewed event that needs the
+/// owner, and a `feed-rule` after `signals.RULE_AFTER` marks from one place
+/// (`signals.feed_rule_proposals`, without its look at the rules the owner
+/// has). The native turn proposes neither, so None for both.
+fn no_feed_proposal(events: &[Canon], notices: &[Canon]) -> Option<()> {
+    const RULE_AFTER: usize = 3;
+    let field = crate::steps::rust14::get;
+    let text = |row: &Canon, name: &str| match field(row, name) {
+        None | Some(Canon::Null) => Some(String::new()),
+        Some(Canon::Str(value)) => Some(value.clone()),
+        Some(_) => None,
+    };
+    let is = |row: &Canon, name: &str, want: &str| matches!(field(row, name), Some(Canon::Str(value)) if value == want);
+    let group = |row: &Canon| {
+        let channel = text(row, "channel")?;
+        let place = if channel.is_empty() {
+            ("from", text(row, "from")?)
+        } else {
+            ("channel", channel)
+        };
+        Some((text(row, "source")?, place.0, place.1))
+    };
+    let mut marks = std::collections::BTreeMap::new();
+    let mut count = |kind: &'static str, row: &Canon| {
+        let (source, name, value) = group(row)?;
+        let seen = marks
+            .entry((kind, source, name, value.clone()))
+            .or_insert(0);
+        *seen += usize::from(!value.is_empty());
+        (*seen < RULE_AFTER).then_some(())
+    };
+    for row in events {
+        // A finished or dropped ask is no longer open (`feed.open_asks`).
+        if field(row, "agent_analysis")
+            .is_some_and(|review| field(review, "needs_user") == Some(&Canon::Bool(true)))
+            && !is(row, "ask_mark", "done")
+            && !is(row, "ask_mark", "not-ask")
+        {
+            return None;
+        }
+        if is(row, "ask_mark", "not-ask") {
+            count("not-ask", row)?;
+        }
+        if field(row, "marked") == Some(&Canon::Bool(true)) {
+            count("personal", row)?;
+        }
+    }
+    // A dismissed notice of an ask counts as a not-ask mark of its event.
+    for notice in notices {
+        if !is(notice, "status", "dismissed") || !text(notice, "key")?.starts_with("feed:") {
+            continue;
+        }
+        let refs = match field(notice, "refs") {
+            Some(Canon::List(refs)) if !refs.is_empty() => refs.clone(),
+            None | Some(Canon::Null | Canon::List(_)) => {
+                field(notice, "ref").cloned().into_iter().collect()
+            }
+            Some(_) => return None,
+        };
+        let event = refs
+            .iter()
+            .filter_map(|id| events.iter().rev().find(|row| field(row, "id") == Some(id)))
+            .find(|row| !is(row, "ask_mark", "not-ask"));
+        if let Some(event) = event {
+            count("not-ask", event)?;
+        }
+    }
+    Some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -326,9 +664,14 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples)?;
+    unedited(&store, root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
-    let extra = |rel: &str| watch_extra(root, examples, rel);
+    // A work turn also serves the kept records `read_as_python` checked.
+    let extra = |rel: &str| {
+        watch_extra(root, examples, rel)
+            || refresh::WORK_RECORDS.contains(&rel)
+            || rel == "work/feed/originals.jsonl"
+    };
     let terms = ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
@@ -429,6 +772,11 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The daily scan keeps its own record and career-ops its own data.
+        || rel == "jobs/daily-scan.json"
+        || rel.starts_with("career-ops/")
+        // The weekly numbers keep their machine id and review rows.
+        || matches!(rel, "metrics-share.json" | "review.jsonl" | ".review.jsonl.lock")
 }
 
 /// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.
@@ -451,7 +799,7 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples)?;
+    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)

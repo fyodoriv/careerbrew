@@ -206,6 +206,11 @@ synthetic value for test variables. The bare routes use the parity harness.
 The census runs in the America/New_York time zone on every machine. Most
 users are not in UTC, so a command that runs in Rust only in UTC counts as
 Python (#1278).
+`day start` and `day run --json` serve the used home (#1995).
+They read the records of other features, count the running session crons
+and name an active job search, as Python does. A search start in another
+date form than `YYYY-MM-DD` still sends `day run --json` to Python.
+
 **The used home (#1995).** A fresh home hides hand-overs: a step that
 refuses a home because of one more file looks native there. The fourth home,
 `used`, holds made-up data of every kind the app writes in daily use
@@ -219,6 +224,20 @@ The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to
 #1995.
+
+**The seeded home (#2144).** The fifth home, `seeded`, is the one the browser
+tests use. The census runs `tests/e2e/web_seed.py` to build it
+(`crates/cbcli/tests/python_need/seeded.rs`), then runs each command with most
+of the settings of the browser server and its clock pinned to the minute
+(`CAREERBREW_NOW=2026-10-19T09:00`). It does not set
+`CAREERBREW_CAREER_OPS_DIR` with its `package.json`, or put the fake `npm` on
+`PATH`, and the pair key and backup folders lie elsewhere.
+The pin itself sent `work feed add` to Python: Rust now reads a pin without
+seconds as `:00`.
+The first count on 25 December 2026 was 23 commands. That is above the limit
+of 15 in #2144, so they are split by area: `day` (#2165), `notify`, live status
+and focus (#2166), and `start` with the watcher (#2167).
+
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
 `learn list` hands over a card deck that Python cannot count. `work feed
@@ -249,11 +268,15 @@ Session and day-work files are not in `python_reads`: `session_record` checks
 them.
 Before you add a file there, trace the reads again.
 
-`day next` and `day plan` accept the records of other features too
+`day next`, `plan`, `log` and `end` accept the records of other features too
 (`used_home_record` in `crates/cbcli/src/steps/rust28c.rs`).
 They serve only the file shapes that the app writes (`day_inputs_ok`).
 Python stops, or answers in another way, on other shapes, so those homes stay
 with it.
+A damaged saved log or evidence log is still refused with a repair message
+(ledger rows for `day.log`).
+One difference stays: Python creates the empty folders `plugins/` and
+`work/agents/` on `day end`, and Rust does not.
 
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
@@ -4173,13 +4196,14 @@ cases.
 
 Any turn:
 
-- stored evidence, work feed events or rules, connectors, projects,
-  notification records or signal resets;
+- a project file (`work/projects.yaml`), or a configured connector;
 - a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
 - a plugin that does more than add redaction terms;
-- a setting or example file the cycle does not serve, such as
-  `jobs_scan_daily: true`;
+- a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
+- in a home with no tasks, goals or results: stored evidence, feed events or
+  rules, connectors, notification records or signal resets, whether or not
+  today's log exists;
 - a goal with an unquoted date, passed or not, because `day next` does not
   serve it (#1995).
 
@@ -4199,13 +4223,62 @@ impact question of the row it names, and a goal list with only passed, quoted
 dates gets a new goal proposal (#1835).
 Accepted, dismissed and answered inbox items stay as they are beside all of
 these, so a turn after one accepted proposal is still native (#1835).
-`jobs_scan_daily: true` still runs in Python, because the scan reads job
-boards. The ledger keeps one open row, for the daily job scan.
+#### Daily job scan, kept records and weekly numbers (#1835)
 
-One difference from Python remains. When the inbox or the day log write fails,
+With `jobs_scan_daily: true` the native turn runs the career-ops scan once a
+day, records its counts in `jobs/daily-scan.json` and says how many postings
+are new, as `career_ops.daily_scan` does. A damaged record hands over.
+
+A work turn also serves the records a home in daily use keeps:
+`work/evidence.jsonl`, `work/feed/events.jsonl` and its originals,
+`work/feed-rules.yaml`, an empty `work/connectors.yaml`,
+and `day/notifications.json`. It checks each one
+before its first write and hands over for another shape:
+
+- an evidence row with no text `id` or `title`, or no `at` with a zone;
+- an evidence row of today that today's results do not hold yet (Python's
+  evidence source adds it, so this is one hand-over for a new row);
+- two evidence rows with one `id` (Python keeps the last);
+- a feed event with no text `id`, or an `agent_analysis` that is not a review;
+- a feed event marked as evidence that `work/evidence.jsonl` does not hold in
+  the form Python writes: a new one, a changed title or source, or an older row
+  without `feed_source` (Python's evidence source writes it);
+- an event the inbox could propose from, which the native turn does not: a
+  review with `needs_user: true` on an ask not marked done or not-ask, or
+  three not-ask marks (dismissed `feed:` notices count) or three personal
+  marks from one channel or sender. The turn also hands over in two cases
+  where Python proposes nothing: you already have the rule, or the ask is
+  personal or answered;
+- an open `feed-task` or `feed-rule` in the saved inbox;
+- a feed rule Python does not take;
+- a notification list of another shape;
+- for the done-elsewhere check, an evidence row with no `kind`, or a `pr` or
+  `jira` row whose `id` has another form;
+- a note in the evidence whose `impact` is not text.
+
+The inbox merge of a turn hides or marks a plan proposal that is done
+elsewhere, as `day inbox` does, and asks no impact question that a note
+answers.
+
+A home with `day/signal-resets.json` hands over: the native inbox merge of a
+turn does not read the resets yet.
+
+With `metrics_share: true` a turn that rebuilds the day log writes the week's
+numbers file once, with the same builder as `metrics weekly`.
+
+Rare differences from Python remain. A scan receipt with `NaN` reads as no
+receipt, an `added` past 64 bits gives no notice, output that is not UTF-8 and
+an unwritable numbers folder record another error name, and old scan rows with
+an odd `day` are kept. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
 no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).
+
+An edited `settings.yaml` is normal use. A missing setting reads as its
+default, as `config get` does, so `{}` or one `timezone` line is served. The
+turn also serves the settings no turn reads (web server, tutor and indie day).
+It hands over for another key, for `work_start` or `work_end` that is not
+`HH:MM`, and for a switch or number of another type.
 
 `day watch once` still runs only the quiet cycle.
 
@@ -12528,8 +12601,14 @@ machine.
   lost. Use `refuse` for rare inputs and states that can stop safely.
 - For each refusal, `input` holds one sentence that states the problem and
   tells the person what to do. `cargo xtask handover-ledger --refusals`
-  lists those sentences. They are migration notes. The current CLI and web
-  continue to follow their existing handover paths.
+  lists those sentences. A direct refusal prints them on standard error
+  as `refused:` lines before `native: unsupported <command>` (#2148),
+  under "possible causes; it may be none of these". A read request that no
+  Python can answer adds them to its error; a write adds none. The
+  hand-over paths and exit code 64 are unchanged.
+  `crates/web/src/refusal.rs` picks the sentences. A hand-over reason that
+  a `*` row names prints those rows alone. Otherwise every row of the
+  command prints, because a refusal does not yet say which one it met.
 - For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
   pass. Change its decision to `done` and replace its work package number
@@ -12539,7 +12618,9 @@ machine.
 - Run `git fetch origin main` then `cargo xtask handover-ledger` to count
   the remaining rows. It reports rows added since `origin/main`, including
   new ports. The check rejects an empty ledger, a missing baseline row
-  or a `done` row that becomes `port` again.
+  or a `done` row that becomes `port` again. It also rejects a `refuse`
+  row that names no CLI command. A `careerbrew-web` test rejects a row
+  that names no API route.
 
 The ledger starts with 225 rows. Of those, 162 are open ports, 62 are
 refusals and 1 is done.
@@ -13639,6 +13720,7 @@ The native start now runs the watcher's work turn as its refresh, saves the log 
 The page keeps each text as it is stored. Only the JSON summary, which an agent reads, is redacted and cut to 300 characters, as Python's `report` does.
 A start with a refresh still uses Python when a task title is very long or holds a profile term.
 A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
+This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.
@@ -13672,3 +13754,10 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
 - A proxy the native client cannot use: the command is handed to Python before the token is read.
 - A company name with vowel signs in a non-Latin script may get a different slug.
+
+## Plugin command rows the native collect refuses (#2162)
+
+A plugin command row whose `title` is not text, or whose `tags` are not a list, rejects the whole command source.
+The native collect stores no row of that source, keeps the other sources and counts one source error.
+`careerbrew work collect` prints the reason.
+Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.

@@ -452,8 +452,10 @@ impl<'a> Store<'a> {
                     if fields.iter().any(|field| {
                         // Python dict.get: a missing field and an explicit
                         // JSON null both produce None.
-                        map_get(&slot.1, field).unwrap_or(&Canon::Null)
-                            != map_get(row, field).unwrap_or(&Canon::Null)
+                        !python_eq(
+                            map_get(&slot.1, field).unwrap_or(&Canon::Null),
+                            map_get(row, field).unwrap_or(&Canon::Null),
+                        )
                     }) {
                         slot.1 = row.clone();
                         if !replaced.contains(id) {
@@ -497,6 +499,38 @@ fn map_get<'a>(row: &'a Canon, key: &str) -> Option<&'a Canon> {
             .find(|(name, _)| matches!(name, Canon::Str(text) if text == key))
             .map(|(_, value)| value),
         _ => None,
+    }
+}
+
+/// Python's `==` on stored values: `1 == 1.0 == True`, and a dict ignores the
+/// order of its keys.
+fn python_eq(a: &Canon, b: &Canon) -> bool {
+    let whole = |value: &Canon| match value {
+        Canon::Bool(v) => Some(u8::from(*v).to_string()),
+        Canon::Int(v) => Some(v.to_string()),
+        _ => None,
+    };
+    match (a, b) {
+        (Canon::Float(float), other) | (other, Canon::Float(float)) if whole(other).is_some() => {
+            let text = if *float == 0.0 {
+                "0".to_owned()
+            } else {
+                format!("{float:.0}")
+            };
+            float.fract() == 0.0 && whole(other) == Some(text)
+        }
+        (Canon::List(a), Canon::List(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| python_eq(a, b))
+        }
+        (Canon::Map(a), Canon::Map(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(key, value)| b.iter().any(|(k, v)| k == key && python_eq(value, v)))
+        }
+        _ => match (whole(a), whole(b)) {
+            (Some(a), Some(b)) => a == b,
+            _ => a == b,
+        },
     }
 }
 
@@ -787,5 +821,25 @@ mod tests {
             assert_eq!(store.read_text(&other, None, true).unwrap().unwrap(), "");
             std::fs::remove_dir_all(root).unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod python_eq_tests {
+    use super::*;
+
+    #[test]
+    fn values_compare_as_in_python() {
+        let map = |a: &str, b: &str| {
+            let key = |k: &str| (Canon::Str(k.into()), Canon::Null);
+            Canon::Map(vec![key(a), key(b)])
+        };
+        let one = Canon::Int(1.into());
+        assert!(python_eq(&one, &Canon::Float(1.0)));
+        assert!(python_eq(&Canon::Bool(true), &one));
+        assert!(python_eq(&Canon::Float(-0.0), &Canon::Int(0.into())));
+        assert!(python_eq(&map("a", "b"), &map("b", "a")));
+        assert!(!python_eq(&one, &Canon::Float(1.5)));
+        assert!(!python_eq(&one, &Canon::Str("1".into())));
     }
 }
