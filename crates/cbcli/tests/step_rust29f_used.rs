@@ -147,6 +147,45 @@ fn a_start_with_a_kept_work_record_goes_to_python() {
     }
 }
 
+/// With no tasks the first start of a day refuses these files in the inbox
+/// rebuild. Today's log is there on a later start, so it has no rebuild.
+#[test]
+fn a_later_start_with_a_kept_work_record_goes_to_python() {
+    strict(NOW);
+    const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
+    // Without a record the same home is served.
+    let plain = used("rust29f-later-plain", &[&["init"]], &[PLAIN, LOG]);
+    restore(&plain);
+    let served = observe(&plain, ARGS, &Side::Native);
+    assert_eq!(served.code, Some(0), "a later plain start");
+    for (id, files) in [
+        (
+            "rust29f-later-connector",
+            &[
+                PLAIN,
+                LOG,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-later-events",
+            &[PLAIN, LOG, ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n")][..],
+        ),
+        (
+            "rust29f-later-project",
+            &[PLAIN, LOG, ("work/projects.yaml", "projects: []\n")][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        for args in [ARGS, &["day", "watch", "once"][..]] {
+            assert_refused_unwritten(&h, args, id);
+        }
+    }
+}
+
 /// Without the refresh the page lists the same items, with no Python.
 #[test]
 fn a_start_in_a_used_home_with_no_refresh_is_like_python() {
