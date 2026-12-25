@@ -597,7 +597,8 @@ fn data_edit_redacts_the_saved_line_like_python() {
             ("work/Cinderholt.md", "synthetic\n"),
         ],
     });
-    with_env(&mut home, "EDITOR", "true");
+    // Replay has a bare `PATH`, so name the shell by its path.
+    with_env(&mut home, "EDITOR", "/bin/sh -c :");
     let args = ["data", "edit", "work/Cinderholt.md"];
     assert_same_tty(&home, &args, "data.edit");
 }
