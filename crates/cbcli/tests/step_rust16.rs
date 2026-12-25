@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Parity cases for the `rust-16` native handlers: "day.wrap",
 //! "day.question.list", "day.question.close", "day.loop",
 //! "day.history", "work.promise.done", "work.promise.dropped",
@@ -2023,6 +2025,7 @@ fn day_history_serves_the_used_home() {
     strict("2026-12-03T10:00:00+00:00");
     let home = prepare_setup(&USED);
     used::fill(&home);
+    keep(&home);
     for args in [&["day", "history"][..], &["day", "history", "--json"]] {
         assert_same(&home, args, true, "day.history used");
     }

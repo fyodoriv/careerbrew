@@ -253,7 +253,7 @@ fn stale_sources_in(
             }
             let age = match mget(source, "checked_at") {
                 Some(Canon::Str(stamp)) if !stamp.is_empty() => {
-                    let checked = DateTime::parse_from_rfc3339(stamp).ok()?;
+                    let checked = careerbrew_vault::clock::aware_at(stamp)?;
                     let micros = (*now - checked).num_microseconds()?;
                     Some(micros as f64 / 1e6 / 86_400.0)
                 }
@@ -350,7 +350,7 @@ fn optional_texts(value: Option<&Value>) -> bool {
 
 /// A stamp with an offset, as careerbrew writes it.
 fn stamp(text: &str) -> bool {
-    DateTime::parse_from_rfc3339(&text.replace('Z', "+00:00")).is_ok()
+    careerbrew_vault::clock::aware_at(&text.replace('Z', "+00:00")).is_some()
 }
 
 /// The ladder has the types both sides read and print alike.

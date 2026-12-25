@@ -2,7 +2,7 @@
 
 use crate::{emit, field, session_error, text, Result};
 use careerbrew_sessions::{agents, sessions};
-use chrono::{DateTime, Duration};
+use chrono::Duration;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
@@ -30,7 +30,7 @@ fn validate_state(root: &Path) -> Result<Value> {
         .flatten()
     {
         let ended = text(field(session, "ended"));
-        if !ended.is_empty() && DateTime::parse_from_rfc3339(&ended).is_err() {
+        if !ended.is_empty() && careerbrew_vault::clock::parse(&ended).is_err() {
             return Err(session_error(
                 "saved session records are invalid; repair the session store before continuing",
             ));
@@ -48,7 +48,7 @@ fn validate_state(root: &Path) -> Result<Value> {
                     .and_then(Value::as_str)
                     .is_none_or(|value| value.is_empty())
             })
-            || DateTime::parse_from_rfc3339(&text(field(claim, "until"))).is_err()
+            || careerbrew_vault::clock::parse(&text(field(claim, "until"))).is_err()
         {
             return Err(session_error(
                 "saved claims are invalid; repair the session store before continuing",

@@ -516,7 +516,7 @@ pub fn notify_act(root: &Path, id: &str, action: &str) -> Value {
             if text(field(&row, "status")) == "snoozed" {
                 out.push_str(&format!(
                     " until {}",
-                    &text(field(&row, "snooze_until"))[11..16]
+                    careerbrew_sessions::sessions::clock_of(&text(field(&row, "snooze_until")))
                 ));
             }
             if text(field(&row, "kind")) == "suggestion" && ["accept", "dismiss"].contains(&action)

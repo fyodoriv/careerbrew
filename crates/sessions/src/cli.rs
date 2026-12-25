@@ -120,7 +120,7 @@ pub fn work_claim(root: &Path, action: &str, resource: &str, session: &str) -> (
         "take" => sessions::take(root, resource, session, None).map(|claim| {
             let resource = text(field(&claim, "resource"));
             let session = text(field(&claim, "session"));
-            format!("{} {resource} for session {session} until {}; release it when done: careerbrew work claim release {resource} --session {session}\n", if claim["renewed"] == true { "renewed" } else { "claimed" }, &text(field(&claim, "until"))[11..16])
+            format!("{} {resource} for session {session} until {}; release it when done: careerbrew work claim release {resource} --session {session}\n", if claim["renewed"] == true { "renewed" } else { "claimed" }, sessions::clock_of(&text(field(&claim, "until"))))
         }),
         "release" => sessions::release(root, resource, session).and_then(|released| {
             if released {
@@ -172,7 +172,7 @@ pub fn work_claim_list(root: &Path, as_json: bool) -> (i32, String) {
             "  {}  session {}  until {}\n",
             sessions::shown(&text(field(row, "resource"))),
             text(field(row, "session")),
-            &text(field(row, "until"))[11..16]
+            sessions::clock_of(&text(field(row, "until")))
         ));
     }
     out.push_str(&format!("claims: {} held\n", rows.len()));

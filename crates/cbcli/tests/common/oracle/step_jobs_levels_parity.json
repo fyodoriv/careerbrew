@@ -1,0 +1,149 @@
+{
+  "cases": {
+    "a_missing_token_is_logged#0": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co"
+      ],
+      "label": "no token",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "levels.fyi pay bands need your own free levels.fyi sign-in token: careerbrew secret set levels-fyi\n"
+      },
+      "served": true,
+      "start": "425f76ed44abdefcdaaf10767b42eedebe52048919b13257d246900e1e2256b4"
+    },
+    "a_saved_file_that_holds_nothing_counts_as_empty#0": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 293 6896d2b9031372c4"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "1d7e85d69285ab62256a269179aa8ff665d4cd770ab38aceb547457663a3a45b"
+    },
+    "a_saved_file_that_holds_nothing_counts_as_empty#1": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "null",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 293 6896d2b9031372c4"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "bd624f7223a4031280b26c7388f74bb5e1afcb5ec0866f7aab0c4cf3a445e4e0"
+    },
+    "an_empty_result_is_an_error#0": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "null result",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "levels.fyi sent a reply that is not JSON\n"
+      },
+      "served": true,
+      "start": "1d3d1926232e2822c0ed4717b348f11028caad98979b9af7b89ccf2f4c2f4e59"
+    },
+    "an_empty_result_is_an_error#1": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "isError 1",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "levels.fyi tool error: \n"
+      },
+      "served": true,
+      "start": "1d3d1926232e2822c0ed4717b348f11028caad98979b9af7b89ccf2f4c2f4e59"
+    },
+    "an_old_row_with_no_place_is_shown_after_the_lookup#0": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "old row",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 407 6403070818a0aa7c"
+        ],
+        "stdout": "2 companies with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\nold-co (None, None)\n  1: 2,000,000,000,000,000 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "752830d36148de5ba9e19ac554a75a12ba575949026a5af5c28e9829bfa3f46c"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

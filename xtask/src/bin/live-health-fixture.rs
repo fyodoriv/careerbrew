@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: these stamps are not saved career data (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Real-clock browser fixture. One invocation owns the scratch root and
 //! runs the application CLI in an isolated environment for every command.
 use careerbrew_vault::{store::Store, synthetic::key_for_data};

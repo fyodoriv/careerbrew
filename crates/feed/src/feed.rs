@@ -5,7 +5,7 @@ use crate::{
     write_json_if_changed, write_jsonl, ComponentProvider, FeedError, Result,
 };
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, NaiveDateTime, TimeDelta, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -127,27 +127,15 @@ pub fn project_label(value: Option<&Value>) -> String {
 
 pub fn utc(value: &Value) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
-    let parsed = DateTime::parse_from_rfc3339(&raw)
-        .or_else(|_| DateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M:%S%.f%z"))
+    // A naive time is local.
+    let parsed = careerbrew_vault::clock::parse(&raw)
         .ok()
-        .map(|value| value.with_timezone(&Utc))
-        .or_else(|| {
-            NaiveDateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()
-                .and_then(|value| {
-                    careerbrew_memory::memory_sync::local_naive(crate::local_zone(), value)
-                })
-                .map(|value| value.with_timezone(&Utc))
+        .and_then(|(naive, offset)| match offset {
+            Some(offset) => naive.and_local_timezone(offset).single(),
+            None => careerbrew_memory::memory_sync::local_naive(crate::local_zone(), naive)
+                .map(|value| value.fixed_offset()),
         })
-        .or_else(|| {
-            NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
-                .ok()
-                .and_then(|value| value.and_hms_opt(0, 0, 0))
-                .and_then(|value| {
-                    careerbrew_memory::memory_sync::local_naive(crate::local_zone(), value)
-                })
-                .map(|value| value.with_timezone(&Utc))
-        });
+        .map(|value| value.with_timezone(&Utc));
     parsed
         .map(|value| value.format("%Y-%m-%dT%H:%M:%SZ").to_string())
         .ok_or_else(|| {
@@ -1629,7 +1617,7 @@ pub fn closed_today(
     let entries = careerbrew_projects::project_priority::entries(root)?;
     let zone = crate::local_zone();
     let today = at.with_timezone(&zone).date_naive();
-    let date = |row: &Value, name| DateTime::parse_from_rfc3339(row.get(name)?.as_str()?).ok();
+    let date = |row: &Value, name| careerbrew_vault::clock::aware_at(row.get(name)?.as_str()?);
     let mut replies = BTreeMap::<String, Vec<_>>::new();
     for row in rows.iter().filter(|row| {
         row.get("actor").and_then(Value::as_str) == Some("me") && !truthy(field(row, "personal"))
@@ -1721,7 +1709,7 @@ pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
 
 pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &Value) -> i64 {
     let Some(lo) =
-        DateTime::parse_from_rfc3339(&text(field(row, "at")).replace("Z", "+00:00")).ok()
+        careerbrew_vault::clock::aware_at(&text(field(row, "at")).replace("Z", "+00:00"))
     else {
         return 0;
     };

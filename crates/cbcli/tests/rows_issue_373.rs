@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! `tests/unit/test_issue_373.py`: the PM update's learned cuts, through the
 //! native report, the web draft save and the `signals` command.
 //! Synthetic data only.
@@ -44,6 +46,7 @@ fn world() -> World {
     env::set_var("CAREERBREW_HOME", &root);
     env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
+    env::set_var("CAREERBREW_LLM", "off");
     env::set_var("CAREERBREW_ENCRYPT", "off");
     env::set_var("CAREERBREW_NOW", NOW);
     env::set_var("DO_NOT_TRACK", "1");

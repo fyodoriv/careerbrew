@@ -5,6 +5,7 @@
 
 pub mod checks;
 pub mod cli;
+pub mod file_order;
 pub mod focus;
 pub mod growth;
 pub mod priorities;

@@ -495,7 +495,7 @@ fn day(_root: &Path, at: DateTime<FixedOffset>) -> NaiveDate {
 fn review_day(root: &Path, value: &Value) -> Option<NaiveDate> {
     field(value, "at")
         .and_then(Value::as_str)
-        .and_then(|stamp| DateTime::parse_from_rfc3339(stamp).ok())
+        .and_then(careerbrew_vault::clock::aware_at)
         .map(|at| day(root, at))
 }
 

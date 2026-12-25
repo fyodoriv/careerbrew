@@ -1279,7 +1279,7 @@ fn local_day(stamp: &str, zone: chrono_tz::Tz) -> Option<String> {
     if stamp.len() < 20 || !stamp.is_ascii() || stamp.as_bytes()[10] != b'T' {
         return None;
     }
-    let at = chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
+    let at = careerbrew_vault::clock::aware_at(stamp)?;
     Some(at.with_timezone(&zone).format("%Y-%m-%d").to_string())
 }
 

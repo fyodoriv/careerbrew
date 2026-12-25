@@ -1291,6 +1291,122 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     }
 }
 
+/// The shapes the app writes in the files `day next`, `plan`, `log` and `end`
+/// read (#1995). Python stops, or answers in another way, on other shapes, so
+/// those homes stay with it. Call it before the first write.
+pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    // None: no such file. Some(None): Python cannot read it.
+    let text = |rel: &str| {
+        let path = root.join(rel);
+        std::fs::symlink_metadata(&path)
+            .is_ok()
+            .then(|| store.read_text(&path, None, false).ok().flatten())
+    };
+    let json = |rel: &str| {
+        text(rel).map(|text| text.and_then(|text| serde_json::from_str::<Value>(&text).ok()))
+    };
+    let yaml = |rel: &str| {
+        text(rel).map(|_| {
+            careerbrew_projects::read_yaml(root, rel, Value::Null)
+                .ok()
+                .filter(Value::is_object)
+        })
+    };
+    let ok = |read: Option<Option<Value>>, check: &dyn Fn(&Value) -> bool| {
+        read.is_none_or(|data| data.is_some_and(|data| check(&data)))
+    };
+    let list_of = |value: Option<&Value>, check: &dyn Fn(&Value) -> bool| {
+        value.is_none_or(|value| value.as_array().is_some_and(|rows| rows.iter().all(check)))
+    };
+    let text_or_absent = |value: Option<&Value>| value.is_none_or(Value::is_string);
+
+    let evidence = |row: &Value| {
+        row.is_object()
+            && text_or_absent(row.get("title"))
+            && row.get("at").is_none_or(|at| {
+                at.as_str()
+                    .is_some_and(|at| careerbrew_vault::clock::aware_at(at).is_some())
+            })
+            && list_of(row.get("tags"), &Value::is_string)
+    };
+    if let Some(body) = text("work/evidence.jsonl") {
+        let body = body?;
+        for line in body.lines().filter(|line| !line.trim().is_empty()) {
+            evidence(&serde_json::from_str(line).ok()?).then_some(())?;
+        }
+    }
+    let task = |task: &Value| {
+        task.is_object()
+            && list_of(task.get("links"), &|link| {
+                link.is_string() || link.get("url").is_some_and(Value::is_string)
+            })
+    };
+    ok(yaml("work/tasks.yaml"), &|data| {
+        list_of(data.get("tasks"), &task)
+    })
+    .then_some(())?;
+    ok(yaml("goals.yaml"), &|data| {
+        list_of(data.get("long_term"), &Value::is_object)
+    })
+    .then_some(())?;
+    ok(yaml("work/projects.yaml"), &|data| {
+        data.get("projects").is_none_or(|projects| {
+            projects.as_object().is_some_and(|projects| {
+                projects
+                    .values()
+                    .all(|project| project.get("sources").is_some_and(Value::is_array))
+            })
+        })
+    })
+    .then_some(())?;
+    // A file with no `sessions` list is not one the app wrote.
+    ok(json("work/sessions.json"), &|data| {
+        data.get("sessions").is_some_and(Value::is_array)
+    })
+    .then_some(())?;
+    ok(json("day/inbox.json"), &|data| {
+        list_of(data.get("items"), &|item| {
+            item.is_object() && item.get("data").is_none_or(Value::is_object)
+        })
+    })
+    .then_some(())?;
+    ok(json(&format!("day/handoff-{day}.json")), &|data| {
+        data.is_object()
+            && data.get("items").is_some()
+            && list_of(data.get("items"), &|item| {
+                item.get("id").is_some_and(Value::is_string)
+            })
+    })
+    .then_some(())?;
+    ok(json(&format!("day/plan-{day}.json")), &|data| {
+        list_of(data.get("schedule"), &|row| {
+            let titled = row.get("title").is_some_and(Value::is_string);
+            let extra = row
+                .get("task")
+                .and_then(Value::as_str)
+                .is_some_and(|id| id.starts_with("goal:") || id.starts_with("gate:"));
+            (titled || (!extra && row.get("title").is_none()))
+                && row.get("carry_over").is_none_or(Value::is_boolean)
+        })
+    })
+    .then_some(())?;
+    ok(json(&format!("day/pm-shown-{day}.json")), &|_| true).then_some(())?;
+    if root.join(careerbrew_projects::checks::FILE).exists() {
+        careerbrew_projects::checks::list(root, day.parse().ok()?).ok()?;
+    }
+    let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+    settings
+        .get("target_level")
+        .is_none_or(|level| {
+            level
+                .as_str()
+                .is_some_and(|level| !level.is_empty() && !level.contains('\n'))
+        })
+        .then_some(())
+}
+
 /// Checks that the data folder holds no career data other than
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
@@ -1550,7 +1666,12 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    task_plan_with(ctx, date, &|_| false)
+    let today = wall_day(wall_now(ctx)?);
+    day_inputs_ok(
+        &ctx.root,
+        date.filter(|date| !date.is_empty()).unwrap_or(&today),
+    )?;
+    task_plan_with(ctx, date, &|rel| used_home_record(&ctx.root, rel))
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1649,6 +1770,23 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+}
+
+/// The planner's day of a `wall_now` instant.
+pub(super) fn wall_day(wall: i64) -> String {
+    DayPlan::new(wall).day.to_string()
+}
+
+/// What a home in daily use holds beside the planner's own inputs (#1995):
+/// the records of other features and the work day's files. Each command on
+/// the work-day plan accepts them, and `other_record` checks the ones Python
+/// reads on the way.
+pub(super) fn used_home_record(root: &Path, rel: &str) -> bool {
+    crate::steps::rust15::other_record(root, rel)
+        || crate::steps::rust15::used_day_file(rel)
+        || rel == "day/work-history.json"
+        // The empty lists `careerbrew init` writes.
+        || crate::steps::rust15::initial_list_ok(root, rel)
 }
 
 /// `day/<prefix><YYYY-MM-DD>.json`.
@@ -1820,7 +1958,9 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    let (outcome, nudge) = next_step(ctx, &|_| false, true)?;
+    day_inputs_ok(&ctx.root, &wall_day(wall_now(ctx)?))?;
+    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         if context
@@ -2331,6 +2471,20 @@ fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<impl Iterat
     Some((day..day + 7).chain(day..day + again))
 }
 
+/// A folder with a record's file name. Python stops when it reads it.
+pub(super) fn folder_as_record(dir: &Path) -> bool {
+    // The day log has its own refusal for a saved log it cannot read.
+    let day_log = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("log-") && name.ends_with(".md"));
+    !day_log
+        && matches!(
+            dir.extension().and_then(|ext| ext.to_str()),
+            Some("json" | "jsonl" | "yaml" | "md" | "txt")
+        )
+}
+
 /// Every regular file under `dir`, relative to `root`; None on a symlink
 /// or an unreadable folder.
 fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
@@ -2346,6 +2500,9 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> O
         }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
+            if folder_as_record(&path) {
+                return None;
+            }
             if !skip_plugins || path != root.join("plugins") {
                 walk(root, &path, out, skip_plugins)?;
             }
