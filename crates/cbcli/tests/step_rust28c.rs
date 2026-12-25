@@ -8,6 +8,8 @@
 //! test: `strict` sets the clock for the whole test binary, and the cases
 //! need several clocks.
 mod common;
+#[path = "python_need/used.rs"]
+mod used;
 
 use common::*;
 
@@ -30,6 +32,51 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
     });
     for args in FORMS {
         assert!(assert_same(&home, args, true, id));
+    }
+}
+
+/// A home in daily use (#1995): the focus page, the grade and the update are
+/// native beside the records of other features.
+fn the_used_home_is_served() {
+    strict("2026-12-03T10:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-day",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    for args in FORMS {
+        assert!(assert_same(&home, args, true, "used-day"));
+    }
+}
+
+/// Python stops on session and question records it cannot read, so the grade
+/// and the update leave a home that holds one to Python.
+fn unreadable_session_records_are_refused() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("sessions-list", "work/sessions.json", "[]"),
+        (
+            "sessions-row",
+            "work/sessions.json",
+            "{\"sessions\": [{\"id\": \"a\"}], \"claims\": []}",
+        ),
+        ("work-text", "day/work-2026-11-30.json", "{"),
+        (
+            "work-id",
+            "day/work-2026-11-30.json",
+            "{\"questions\": [{\"id\": [1]}]}",
+        ),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["day", "pm-grade"][..], &["day", "send"]] {
+            assert_refused(&home, args, id);
+        }
     }
 }
 
@@ -237,6 +284,8 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
 
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
+    the_used_home_is_served();
+    unreadable_session_records_are_refused();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
     send_stops_before_writing_when_a_lock_is_blocked();

@@ -320,6 +320,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // `init` writes these; the focus horizons read neither.
             || (focus && (matches!(rel, "mail.yaml" | "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
+            || unread_record(rel)
+            || personal_machine(rel)
+            // The focus page opens neither.
+            || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
+            || (!focus && session_record(ctx, &store, rel))
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
             || (sender && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
@@ -358,8 +363,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
-        let warnings =
-            daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+        let warnings = daylog::stale_warnings(
+            sources.as_ref(),
+            careerbrew_teacher::now_local(&ctx.root),
+            !ctx.plugins_present(),
+        )?;
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
             .stdout
@@ -689,6 +697,9 @@ fn send_saved_day(
                 )
                 || send_marks_file(rel)
                 || rel.starts_with("day/pm-sent-")
+                || unread_record(rel)
+                || personal_machine(rel)
+                || session_record(ctx, &store.store(), rel)
         },
         |log| {
             let settings = pm_report::Settings {
@@ -826,6 +837,7 @@ fn grade_saved_day(
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_day::{pm_learn, pm_report};
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
@@ -854,6 +866,9 @@ fn grade_saved_day(
             rel == edited
                 || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS)
                 || rel.starts_with("day/pm-sent-")
+                || unread_record(rel)
+                || personal_machine(rel)
+                || session_record(ctx, &context.store(), rel)
         },
         |logged| {
             let settings = pm_report::Settings {
@@ -1518,6 +1533,60 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
 }
 
+/// `day/<prefix><YYYY-MM-DD>.json`.
+fn dated(rel: &str, prefix: &str) -> bool {
+    rel.strip_prefix(prefix)
+        .and_then(|name| name.strip_suffix(".json"))
+        .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
+}
+
+/// Stores `work.focus`, `day.pm-grade` and `day.send` never open. A trace of
+/// Python's file reads over the `used` home names none of them, for each goal
+/// kind, with and without a kept plan (#1995).
+fn unread_record(rel: &str) -> bool {
+    matches!(
+        rel,
+        "approvals.json"
+            | "career/gains.jsonl"
+            | "checkup.json"
+            | "day/work-history.json"
+            | "growth/days.jsonl"
+            | "jobs/applications.jsonl"
+            | "jobs/search-hours.jsonl"
+            | "jobs/search.json"
+            | "prep/stories.yaml"
+            | "work/proofs/records.jsonl"
+            | "work/team.yaml"
+    ) || dated(rel, "day/handoff-")
+        || ["indie/", "learn/", "library/", "teach/", "tutor/"]
+            .iter()
+            .any(|folder| rel.starts_with(folder))
+}
+
+/// The machine role changes the study blocks of a corporate machine only.
+fn personal_machine(rel: &str) -> bool {
+    rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
+}
+
+/// The session records the PM update opens to mark a promise as covered. Its
+/// lines do not name that mark, so a record Python can read leaves them as
+/// they are. A record it cannot read stops it, so that one is Python's.
+fn session_record(ctx: &Ctx, store: &Store, rel: &str) -> bool {
+    if rel == "work/sessions.json" {
+        return careerbrew_sessions::sessions::load(&ctx.root)
+            .is_ok_and(|state| state["sessions"].is_array() && state["claims"].is_array());
+    }
+    dated(rel, "day/work-")
+        && super::rust16::existing_record(store, &ctx.root.join(rel), |text| {
+            serde_json::from_str::<Value>(text).is_ok_and(|data| {
+                rows(&data, "questions")
+                    .iter()
+                    .all(|q| !q["id"].is_array() && !q["id"].is_object())
+            })
+        })
+        .is_ok()
+}
+
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
@@ -1703,8 +1772,11 @@ pub(super) fn next_step(
     })?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
-    let warnings =
-        daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+    let warnings = daylog::stale_warnings(
+        sources.as_ref(),
+        careerbrew_teacher::now_local(&ctx.root),
+        !ctx.plugins_present(),
+    )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
     let noted = || {
         if write {
