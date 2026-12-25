@@ -16,7 +16,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// `inbox.SHIPPED`.
 const SHIPPED: [&str; 4] = ["commit", "pr", "github", "jira"];
@@ -39,15 +39,32 @@ struct Merged {
 /// `done_elsewhere.signals`: from the kept evidence and the work feed.
 fn signals(ctx: &Ctx, store: &Store<'_>) -> Option<careerbrew_day::done_elsewhere::Signals> {
     let root = ctx.root.as_path();
-    let rows = |path: PathBuf| {
-        let rows = store.read_jsonl(&path, false).ok()?;
-        let rows = rows.iter().map(careerbrew_setup::value::from_canon);
-        Some(rows.collect::<Vec<_>>())
-    };
     careerbrew_day::done_elsewhere::Signals::load(
-        &rows(root.join("work/evidence.jsonl"))?,
-        &rows(careerbrew_feed::feed::events_path(root))?,
+        &rows_of(store, &root.join("work/evidence.jsonl"))?,
+        &rows_of(store, &careerbrew_feed::feed::events_path(root))?,
     )
+}
+
+fn rows_of(store: &Store<'_>, path: &Path) -> Option<Vec<Value>> {
+    let rows = store.read_jsonl(path, false).ok()?;
+    let rows = rows.iter().map(careerbrew_setup::value::from_canon);
+    Some(rows.collect())
+}
+
+/// The feed-rule proposals: from the marks, the dismissed ask notices and
+/// the rules the owner has.
+fn feed_rules(store: &Store<'_>, root: &Path, events: &[Value]) -> Option<Vec<(String, Pairs)>> {
+    let notices = store
+        .read_json(&root.join("day/notifications.json"), Canon::Null, false)
+        .ok()?;
+    let notices = careerbrew_setup::value::from_canon(&notices);
+    let notices = notices["items"].as_array().cloned().unwrap_or_default();
+    let mut rules = careerbrew_feed::feed::rules(root).ok()?;
+    rules.retain(|rule| rule["builtin"] == Value::Bool(false));
+    careerbrew_feed::feed::rule_proposals(events, &notices, &rules)
+        .iter()
+        .map(|found| inbox::feed_rule_item(found).ok())
+        .collect()
 }
 
 /// The titles and impacts of the noted results: `inbox.candidates` asks no
@@ -76,19 +93,14 @@ fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
 /// The impacts tasks already hold (#214): a shipped row one of them names
 /// gets no impact question.
 #[derive(Default)]
-struct Recorded {
+pub(super) struct Recorded {
     links: BTreeSet<String>,
     titles: Vec<String>,
 }
 
-/// None refuses a task whose recorded impact Python cannot read.
-pub(super) fn readable_record(task: &Canon) -> Option<()> {
-    Recorded::default().add(task)
-}
-
 impl Recorded {
     /// None refuses a record Python cannot read.
-    fn add(&mut self, task: &Canon) -> Option<()> {
+    pub(super) fn add(&mut self, task: &Canon) -> Option<()> {
         let record = match super::super::rust14::get(task, "measured_impact") {
             None => return Some(()),
             Some(record) if !inbox::truthy(record) => return Some(()),
@@ -115,7 +127,7 @@ impl Recorded {
     }
 
     /// `from_record` of `inbox.candidates`, for one result row.
-    fn answers(&self, row: &Value, title: &str) -> Option<bool> {
+    pub(super) fn answers(&self, row: &Value, title: &str) -> Option<bool> {
         let mut link = "";
         for field in ["url", "ref"] {
             match &row[field] {
@@ -243,87 +255,6 @@ pub(super) fn passed_why(why: &str) -> Option<String> {
     Some(format!("{gap}your last goal's date has passed"))
 }
 
-/// What `inbox.candidates` reads in `work/projects.yaml`.
-struct Projects {
-    /// `_source_item` for each proposed source of a project that is watched.
-    proposals: Vec<(String, Pairs)>,
-    /// Every saved source.
-    refs: BTreeSet<String>,
-}
-
-/// Some(None) with no project. None refuses a shape Python reads in
-/// another way.
-fn project_inputs(store: &Store<'_>, root: &std::path::Path) -> Option<Option<Projects>> {
-    let names = super::project_names(store, root, true)?;
-    if names.is_empty() {
-        return Some(None);
-    }
-    let every = careerbrew_projects::projects::load(root).ok()?;
-    let mut out = Projects {
-        proposals: Vec::new(),
-        refs: BTreeSet::new(),
-    };
-    let mut proposed = BTreeSet::new();
-    for name in &names {
-        let project = every.get(name)?;
-        for source in project.get("sources")?.as_array()? {
-            out.refs.insert(source.get("ref")?.as_str()?.to_owned());
-        }
-        if careerbrew_day::truthy(project.get("archived_at")) {
-            continue;
-        }
-        let Some(list) = project.get("proposed") else {
-            continue;
-        };
-        for found in list.as_array()? {
-            let (id, fields) = source_item(name, found)?;
-            // Python keeps one item of an id.
-            proposed.insert(id.clone()).then_some(())?;
-            out.proposals.push((id, fields));
-        }
-    }
-    Some(Some(out))
-}
-
-/// `inbox._source_item`.
-fn source_item(name: &str, found: &Value) -> Option<(String, Pairs)> {
-    let text = |key: &str| match found.get(key) {
-        None | Some(Value::Null) => Some(""),
-        Some(value) => value.as_str(),
-    };
-    let kind = found.get("kind")?.as_str()?;
-    let reference = found.get("ref")?.as_str()?;
-    let (title, parent, via) = (full(text("title")?), text("parent")?, text("via")?);
-    let why = if !parent.is_empty() {
-        format!("{reference} is a child of {parent}, which project {name} already follows; adding it makes its work count for {name}")
-    } else if via == "memory" {
-        format!("project {name}'s memory file names {reference}, but it is not one of the project's sources yet")
-    } else {
-        format!("a refresh of project {name} found {reference} linked to one of its sources")
-    };
-    let mut line = format!("Add {kind} {reference} to project {name}");
-    if !title.is_empty() {
-        line.push_str(": ");
-        line.push_str(&title);
-    }
-    let pairs = [
-        ("project", name),
-        ("kind", kind),
-        ("ref", reference),
-        ("title", title.as_str()),
-        ("parent", parent),
-        ("via", via),
-    ];
-    let data = Canon::Map(
-        pairs
-            .map(|(key, value)| (ctext(key), ctext(value)))
-            .to_vec(),
-    );
-    let id = item_id("source", &format!("{name}:{reference}"))?;
-    let fields = item(id.clone(), ("proposal", "source"), line, Some(why), data);
-    Some((id, fields))
-}
-
 /// The question for a ticket that no project has.
 fn project_question(reference: &str) -> Option<(String, Pairs)> {
     let id = item_id("project", reference)?;
@@ -432,11 +363,19 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             unmapped.push((tid.to_owned(), title.to_owned(), source.to_owned()));
         }
     }
-    // `inbox.candidates` asks to plan these after the task-done rows.
+    // `inbox.candidates`: the feed's tasks, the plan proposals, then the
+    // feed rules, all after the task-done rows.
+    let events = rows_of(store, &careerbrew_feed::feed::events_path(root))?;
+    for ask in careerbrew_feed::feed::open_asks_in(root, &events, false).ok()? {
+        if ask.get("agent_analysis").is_some() {
+            fresh.push(inbox::feed_task_item(&ask).ok()?);
+        }
+    }
     fresh.extend(planned);
-    let projects = project_inputs(store, root)?;
-    let refs = projects.as_ref().map(|p| &p.refs);
-    fresh.extend(projects.iter().flat_map(|p| p.proposals.iter().cloned()));
+    fresh.extend(feed_rules(store, root, &events)?);
+    let (proposals, saved_refs, has_projects) = super::project_sources(store, root)?;
+    let refs = has_projects.then_some(&saved_refs);
+    fresh.extend(proposals);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
             let mut when = day;
@@ -490,7 +429,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         fresh.extend(unknown);
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
-    fresh.extend(super::memory_questions(store, root, true)?);
+    fresh.extend(super::memory_questions(store, root)?);
     let inbox = Inbox {
         lock,
         path,
@@ -507,7 +446,9 @@ impl Inbox {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        let mut items = merge_fresh(stored, &self.fresh, &created, at.to_utc())?;
+        let resets = inbox::signal_resets(store, ctx.root.as_path()).ok()?;
+        let resets = resets.as_ref();
+        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc())?;
         // Only a plan proposal is an ask here, so no other item is checked.
         let (expired, maybe) = if self.proposed.is_empty() {
             (0, 0)

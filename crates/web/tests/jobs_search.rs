@@ -146,8 +146,16 @@ fn the_command_center_answers_like_python_or_forwards() {
         let saved = fs::read(&strategy).ok();
         let state = front(&recorded, case["now"].as_str().unwrap(), &home);
         if case["native"] == false {
-            assert_eq!(ask(&state), None, "{name}");
-            assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
+            // Python reads any depth; the native page names the file.
+            let (status, body, _) = ask(&state).expect(name);
+            assert_eq!(status, 200, "{name}");
+            for said in [
+                "\"file\": \"out/reports/job-switch-2026-11-10.json\"",
+                "the file is not read: remove nesting deeper than 100 levels",
+            ] {
+                assert!(body.contains(said), "{name}: {body}");
+            }
+            only_read_rows(&home, name);
             continue;
         }
         assert_miss_then_hit(&state, &case["want"], name);

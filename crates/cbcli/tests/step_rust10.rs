@@ -888,7 +888,9 @@ fn work_commands_refuse_what_they_do_not_port() {
             words,
             matches!(
                 *label,
-                "work.claim.take: held by another session" | "work.agent.event: a non-ASCII title"
+                "work.claim.take: held by another session"
+                    | "work.agent.event: a non-ASCII title"
+                    | "work.agent.event: a bad agent name"
             ),
             label,
         );
