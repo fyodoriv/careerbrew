@@ -87,6 +87,32 @@ fn legacy_question_probes_receive_literal_arguments_and_close_only_on_one() {
 }
 
 #[test]
+fn a_review_reply_cannot_close_a_question_changed_while_it_waited() {
+    use careerbrew_workday::questions::{open_records, recheck_records, ReviewRechecks};
+    use std::path::Path;
+
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    drop(home.front(NOW));
+    let original = "https://github.com/example/sample/pull/41";
+    let replacement = "https://github.com/example/sample/pull/42";
+    question(&home, &format!("careerbrew:review-pr {original}"));
+    let day = careerbrew_workday::day("2026-10-20").unwrap();
+    let rows = open_records(&home.data, day).unwrap();
+    let edited = home.read(QUESTIONS).replace(original, replacement);
+    let reply = ReviewRechecks::new(|root: &Path, url: &str, _: Option<f64>| {
+        assert_eq!(url, original);
+        fs::write(root.join(QUESTIONS), &edited).unwrap();
+        Ok(("closed".into(), "review recheck: PR is closed".into()))
+    });
+    let answer = recheck_records(&home.data, day, &reply, rows).unwrap();
+    assert_eq!(answer["dropped"], json!([]));
+    assert_eq!(answer["ask"][0]["id"], "q-synthetic");
+    assert_eq!(answer["ask"][0]["state"], "unknown");
+    assert_eq!(answer["ask"][0]["why"], "review recheck: question changed");
+    assert_eq!(home.read(QUESTIONS), edited);
+}
+
+#[test]
 fn a_task_offer_keeps_its_identity_and_does_not_reopen_a_decision() {
     let (id, item) = agent_task_item("t160", "Synthetic first title", "First reason").unwrap();
     let (first, status) = offer(&[], &item, &id, NOW.into()).unwrap();
