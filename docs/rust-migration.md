@@ -4343,9 +4343,8 @@ the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
 unread notifications, decided items and `work/projects.yaml`. It asks where
 the notes of each project tree go, as Python does.
 
-It still hands over with results of today, feed rules, connectors, signal
-resets, a home Jira source, a dismissed feed ask, a proposed project source,
-or three skipped questions when it has a question to ask.
+It still hands over with feed rules, connectors or signal resets. The
+`day.inbox` rows of `config/handover-ledger.csv` name the other cases.
 
 It also hands over, before any write, each saved shape Python stops on (#1835):
 
