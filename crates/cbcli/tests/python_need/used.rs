@@ -54,18 +54,11 @@ pub fn fill(h: &Home) {
 }
 
 /// The repository that the git source, the bets and the learn project name.
+/// Its last commit is a small squash merge with a test, for a replay task.
 fn repository(dir: &Path) {
-    std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(
-        dir.join("deploy.py"),
-        "def deploy():\n    return 'synthetic'\n",
-    )
-    .unwrap();
-    for args in [
-        &["init", "-q"][..],
-        &["add", "deploy.py"],
-        &["commit", "-qm", "feat: synthetic deploy"],
-    ] {
+    std::fs::create_dir_all(dir.join("tests")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    let git = |args: &[&str]| {
         let status = Command::new("/usr/bin/git")
             .current_dir(dir)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -76,5 +69,19 @@ fn repository(dir: &Path) {
             .status()
             .unwrap();
         assert!(status.success(), "git {args:?}");
-    }
+    };
+    git(&["init", "-q"]);
+    write("deploy.py", "def deploy():\n    return 'synthetic'\n");
+    git(&["add", "deploy.py"]);
+    git(&["commit", "-qm", "chore: start"]);
+    write(
+        "deploy.py",
+        "def deploy():\n    return 'synthetic deploy'\n",
+    );
+    write(
+        "tests/test_deploy.py",
+        "def test_deploy():\n    assert True\n",
+    );
+    git(&["add", "deploy.py", "tests/test_deploy.py"]);
+    git(&["commit", "-qm", "feat: name the synthetic deploy (#7)"]);
 }
