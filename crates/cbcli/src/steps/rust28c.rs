@@ -2230,7 +2230,9 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    let Some((saved, ())) = daylog::save_log(ctx, wall, requested)? else {
+    day_inputs_ok(&ctx.root, &day)?;
+    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
     };
     if saved.kept {

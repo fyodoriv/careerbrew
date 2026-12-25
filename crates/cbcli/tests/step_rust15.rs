@@ -3211,10 +3211,10 @@ fn the_work_day_serves_the_used_home() {
     }
 }
 
-/// `day next` and `day plan` accept the records of other features, the empty
-/// mail list and an unmarked url source (#1995).
+/// `day next`, `plan`, `log` and `end` accept the records of other features,
+/// the empty mail list and an unmarked url source (#1995).
 #[test]
-fn the_plan_commands_serve_the_used_home() {
+fn the_plan_log_and_end_serve_the_used_home() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
     let home = prepare_setup(&Setup {
@@ -3228,8 +3228,12 @@ fn the_plan_commands_serve_the_used_home() {
         &["day", "next"][..],
         &["day", "plan"],
         &["day", "plan", "--date", "2026-12-05"],
+        &["day", "log"],
+        &["day", "log", "--date", "2026-12-01"],
+        &["day", "end"],
+        &["day", "end", "--json"],
     ] {
-        assert_same(&home, args, true, "used plan");
+        assert_same(&home, args, true, "used plan and end");
     }
 }
 
@@ -3275,7 +3279,9 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
             "{\"at\": 5, \"title\": \"a\"}\n",
             "next",
         ),
-        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "next"),
+        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
+        ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
+        ("work/sessions.json", "{}", "end"),
     ] {
         let home = prepare_setup(&Setup {
             id: "plan-shapes",
