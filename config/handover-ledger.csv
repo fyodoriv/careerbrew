@@ -712,7 +712,7 @@ work.live.status,"A pull in work/live-sources.yaml mixes kinds of key, so write 
 work.live.status,"Show the live feed with a direct cycle and a live source whose inbox starts with ~name.",crates/cbcli/src/steps/rust14.rs::inboxes_resolve,state,done,#2275
 work.live.status,"Show the live feed with a direct cycle and a saved inbox file time before 2000 or after 2099.",crates/cbcli/src/steps/rust14.rs::state_record,state,done,#2275
 work.live.status,"Show the live feed with a direct cycle and a live source whose pull holds a date or a decimal number, or is not a mapping.",crates/cbcli/src/steps/rust14.rs::status_sources,state,done,#2275
-work.live.status,"Show the live feed with a live source whose pull holds .inf, .nan or a key that is not text, or holds a decimal number or a date with no saved direct cycle.",crates/cbcli/src/steps/rust14.rs::status_sources,state,port,#2275
+work.live.status,"Show the live feed with a live source whose pull holds .inf, .nan or a key that is not text, or holds a decimal number or a date with no saved direct cycle.",crates/cbcli/src/steps/rust14.rs::status_sources,state,port,#2304
 GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,refuse,
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
 open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
