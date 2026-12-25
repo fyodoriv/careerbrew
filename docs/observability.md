@@ -183,10 +183,10 @@ missing qualifier can change the number several times over.
 
 | Metric | Goal | Pivot | Command |
 |---|---|---|---|
-| Success metric: share of outcome metrics in KEEP (see `docs/VISION.md`) | >= 75% | < 50% after 12 weeks | `uv run careerbrew review` |
+| Success metric: share of outcome metrics in KEEP (see `docs/VISION.md`) | >= 75% | < 50% after 12 weeks | `careerbrew review` |
 | Capability coverage (build) | 17/17 | < 15/17 | `scripts/metrics.sh capability-coverage` |
 | Errors per day, by story | 0 broken stories | any story failing 2 days running | `grep '"cli.error"' private/logs/events.jsonl \| cut -c1-11 \| sort \| uniq -c` |
-| Speed of `work collect` (wall time) | < 10 s with cache | > 60 s | `time uv run careerbrew work collect` |
+| Speed of `work collect` (wall time) | < 10 s with cache | > 60 s | `time careerbrew work collect` |
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |

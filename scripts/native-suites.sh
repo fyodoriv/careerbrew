@@ -77,7 +77,7 @@ suites_of() {
     case "$path" in
         "$tests"/*/*)
             name=${path#"$tests"/common/oracle/}
-            if [[ $name != "$path" && $name != */* && $name == step_*.json ]]; then
+            if [[ $name != "$path" && $name != */* && $name == *.json ]]; then
                 name=${name%.json}
                 [[ ! -f $tests/$name.rs ]] || echo "$name"
             else
@@ -142,7 +142,7 @@ case "$mode" in
         replayed=()
         for name in "${names[@]}"; do
             # The same rule as step_suites in scripts/step-oracle.sh.
-            if [[ $name == step_* ]] && grep -Eq '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$tests/$name.rs"; then
+            if grep -Eq '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$tests/$name.rs"; then
                 replayed+=("$name")
             fi
         done
