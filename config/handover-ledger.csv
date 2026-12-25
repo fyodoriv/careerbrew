@@ -679,3 +679,4 @@ work.focus,A saved task has a text impact,crates/cbcli/src/steps/rust28c.rs::foc
 work.task,"A task link that is not a plain web address: another scheme, upper-case HTTPS, no host or plain text",crates/cbcli/src/steps/rust13.rs::work_task,normal,port,#2171
 checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#2171
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#2171
+day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,port,#2171
