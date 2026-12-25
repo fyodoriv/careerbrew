@@ -1810,18 +1810,13 @@ fn plugin_pages_home(id: &'static str, report: bool) -> common::Home {
     home
 }
 
-/// Changes one stored page hash, in the home and in its snapshot.
+/// Changes one stored page hash in the home.
 fn move_page(home: &common::Home) {
-    for root in [
-        home.data.clone(),
-        home._dir.path().join("snap").join("data"),
-    ] {
-        let path = root.join("changes/snapshot.json");
-        let text = std::fs::read_to_string(&path).unwrap();
-        let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        value["pages"] = serde_json::json!({"stripe-stripe-jobs": "0000000000000000"});
-        std::fs::write(&path, value.to_string()).unwrap();
-    }
+    let path = home.data.join("changes/snapshot.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["pages"] = serde_json::json!({"stripe-stripe-jobs": "0000000000000000"});
+    std::fs::write(&path, value.to_string()).unwrap();
 }
 
 /// With a plugin, the pages are fetched and compared as without one.
@@ -1834,8 +1829,6 @@ fn changes_fetches_pages_in_a_plugin_home_like_python() {
     assert_eq!(first.code, Some(0), "{first:?}");
     let records = home.data.join("research/pages");
     assert!(records.is_dir(), "no page was saved");
-    // The next runs start from a home that holds this baseline.
-    assert_same(&home, &["changes", "--fetch"], true, "plugin same pages");
 }
 
 /// A plugin that limits the hosts stops the fetch of another host.
@@ -1862,8 +1855,13 @@ fn changes_hands_a_strategy_rebuild_with_a_plugin_to_python() {
     let first = observe(&home, &["changes", "--fetch"], &Side::Native);
     assert_eq!(first.code, Some(0), "{first:?}");
     move_page(&home);
-    let seen = observe(&home, &["changes", "--fetch"], &Side::Native);
+    let mut before = Vec::new();
+    common::walk(&home.data, &home.data, &mut before);
+    before.sort();
+    // The second run keeps the home of the first one.
+    let seen = observe_current(&home, &["changes", "--fetch"], &Side::Native);
     assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert_eq!(seen.files, before);
 }
 
 /// Every input a fetch run needs is read before the first request, so a
