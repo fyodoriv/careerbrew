@@ -1053,6 +1053,11 @@ base-60 ints, `1_000`, `.inf`, dates and timestamps with offsets, anchors,
 repeated keys, block scalars, one document) and `yaml-roundtrip` (each side
 writes and reads its own text).
 
+**Byte-order mark (#2089):** the YAML reader drops one mark at the start, as
+PyYAML does, because `yaml-rust2` keeps it in the first key.
+The JSON and JSON lines readers refuse it, as `json.loads` does.
+UTF-16 files stop both sides at the UTF-8 decode.
+
 **Set `calendar` (22 vectors):** `day` runs `calendar.parse_ics` for one
 local day: weekly `BYDAY` workday series, `UNTIL` and `COUNT` ends, EXDATE,
 a daily series, the US daylight-saving end (2026-11-01) and the EU one
