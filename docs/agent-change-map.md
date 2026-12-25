@@ -1,5 +1,7 @@
 # Where to change careerbrew
 
+Where a row names only native tests for Python code, the Python side has no test now.
+
 | I want to… | Change | Update this doc too |
 |---|---|---|
 | Add or change a CLI command, an argument, its help, or an action note (`TERMINAL_ONLY`, `CONFIRM`, `AGENT_NOTES`) | `src/careerbrew/cli.py` or `actions.py`, then `cargo xtask gen-registry` to rewrite `crates/cbcli/registry/registry.json` and `config/native-routes.txt` (`crates/cbcli/tests/step_registry.rs`; a changed `actions --json` also needs a successor reference pair, see [registry notes](agent-gotchas.md#gotchas) for 2026-11-15) | `docs/rust-migration.md` (rust-03) if the registry shape changes |
