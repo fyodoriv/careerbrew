@@ -44,6 +44,15 @@ const HOMES: &[Setup] = &[
         ],
     },
     Setup {
+        id: "other-connector",
+        cli: &[],
+        files: &[
+            PLAIN,
+            SETTINGS,
+            ("work/connectors.yaml", "connectors:\n- kind: github\n"),
+        ],
+    },
+    Setup {
         id: "no-slack",
         cli: &[],
         files: &[PLAIN, SETTINGS],
@@ -99,7 +108,7 @@ fn destination(body: &str) -> Value {
 #[test]
 fn the_day_log_counts_the_users_own_slack_source() {
     strict(NOW);
-    for (setup, connected) in HOMES.iter().zip([true, true, false]) {
+    for (setup, connected) in HOMES.iter().zip([true, true, false, false]) {
         let mut home = prepare_setup(setup);
         native_checkout(&mut home);
         let start = oracle::start(&home, &["__web-daylog"]);

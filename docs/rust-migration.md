@@ -14003,4 +14003,5 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 
 The native route counted only the Slack sources of a plugin.
 It now counts `work/sources.yaml` and `work/connectors.yaml` too, as Python does.
-It reads them only for a Slack update, and hands over when it cannot read one then.
+It reads them on every request.
+The calendar loader reads them too, and hands over on a file it cannot read, for any channel.

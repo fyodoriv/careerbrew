@@ -214,8 +214,8 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     };
     let vault = Context::from_env().ok()?;
     let plugin_slack = plugin_slack_source(&ctx, &vault)?;
-    // Python reads the user's own files only for a Slack update, so a file
-    // this port cannot read hands over only then.
+    // The two own files are read on every request. The calendar loader also
+    // reads them, and hands over on a bad file for any channel.
     let own = careerbrew_day::loader::own_source_rows(&vault.store(), &ctx.root);
     let own_slack = own.map(|rows| rows.iter().any(|row| is_slack(row)));
     // The inbox and the kept days are read first: the save changes neither,
