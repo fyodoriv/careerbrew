@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-const CASE_IDS: &[&str] = &[
+pub(super) const CASE_IDS: &[&str] = &[
     "manifest-policy",
     "plugin-lifecycle",
     "command-ownership",

@@ -51,6 +51,22 @@ fn results(answer: &str) -> BTreeMap<String, Value> {
         .collect()
 }
 
+/// Recorded Python sources that changed after the recording. A source that
+/// left the tree has nothing to compare.
+fn stale_sources(root: &Path, record: &Value) -> Vec<String> {
+    let sources = record["sources"].as_array().expect("recorded sources");
+    assert!(!sources.is_empty(), "no recorded source");
+    sources
+        .iter()
+        .filter_map(|source| {
+            let path = source["path"].as_str().expect("a source path");
+            let bytes = std::fs::read(root.join(path)).ok()?;
+            let now = format!("{:x}", Sha256::digest(&bytes));
+            (source["sha256"] != now).then(|| path.to_owned())
+        })
+        .collect()
+}
+
 /// The differing case ids of one set, extra and missing ones included.
 fn differing(expected: &str, actual: &str) -> Vec<String> {
     let (expected, actual) = (results(expected), results(actual));
@@ -129,4 +145,19 @@ fn a_changed_vector_and_a_changed_answer_are_caught() {
     );
     record["generator"] = json!(format!("{} ", record["generator"].as_str().unwrap()));
     assert_eq!(vectors(&record).unwrap_err(), "stale policy vectors");
+}
+
+#[test]
+fn recorded_python_sources_match_the_tree() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut record: Value = serde_json::from_str(RECORD).unwrap();
+    assert_eq!(stale_sources(root, &record), Vec::<String>::new());
+    // A planted change and a removed file, on a synthetic source.
+    let scratch = tempfile::tempdir().unwrap();
+    std::fs::write(scratch.path().join("source.py"), "changed").unwrap();
+    record["sources"] = json!([
+        {"path": "source.py", "sha256": "0".repeat(64)},
+        {"path": "gone.py", "sha256": "0".repeat(64)},
+    ]);
+    assert_eq!(stale_sources(scratch.path(), &record), vec!["source.py"]);
 }

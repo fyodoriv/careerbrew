@@ -172,3 +172,63 @@ pub(super) fn reference(root: &Path, id: &str, ids: &[&str]) -> Result<Vec<Phase
     expand(&mut step.cases)?;
     Ok(step.cases)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::replay::rust07::CASE_IDS;
+
+    fn root() -> &'static Path {
+        Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+    }
+
+    #[test]
+    fn verification_rejects_stale_and_unused_cases() {
+        let mut suite: Suite =
+            serde_json::from_slice(&fs::read(root().join(FILE)).unwrap()).unwrap();
+        let step = suite.steps.get_mut("rust-07").unwrap();
+        validate(step, CASE_IDS).unwrap();
+        assert!(validate(step, &[]).is_err());
+        assert!(validate(step, &CASE_IDS[1..]).is_err());
+        step.cases.swap(0, 1);
+        assert!(validate(step, CASE_IDS).is_err());
+        step.cases.swap(0, 1);
+        step.cases[0].leaked = true;
+        assert!(validate(step, CASE_IDS).is_err());
+        step.cases[0].leaked = false;
+        step.cases[0].ran = false;
+        assert!(validate(step, CASE_IDS).is_err());
+
+        let stale = tempfile::tempdir().unwrap();
+        let file = stale.path().join(FILE);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let text = fs::read_to_string(root().join(FILE)).unwrap();
+        fs::write(&file, text.replace(PIN, &"0".repeat(40))).unwrap();
+        let refused = reference(stale.path(), "rust-07", CASE_IDS).err();
+        assert_eq!(refused.as_deref(), Some("stale recording revision"));
+    }
+
+    #[test]
+    fn log_cursors_follow_files_and_reject_rewritten_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let first = root.join("z/writes.log");
+        let next = root.join("a/writes.log");
+        let mut logs = WriteLogs::default();
+        let mut read = || logs.appended(root, |line, _| line.to_owned());
+        fs::create_dir(root.join("z")).unwrap();
+        fs::write(&first, "z2\nz1\n").unwrap();
+        assert_eq!(read().unwrap(), ["z2", "z1"]);
+        fs::create_dir(root.join("a")).unwrap();
+        fs::write(&next, "a2\na1\n").unwrap();
+        fs::write(&first, "z2\nz1\nz3\n").unwrap();
+        assert_eq!(read().unwrap(), ["a2", "a1", "z3"]);
+        assert!(read().unwrap().is_empty());
+        for changed in ["a1\na2\n", "a2\n"] {
+            fs::write(&next, changed).unwrap();
+            assert!(read().unwrap_err().contains("truncated or rewritten"));
+        }
+        fs::remove_file(&next).unwrap();
+        assert!(read().unwrap_err().contains("disappeared"));
+    }
+}

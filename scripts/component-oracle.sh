@@ -42,6 +42,15 @@ SH
             (if $plant == "utc-day" then .violations.contract > 0 and (.failed_cases | index("component:teacher-local-day") != null)
              else .violations.side_effect > 0 and (.failed_cases | index("component:goals-queue") != null) end)' "$out" >/dev/null
     done
+    local setup
+    setup="$bins/$(jq -er '.rust07.bin' "$spec")"
+    out="$scratch/rust07-extra.json"
+    status=0
+    env -i "PATH=$scratch/tools" "HOME=$scratch" TZ=UTC "$bins/careerbrew-xtask" replay --step rust-07 \
+        --candidate "$setup" --plant extra --out "$out" || status=$?
+    [[ $status == 1 ]]
+    jq -e '.passed == false and .violations.side_effect > 0 and
+        (.failed_cases | index("component:manifest-policy") != null)' "$out" >/dev/null
 }
 
 mode=${1:-}
