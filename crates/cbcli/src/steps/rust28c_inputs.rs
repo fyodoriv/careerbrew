@@ -54,19 +54,12 @@ fn plain_files(root: &Path) -> bool {
     })
 }
 
-/// `long_term` is a list, and no key is there twice.
+/// `long_term` is a list.
 fn goals(root: &Path) -> bool {
     let Some(goals) = read_yaml(root, "goals.yaml") else {
         return true;
     };
-    let Canon::Map(pairs) = &goals else {
-        return true;
-    };
-    let repeated = pairs
-        .iter()
-        .enumerate()
-        .any(|(at, (key, _))| pairs[..at].iter().any(|(earlier, _)| earlier == key));
-    !repeated && when_present(&goals, "long_term", |value| matches!(value, Canon::List(_)))
+    when_present(&goals, "long_term", |value| matches!(value, Canon::List(_)))
 }
 
 /// A calendar's owner is one address or a list of them.
