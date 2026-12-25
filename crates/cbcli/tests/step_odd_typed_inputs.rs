@@ -8,9 +8,11 @@ use common::*;
 
 const NOW: &str = "2026-12-03T09:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
-const SETTINGS: [&[&str]; 2] = [
-    &["config", "set", "serve_port", "8800"],
+const SETTINGS: [&[&str]; 4] = [
+    &["config", "set", "serve_port", "8801"],
     &["time", "baseline", "pm_update", "12"],
+    &["config", "unset", "serve_port"],
+    &["telemetry", "off"],
 ];
 
 fn save(home: &Home, rel: &str, text: &str) {
@@ -27,16 +29,17 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
         cli: &[],
         files: &[PLAIN],
     });
-    for (label, suffix) in [
-        ("tab-only line", "\t"),
-        ("BEL", "\x07"),
-        ("DEL", "\x7f"),
-        ("ESC", "\x1b"),
+    let mut served = Vec::new();
+    for (label, text) in [
+        ("tab-only line", "timezone: Etc/UTC\n\t\n"),
+        ("BEL in comment", "timezone: Etc/UTC # \x07\n"),
+        ("DEL in comment", "timezone: Etc/UTC # \x7f\n"),
+        ("ESC in comment", "timezone: Etc/UTC # \x1b\n"),
     ] {
         save(
             &home,
             "settings.yaml",
-            &format!("timezone: Etc/UTC\n{suffix}\n"),
+            &format!("serve_port: 8800\ntelemetry_consent: 'yes'\n{text}"),
         );
         keep(&home);
         for args in SETTINGS {
@@ -45,15 +48,54 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
                 Some(0),
                 "{label}: Python"
             );
-            assert_refused_unwritten(&home, args, label);
+            let native = observe(&home, args, &Side::Native);
+            if native.code == Some(64) {
+                assert_refused_unwritten(&home, args, label);
+            } else {
+                served.push((label, args, native.code));
+            }
         }
         restore(&home);
     }
+    assert!(
+        served.is_empty(),
+        "native answered on unreadable settings: {served:?}"
+    );
     save(&home, "settings.yaml", "timezone: Etc/UTC\t\n");
     keep(&home);
     for args in SETTINGS {
         assert_same(&home, args, true, "trailing tab");
     }
+}
+
+#[test]
+fn settings_tab_placement_matches_the_python_reader() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "settings-tab-placement",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let mut different = Vec::new();
+    for (label, text) in [
+        ("inside a quoted value", "note: \"a\n\t\nb\"\n"),
+        ("spaces before a tab", "timezone: Etc/UTC\n  \t\n"),
+        ("inside an indented block", "note: |\n  a\n  \t\n  b\n"),
+    ] {
+        save(&home, "settings.yaml", text);
+        keep(&home);
+        let python = observe(&home, SETTINGS[0], &Side::Python);
+        let readable = python.code == Some(0);
+        eprintln!("{label}: Python reads it = {readable}");
+        if careerbrew_vault::json_yaml::settings_text_readable(text) != readable {
+            different.push((label, readable));
+        }
+        restore(&home);
+    }
+    assert!(
+        different.is_empty(),
+        "settings preflight differs from Python: {different:?}"
+    );
 }
 
 const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":"2026-11-30T10:00:00+00:00","due":"2026-12-01T10:00:59+00:00"}}"#;
