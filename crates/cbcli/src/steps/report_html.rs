@@ -139,11 +139,17 @@ fn last_line(text: &str) -> &str {
         .unwrap_or("")
 }
 
+/// A file's text as Python reads it: bad bytes replaced, every line end `\n`.
+fn text_of(path: &Path) -> std::io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    Ok(super::rust28b2_collect::universal(
+        &String::from_utf8_lossy(&bytes),
+    ))
+}
+
+/// A section file that may be absent.
 fn read(path: &Path) -> String {
-    std::fs::read(path).map_or_else(
-        |_| String::new(),
-        |bytes| String::from_utf8_lossy(&bytes).into_owned(),
-    )
+    text_of(path).unwrap_or_default()
 }
 
 /// The branch a wrap-up skill item names, when `known` holds it.
@@ -262,6 +268,7 @@ impl Checkup {
 
     fn open_work_skill(&mut self, part: &Part) {
         let home = std::env::var("HOME").unwrap_or_default();
+        let home = home.trim_end_matches('/');
         let listed: Vec<(String, String)> = part
             .text
             .lines()
@@ -271,7 +278,7 @@ impl Checkup {
                 let text = if home.is_empty() {
                     text.to_owned()
                 } else {
-                    text.replace(&home, "~")
+                    text.replace(home, "~")
                 };
                 (found[1].to_owned(), text)
             })
@@ -739,7 +746,11 @@ fn render(run: &Run, id: &str, when: &str) -> String {
     html.push_str(&format!(
         "</p><p class=\"status status-{}\" role=\"status\"><strong>Verdict:</strong> {}</p>",
         run.status(),
-        esc(&run.verdict)
+        esc(match run.verdict.as_str() {
+            "" if run.status() == "blocked" => "Blocked: fix the blockers first",
+            "" => "OK: nothing blocks",
+            said => said,
+        })
     ));
     html.push_str(&format!("<p class=\"small jump\">{}</p>", jump.join(" · ")));
     let kpis: String = run
@@ -915,13 +926,18 @@ fn summary_line(run: &Run) -> String {
 /// kept as a run page when `run_pages` is on.
 fn page(title: &str, source: &Path, out: &Path, code: i64) -> Result<(), String> {
     let root = careerbrew_live::root().map_err(|_| "no data folder")?;
-    let terms = crate::say_terms(&root).ok_or("the redaction terms cannot be read")?;
     let fail = |e: std::io::Error| e.to_string();
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent).map_err(fail)?;
     }
-    let say = |text: &str| print!("{}", super::say_text(text, &terms));
     let sections = source.is_dir();
+    // Only a section folder is printed or kept, so only it needs the terms.
+    let terms = if sections {
+        crate::say_terms(&root).ok_or("the redaction terms cannot be read")?
+    } else {
+        Vec::new()
+    };
+    let say = |text: &str| print!("{}", super::say_text(text, &terms));
     let run = if sections {
         let run = repo_checkup(source, code, title, &terms).map_err(fail)?;
         if enabled(&root) {
@@ -931,12 +947,16 @@ fn page(title: &str, source: &Path, out: &Path, code: i64) -> Result<(), String>
                 "{} (agents: careerbrew report latest --json)",
                 summary_line(&run)
             ));
-            std::fs::copy(&page, out).map_err(fail)?;
+            // Not `copy`: Python's `copyfile` keeps the target's mode.
+            let bytes = std::fs::read(&page).map_err(fail)?;
+            std::fs::write(out, bytes).map_err(fail)?;
             return Ok(());
         }
         run
     } else {
-        from_log(title, &read(source))
+        let text = text_of(source)
+            .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
+        from_log(title, &text)
     };
     let when = careerbrew_feed::now()
         .format("%a %b %-d, %H:%M")
@@ -950,11 +970,29 @@ fn page(title: &str, source: &Path, out: &Path, code: i64) -> Result<(), String>
     Ok(())
 }
 
+/// Python's data root, set for the readers below: `CAREERBREW_HOME`, else
+/// `<checkout>/private`. None when only Python can tell it (no `HOME`, an
+/// empty or `~user` value, a copied binary).
+fn set_home() -> Option<()> {
+    let home = std::env::var("HOME").ok().filter(|h| !h.is_empty())?;
+    let data = match std::env::var("CAREERBREW_HOME") {
+        Ok(value) if value.trim().is_empty() => return None,
+        Ok(value) => crate::events::expand_user(&value, Some(home))?,
+        Err(_) => format!("{}/private", crate::checkout()?),
+    };
+    // No thread has started.
+    std::env::set_var("CAREERBREW_HOME", data);
+    Some(())
+}
+
 /// `enabled`, or `html <title> <log file|section dir> <out.html> [<exit code>]`.
 pub fn main(args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let (title, source, out, code) = match words[..] {
         ["enabled"] => {
+            if set_home().is_none() {
+                return 64;
+            }
             let on = careerbrew_live::root().map_or(true, |root| enabled(&root));
             return i32::from(!on);
         }
@@ -967,8 +1005,12 @@ pub fn main(args: &[String]) -> i32 {
     };
     let Ok(code) = code.parse() else {
         eprintln!("report-html: the exit code must be a number");
-        return 2;
+        return 1;
     };
+    if set_home().is_none() {
+        // Before any write: the script runs the Python renderer.
+        return 64;
+    }
     match page(title, Path::new(source), Path::new(out), code) {
         Ok(()) => 0,
         Err(why) => {

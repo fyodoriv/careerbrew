@@ -22,7 +22,8 @@ if [ -x "$native" ]; then
   "$native" __report-html enabled >/dev/null 2>&1
   enabled=$?
 fi
-if [ "$enabled" = 64 ]; then
+# Only 0 and 1 are the binary's answer; a broken or older one asks Python.
+if [ "$enabled" != 0 ] && [ "$enabled" != 1 ]; then
   "${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1
   enabled=$?
 fi

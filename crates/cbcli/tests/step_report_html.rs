@@ -224,3 +224,113 @@ fn the_script_renders_without_uv() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(home.read("repo/page.html").contains("status-ok"));
 }
+
+/// The review of #2170: a normal setup sets no `CAREERBREW_HOME`.
+#[test]
+fn a_checkout_needs_no_careerbrew_home() {
+    let home = Home::new();
+    for folder in ["repo/target/release", "repo/private"] {
+        std::fs::create_dir_all(home.path(folder)).unwrap();
+    }
+    home.write("repo/src/careerbrew/console.py", "");
+    home.write("repo/pyproject.toml", "");
+    home.write("repo/private/.plaintext", "");
+    home.write("run.log", "== one\nfine\ncheckup: healthy\n");
+    let program = home.path("repo/target/release/careerbrew-native");
+    std::fs::copy(BIN, &program).unwrap();
+    checkup(&home);
+    let run = |args: &[&str]| {
+        let mut command = Command::new(&program);
+        home.env(&mut command);
+        command
+            .env_remove("CAREERBREW_HOME")
+            .current_dir(home.dir.path())
+            .arg("__report-html")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let output = run(&["html", "careerbrew checkup", "run.log", "page.html"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(home.read("page.html").contains("status-ok"));
+    let output = run(&["html", "careerbrew checkup", "logs", "page.html", "1"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(home.path("repo/private/out/reports/latest.json").exists());
+    assert_eq!(run(&["enabled"]).status.code(), Some(0));
+    home.write("repo/private/settings.yaml", "run_pages: false\n");
+    assert_eq!(run(&["enabled"]).status.code(), Some(1));
+}
+
+#[test]
+fn a_missing_log_writes_no_page() {
+    let home = Home::new();
+    let output = home.run(&["html", "t", "nope.log", "page.html"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!home.path("page.html").exists());
+}
+
+#[test]
+fn a_carriage_return_ends_a_line_and_an_empty_verdict_has_words() {
+    let home = Home::new();
+    let page = |log: &str| {
+        home.write("run.log", log);
+        let output = home.run(&["html", "t", "run.log", "page.html"]);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        home.read("page.html")
+    };
+    assert!(page("== a\nprogress 1\rcheckup: healthy\n").contains("status-ok"));
+    assert!(page("== a\r\nx\r-> run `make`\r\n").contains("<code>make</code>"));
+    let empty = page("== a\ncheckup: \n");
+    assert!(empty.contains("<strong>Verdict:</strong> Blocked: fix the blockers first"));
+}
+
+/// The open-work cases of `test_run_pages.py`: a failed check, a landed and a
+/// retired branch, and a landed branch whose worktree has files.
+#[test]
+fn open_work_is_told_as_python_tells_it() {
+    let run = |skill: &str, code: i32, own: &str| {
+        let home = Home::new();
+        home.section(1, "open-work-skill", code, skill);
+        home.section(2, "open-work", 0, own);
+        let env_home = format!("{}/", home.path("home").display());
+        let mut command = Command::new(BIN);
+        home.env(&mut command);
+        let output = command
+            .env("HOME", env_home)
+            .current_dir(home.dir.path())
+            .args(["__report-html", "html", "t", "logs", "page.html", "1"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        (home.summary(), home.read("page.html"))
+    };
+    let landed = "- branch feat/old: likely landed (95% of its added lines are on main): look\n";
+
+    let (summary, _) = run("open-work: not a git checkout: .\n", 2, "");
+    assert!(labels(&summary, "blockers").contains(&"Open work could not be checked".to_owned()));
+
+    let skill = "  branch    feat/old: 1 commit(s) not on main\n  branch    feat/new: 2 commit(s) not on main\n";
+    let (summary, _) = run(skill, 1, landed);
+    assert!(
+        labels(&summary, "blockers").contains(&"1 open work item(s) to finish first".to_owned())
+    );
+    let next = labels(&summary, "next");
+    assert!(next
+        .iter()
+        .any(|l| l.starts_with("Clean up: branch feat/old: likely landed")));
+
+    let retired = "(retired: branch feat/old matches tag archive/old)\n";
+    let (summary, _) = run("  branch    feat/old: 1 commit(s)\n", 1, retired);
+    assert!(labels(&summary, "done")
+        .contains(&"No open work: 1 item(s) on retired branches".to_owned()));
+
+    let dirty = format!(
+        "  worktree  {}/wt [feat/old]: 1 commit(s), 2 uncommitted file(s)\n",
+        "~"
+    );
+    let (summary, page) = run(&dirty, 1, landed);
+    assert!(
+        labels(&summary, "blockers").contains(&"1 open work item(s) to finish first".to_owned())
+    );
+    assert!(!page.contains("cd ~w"), "{page}");
+}
