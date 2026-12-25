@@ -44,7 +44,8 @@ The three suites replay recorded answers. Terminal cases use
 `common/terminal.rs`; its `observe_typed` answers prompts through a Rust
 terminal, so replay needs no Python. The terminal `secret set` case moved to
 `secret_terminal.rs`, because the recorder takes no platform branch. It now
-checks the native binary only.
+checks the native binary only: its event row, its file list, and that no file
+holds the typed value.
 
 **Hypothesis.** Recorded answers keep the proof that native and Python agree,
 with no Python in the test.
