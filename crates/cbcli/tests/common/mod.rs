@@ -204,6 +204,11 @@ pub fn strict(now: &str) {
     TEST_NOW.set(Some(now.to_owned()));
 }
 
+/// `strict` for one test only, in a file whose other tests run without it.
+pub fn strict_here(now: &str) {
+    strict(now);
+}
+
 /// A step scenario: Python CLI setup commands and files, then argv forms.
 pub struct Setup {
     pub id: &'static str,
