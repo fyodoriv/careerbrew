@@ -99,13 +99,12 @@ impl Home {
         serde_json::from_str(&self.run(&args)).unwrap()
     }
 
+    /// The cards in one saved deck of a plain home.
     fn deck(&self, deck: &str) -> Vec<Value> {
-        let public = repo().join("knowledge/cards");
-        careerbrew_tutor::cards::all_cards(self.root(), &public)
-            .unwrap()
-            .into_values()
-            .filter(|card| card["deck"] == deck)
-            .collect()
+        let file = self.root().join(format!("tutor/decks/{deck}.yaml"));
+        let text = fs::read_to_string(file).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+        saved["cards"].as_array().unwrap().clone()
     }
 }
 
@@ -141,8 +140,8 @@ fn a_saved_fix_survives_a_notion_import_and_keeps_the_schedule() {
     let deck = home.deck("notion");
     assert_eq!(deck.len(), 4, "{deck:?}");
     assert_eq!(card(&deck, "notion-f1")["answer"], FIX);
-    let scheduled = careerbrew_tutor::cards::scheduled(home.root()).unwrap();
-    assert!(scheduled.contains("notion-f1"), "{scheduled:?}");
+    let scheduled = fs::read_to_string(home.root().join("tutor/card-state.json")).unwrap();
+    assert!(scheduled.contains("notion-f1"), "{scheduled}");
     let stats: Value = serde_json::from_str(&home.run(&["cards", "stats", "--json"])).unwrap();
     assert_eq!(stats["reviewed_today"], 1, "{stats}");
     let state = fs::read_to_string(home.root().join("teach/state.json")).unwrap();
@@ -177,18 +176,18 @@ fn a_new_notion_answer_replaces_a_stale_fix() {
 #[test]
 fn a_saved_fix_updates_a_card_the_user_added() {
     let home = Home::new(true);
-    let added = careerbrew_tutor::cards::add(
-        home.root(),
+    home.run(&[
+        "cards",
+        "add",
         "What is a heap?",
         "A wrong answer.",
-        &["cs".into()],
-        "mine",
-    )
-    .unwrap();
-    let id = added["id"].as_str().unwrap();
+        "--tags",
+        "cs",
+    ]);
+    let id = home.deck("mine")[0]["id"].as_str().unwrap().to_owned();
     let answer = "A tree where each parent beats its children.";
 
-    home.fix(id, answer);
+    home.fix(&id, answer);
 
     let mine = home.deck("mine");
     assert_eq!(mine.len(), 1, "{mine:?}");
@@ -200,6 +199,8 @@ fn a_saved_fix_updates_a_card_the_user_added() {
 fn a_card_update_refuses_bad_input_and_the_fix_is_sealed() {
     let plain = Home::new(true);
     plain.run(&["import", "notion"]);
+    // The library reads the data root from the environment.
+    std::env::set_var("CAREERBREW_HOME", plain.root());
     let blank = careerbrew_tutor::cards::update(plain.root(), "notion-f1", "   ").unwrap_err();
     assert!(blank.message.contains("answer"), "{}", blank.message);
     let unknown =

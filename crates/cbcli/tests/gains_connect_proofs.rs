@@ -240,7 +240,7 @@ fn bad_gain_input_is_refused_and_writes_no_ledger() {
     for (args, why) in [
         (
             add("screen", "agentbrew", PR, "--spend-usd=-1"),
-            "--spend-usd is the month's tool spend",
+            "argument --spend-usd",
         ),
         (add("screen", "agentbrew", absent, spend), "no such event"),
         (

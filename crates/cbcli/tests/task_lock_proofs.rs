@@ -91,18 +91,6 @@ impl Home {
         assert_eq!(self.tasks()[0]["estimate_h"], 7.0, "{args:?}");
     }
 
-    /// Adds one task for the user and returns the ID the command printed.
-    fn add(&self, title: &str) -> String {
-        let text = self.run(&["work", "task", title, "--source", "user"]);
-        text.split_whitespace()
-            .find(|word| {
-                word.strip_prefix('t')
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            })
-            .unwrap_or_else(|| panic!("no id in {text}"))
-            .to_owned()
-    }
-
     fn propose(&self) -> String {
         self.run(&[
             "work", "task", "proposal", "--source", "agent", "--why", "review", "--hours", "1",
@@ -123,7 +111,17 @@ fn concurrent_adds_keep_each_returned_id_with_its_title() {
                     (0..15)
                         .map(|at| {
                             let title = format!("{prefix}-{at}");
-                            let id = home.add(&title);
+                            let added = careerbrew_projects::priorities::add(
+                                home.root(),
+                                &title,
+                                3,
+                                3,
+                                json!(1),
+                                None,
+                                &[],
+                            )
+                            .unwrap();
+                            let id = added["id"].as_str().unwrap().to_owned();
                             (title, id)
                         })
                         .collect::<Vec<_>>()
