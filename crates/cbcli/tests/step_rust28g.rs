@@ -590,7 +590,7 @@ fn career_gains_match_python() {
             PLAIN,
             (
                 "career/gains.jsonl",
-                "{\"id\": \"g001\", \"stage\": \"reply\", \"tool\": \"careerbrew\", \"day\": \"nov\", \"state\": \"confirmed\", \"rounds\": []}\n",
+                "{\"id\": \"g001\", \"stage\": \"reply\", \"tool\": \"careerbrew\", \"how\": \"synthetic\", \"evidence\": \"https://github.com/example/tool/pull/1\", \"evidence_kind\": \"url\", \"day\": \"nov\", \"spend_usd\": 1.0, \"added_at\": \"2026-11-02T10:00:00+00:00\", \"state\": \"confirmed\", \"rounds\": []}\n",
             ),
         ],
     );
