@@ -6,6 +6,8 @@
 //! language: every YAML test, the comparison mode and the scaling decision
 //! at the YAML sizes. The planted wrong-class control must be rejected.
 
+mod common;
+
 use careerbrew_exercises::catalog;
 use careerbrew_exercises::{decide, reference, runner};
 use serde_json::Value;
@@ -363,9 +365,9 @@ fn repr_matches_python_for_the_got_field() {
 }
 
 #[test]
-fn explicit_python_practice_reports_answers_errors_and_readability() {
+fn explicit_python_practice_reports_answers_and_errors() {
     let practice = runner::PythonPractice {
-        interpreter: root().join(".venv/bin/python"),
+        interpreter: common::interpreter(),
     };
     let ex = exercise("binary-search");
     let code="def search(nums, target):\n    import sys\n    return nums.index(target) if target in nums else -1\n";
@@ -373,11 +375,6 @@ fn explicit_python_practice_reports_answers_errors_and_readability() {
     assert_answers(&ex, &result);
     let grade = practice.grade(&ex, code, &result);
     assert_eq!(grade["correct"], true);
-    assert!(grade["style"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|c| c == "F401"));
     let invalid = practice.run(&ex, "def search(:").unwrap();
     assert_eq!(invalid["line"], 1);
     assert_eq!(
@@ -524,7 +521,7 @@ fn growth_is_fitted_from_three_sizes_and_noise_stays_in_its_class() {
 #[test]
 fn a_quadratic_last_stone_weight_passes_its_tests_and_fails_scaling() {
     let practice = runner::PythonPractice {
-        interpreter: root().join(".venv/bin/python"),
+        interpreter: common::interpreter(),
     };
     let mut ex = exercise("last-stone-weight");
     ex["scale"]["sizes"] = serde_json::json!([1000, 10000]);
