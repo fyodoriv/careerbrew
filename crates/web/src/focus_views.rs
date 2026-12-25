@@ -51,8 +51,7 @@ pub(crate) fn clock(ctx: &Context) -> Option<DateTime<FixedOffset>> {
     if !crate::work_views::clock_ok(ctx) {
         return None;
     }
-    let pin = std::env::var("CAREERBREW_NOW").unwrap_or_default();
-    if let Some((naive, None)) = token::parse_iso(&pin) {
+    if let Some((naive, None)) = careerbrew_vault::clock::pinned() {
         let zone: chrono_tz::Tz = token::zone_name(ctx).parse().ok()?;
         zone.from_local_datetime(&naive).earliest()?;
     }

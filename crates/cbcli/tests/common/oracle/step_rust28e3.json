@@ -1,5 +1,128 @@
 {
   "cases": {
+    "metrics_weekly_answers_what_went_to_python#0": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "weekly-strategy",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "jobs/strategy.json 52 d8be1b5af3ba7f9c",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "review.jsonl 882 82859a5c04a76060",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"keep_share\": 0.0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
+      },
+      "served": true,
+      "start": "cade0533c58c9d0de08f13ee64ebba7de004c5cad85ec72f0a309012ff5d679b"
+    },
+    "metrics_weekly_answers_what_went_to_python#1": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "weekly-gap",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "review.jsonl 885 79dca48c08daceab",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/gap-items.yaml 10 bc00f376d3791035"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
+      },
+      "served": true,
+      "start": "0e95b32e905d86dcd6557d603ad9fac2413c01a5f82abd2a5e5b3e4079a773cf"
+    },
+    "metrics_weekly_answers_what_went_to_python#2": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "weekly-non-ascii",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "jobs/applications.jsonl 134 264f7425ae46268f",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "review.jsonl 882 9d95b5d46debb836",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"keep_share\": 0.0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
+      },
+      "served": true,
+      "start": "5c6ab9c8e78c09f2126722f4745aae3a819cd374dc1918ba3c148176ca88a461"
+    },
+    "metrics_weekly_answers_what_went_to_python#3": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "weekly-term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "review.jsonl 885 79dca48c08daceab",
+          "sensitive-terms.txt 8 72a7c2d0bd10a900",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); [REDACTED] written\n"
+      },
+      "served": true,
+      "start": "867a7899ca57229446f680ef802d92222e76fbbe30f82e79288be56dbb6e0b81"
+    },
+    "metrics_weekly_answers_what_went_to_python#4": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "weekly-naive",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"typeerror\";event\": \"metrics.weekly.skip\";source_kind\": \"review\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "tutor/card-reviews.jsonl 62 5683eba7c15eff55"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
+      },
+      "served": true,
+      "start": "03e47bcc0bdaf2b6b9394ccb28e791c68f297de64f39e3cb10f5317304c90699"
+    },
     "metrics_weekly_matches_python#0": {
       "args": [
         "metrics",
@@ -142,154 +265,6 @@
       "served": true,
       "start": "e306980a7dd801027b330014a4d003289741d81392400545494fe2d016a2923f"
     },
-    "metrics_weekly_refuses_what_it_cannot_prove#0": {
-      "args": [
-        "metrics",
-        "weekly"
-      ],
-      "label": "weekly-naive",
-      "python": {
-        "code": 0,
-        "events": [
-          "error\": \"typeerror\";event\": \"metrics.weekly.skip\";source_kind\": \"review\";v\": \"0.1.0\";",
-          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "metrics-share.json 35 0fa8a0de0aef30d2",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "tutor/card-reviews.jsonl 62 5683eba7c15eff55"
-        ],
-        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
-      },
-      "served": false,
-      "start": "03e47bcc0bdaf2b6b9394ccb28e791c68f297de64f39e3cb10f5317304c90699"
-    },
-    "metrics_weekly_refuses_what_it_cannot_prove#1": {
-      "args": [
-        "metrics",
-        "weekly"
-      ],
-      "label": "weekly-strategy",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "jobs/strategy.json 52 d8be1b5af3ba7f9c",
-          "metrics-share.json 35 0fa8a0de0aef30d2",
-          "review.jsonl 882 82859a5c04a76060",
-          "settings.yaml 18 6f8db3eef937ab3b"
-        ],
-        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"keep_share\": 0.0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
-      },
-      "served": false,
-      "start": "cade0533c58c9d0de08f13ee64ebba7de004c5cad85ec72f0a309012ff5d679b"
-    },
-    "metrics_weekly_refuses_what_it_cannot_prove#2": {
-      "args": [
-        "metrics",
-        "weekly"
-      ],
-      "label": "weekly-bool",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "metrics-share.json 35 0fa8a0de0aef30d2",
-          "metrics.jsonl 79 c2587f0db956093d",
-          "review.jsonl 882 c7d5a252b9b4189f",
-          "settings.yaml 18 6f8db3eef937ab3b"
-        ],
-        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"keep_share\": 1.0,\n  \"promo_coverage\": 1.0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
-      },
-      "served": false,
-      "start": "a7d88b42a419948f3078923a0dfc0b71f9c3d08d9ef8c85724017ea9e9e6fb40"
-    },
-    "metrics_weekly_refuses_what_it_cannot_prove#3": {
-      "args": [
-        "metrics",
-        "weekly"
-      ],
-      "label": "weekly-gap",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "metrics-share.json 35 0fa8a0de0aef30d2",
-          "review.jsonl 885 79dca48c08daceab",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "tutor/gap-items.yaml 10 bc00f376d3791035"
-        ],
-        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
-      },
-      "served": false,
-      "start": "0e95b32e905d86dcd6557d603ad9fac2413c01a5f82abd2a5e5b3e4079a773cf"
-    },
-    "metrics_weekly_refuses_what_it_cannot_prove#4": {
-      "args": [
-        "metrics",
-        "weekly"
-      ],
-      "label": "weekly-non-ascii",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "jobs/applications.jsonl 119 d24c75a9cf930748",
-          "metrics-share.json 35 0fa8a0de0aef30d2",
-          "review.jsonl 882 9d95b5d46debb836",
-          "settings.yaml 18 6f8db3eef937ab3b"
-        ],
-        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"keep_share\": 0.0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
-      },
-      "served": false,
-      "start": "ebe3d510cf0a150d8da14f6ffeb01ef95c416f7732b9d7433a7d2c420fdca796"
-    },
-    "metrics_weekly_refuses_what_it_cannot_prove#5": {
-      "args": [
-        "metrics",
-        "weekly"
-      ],
-      "label": "weekly-term",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".review.jsonl.lock 0 cbf29ce484222325",
-          "metrics-share.json 35 0fa8a0de0aef30d2",
-          "review.jsonl 885 79dca48c08daceab",
-          "sensitive-terms.txt 8 72a7c2d0bd10a900",
-          "settings.yaml 18 6f8db3eef937ab3b"
-        ],
-        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); [REDACTED] written\n"
-      },
-      "served": false,
-      "start": "867a7899ca57229446f680ef802d92222e76fbbe30f82e79288be56dbb6e0b81"
-    },
     "sealed-rows": {
       "answer": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"WATCH\", \"evidence_freshness_days\": \"KEEP\", \"gap_closure\": \"KEEP\", \"interview_followup\": \"KEEP\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"PIVOT\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"KEEP\", \"prep_score\": \"WATCH\", \"promo_coverage\": \"WATCH\", \"readiness\": \"WATCH\", \"retention\": \"KEEP\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"WATCH\", \"watcher_cpu_ms\": \"KEEP\"}, \"values\": {\"estimate_ratio\": 1.5, \"evidence_freshness_days\": 1.7, \"gap_closure\": 0.05, \"interview_followup\": 1.0, \"loops_sourced\": null, \"plan_done_rate\": 0.333, \"plugin_setup_minutes\": null, \"practice_pass_rate\": 0.5, \"prep_score\": 0.725, \"promo_coverage\": 0.6, \"readiness\": 0.315, \"retention\": 0.8, \"score_separation\": null, \"suggestion_follow_rate\": 0.5, \"watcher_cpu_ms\": 300.0}}\n",
       "start": "e8fc6180f017358f18b4bbd1eaa2a456d57d549bedf77b3ce07d11811cc3aafe"
@@ -414,5 +389,5 @@
       "start": "e72055ac98877e09f6f974694701051542e221f103a94c27ae4266ff997acf3a"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }

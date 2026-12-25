@@ -496,3 +496,25 @@ fi"#;
         ]
     );
 }
+
+#[test]
+fn growth_is_fitted_from_three_sizes_and_noise_stays_in_its_class() {
+    let slope = |ms: [f64; 3]| decide::growth_slope(&[(1e3, ms[0]), (1e4, ms[1]), (1e5, ms[2])]);
+    assert!((slope([1.0, 10.0, 100.0]) - 1.0).abs() < 1e-9);
+    assert!((slope([1.0, 100.0, 10000.0]) - 2.0).abs() < 1e-9);
+    assert_eq!(
+        decide::scale_sizes(&[20000, 200000]),
+        [20000, 63246, 200000]
+    );
+    assert_eq!(decide::scale_sizes(&[2, 3, 4]), [2, 3, 4]);
+    let accepts = |expected: &str, rows: [(i64, f64); 3]| {
+        let rows = rows.map(|(n, ms)| serde_json::json!({"n": n, "ms": ms}));
+        let spec = serde_json::json!({"expected": expected});
+        decide::complexity(Some(&spec), &rows).unwrap()["ok"] == true
+    };
+    // The big run is 26 times the small one: allocation cost, still linear.
+    let linear = [(20000, 14.6), (63246, 60.0), (200000, 380.0)];
+    assert!(accepts("O(n)", linear));
+    let quadratic = [(2000, 10.0), (6325, 100.0), (20000, 1000.0)];
+    assert!(!accepts("O(n)", quadratic));
+}

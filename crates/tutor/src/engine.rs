@@ -142,6 +142,20 @@ pub fn items(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<BTreeM
     Ok(ordered_items(root, repo_root, plugin)?.0)
 }
 
+/// The topics in the order their first item appears, as Python's dict of
+/// topic scores keeps them.
+pub fn topic_order(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<Vec<String>> {
+    let (items, ids) = ordered_items(root, repo_root, plugin)?;
+    let mut topics = Vec::new();
+    for id in ids {
+        let topic = text(field(&items[&id], "topic"));
+        if !topics.contains(&topic) {
+            topics.push(topic);
+        }
+    }
+    Ok(topics)
+}
+
 /// The keys of item `id` in the order its file writes them. Python's dict
 /// keeps that order; `Value` does not.
 pub fn item_keys(

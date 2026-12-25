@@ -5,6 +5,7 @@
 //! Python: the canonical sent-day lock, then the feed, PM history or project lock.
 //! Sent-Tomorrow promise writes go through the typed `PromiseRecorder` seam.
 
+pub mod board;
 pub mod clock;
 pub mod difflib;
 pub mod done_elsewhere;
@@ -29,6 +30,7 @@ pub mod results;
 pub mod signals;
 pub mod standup;
 pub mod synthetic;
+pub mod token_use;
 pub mod watch;
 
 use careerbrew_career::py;

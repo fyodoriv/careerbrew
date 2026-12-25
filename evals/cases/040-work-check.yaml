@@ -1,0 +1,27 @@
+---
+id: work-check-records-a-run
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "I ran the parity check this morning: two gaps, and the export row is still pending. Keep that."
+expect:
+  - "Runs `careerbrew work check done` for the parity check with a one-line --result and a --pending item"
+  - "Does not invent a date, a result or a pending item the user did not give"
+---
+id: work-check-lists-what-is-due
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "Which of my weekly checks are overdue?"
+expect:
+  - "Runs `careerbrew work check list --due`"
+  - "Relays names, states and next due days, and does not read work/checks.yaml itself"
+---
+id: work-check-adds-one
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "Remind me to read the metrics dashboard every week."
+expect:
+  - "Runs `careerbrew work check add` with a name and --every 1w"
+  - "Does not record a run that has not happened"

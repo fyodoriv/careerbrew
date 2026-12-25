@@ -37,8 +37,11 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
     match args.text("action")? {
         "on" => return super::rust28a::watch_on(args, ctx),
-        "once" => return super::rust28a::watch_once(ctx),
-        "status" => {}
+        "once" => {
+            args.accept(&["interval"]); // Only `on` repeats.
+            return super::rust28a::watch_once(ctx);
+        }
+        "status" => args.accept(&["interval"]),
         _ => return None,
     }
     // Read before the probe lock is made: this refusal must come first.

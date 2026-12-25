@@ -1,6 +1,7 @@
 //! Work-step schema and workflow-resource resolution.
 
 use crate::{field, step_error, text, Result};
+use careerbrew_policy::approvals::py_repr;
 use careerbrew_vault::cli::editor_argv;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -33,8 +34,8 @@ pub fn normalize(name: &str) -> Result<String> {
     let pattern = Regex::new(r"^/?[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$").expect("step name");
     if !pattern.is_match(name) || name.contains("..") {
         return Err(step_error(format!(
-            "step {:?}: use a command or skill name such as /standup (letters, digits, . _ : -)",
-            crate::chars(name, 40)
+            "step {}: use a command or skill name such as /standup (letters, digits, . _ : -)",
+            py_repr(&crate::chars(name, 40))
         )));
     }
     Ok(format!("/{}", name.trim_start_matches('/')))
@@ -68,8 +69,8 @@ fn strings(value: Option<&Value>, field_name: &str, where_: &str) -> Result<Vec<
             || value.chars().any(char::is_whitespace)
         {
             return Err(step_error(format!(
-                "{where_}: `{field_name}` entry {:?} must be 1 to {MAX_VALUE} characters with no spaces",
-                crate::chars(value, 40)
+                "{where_}: `{field_name}` entry {} must be 1 to {MAX_VALUE} characters with no spaces",
+                py_repr(&crate::chars(value, 40))
             )));
         }
         if !out.iter().any(|old| old == value) {
@@ -233,8 +234,8 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     for use_ in &uses {
         if !use_pattern.is_match(use_) {
             return Err(step_error(format!(
-                "{where_}: `uses` entry {:?} must be <kind>:<name> with kind {} (for example browser:sso)",
-                crate::chars(use_, 40),
+                "{where_}: `uses` entry {} must be <kind>:<name> with kind {} (for example browser:sso)",
+                py_repr(&crate::chars(use_, 40)),
                 USE_KINDS.join(", ")
             )));
         }
@@ -282,8 +283,8 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     for input in &watch {
         if !watch_pattern.is_match(input) {
             return Err(step_error(format!(
-                "{where_}: `watch` entry {:?} must start with repo:, feed:, or file: (for example feed:chat)",
-                crate::chars(input, 40)
+                "{where_}: `watch` entry {} must start with repo:, feed:, or file: (for example feed:chat)",
+                py_repr(&crate::chars(input, 40))
             )));
         }
     }

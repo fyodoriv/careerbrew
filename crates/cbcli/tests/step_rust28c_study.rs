@@ -198,7 +198,8 @@ fn study_blocks_follow_the_gates() {
     let plan = observe(&unquoted, &["day", "plan"], &Side::Native);
     assert_eq!(plan.code, Some(0), "{}", plan.stdout);
 
-    refuse(
+    // A company with no researched loop plans from the default rounds.
+    serve(
         "study-company",
         &[
             PLAIN,

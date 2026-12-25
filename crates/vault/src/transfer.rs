@@ -121,6 +121,7 @@ const RESOURCE_KINDS: &[&str] = &[
     "rubrics",
     "commands",
     "proofs",
+    "checks",
 ];
 
 fn plugin_error() -> TransferError {
@@ -774,10 +775,7 @@ impl Clock for EventClock {
 }
 
 fn pinned_now() -> Option<DateTime<Utc>> {
-    std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
-        .map(|value| value.with_timezone(&Utc))
+    crate::clock::aware().map(|value| value.with_timezone(&Utc))
 }
 
 fn sync_stamp() -> String {

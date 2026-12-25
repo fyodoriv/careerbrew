@@ -555,7 +555,9 @@ for name in sys.argv[1:]:
         let mut cmd = Command::new(BIN);
         env(&mut cmd);
         let got = cmd.env("COLUMNS", columns).args(args).output().unwrap();
-        assert_eq!(got.status.code(), Some(64), "{args:?}");
+        // A missing argument is named; a joined command path still refuses.
+        let want = if args.len() > 1 { 2 } else { 64 };
+        assert_eq!(got.status.code(), Some(want), "{args:?}");
         assert!(got.stdout.is_empty());
     }
     assert!(files(home.path()).is_empty());
@@ -929,7 +931,12 @@ for path, leaf in actions._leaves(parser):
             assert_eq!(piped, got, "{argv:?}");
         }
         let other = native.env("COLUMNS", "120").output().unwrap();
-        assert_eq!(other.status.code(), Some(64), "{argv:?}");
+        assert_eq!(other.status.code(), Some(2), "{argv:?}");
+        assert_eq!(
+            text(&other.stderr).lines().last(),
+            err.lines().last(),
+            "{argv:?}"
+        );
         assert!(other.stdout.is_empty());
         cases += 1;
     }

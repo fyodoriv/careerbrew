@@ -634,6 +634,32 @@ impl Drafted {
     }
 }
 
+/// Check the exact text to send against the records used to build the day.
+pub fn checks_for_day(body: &str, d: &Value, ranked: &[Value]) -> Result<Vec<pm_checks::Check>> {
+    let mut done = Vec::new();
+    let groups = map(d, "done").as_object().cloned().unwrap_or_default();
+    // `content_checks` iterates every group, not only `PM_GROUPS`.
+    if groups.values().any(not_iterable) {
+        return Err(raises("a done group"));
+    }
+    let order = ["Shipped", "Meetings", "Notes", "Other work"];
+    if groups.keys().any(|name| !order.contains(&name.as_str())) {
+        return Err(hand_over("an unknown group"));
+    }
+    for name in order {
+        done.push((name.to_owned(), strings(groups.get(name))?));
+    }
+    let mut details = Vec::new();
+    for group in map(map(d, "details"), "done")
+        .as_object()
+        .into_iter()
+        .flat_map(Map::values)
+    {
+        details.extend(rows(Some(group))?);
+    }
+    Ok(pm_checks::content_checks_for(body, &done, &details, ranked))
+}
+
 /// The checks of `report`.
 pub fn draft(
     root: &Path,
@@ -684,29 +710,8 @@ pub fn draft_in(
     let ladder = log_parts::ladder(body, settings.ladder.0, settings.ladder.1)
         .map_err(|error| hand_over(&format!("ladder: {}", error.class)))?;
 
-    let mut done = Vec::new();
-    let groups = map(d, "done").as_object().cloned().unwrap_or_default();
-    // `content_checks` iterates every group, not only `PM_GROUPS`.
-    if groups.values().any(not_iterable) {
-        return Err(raises("a done group"));
-    }
-    let order = ["Shipped", "Meetings", "Notes", "Other work"];
-    if groups.keys().any(|name| !order.contains(&name.as_str())) {
-        return Err(hand_over("an unknown group"));
-    }
-    for name in order {
-        done.push((name.to_owned(), strings(groups.get(name))?));
-    }
-    let mut details = Vec::new();
-    for group in map(map(d, "details"), "done")
-        .as_object()
+    let checks = checks_for_day(body, d, ranked)?
         .into_iter()
-        .flat_map(Map::values)
-    {
-        details.extend(rows(Some(group))?);
-    }
-    let checks = pm_checks::content_checks_for(body, &done, &details, ranked)
-        .iter()
         .map(|check| json!({"rule": check.rule, "line": check.line, "fix": check.fix}))
         .collect::<Vec<_>>();
     let why = why_shown(&draft, &notes, &learned, saved.as_deref())?;

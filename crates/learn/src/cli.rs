@@ -247,7 +247,7 @@ pub fn replay_start(
     supplied: Option<&str>,
     python: Option<&str>,
 ) -> Result<Invocation> {
-    let task = replay::start(root, name, pr, supplied, python)?;
+    let task = replay::start(root, name, pr, supplied, python, None)?;
     Ok(invocation(0, format!("PR #{pr}: {}\ncode at {} is from just before the PR; these tests now fail: {}\nmake them pass, then: careerbrew learn replay check {name} {pr}\n", text(field(&task, "title")), text(field(&task, "dir")), crate::strings(field(&task, "tests")).join(", "))))
 }
 

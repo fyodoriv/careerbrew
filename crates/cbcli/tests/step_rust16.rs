@@ -306,6 +306,9 @@ fn selected_team_schedule_matches_python() {
             &["day", "next"],
             &["day", "plan"],
             &["work", "focus"],
+            &["day", "loop", "status", "--json"],
+            &["day", "loop", "add", "--kind", "cron", "--id", "synthetic"],
+            &["day", "loop", "stop", "--id", "synthetic"],
         ] {
             assert_same(&home, args, true, setup.id);
         }
@@ -631,37 +634,46 @@ fn day_loop_shutdown_matches_python() {
 }
 
 #[test]
-fn day_loop_active_watcher_refuses_before_marking_stopped() {
+fn day_loop_end_stops_a_live_watcher_like_python() {
     strict(NOW);
     const ACTIVE: &str = r#"{"loops":[{"kind":"day-watcher","id":"day-watcher","day":"2026-11-20","started":"2026-11-20T08:30","step":"","stopped":""}]}"#;
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "active",
         cli: &[],
         files: &[(".plaintext", ""), ("day/loops.json", ACTIVE)],
     });
-    let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
-    holder.lock().unwrap();
-    let args = ["day", "loop", "end"];
-    let got = observe_current(&home, &args, &Side::Native);
-    assert_eq!(got.code, Some(64));
-    assert!(got.stdout.is_empty() && got.events.is_empty(), "{got:?}");
-    let loops = home.data.join("day/loops.json");
-    let watcher = home.data.join("day/watch.json");
-    assert_eq!(std::fs::read_to_string(&loops).unwrap(), ACTIVE);
-    assert!(!watcher.exists());
-
-    // Let the live watcher release the lock. The legacy path still has to
-    // stop the registered loop, update the watcher state and report success.
-    drop(holder);
-    let python = observe_current(&home, &args, &Side::Python);
-    assert_eq!(python.code, Some(0), "{python:?}");
-    let load =
-        |path| serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap();
-    assert!(load(loops)["loops"][0]["stopped"]
-        .as_str()
-        .unwrap()
-        .starts_with("2026-11-20T09:00"));
-    assert_eq!(load(watcher)["state"], "off");
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let measure = |side| {
+        restore(&home);
+        let looping = watcher_loop(&home.data);
+        let holder = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+        holder.lock().unwrap();
+        let watch = home.data.join("day/watch.json");
+        std::fs::write(&watch, r#"{"state":"on"}"#).unwrap();
+        // Like a watcher, give the lock up once the state says off.
+        let state = watch.clone();
+        let watcher = std::thread::spawn(move || {
+            let _holder = holder;
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while std::time::Instant::now() < until {
+                if std::fs::read_to_string(&state).is_ok_and(|text| text.contains("off")) {
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            false
+        });
+        let got = observe_current(&home, &["day", "loop", "end"], &side);
+        assert!(watcher.join().unwrap(), "{got:?}");
+        assert_signalled(looping);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let load = |path: &std::path::Path| {
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap()
+        };
+        let loops = load(&home.data.join("day/loops.json"));
+        (got.stdout, loops, load(&watch))
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
 }
 
 #[test]
@@ -687,6 +699,52 @@ fn damaged_loop_store_stops_each_loop_operation_before_writing() {
             std::fs::read(home.data.join("day/loops.json")).unwrap(),
             b"{"
         );
+    }
+}
+
+#[test]
+fn damaged_day_records_are_named_before_writing() {
+    strict(NOW);
+    let pass = &["day", "loop", "pass"][..];
+    for (id, file, settings, args) in [
+        (
+            "bad-day-pass",
+            "day/work-2026-11-20.json",
+            "timezone: Etc/UTC\n",
+            pass,
+        ),
+        (
+            "bad-day-wrap",
+            "day/work-2026-11-20.json",
+            "timezone: Etc/UTC\n",
+            &["day", "wrap"][..],
+        ),
+        (
+            "bad-handoff",
+            "day/handoff-2026-11-20.json",
+            "timezone: Etc/UTC\nwork_end: '09:30'\nwork_wrap_minutes: 60\n",
+            pass,
+        ),
+        (
+            "bad-sessions",
+            "work/sessions.json",
+            "timezone: Etc/UTC\nwork_end: '09:30'\nwork_wrap_minutes: 60\n",
+            pass,
+        ),
+    ] {
+        let files = [(".plaintext", ""), ("settings.yaml", settings), (file, "{")];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        assert!(
+            got.stdout.contains("restore it from a good backup"),
+            "{id}: {got:?}"
+        );
+        assert_eq!(std::fs::read(home.data.join(file)).unwrap(), b"{", "{id}");
     }
 }
 
@@ -985,7 +1043,7 @@ printf 'watch loop ended after %s pass(es)\n' "$4""#,
 }
 
 #[test]
-fn day_loop_real_python_continues_after_team_hours_change() {
+fn day_loop_real_python_continues_after_a_change_it_cannot_run() {
     strict(NOW);
     const STEPS: &str = r#"timezone: Etc/UTC
 work_steps:
@@ -993,8 +1051,8 @@ work_steps:
     cycle: /bin/sh -c 'if [ -f "$CAREERBREW_HOME/resume-child" ]; then echo python; else echo rust; fi >> "$CAREERBREW_HOME/cycle-backends"'
 "#;
     let mut home = prepare_setup(&Setup {
-        id: "resume-team-hours",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        id: "resume-bare-hour",
+        cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
     });
     watch_interpreter(
@@ -1009,7 +1067,7 @@ exec "$CB_TEST_PYTHON" "$@""#,
         let native_pass = finish_test_watch_run(&state, 1, "2026-11-19T09:00+00:00", || {
             std::fs::write(
                 root.join("settings.yaml"),
-                format!("{STEPS}selected_team: sample\n"),
+                format!("{STEPS}work_end: '18'\n"),
             )
             .unwrap();
         });
@@ -1136,15 +1194,54 @@ fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
         .any(|row| row.contains("cli.native_unsupported")));
 }
 
+/// A day record with `end.pm.updated_at` masked. That field is the minute the
+/// day log was written, so the two sides of a comparison can differ in it. The
+/// value must still match the log of the run that saved the record.
+fn mask_log_time(record: &str, log: &std::path::Path) -> String {
+    let day: serde_json::Value = serde_json::from_str(record).unwrap();
+    let Some(end) = day.get("end") else {
+        return record.to_owned();
+    };
+    let written: chrono::DateTime<chrono::Utc> =
+        std::fs::metadata(log).unwrap().modified().unwrap().into();
+    let written = written.format("%Y-%m-%dT%H:%M%:z").to_string();
+    assert_eq!(end["pm"]["updated_at"], written);
+    record.replace(&format!("\"{written}\""), "\"log mtime\"")
+}
+
 #[test]
-fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
+fn day_records_of_logs_written_in_different_minutes_compare_equal() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log.md");
+    let file = std::fs::File::create(&log).unwrap();
+    let masked = [
+        (0, "1970-01-01T00:00+00:00"),
+        (60, "1970-01-01T00:01+00:00"),
+    ]
+    .map(|(seconds, stamp)| {
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+        let record = format!(r#"{{"end":{{"pm":{{"updated_at":"{stamp}"}}}}}}"#);
+        mask_log_time(&record, &log)
+    });
+    assert_eq!(masked[0], masked[1]);
+}
+
+fn assert_due_wrap(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    settings: &'static str,
+    reminded: &str,
+    ends: usize,
+) {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
-        id: "due-native-wrap",
-        cli: &[],
-        files: &[
+        id,
+        cli,
+        // A setup holds static text; these rows last as long as the test.
+        files: Box::leak(Box::new([
             (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n"),
+            ("settings.yaml", settings),
             (
                 "day/work-2026-11-20.json",
                 r#"{"wrap_control":{"at":"08:50"},"questions":[{"id":"q-one","step":"/review","text":"Check the synthetic result"}],"handled":{"pr:demo/sample#1":"/review"}}"#,
@@ -1157,9 +1254,11 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
                 "day/handoff-2026-11-20.json",
                 r#"{"items":[{"id":"h-example","section":"waiting","text":"Keep the synthetic item"}]}"#,
             ),
-        ],
+        ])),
     });
     with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    with_env(&mut home, "CAREERBREW_NOTIFY", "on");
+    fake_tools(&mut home, &[("terminal-notifier", "exit 0")]);
     let record = |file: &str| std::fs::read_to_string(home.data.join(file)).unwrap();
     let measure = |side| {
         restore(&home);
@@ -1179,19 +1278,20 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
             (output["wrap_up"].clone(), events)
         };
         let (first, once) = pass(true);
-        assert_eq!(once.len(), 1);
-        assert_eq!(first["reminded"], "off");
+        assert_eq!(once.len(), ends);
+        assert_eq!(first["reminded"], reminded);
         assert_eq!(first["sessions"], serde_json::json!(["agent1"]));
         assert_eq!(
             first["handoff"],
             serde_json::json!({"prs": 1, "questions": 1, "other": 1})
         );
-        let saved = [
+        let mut saved = [
             "day/work-2026-11-20.json",
             "day/handoff-2026-11-20.json",
             "work/sessions.json",
         ]
         .map(record);
+        let day_record = mask_log_time(&saved[0], &home.data.join("day/log-2026-11-20.md"));
         let (repeat, events) = pass(false);
         assert_eq!(once, events);
         assert_eq!(
@@ -1203,7 +1303,81 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
             ]
             .map(record)
         );
+        saved[0] = day_record;
         (first, repeat, saved, once)
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
+fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
+    assert_due_wrap(
+        "due-native-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: false\n",
+        "off",
+        1,
+    );
+}
+
+#[test]
+fn day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time() {
+    // The saved wrap time is 08:50, so five minutes of wrap end at 08:55.
+    assert_due_wrap(
+        "due-ended-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\nwork_wrap_minutes: 5\n",
+        "off",
+        2,
+    );
+}
+
+#[test]
+fn day_loop_reminds_once_when_a_due_wrap_has_reminders_on() {
+    assert_due_wrap(
+        "due-reminded-wrap",
+        &[],
+        "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\n",
+        "sent",
+        1,
+    );
+}
+
+#[test]
+fn day_loop_wraps_with_team_work_hours() {
+    assert_due_wrap(
+        "due-team-wrap",
+        &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        "timezone: Etc/UTC\nnotify_events: false\nselected_team: sample\n",
+        "off",
+        1,
+    );
+}
+
+#[test]
+fn day_loop_runs_a_review_ask_step_like_python() {
+    strict(NOW);
+    const INVENTORY: &str = r#"{"complete":true,"pull_requests":[{"url":"https://github.com/Synthetic/demo/pull/7","owned":true,"open":true,"draft":false,"checks_green":true,"mergeable":true,"threads_resolved":true,"reviewer_requested":false,"review_submitted":false},{"url":"https://github.com/synthetic/demo/pull/8","owned":true,"open":true,"draft":true}]}"#;
+    let mut home = prepare_setup(&Setup {
+        id: "review-ask-pass",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nnotify_events: false\nwork_steps:\n  - step: /review\n    review_ask_cycle: /bin/sh -c 'cat \"$CAREERBREW_HOME/inventory.json\"'\n  - step: /broken\n    review_ask_cycle: /bin/false\n",
+            ),
+            ("inventory.json", INVENTORY),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let measure = |side| {
+        restore(&home);
+        let got = observe_current(&home, &["day", "loop", "pass", "--json"], &side);
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        let day = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+        let day: serde_json::Value = serde_json::from_str(&day).unwrap();
+        (got.code, output["steps"].clone(), day["questions"].clone())
     };
     assert_eq!(measure(Side::Native), measure(Side::Python));
 }
@@ -1219,6 +1393,11 @@ fn day_loop_ends_a_wrapped_day_with_a_running_watcher() {
 }
 
 #[test]
+fn day_loop_ends_a_wrapped_day_while_the_live_feed_runs() {
+    assert_clock_end(ClockEndHome::RunningFeed);
+}
+
+#[test]
 fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
     assert_clock_end(ClockEndHome::ConfiguredCycle);
 }
@@ -1227,7 +1406,35 @@ fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
 enum ClockEndHome {
     Empty,
     RunningWatcher,
+    RunningFeed,
     ConfiguredCycle,
+}
+
+/// A stand-in watcher loop: it holds the loop file's lock and ends on SIGTERM.
+fn watcher_loop(data: &std::path::Path) -> (std::fs::File, std::process::Child) {
+    use std::io::{BufRead, Write};
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "trap 'exit 0' TERM; echo ready; read x; exit 3"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready, "ready\n");
+    let mut lock = std::fs::File::create(data.join("day/watch.loop.lock")).unwrap();
+    write!(lock, "{}", child.id()).unwrap();
+    lock.lock().unwrap();
+    (lock, child)
+}
+
+/// The loop got SIGTERM. Without one it ends on the closed input with 3.
+fn assert_signalled((lock, mut child): (std::fs::File, std::process::Child)) {
+    drop(child.stdin.take());
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+    drop(lock);
 }
 
 fn assert_clock_end(fixture: ClockEndHome) {
@@ -1246,8 +1453,10 @@ fn assert_clock_end(fixture: ClockEndHome) {
         ],
     });
     match fixture {
-        ClockEndHome::Empty => with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent"),
-        ClockEndHome::RunningWatcher => {}
+        ClockEndHome::Empty | ClockEndHome::RunningWatcher => {
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+        }
+        ClockEndHome::RunningFeed => {}
         ClockEndHome::ConfiguredCycle => {
             // A watch cycle is supported by the pass, but the end planner
             // does not accept a cycle in its work step settings.
@@ -1258,9 +1467,25 @@ fn assert_clock_end(fixture: ClockEndHome) {
             .unwrap();
         }
     }
+    if fixture == ClockEndHome::RunningFeed {
+        let work = home._dir.path().join("snap/data/work");
+        std::fs::create_dir_all(work.join("live")).unwrap();
+        std::fs::write(
+            work.join("live-sources.yaml"),
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n",
+        )
+        .unwrap();
+        std::fs::write(
+            work.join("live/state.json"),
+            r#"{"running":true,"cycles":0,"cursors":{},"seen":{}}"#,
+        )
+        .unwrap();
+        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    }
     let measure = |side| {
         restore(&home);
         let watch_state = home.data.join("day/watch.json");
+        let looping = watcher_running.then(|| watcher_loop(&home.data));
         let watcher = watcher_running.then(|| {
             // An older watcher holds the lifetime lock and reads the stop
             // state. Stand in for that watcher without signalling a process.
@@ -1285,24 +1510,24 @@ fn assert_clock_end(fixture: ClockEndHome) {
         let args = &["day", "loop", "pass", "--json"];
         let got = observe_current(&home, args, &side);
         let stopped = watcher.map(|handle| handle.join().unwrap());
-        assert_eq!(got.code, Some(1), "{got:?}");
         assert_eq!(stopped, watcher_running.then_some(true));
+        if let Some(looping) = looping {
+            assert_signalled(looping);
+        }
         let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
-        assert_eq!(output["live"]["status"], "failed");
-        assert_eq!(output["wrap_up"]["ended"], true);
+        // A running feed reports what its cycle found; a stopped one is failed.
+        if fixture != ClockEndHome::RunningFeed {
+            assert_eq!(got.code, Some(1), "{got:?}");
+            assert_eq!(output["live"]["status"], "failed");
+        }
+        assert_eq!(output["wrap_up"]["ended"], true, "{got:?}");
         let path = home.data.join("day/work-2026-11-20.json");
         let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();
-        let mut day: serde_json::Value = serde_json::from_str(&first).unwrap();
-        assert_eq!(day["end"]["by"], "clock");
         let log = home.data.join("day/log-2026-11-20.md");
-        let written: chrono::DateTime<chrono::Utc> =
-            std::fs::metadata(log).unwrap().modified().unwrap().into();
-        assert_eq!(
-            day["end"]["pm"]["updated_at"],
-            written.format("%Y-%m-%dT%H:%M%:z").to_string()
-        );
-        day["end"]["pm"]["updated_at"] = "log mtime".into();
+        let day: serde_json::Value = serde_json::from_str(&mask_log_time(&first, &log)).unwrap();
+        assert_eq!(day["end"]["by"], "clock");
+        assert_eq!(day["end"]["pm"]["updated_at"], "log mtime");
         let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
         assert_eq!(loops["ended"], "2026-11-20T09:00+00:00");
         assert_eq!(loops["passes"].as_array().unwrap().len(), 1);
@@ -1315,8 +1540,17 @@ fn assert_clock_end(fixture: ClockEndHome) {
                 .unwrap();
             assert_eq!(watcher["stopped"], "2026-11-20T09:00+00:00");
         }
+        let feed = (fixture == ClockEndHome::RunningFeed).then(|| {
+            let state: serde_json::Value =
+                serde_json::from_str(&saved("work/live/state.json")).unwrap();
+            assert_eq!(state["running"], false);
+            (
+                got.code,
+                output["live"]["status"].clone(),
+                state["cycles"].clone(),
+            )
+        });
         let repeat = observe_current(&home, args, &side);
-        assert_eq!(repeat.code, Some(1), "{repeat:?}");
         let events: Vec<_> = repeat
             .events
             .into_iter()
@@ -1331,6 +1565,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
             output["wrap_up"].clone(),
             events,
             watcher_running.then(|| std::fs::read_to_string(watch_state).unwrap()),
+            feed,
         )
     };
     assert_eq!(measure(Side::Native), measure(Side::Python));
@@ -1339,50 +1574,180 @@ fn assert_clock_end(fixture: ClockEndHome) {
 #[test]
 fn day_loop_refuses_unsupported_work_before_writing() {
     strict(NOW);
-    for setup in [
-        Setup {
-            id: "running-feed",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
-                ("work/live/state.json", r#"{"running":true}"#),
-            ],
-        },
-        Setup {
-            id: "approved-review-cycle",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
-                ("settings.yaml", "work_steps:\n  - step: /review\n    review_ask_cycle: /bin/true\n"),
-            ],
-        },
-        Setup {
-            id: "named-home-watch",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
-                ("settings.yaml", "work_steps:\n  - step: /watched\n    cycle: /bin/true\n    watch: ['file:~example/input', 'repo:~example/repo']\n"),
-            ],
-        },
-        Setup {
-            id: "due-clock-end",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                (
-                    "day/work-2026-11-20.json",
-                    r#"{"wrap_control":{"at":"08:25"}}"#,
-                ),
-            ],
-        },
-    ] {
+    for setup in [Setup {
+        id: "running-feed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
+            ("work/live/state.json", r#"{"running":true}"#),
+        ],
+    }] {
         let home = prepare_setup(&setup);
         for action in ["pass", "catch-up", "run"] {
             assert_refused_unwritten(&home, &["day", "loop", action], setup.id);
         }
+    }
+}
+
+/// The end-of-day check refreshes a device sign-in before it can read the
+/// draft, so from there the run must finish or stop, never hand over.
+#[test]
+fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
+    strict(NOW);
+    for (id, title, served) in [
+        ("late-latin-draft", "Caf\u{e9} menu", true),
+        ("late-symbol-draft", "\u{2705} done", true),
+        ("late-mark-draft", "\u{2714}\u{fe0f} #12", true),
+        ("late-mark-ref-draft", "Checked \u{2714}\u{fe0f}#12", true),
+        (
+            "late-cyrillic-draft",
+            "\u{41c}\u{435}\u{43d}\u{44e} #12",
+            true,
+        ),
+        ("late-chinese-draft", "\u{83dc}\u{5355}#12", true),
+        ("late-control-draft", "Tea \u{7} menu", false),
+    ] {
+        let row = serde_json::json!({
+            "at": "2026-11-20T08:00:00+00:00",
+            "id": "a",
+            "kind": "pr",
+            "repo": "synthetic/demo",
+            "title": title,
+            "url": "https://git.example.com/synthetic/demo/pull/1",
+        });
+        let row = format!("{row}\n");
+        let files = [
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("day/work-2026-11-20.json", r#"{"wrap_control":{"at":"08:25"}}"#),
+            ("day/2026-11-20.jsonl", row.leak() as &str),
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:CB_SYNTH_REFRESH'}\n",
+            ),
+        ];
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        let fixtures = home._dir.path().join("http");
+        for (host, file, body) in [
+            (
+                "login.microsoftonline.com",
+                "organizations_oauth2_v2.0_token.json",
+                r#"{"access_token":"synthetic","refresh_token":"synthetic","expires_in":3600}"#,
+            ),
+            (
+                "graph.microsoft.com",
+                "v1.0_me_calendarView.json",
+                r#"{"value":[]}"#,
+            ),
+        ] {
+            let folder = fixtures.join(host);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(file), body).unwrap();
+        }
+        with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        with_env(&mut home, "CB_SYNTH_REFRESH", "synthetic");
+        for action in ["pass", "catch-up"] {
+            let args = &["day", "loop", action];
+            if !served {
+                let got = observe(&home, args, &Side::Native);
+                assert_eq!(got.code, Some(2), "{action}: {got:?}");
+                assert!(
+                    got.stdout.contains("could not finish the end of day"),
+                    "{got:?}"
+                );
+                continue;
+            }
+            let measure = |side| {
+                let got = observe(&home, args, &side);
+                let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+                let day: serde_json::Value =
+                    serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
+                assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
+                let mut pm = day["end"]["pm"].clone();
+                // The time the log file was written.
+                pm["updated_at"] = "log mtime".into();
+                let log = saved("day/log-2026-11-20.md");
+                (got.code, pm, log, saved("day/handoff-2026-11-20.json"))
+            };
+            assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
+        }
+    }
+}
+
+/// No settings file: the first pass after the end time wraps and ends.
+#[test]
+fn day_loop_ends_a_due_day_with_default_settings_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "due-default-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"}}"#,
+            ),
+        ],
+    });
+    for action in ["pass", "catch-up"] {
+        let measure = |side| {
+            let got = observe(&home, &["day", "loop", action], &side);
+            let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+            let mut day: serde_json::Value =
+                serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
+            assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
+            // The time the log file was written.
+            day["end"]["pm"]["updated_at"] = "log mtime".into();
+            (
+                got.code,
+                day,
+                saved("day/handoff-2026-11-20.json"),
+                saved("day/log-2026-11-20.md"),
+            )
+        };
+        assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
+    }
+}
+
+#[test]
+fn day_loop_names_a_damaged_record_and_another_home_before_writing() {
+    strict(NOW);
+    const DAMAGED: Setup = Setup {
+        id: "damaged-passes",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"passes":["x"]}"#),
+        ],
+    };
+    const NAMED: Setup = Setup {
+        id: "named-home-watch",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "work_steps:\n  - step: /watched\n    cycle: /bin/true\n    watch: ['file:~example/input']\n",
+            ),
+        ],
+    };
+    for (setup, said) in [(&DAMAGED, "day/loops.json"), (&NAMED, "another account")] {
+        let got = observe(
+            &prepare_setup(setup),
+            &["day", "loop", "pass"],
+            &Side::Native,
+        );
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains(said), "{got:?}");
     }
 }
 
@@ -1410,17 +1775,45 @@ fn day_loop_busy_pass_matches_python() {
 }
 
 #[test]
-fn day_loop_refuses_what_it_cannot_match() {
+fn day_loop_busy_pass_matches_python_with_a_plugin_grant() {
     strict(NOW);
-    let home = prepare_setup(&PLAIN);
-    // An id or step whose Python repr this handler does not spell.
-    refuses(
-        &home,
+    let home = prepare_setup(&Setup {
+        id: "busy-loop-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[(".plaintext", "")],
+    });
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let existing = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        manifest,
+        format!("{existing}\npolicy:\n  agent_may_read_business: true\n"),
+    )
+    .unwrap();
+    let args = ["day", "loop", "pass", "--json"];
+    let busy = |side| {
+        restore(&home);
+        let _holder = careerbrew_workexec::watch::try_pass_lock(&home.data)
+            .unwrap()
+            .unwrap();
+        observe_current(&home, &args, &side)
+    };
+    let expected = busy(Side::Python);
+    assert!(expected.stdout.contains("skipped"));
+    assert_eq!(busy(Side::Native), expected);
+    assert_eq!(busy(Side::Console), expected);
+}
+
+#[test]
+fn day_loop_control_matches_python_with_pasted_inputs_and_utc_stamps() {
+    strict(NOW);
+    let home = prepare_setup(&ODD_LOOP);
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "status", "--json"],
         &["day", "loop", "add", "--kind", "agent", "--id", "it's"],
-        "day.loop",
-    );
-    refuses(
-        &home,
         &[
             "day",
             "loop",
@@ -1428,22 +1821,57 @@ fn day_loop_refuses_what_it_cannot_match() {
             "--kind",
             "agent",
             "--id",
-            "ok",
+            "tool-1\n",
             "--step",
-            "caf\u{e9}",
+            "\t/review\t",
         ],
+        &[
+            "day", "loop", "add", "--kind", "agent", "--id", "ok", "--step", "café",
+        ],
+        &["day", "loop", "stop", "--id", "it's"],
+        &["day", "loop", "stop", "--id", "c1"],
+    ] {
+        assert_same(&home, args, true, "day.loop control");
+    }
+}
+
+#[test]
+fn day_loop_leaves_records_untouched_when_a_lock_path_is_blocked() {
+    strict(NOW);
+    let home = prepare_setup(&LOOPS);
+    for (lock, args) in [
+        (
+            "day/.loops.json.lock",
+            &["day", "loop", "add", "--kind", "cron", "--id", "c2"][..],
+        ),
+        (
+            "day/.loops.json.lock",
+            &["day", "loop", "stop", "--id", "c1"],
+        ),
+        ("day/.loop.lock", &["day", "loop", "pass"]),
+    ] {
+        restore(&home);
+        std::fs::create_dir(home.data.join(lock)).unwrap();
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let got = observe_current(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains("lock is blocked"), "{got:?}");
+        assert_eq!(got.files, before);
+    }
+}
+
+#[test]
+fn day_loop_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let home = prepare_setup(&REDACTION);
+    refuses(&home, &["day", "loop", "status"], "day.loop");
+    refuses(
+        &home,
+        &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
         "day.loop",
     );
-    refuses(&home, &["day", "loop", "stop", "--id", "it's"], "day.loop");
-    for setup in [&ODD_LOOP, &REDACTION] {
-        let home = prepare_setup(setup);
-        refuses(&home, &["day", "loop", "status"], "day.loop");
-        refuses(
-            &home,
-            &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
-            "day.loop",
-        );
-    }
     let damaged = prepare_setup(&BAD_LOOPS);
     for args in [
         &["day", "loop", "status"][..],
@@ -1837,11 +2265,13 @@ fn native_refuses(home: &Home, args: &[&str], label: &str) {
     walk(&home.data, &home.data, &mut before);
     before.sort();
     let got = observe(home, args, &Side::Native);
-    assert_eq!(got.code, Some(64), "{label}: {args:?} served");
-    assert!(
-        got.stdout.is_empty() && got.events.is_empty(),
-        "{label}: {args:?}"
-    );
+    if !named_refusal(&got) {
+        assert_eq!(got.code, Some(64), "{label}: {args:?} served");
+        assert!(
+            got.stdout.is_empty() && got.events.is_empty(),
+            "{label}: {args:?}"
+        );
+    }
     // The inbox lock is taken before the items are read, as Python does.
     let mut after = got.files;
     after.retain(|row| !row.starts_with("day/inbox.lock 0 "));
@@ -1922,6 +2352,36 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
 }
 
 #[test]
+fn promise_scan_refuses_a_damaged_feed_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-damaged-feed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/feed/events.jsonl", "{invalid json}\n"),
+            ("work/feed/originals.jsonl", FEED_ORIGINALS),
+        ],
+    });
+    native_refuses(&home, &["work", "promise", "scan"], "malformed saved feed");
+}
+
+#[test]
+fn promise_add_refuses_a_damaged_ledger_before_taking_the_lock() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-damaged-ledger",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/projects.yaml", "projects: [\n")],
+    });
+    native_refuses(
+        &home,
+        &["work", "promise", "add", "Send the synthetic report"],
+        "malformed promise ledger",
+    );
+}
+
+#[test]
 fn work_promise_add_errors_match_python() {
     strict(NOW);
     let label = "work.promise.add";
@@ -1968,15 +2428,16 @@ fn work_promise_add_errors_match_python() {
 fn work_promise_add_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.add";
-    // An error `say` may redact, and a quote `repr` may escape.
+    // An unreadable profile still stops a writer before taking its lock.
     refuses(
         &prepare_setup(&PROMISES_REDACTION),
         &["work", "promise", "add", "x", "--due", "tomorrow"],
         label,
     );
-    refuses(
+    assert_same(
         &prepare_setup(&PLAIN),
         &["work", "promise", "add", "x", "--due", "it's"],
+        true,
         label,
     );
     assert_same(
@@ -2437,6 +2898,362 @@ const QUESTIONS_ONLY: Setup = Setup {
     ],
 };
 
+/// Suggestions the app makes from the feed, and memory questions.
+const TAKEN_INBOX: &str = concat!(
+    "{\"items\": [",
+    "{\"data\": {\"event\": \"e1\", \"project\": \"demo\", \"title\": \"Synthetic follow-up\"}, \"id\": \"feed-task-aaaa0000\", \"kind\": \"feed-task\", \"status\": \"open\", \"type\": \"proposal\", \"why\": \"synthetic reason\"}, ",
+    "{\"data\": {\"event\": \"e9\", \"project\": \"demo\", \"title\": \"Gone\"}, \"id\": \"feed-task-bbbb0000\", \"kind\": \"feed-task\", \"status\": \"open\", \"type\": \"proposal\", \"why\": \"synthetic reason\"}, ",
+    "{\"data\": {\"rule\": {\"when\": {\"source\": \"slack\"}, \"triage\": \"noise\"}, \"source\": \"slack\", \"where\": \"synthetic\"}, \"id\": \"feed-rule-cccc0000\", \"kind\": \"feed-rule\", \"status\": \"open\", \"text\": \"Synthetic rule\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"project\": \"demo\"}, \"id\": \"memory-dddd0000\", \"kind\": \"memory\", \"status\": \"open\", \"type\": \"question\"}",
+    "]}"
+);
+const TAKEN_EVENTS: (&str, &str) = (
+    "work/feed/events.jsonl",
+    "{\"actor\": \"Synthetic Mate\", \"agent_analysis\": {\"needs_user\": true, \"project\": \"demo\", \"summary\": \"Synthetic follow-up\"}, \"at\": \"2026-11-19T10:00:00+00:00\", \"id\": \"e1\", \"source\": \"slack\", \"title\": \"raw words\", \"triage\": \"act\"}\n",
+);
+const TAKEN_ORIGINALS: (&str, &str) = (
+    "work/feed/originals.jsonl",
+    "{\"at\": \"2026-11-19T10:00:00+00:00\", \"id\": \"e1\", \"source\": \"slack\", \"text\": \"synthetic words\"}\n",
+);
+const TAKEN_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    incarnation_id: '44444444444444444444444444444444'\n    created_at: '2026-11-17T10:00:00+00:00'\n    memory: ''\n    stale_after_days: 14\n    sources: []\n    tasks: []\n",
+);
+
+const TAKEN_DECISIONS: Setup = Setup {
+    id: "feed-decisions",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", TAKEN_INBOX),
+        TAKEN_EVENTS,
+        TAKEN_ORIGINALS,
+        TAKEN_PROJECTS,
+    ],
+};
+
+/// The owner already has a rule file with a comment.
+const TAKEN_RULED: Setup = Setup {
+    id: "feed-ruled",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", TAKEN_INBOX),
+        TAKEN_EVENTS,
+        (
+            "work/feed-rules.yaml",
+            "# mine\nrules:\n  - name: keep\n    when: {actor: Synthetic Mate}\n    triage: fyi\n",
+        ),
+    ],
+};
+
+/// A rule file with no block list: Python writes it again.
+const TAKEN_INLINE_RULES: Setup = Setup {
+    id: "feed-inline-rules",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", TAKEN_INBOX),
+        (
+            "work/feed-rules.yaml",
+            "rules: [{when: {actor: \"Synth\u{e9}tique\"}, triage: fyi}]\n",
+        ),
+    ],
+};
+
+#[test]
+fn accepting_feed_suggestions_matches_python() {
+    strict(NOW);
+    for setup in [&TAKEN_DECISIONS, &TAKEN_RULED, &TAKEN_INLINE_RULES] {
+        for id in [
+            "feed-task-aaaa0000",
+            "feed-task-bbbb0000",
+            "feed-rule-cccc0000",
+        ] {
+            assert_same(
+                &prepare_setup(setup),
+                &["day", "accept", id],
+                true,
+                "day.accept feed",
+            );
+        }
+    }
+}
+
+#[test]
+fn memory_answers_match_python() {
+    strict(NOW);
+    for text in ["~/notes.md", "~/notes/", "notes/MEMORY.md"] {
+        assert_same(
+            &prepare_setup(&TAKEN_DECISIONS),
+            &["day", "answer", "memory-dddd0000", text],
+            true,
+            "day.answer memory",
+        );
+    }
+}
+
+const SOURCED_INBOX: &str = concat!(
+    "{\"items\": [",
+    "{\"data\": {\"kind\": \"tracker\", \"project\": \"demo\", \"ref\": \"https://tracker.example.com/browse/PROJ-7\"}, \"id\": \"source-aaaa0000\", \"kind\": \"source\", \"status\": \"open\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"kind\": \"chat\", \"project\": \"demo\", \"ref\": \"#C0SYNTH1\"}, \"id\": \"source-bbbb0000\", \"kind\": \"source\", \"status\": \"open\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"kind\": \"repo\", \"project\": \"demo\", \"ref\": \"https://github.com/synthetic/demo/tree/main\"}, \"id\": \"source-cccc0000\", \"kind\": \"source\", \"status\": \"open\", \"type\": \"proposal\"}, ",
+    "{\"data\": {\"task\": \"t1\"}, \"id\": \"competency-dddd0000\", \"kind\": \"competency\", \"status\": \"open\", \"type\": \"question\"}, ",
+    "{\"data\": {}, \"id\": \"project-eeee0000\", \"kind\": \"project\", \"status\": \"open\", \"type\": \"question\"}",
+    "]}"
+);
+/// A saved chat source that Python rewrites to its channel id first.
+const SOURCED_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    incarnation_id: '44444444444444444444444444444444'\n    created_at: '2026-11-17T10:00:00+00:00'\n    memory: ''\n    stale_after_days: 14\n    sources:\n    - kind: chat\n      ref: '#C0SYNTH2'\n      checked_at: '2026-11-18T10:00:00+00:00'\n      status: read\n    tasks: []\n",
+);
+const SOURCED: Setup = Setup {
+    id: "sourced-decisions",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/inbox.json", SOURCED_INBOX),
+        SOURCED_PROJECTS,
+        (
+            "day/suggestions.jsonl",
+            "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"r1\", \"score\": 0.5, \"what\": \"Synthetic\", \"why\": \"synthetic reason\"}\n",
+        ),
+    ],
+};
+
+#[test]
+fn rewritten_sources_and_odd_answers_match_python() {
+    strict(NOW);
+    for args in [
+        &["day", "accept", "source-aaaa0000"][..],
+        &["day", "accept", "source-bbbb0000"],
+        &["day", "accept", "source-cccc0000"],
+        &["day", "accept-all", "source", "--yes"],
+        &["day", "answer", "competency-dddd0000", "nope's \u{e9}"],
+        &["day", "suggestions"],
+    ] {
+        assert_same(&prepare_setup(&SOURCED), args, true, "day inbox source");
+    }
+}
+
+/// The owner deleted the task or the project after the suggestion.
+#[test]
+fn an_item_for_a_gone_task_or_project_matches_python() {
+    strict(NOW);
+    const GONE_TASK: Setup = Setup {
+        id: "gone-task",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"data\": {\"task\": \"t009\"}, \"id\": \"task-done-aaaa0000\", \"kind\": \"task-done\", \"status\": \"open\", \"type\": \"proposal\"}]}",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n",
+            ),
+        ],
+    };
+    assert_same(
+        &prepare_setup(&GONE_TASK),
+        &["day", "accept", "task-done-aaaa0000"],
+        true,
+        "day.accept gone task",
+    );
+    const GONE_PROJECT: Setup = Setup {
+        id: "gone-project",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"data\": {\"project\": \"beta\"}, \"id\": \"memory-aaaa0000\", \"kind\": \"memory\", \"status\": \"open\", \"type\": \"question\"}]}",
+            ),
+        ],
+    };
+    // The path is checked first: a folder gets its log, an index is named.
+    for text in ["notes.md", "~/notes/", "~/notes/MEMORY.md"] {
+        assert_same(
+            &prepare_setup(&GONE_PROJECT),
+            &["day", "answer", "memory-aaaa0000", text],
+            true,
+            "day.answer gone project",
+        );
+    }
+}
+
+/// A port, a user name, an IPv6 host and an upper-case scheme are ordinary.
+#[test]
+fn web_addresses_with_a_port_or_brackets_match_python() {
+    strict(NOW);
+    let tasks = [
+        "http://localhost:3000/a",
+        "HTTPS://Example.com/b",
+        "https://someone@example.com/c",
+        "http://[::1]:8080/d",
+        "http://[broken/e",
+        "https://:80/f",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(n, url)| {
+        format!("- id: t00{n}\n  title: Synthetic {n}\n  why: synthetic\n  source: agent\n  status: proposed\n  links:\n  - label: ''\n    url: {url}\n")
+    })
+    .collect::<String>();
+    let files = [
+        (".plaintext", ""),
+        ("work/tasks.yaml", format!("tasks:\n{tasks}").leak() as &str),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "web-hosts",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    assert_same(&home, &["day", "inbox"], true, "web hosts");
+    let files = [
+        (".plaintext", ""),
+        (
+            "day/inbox.json",
+            "{\"items\": [{\"created_at\": \"2026-11-19T08:00:00+00:00\", \"data\": {\"task\": \"t001\"}, \"expired\": {\"at\": \"2026-11-20T08:00:00+00:00\"}, \"id\": \"agent-task-aaaa0000\", \"kind\": \"agent-task\", \"status\": \"expired\", \"text\": \"Synthetic\", \"type\": \"proposal\"}]}",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Synthetic\n  why: synthetic\n  source: agent\n  status: proposed\n  links:\n  - label: Review\n    url: https://git.example.com:8443/org/repo/pull/7\n",
+        ),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "web-port-reopen",
+        cli: &[],
+        files: Box::leak(Box::new(files)),
+    });
+    assert_same(
+        &home,
+        &["day", "reopen", "agent-task-aaaa0000"],
+        true,
+        "reopen a task linked on a port",
+    );
+    let signed: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| {
+            let text = text.replace("git.example.com:8443", "synthetic@git.example.com");
+            (*name, &*Box::leak(text.into_boxed_str()))
+        })
+        .collect();
+    let home = prepare_setup(&Setup {
+        id: "web-signed-reopen",
+        cli: &[],
+        files: Box::leak(signed.into_boxed_slice()),
+    });
+    assert_same(
+        &home,
+        &["day", "reopen", "agent-task-aaaa0000"],
+        true,
+        "reopen a task whose link host has sign-in information",
+    );
+    let home = prepare_setup(&Setup {
+        id: "web-ticket-reopen",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"created_at\": \"2026-11-19T08:00:00+00:00\", \"data\": {\"event\": \"jira:SYN-1\", \"title\": \"Read the synthetic ticket\"}, \"expired\": {\"at\": \"2026-11-20T08:00:00+00:00\"}, \"id\": \"new-task-aaaa0000\", \"kind\": \"new-task\", \"status\": \"expired\", \"text\": \"Synthetic\", \"type\": \"proposal\", \"why\": \"synthetic\"}]}",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "reopen", "new-task-aaaa0000"],
+        true,
+        "reopen a new ticket",
+    );
+}
+
+/// A ladder or feed file that cannot be read gets one sentence and no write.
+#[test]
+fn an_unreadable_ladder_or_feed_is_named_before_writing() {
+    strict(NOW);
+    for (id, item, file, text, args) in [
+        (
+            "bad-ladder",
+            "{\"items\": [{\"data\": {\"task\": \"t001\"}, \"id\": \"competency-aaaa0000\", \"kind\": \"competency\", \"status\": \"open\", \"type\": \"question\"}]}",
+            "ladders/broken.yaml",
+            "name: [\n",
+            &["day", "answer", "competency-aaaa0000", "design"][..],
+        ),
+        (
+            "bad-feed",
+            "{\"items\": [{\"data\": {\"event\": \"e1\", \"project\": \"alpha\", \"title\": \"Synthetic ask\"}, \"id\": \"feed-task-aaaa0000\", \"kind\": \"feed-task\", \"status\": \"open\", \"type\": \"proposal\", \"why\": \"synthetic\"}]}",
+            "work/feed/events.jsonl",
+            "{[\n",
+            &["day", "accept", "feed-task-aaaa0000"][..],
+        ),
+    ] {
+        let files = [(".plaintext", ""), ("day/inbox.json", item), (file, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        native_refuses(&home, args, id);
+        restore(&home);
+        assert!(
+            common::named_refusal(&observe(&home, args, &Side::Native)),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn old_task_links_match_python() {
+    strict(NOW);
+    const OLD: Setup = Setup {
+        id: "old-task-link",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/inbox.json",
+                "{\"items\": [{\"data\": {\"task\": \"t001\"}, \"id\": \"task-done-aaaa0000\", \"kind\": \"task-done\", \"status\": \"open\", \"type\": \"proposal\"}]}",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n  link: https://example.com/synthetic\n",
+            ),
+        ],
+    };
+    assert_same(
+        &prepare_setup(&OLD),
+        &["day", "accept", "task-done-aaaa0000"],
+        true,
+        "day.accept old link",
+    );
+    assert_same(
+        &prepare_setup(&OLD),
+        &["day", "inbox"],
+        true,
+        "day.inbox old link",
+    );
+    const PROPOSED: Setup = Setup {
+        id: "old-proposed-link",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n  why: synthetic\n  source: agent\n  status: proposed\n  link: https://example.com/synthetic\n",
+            ),
+        ],
+    };
+    assert_same(
+        &prepare_setup(&PROPOSED),
+        &["day", "inbox"],
+        true,
+        "day.inbox proposed old link",
+    );
+}
+
 #[test]
 fn day_accept_matches_python() {
     strict(NOW);
@@ -2593,6 +3410,41 @@ fn day_suggest_matches_python() {
 }
 
 #[test]
+fn a_saved_suggestion_keeps_numeric_metadata_on_a_clock_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "suggestion-clock-change",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "day/suggestions.jsonl",
+                "{\"origin\": \"plugin:demo-team\", \"plugin\": \"demo-team\", \"ref\": \"previous\", \"what\": \"Synthetic item\", \"why\": \"For review\", \"accept\": \"Review it\", \"task\": \"\", \"link\": \"\", \"at\": \"2027-03-13T09:00:00-05:00\", \"score\": 1.5}\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2027-03-14T09:00:00");
+    assert_same(
+        &home,
+        &[
+            "day",
+            "suggest",
+            "--plugin",
+            "demo-team",
+            "--what",
+            "Review synthetic notes",
+            "--why",
+            "Confirm the summary",
+            "--accept",
+            "Open the notes",
+        ],
+        true,
+        "saved suggestion on a clock-change day",
+    );
+}
+
+#[test]
 fn day_suggest_refuses_what_it_cannot_match() {
     strict(NOW);
     native_refuses(
@@ -2662,6 +3514,96 @@ fn day_accept_all_and_dismiss_all_match_python() {
             ],
             true,
             "day.dismiss-all",
+        );
+    }
+}
+
+#[test]
+fn plugin_inbox_groups_use_inherited_priorities_and_business_visibility() {
+    use std::process::Command;
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-groups-team-priority",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+            &[
+                "work",
+                "task",
+                "Synthetic release notes",
+                "--source",
+                "agent",
+                "--why",
+                "Synthetic reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic release tests",
+                "--source",
+                "agent",
+                "--why",
+                "Synthetic reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic release checks",
+                "--source",
+                "agent",
+                "--why",
+                "Synthetic reason",
+            ],
+            &["day", "inbox"],
+        ],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    native_checkout(&mut home);
+    let path = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let manifest = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        path,
+        format!("{manifest}\nsettings_defaults:\n  project_priority: ['alpha=*release*']\npolicy:\n  agent_may_read_business: true\n"),
+    )
+    .unwrap();
+    common::restore(&home);
+    let mut probe = Command::new(common::repo().join(".venv/bin/python"));
+    common::base(&mut probe, &home);
+    let result = probe
+        .args([
+            "-c",
+            "from careerbrew.day import inbox; group, = inbox.view()['groups']; assert (group['project'], group['priority'], group['count']) == ('alpha', 1, 3), group; print(group['id'])",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let group = String::from_utf8_lossy(&result.stdout);
+    let group = group.trim();
+    assert!(group.starts_with("grp-"), "{result:?}");
+    assert_same(
+        &home,
+        &["day", "inbox"],
+        true,
+        "a plugin grant shows the inbox",
+    );
+    for sub in ["accept-all", "dismiss-all"] {
+        let preview = &["day", sub, group];
+        assert_same(&home, preview, true, "team-priority group preview");
+        assert_same_tty(&home, preview, "team-priority preview on a terminal");
+        assert_same(
+            &home,
+            &["day", sub, group, "--yes", "--count", "2"],
+            true,
+            "the approved count is stale",
+        );
+        assert_same(
+            &home,
+            &["day", sub, group, "--yes", "--count", "3"],
+            true,
+            "group decision with inherited project priority",
         );
     }
 }
@@ -3377,6 +4319,218 @@ fn day_next_refuses_what_it_cannot_match() {
 }
 
 #[test]
+fn day_planner_uses_a_configured_outlook_calendar() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "outlook-day-planning",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors:\n- kind: outlook\n  token: env:CB_SYNTH_CALENDAR\n",
+            ),
+        ],
+    });
+    let fixtures = home._dir.path().join("http");
+    let graph = fixtures.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_calendarView.json"),
+        r#"{"value":[{"id":"meeting-1","subject":"Synthetic meeting","start":{"dateTime":"2026-11-20T08:30:00"},"end":{"dateTime":"2026-11-20T09:30:00"}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_SYNTH_CALENDAR", "synthetic");
+    let (next, _) = compare_live(&home, &["day", "next"], true, "Outlook meeting in progress");
+    assert!(next.stdout.contains("You are in a meeting"), "{next:?}");
+    assert_same(
+        &home,
+        &["day", "plan"],
+        true,
+        "Outlook busy block in day plan",
+    );
+}
+
+#[test]
+fn a_failed_outlook_read_adds_a_note_like_python() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    const ENV: &str = "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:CB_SYNTH_REFRESH'}\n";
+    const KEYCHAIN: &str = "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'keychain:cb.synthetic'}\n";
+    const TOKEN: &str =
+        r#"{"access_token":"synthetic","refresh_token":"synthetic","expires_in":3600}"#;
+    const DOWN: &str = r#"{"__status":503}"#;
+    const ENDED: &str = r#"{"error":"invalid_grant"}"#;
+    let cases: [(&str, &str, Option<&str>, Option<&str>); 4] = [
+        ("outlook-offline", ENV, None, None),
+        ("outlook-expired", ENV, Some(ENDED), None),
+        ("outlook-server-error", ENV, Some(TOKEN), Some(DOWN)),
+        ("outlook-locked-keychain", KEYCHAIN, Some(TOKEN), None),
+    ];
+    // Every case runs, so one run shows every difference.
+    let mut differ = Vec::new();
+    for (id, connectors, token, graph) in cases {
+        for args in [
+            &["day", "next"][..],
+            &["day", "plan"],
+            &["work", "focus"],
+            &["day", "pm-grade"],
+            &["day", "send"],
+            &["day", "log"],
+        ] {
+            // A project priority sends the grade and the send to the route
+            // that saves the day first. That route reads Outlook.
+            let settings = if matches!(args[1], "pm-grade" | "send") {
+                "timezone: Etc/UTC\nrun_pages: false\nproject_priority: ['alpha=*task*']\n"
+            } else {
+                "timezone: Etc/UTC\nrun_pages: false\n"
+            };
+            let files = [
+                (".plaintext", ""),
+                ("settings.yaml", settings),
+                ("work/connectors.yaml", connectors),
+            ];
+            let mut home = prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files: Box::leak(Box::new(files)),
+            });
+            let fixtures = home._dir.path().join("http");
+            for (host, file, body) in [
+                (
+                    "login.microsoftonline.com",
+                    "organizations_oauth2_v2.0_token.json",
+                    token,
+                ),
+                ("graph.microsoft.com", "v1.0_me_calendarView.json", graph),
+            ] {
+                let folder = fixtures.join(host);
+                std::fs::create_dir_all(&folder).unwrap();
+                if let Some(body) = body {
+                    std::fs::write(folder.join(file), body).unwrap();
+                }
+            }
+            let bin = home._dir.path().join("fake-bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let security = bin.join("security");
+            std::fs::write(&security, "#!/bin/sh\nexit 36\n").unwrap();
+            std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let path = format!(
+                "{}:{}",
+                bin.display(),
+                std::env::var("PATH").unwrap_or_default()
+            );
+            with_env(&mut home, "PATH", &path);
+            with_env(
+                &mut home,
+                "CAREERBREW_HTTP_FIXTURES",
+                fixtures.to_str().unwrap(),
+            );
+            with_env(&mut home, "CB_SYNTH_REFRESH", "synthetic");
+            let label = format!("{id} {}", args.join(" "));
+            let run = std::panic::AssertUnwindSafe(|| assert_same(&home, args, true, &label));
+            if std::panic::catch_unwind(run).is_err() {
+                differ.push(label);
+            }
+        }
+    }
+    assert!(differ.is_empty(), "differ from Python: {differ:?}");
+}
+
+/// A stored token that does not resolve: the note, then the command finishes.
+#[test]
+fn a_calendar_token_that_does_not_resolve_is_a_note_like_python() {
+    strict(NOW);
+    for files in [
+        [
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\n"),
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: graph, token: 'keychain:careerbrew.graph.synthetic'}\n",
+            ),
+        ],
+        [
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+            ),
+        ],
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "calendar-no-token",
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["day", "next"][..], &["day", "plan"], &["work", "focus"]] {
+            assert_same(&home, args, true, "calendar token");
+        }
+    }
+}
+
+#[test]
+fn day_planner_uses_the_selected_promotion_level() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "day-plan-staff-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\ntarget_level: staff\n"),
+            ("work/tasks.yaml", "tasks:\n- {id: t1, title: Synthetic task, estimate_h: 1, competencies: [design]}\n"),
+        ],
+    });
+    for args in [&["day", "next"][..], &["day", "plan"]] {
+        assert_same(&home, args, true, "day planner staff target");
+    }
+}
+
+#[test]
+fn day_next_suggests_an_open_ask_or_a_note_for_shipped_work() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "next-ask-or-note",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("work/feed/events.jsonl", "{\"id\":\"review-1\",\"kind\":\"review\",\"actor\":\"other\",\"triage\":\"act\",\"title\":\"Review synthetic update\",\"url\":\"https://example.com/reviews/1\",\"at\":\"2026-11-20T08:30:00Z\"}\n"),
+        ],
+    });
+    let expected = compare_live(&home, &["day", "next"], true, "an open review request").0;
+    assert!(
+        expected.stdout.contains("Start reviewing this request"),
+        "{expected:?}"
+    );
+    let snap = home._dir.path().join("snap/data/day");
+    std::fs::create_dir_all(&snap).unwrap();
+    std::fs::write(
+        snap.join("2026-11-20.jsonl"),
+        "{\"id\":\"change-1\",\"kind\":\"commit\",\"title\":\"Synthetic update\"}\n",
+    )
+    .unwrap();
+    let expected = compare_live(
+        &home,
+        &["day", "next"],
+        true,
+        "shipped work before an open ask",
+    )
+    .0;
+    assert!(
+        expected.stdout.contains("You shipped work today"),
+        "{expected:?}"
+    );
+}
+
+#[test]
 fn day_plan_matches_python() {
     strict(NOW);
     assert_same(
@@ -3430,10 +4584,12 @@ fn day_plan_matches_python() {
             assert_same(&home, args, true, &format!("{label} in {}", setup.id));
         }
     }
-    // Another day in a zone with one offset.
-    let utc = prepare_setup(&PLAN_PAGES_OFF);
-    assert_same(&utc, &["day", "plan", "--date", "2026-11-23"], true, label);
-    assert_same(&utc, &["day", "plan", "--date", "2026-02-28"], true, label);
+    for setup in [&PLAN_ZONE, &PLAN_PAGES_OFF, &PLAN_TASKS] {
+        let home = prepare_setup(setup);
+        for date in ["2026-11-23", "2026-06-15", "20261121", "2026-W48"] {
+            assert_same(&home, &["day", "plan", "--date", date], true, date);
+        }
+    }
 }
 
 #[test]
@@ -3459,11 +4615,8 @@ fn day_plan_refuses_what_it_cannot_match() {
     assert_same(&prepare_setup(&PLAIN), &["day", "plan"], true, label);
     assert_same(&prepare_setup(&PLAN_SEALED), &["day", "plan"], true, label);
     refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
-    let zone = prepare_setup(&PLAN_ZONE);
-    refuses(&zone, &["day", "plan", "--date", "2026-11-23"], label);
-    // `date.fromisoformat` reads a basic form; an impossible day raises.
+    // An impossible day raises in Python.
     let utc = prepare_setup(&PLAN_PAGES_OFF);
-    native_refuses(&utc, &["day", "plan", "--date", "20261121"], label);
     native_refuses(&utc, &["day", "plan", "--date", "2026-02-30"], label);
 }
 
@@ -3614,10 +4767,14 @@ fn lines_are_redacted_as_say_does() {
         native(&plan, &["day", "plan"]),
         "[REDACTED] 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n"
     );
-    // The reader refuses when a term could match across two `say` texts.
-    // The writer redacts each text on its own, so it never refuses.
+    // Read and write commands redact each say message separately.
     let running = prepare_setup(&SAY_LOOP);
-    refuses(&running, &["day", "loop", "status"], "say-loop status");
+    assert_same(
+        &running,
+        &["day", "loop", "status"],
+        true,
+        "say-loop status",
+    );
     assert!(assert_same(
         &running,
         &["day", "loop", "end"],
@@ -3818,15 +4975,40 @@ fn terminal_session_lists_keep_order_and_long_or_broken_handoffs() {
 }
 
 #[test]
-fn terminal_promise_lists_refuse_control_characters() {
+fn promises_match_python_on_a_clock_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&PROMISES);
+    std::fs::write(
+        home._dir.path().join("snap/data/settings.yaml"),
+        "timezone: America/New_York\n",
+    )
+    .unwrap();
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T10:20:00");
+    for args in [
+        &["work", "promise", "list", "--json"][..],
+        &[
+            "work",
+            "promise",
+            "step",
+            "promise-aaaa1111",
+            "research",
+            "Read the synthetic note",
+        ],
+        &["work", "promise", "done", "promise-aaaa1111"],
+    ] {
+        assert_same(&home, args, true, "local promise date at clock change");
+    }
+}
+
+#[test]
+fn terminal_promise_lists_match_python_with_pasted_whitespace() {
     strict(NOW);
     for (id, title, to) in [
         ("tty-promise-break", "\"Synthetic\\npromise\"", "Sam"),
         ("tty-promise-tab", "Synthetic", "\"Sam\\tExample\""),
     ] {
         let home = list_home(id, &[tty_promise(title, to, "", "")]);
-        assert_refused_tty(&home, &["work", "promise", "list"], id);
-        // JSON escapes them, so that form is served.
+        assert_same_tty(&home, &["work", "promise", "list"], id);
         assert_same_tty(&home, &["work", "promise", "list", "--json"], id);
     }
 }

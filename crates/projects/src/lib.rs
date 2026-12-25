@@ -3,6 +3,7 @@
 //! No production route selects this crate. Every mutation is scoped to the
 //! invocation's synthetic data root and the native project-file lock.
 
+pub mod checks;
 pub mod cli;
 pub mod focus;
 pub mod growth;
@@ -81,10 +82,7 @@ pub fn root() -> Result<PathBuf> {
 }
 
 pub fn now() -> DateTime<FixedOffset> {
-    std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
-        .unwrap_or_else(|| Utc::now().fixed_offset())
+    careerbrew_vault::clock::aware().unwrap_or_else(|| Utc::now().fixed_offset())
 }
 
 pub fn stamp() -> String {

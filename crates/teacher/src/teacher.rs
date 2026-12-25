@@ -83,10 +83,22 @@ pub fn today_rows(ctx: &Ctx) -> Result<Vec<Value>> {
     Ok(log(ctx)?
         .into_iter()
         .filter(|row| {
-            careerbrew_tutor::parse_at(&text(field(row, "at")))
-                .is_ok_and(|at| at.with_timezone(&tz).date_naive() == today)
+            row_instant(&text(field(row, "at")))
+                .is_some_and(|at| at.with_timezone(&tz).date_naive() == today)
         })
         .collect())
+}
+
+/// The instant of a log row. A stamp with no offset is a time of the
+/// machine's zone, as Python's `astimezone` reads it.
+fn row_instant(stamp: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    if let Ok(at) = careerbrew_tutor::parse_at(stamp) {
+        return Some(at);
+    }
+    let local = chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
+    chrono::TimeZone::from_local_datetime(&careerbrew_tutor::system_zone(), &local)
+        .earliest()
+        .map(|at| at.fixed_offset())
 }
 
 pub fn state(ctx: &Ctx) -> Result<Value> {
