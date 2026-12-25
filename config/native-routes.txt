@@ -24,12 +24,12 @@ jobs.choose native
 jobs.unchoose native
 jobs.interview-gaps native
 jobs.levels native
-jobs.market python
+jobs.market native
 jobs.strategy native
 jobs.log native
 jobs.search-start native
 jobs.hours native
-jobs.profession python
+jobs.profession native
 jobs.metric native
 jobs.week native
 jobs.plan native

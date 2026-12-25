@@ -3283,13 +3283,62 @@ fn the_work_day_refuses_a_broken_agent_log() {
     refused_with("used-agents", "work/agents/events.jsonl", &["{", "[1]\n"]);
 }
 
+/// Yesterday's PM update promise, with one field changed or left out.
+fn pm_promise(from: &str, to: &str) -> String {
+    let good = "projects:\n  p:\n    kind: promise\n    title: Ship it\n    promise: {source: pm-update, pm_day: '2026-11-19', event: 'pm-update:2026-11-19:p', due: '2026-11-20', weight: 100, to: '', made_at: '2026-11-19T00:00:00', steps: {}}\n";
+    assert!(good.contains(from), "{from}");
+    good.replacen(from, to, 1)
+}
+
 #[test]
-fn the_work_day_refuses_a_promise_with_no_title() {
-    refused_with(
-        "used-promise",
-        "work/projects.yaml",
-        &["projects:\n  p:\n    kind: promise\n    promise: {event: e, to: t, due: '2026-12-10'}\n"],
-    );
+fn the_work_day_refuses_a_damaged_pm_update_promise() {
+    strict(NOW);
+    for (label, from, to) in [
+        ("no title", "    title: Ship it\n", ""),
+        ("no due", "due: '2026-11-20', ", ""),
+        ("due number", "due: '2026-11-20'", "due: 5"),
+        ("no weight", "weight: 100, ", ""),
+        ("weight text", "weight: 100", "weight: heavy"),
+        ("pm_day date", "pm_day: '2026-11-19'", "pm_day: 2026-11-19"),
+        (
+            "digest list",
+            "steps: {}",
+            "steps: {}, identity_digest: [1]",
+        ),
+        (
+            "observation text",
+            "steps: {}",
+            "steps: {}, identity_digest: d, pm_observation: x",
+        ),
+        (
+            "decision text",
+            "steps: {}",
+            "steps: {}, identity_digest: d, pm_decision: x",
+        ),
+    ] {
+        let text: &'static str = Box::leak(pm_promise(from, to).into_boxed_str());
+        let home = prepare_setup(&Setup {
+            id: "used-pm-promise",
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), ("work/projects.yaml", text)])),
+        });
+        for args in [&["day", "check"][..], &["day", "update"]] {
+            common::assert_refused_unwritten(&home, args, label);
+        }
+    }
+}
+
+/// The control: the same record with no damage is served.
+#[test]
+fn the_work_day_serves_a_good_pm_update_promise() {
+    strict(NOW);
+    let text: &'static str = Box::leak(pm_promise("steps: {}", "steps: {}").into_boxed_str());
+    let home = prepare_setup(&Setup {
+        id: "used-pm-promise-good",
+        cli: &[],
+        files: Box::leak(Box::new([(".plaintext", ""), ("work/projects.yaml", text)])),
+    });
+    assert_same(&home, &["day", "check"], true, "used-pm-promise-good");
 }
 
 #[test]

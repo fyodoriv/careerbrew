@@ -49,7 +49,7 @@ OTHER *,"This HTTP method is unsupported, so use the web app or the documented G
 POST /api/*,"The request body or length is invalid, so reload the page or send a valid JSON object within the size limit.",crates/web/src/server.rs::native_post,rare,refuse,
 POST /api/*,"This action route is unknown, so reload the web app and try again.",crates/web/src/server.rs::owner;crates/web/src/acts.rs::post;crates/web/src/tutor_views.rs::serve_post;crates/web/src/watch_acts.rs::post,rare,refuse,
 POST /api/*;GET /api/review,"The request could not start, so reload the page and try again.",crates/web/src/server.rs::once,state,refuse,
-POST /api/actions/*,Action outside the native launch list or one that returns native exit 64,crates/web/src/actions_run.rs::post,normal,port,#1838
+POST /api/actions/*,Action outside the native launch list or one that returns native exit 64,crates/web/src/actions_run.rs::post,normal,done,#1838
 POST /api/actions/*,Native action executable or its output is unavailable,crates/web/src/actions_run.rs::post,state,done,#1940
 POST /api/actions/*,"The action values use an unsupported form, so enter the values again using the form.",crates/web/src/actions_run.rs::number_check;crates/web/src/actions_run.rs::post,rare,refuse,
 POST /api/cards/*;POST /api/explanations/*,A card or explanation update cannot safely use the existing review files,crates/web/src/tutor_views.rs::serve_post,state,done,#1941
@@ -84,6 +84,8 @@ cards.*;library.*;drill.*,"The study file has invalid data or encoding, so check
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"Valid deck, queue or library entries supplied by user content and plugins outside native reader",crates/cbcli/src/steps/rust20.rs::run,normal,done,#1941
 cards.publish,Confirmed public deck publication,crates/cbcli/src/steps/rust24.rs::run,normal,done,#1941
 changes,"Remote fetch, plugin changes or a full promotion replan",crates/cbcli/src/steps/rust25.rs::run,normal,port,#1835
+changes,Fetch the source pages of the saved job strategy,crates/cbcli/src/steps/rust25.rs::fetch_pages,normal,done,#1835
+day.watch,A watcher turn in a work home on a day with a company data change,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 checkup,"Interpreter architecture, missing storage key or unavailable plugin command blocks setup",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#1939
 checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1939
 config.show;config.set;config.unset;telemetry.off,Settings that use team layers or values outside the native setting subset,crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,normal,done,#1903
@@ -156,6 +158,11 @@ day.update;day.question.add,Day records or their lock cannot be updated safely,c
 day.update;day.question.add,"The saved day record or its lock path is damaged, so restore the record or repair the lock path before retrying.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::question_add,state,refuse,
 day.watch,"Another watcher is already running, so check careerbrew day watch status.",crates/cbcli/src/steps/watch_loop.rs::watch_on;crates/cbcli/src/steps/watch_loop.rs::run_watcher,state,refuse,
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn on a home with a results file of an earlier day",crates/cbcli/src/steps/watch_loop.rs::native_turn;crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2052
+day.watch;POST /api/watch/on,A watcher turn with the daily job scan on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
+day.watch;POST /api/watch/on,A watcher turn with a task that holds a recorded impact,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
+day.watch;POST /api/watch/on,"A watcher turn whose saved goal dates have all passed",crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.wrap;day.loop,Wrap or loop with configured catch-up or end work outside the native subset,crates/cbcli/src/steps/rust16.rs::wrap;crates/cbcli/src/steps/rust16.rs::day_loop;crates/cbcli/src/steps/rust16.rs::current_catchup;crates/cbcli/src/steps/rust16.rs::loop_end;crates/cbcli/src/steps/rust16_watch.rs::run,normal,done,#1922
 draft.check;draft.show;draft.replace,"The draft cannot be read in the supported format, so save a fresh UTF-8 draft.",crates/cbcli/src/steps/rust10.rs::draft_check;crates/cbcli/src/steps/rust10.rs::draft_show;crates/cbcli/src/steps/rust10.rs::draft_replace,rare,refuse,
 draft.fit;draft.show;draft.replace,Draft workflows with supported nontrivial message or target content,crates/cbcli/src/steps/rust10.rs::draft_fit;crates/cbcli/src/steps/rust10.rs::draft_show;crates/cbcli/src/steps/rust10.rs::draft_replace,normal,done,#1930
@@ -500,7 +507,7 @@ POST /api/jobs/profession,Read O*NET and exchange rates and save a new report wh
 *,"A wrong value of the only positional argument",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"An extra word after all required positional arguments",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"A word that names no command of a command group, at any terminal width",crates/cbcli/src/lib.rs::unknown_command,normal,done,#1939
-changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::no_page_to_fetch,normal,done,#1939
+changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::pages_to_fetch,normal,done,#1939
 day.watch;POST /api/watch/on,"A turn on a home where the owner has edited profile.yaml",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1939
 open,"A saved run page in a data folder whose path needs URL escaping",crates/cbcli/src/steps/rust28a.rs::open_report;crates/cbcli/src/steps/rust28a.rs::file_uri,normal,done,#1939
 notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939
@@ -619,30 +626,34 @@ work.standup,"A --rows input is invalid, so give every row a title and fix the k
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 day.next;day.plan,Plan the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan;crates/cbcli/src/steps/rust16.rs::planner_home,normal,port,#1995
 day.history,Read the work history in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::history;crates/cbcli/src/steps/rust16.rs::history_home_ok,normal,done,#1995
-work.focus;day.pm-grade;day.send,Show the focus page or grade and send the update in a home in daily use (census home used).,crates/cbcli/src/steps/rust28c.rs::run,normal,port,#1995
+work.focus;day.pm-grade;day.send,Show the focus page or grade and send the update in a home in daily use (census home used).,crates/cbcli/src/steps/rust28c.rs::run,normal,done,#1995
 day.update;day.check;day.render,Update the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_render,normal,done,#1995
 day.question.add;day.question.recheck;day.question.stamp;day.question.check-text,Keep a day question in a home in daily use (census home used).,crates/cbcli/src/steps/rust15.rs::question_add;crates/cbcli/src/steps/rust15.rs::question_recheck;crates/cbcli/src/steps/rust15.rs::question_stamp;crates/cbcli/src/steps/rust15.rs::question_check_text,normal,done,#1995
 day.end,End the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust15.rs::day_end,normal,port,#1995
 day.start;day.run,Start or run the work day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b_day.rs::day_start;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,normal,port,#1995
 day.inbox,List the inbox in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::inbox_suggestions;crates/cbcli/src/steps/rust16_suggest.rs::run,normal,port,#1995
 day.log,Show the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust18.rs::day_log,normal,port,#1995
-indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,port,#1995
+indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995
 work.feed.pull,Pull the work feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust09.rs::pull,normal,done,#1995
 watcher,Run the watch loop with saved goals in a home in daily use (census home used).,crates/cbcli/src/steps/watch_loop.rs::watch_once,normal,port,#1995
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,done,#1995
-checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#1995
+checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1995
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
 work.feed.transcript,Read a transcript into the feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::feed_transcript,normal,done,#1995
 work.live.status,Show the live feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#1995
 work.live.status,Show the live feed in a home that holds a saved live cycle (work/feed/direct-cycle.json).,crates/cbcli/src/steps/rust14.rs::live_status,normal,port,#1995
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
-open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,port,#1952
+open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2036
 GET /api/week,"The days value is not a whole number, so reload the planner.",crates/web/src/plan_views.rs::week,rare,refuse,
 work.task,"The due date is not a real date written as YYYY-MM-DD, so pass one.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 work.task,"The hours are outside 0.05 to 200, so pass --hours in that range.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 day.plan,"A saved task has a text estimate, which Python reads as its number, or as 1 hour when it cannot use it",crates/cbcli/src/steps/rust16.rs::day_plan,state,port,#2047
+open;notify.open,"The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open,"day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,

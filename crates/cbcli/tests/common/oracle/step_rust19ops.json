@@ -18,6 +18,132 @@
       },
       "start": "499820a521c49164c79d6c6c1328b806ff039a37793416df2c4fe85c92fc2aaa"
     },
+    "market_reads_like_python#0": {
+      "answer": {
+        "inputs": "4cccc3b341ec28233c018d123d7843c23e18929ca3a35ef15816f60fd5a8fae1",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.market\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:fb7ce3bd3f49d8d822e6663cad12f7c22d398dca8db312ae62947e1666412653"
+        },
+        "served": true
+      },
+      "start": "703ce438afb610f9c1fa22b37886da780dece95f26427bd72e649babc202e48b"
+    },
+    "market_reads_like_python#1": {
+      "answer": {
+        "inputs": "3c4cb19e6f1f896e32765bc4c49f54fe93016b7eb11500dcb101b4f7e33b93ac",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.market\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:f45cd767e97f32fa4e99321bc071d709b531cb66e7716118e7f2709b87ee48cc"
+        },
+        "served": true
+      },
+      "start": "58206ccd508aeeee4ebedd4c512931b6220e2aa55c436ae696adb6de0f384451"
+    },
+    "market_reads_like_python#2": {
+      "answer": {
+        "inputs": "258a5ee46e3767f8177a74ec7ee6aeb728e4f1820aef604cf8aa00de018f415b",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.market\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:fb7ce3bd3f49d8d822e6663cad12f7c22d398dca8db312ae62947e1666412653"
+        },
+        "served": true
+      },
+      "start": "4fb4791490ecbb6c008f5d193e0abd01c3058117b237b2fd1a4cfea7d68426cd"
+    },
+    "market_reads_like_python#3": {
+      "answer": {
+        "inputs": "94d815e26ef9990484d32e6e20fe21ad55573d1faf92fe35f7546f36c56a42c7",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.market\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:df84f370a815b416ad64b579a4f8960fe5d7d3a9db670ddb3924e7b4cd9ea4dc"
+        },
+        "served": true
+      },
+      "start": "0aaccec7a7e1a70f339cc2aa87bf442b4d70652c3df0600281bb580a129e0138"
+    },
+    "market_reads_like_python#4": {
+      "answer": {
+        "inputs": "287c8fef1e9dda23be423d7f255fae92f3a924e7e3772859b2a501626b2b2f24",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.market\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:6c6093b84980e8abe80c36b7679d5f827f1fc1248f0bb0f01a82ce738874c41d"
+        },
+        "served": true
+      },
+      "start": "1fc4798d754f271fd8deae84efcca383ef274dd57f2b348b58e0b3e3eba6b2be"
+    },
+    "market_reads_like_python#5": {
+      "answer": {
+        "inputs": "3b68c9e09884a4621aff868699bcaaf29490f4f34b57e5e6245767cfaf144d87",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.market\";error\": \"unknownvalue\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:911ca15d9d4a9cc3a8854c7ebb1be6af2a0b1626a6ed91691b6faf5f1905e632"
+        },
+        "served": true
+      },
+      "start": "20b5ad7bf88535e4c4d4ca9fcd4f3324382a0b2772725bb02c466181214ade10"
+    },
+    "market_reads_like_python#6": {
+      "answer": {
+        "inputs": "1b6adee4e25404ba4bc8c32b2415a9bc0b88c7cb36958e99c3bf7a5088c68815",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.market\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/market.yaml 469 e4316c83bb78a052"
+          ],
+          "stdout": "sha256:4132f88dbf06c00e59337d7759fc9ec9f02e16b2b58f200df1f88fbddb872ee3"
+        },
+        "served": true
+      },
+      "start": "25177f534d7b73cc607aa19e948c204c6e5a378a8ad839570768bb3a108871d3"
+    },
     "ops_status_matches_python_in_an_initialized_home#0": {
       "args": [
         "ops",
@@ -131,6 +257,606 @@
       },
       "served": false,
       "start": "4060054c5274decaa8f9203f3d4e30ba2800fbeec37c1b98b8991266ac593fc8"
+    },
+    "profession_hands_over_before_a_write#0": {
+      "answer": {
+        "inputs": "1283b978d4ae2a004ca904db5371b9a4885255f8dace7080841adb23714ff332",
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"save\";checked\": 3;event\": \"jobs.profession\";meanings\": 1;rows\": 1;rules\": 5;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"profession-switch\";done\": 1;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/80ab4244a8e739467488ffc1.json 30 c045815e06e00184",
+            "cache/aee1b930b1b5805e3148ce2f.json 30 c045815e06e00184",
+            "cache/beb1b1aa0529117bfeececaf.json 327 30d624ebf1bdd6c3",
+            "checkout/package.json 2 08f44b07b5901a25",
+            "checkout/templates/portals.example.yml 22 2a395bc8a07cf76f",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession/.reports.lock 0 cbf29ce484222325",
+            "jobs/profession/2025-01-01-deadbeef.json 1 af63f64c860218ba",
+            "jobs/profession/2026-11-20-1b51c5ee.json 9270 94ec0b0822d94371",
+            "out/reports/latest.html 13169 aa3c50d9c7294258",
+            "out/reports/latest.json 1176 6839b26094071a39",
+            "out/reports/profession-switch-20261120-090000.html 13169 aa3c50d9c7294258",
+            "out/reports/profession-switch-20261120-090000.json 1176 6839b26094071a39"
+          ],
+          "stdout": "sha256:e3a4ccc207208d4fc980d699973adbcf9757404af3b34bc7b688adf1fa3c5750"
+        },
+        "served": false
+      },
+      "start": "c87e33e3d5fd7438eac38499acb61fa06d62c20d254ce74b681425edaf900827"
+    },
+    "profession_hands_over_before_a_write#1": {
+      "answer": {
+        "inputs": "1283b978d4ae2a004ca904db5371b9a4885255f8dace7080841adb23714ff332",
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"save\";checked\": 3;event\": \"jobs.profession\";meanings\": 1;rows\": 1;rules\": 5;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"profession-switch\";done\": 1;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/80ab4244a8e739467488ffc1.json 30 c045815e06e00184",
+            "cache/aee1b930b1b5805e3148ce2f.json 30 c045815e06e00184",
+            "cache/beb1b1aa0529117bfeececaf.json 327 30d624ebf1bdd6c3",
+            "checkout/package.json 2 08f44b07b5901a25",
+            "checkout/templates/portals.example.yml 22 2a395bc8a07cf76f",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession/.reports.lock 0 cbf29ce484222325",
+            "jobs/profession/2025-01-01-deadbeef.json 35 59884ddb9b648274",
+            "jobs/profession/2026-11-20-1b51c5ee.json 9270 94ec0b0822d94371",
+            "out/reports/latest.html 13169 aa3c50d9c7294258",
+            "out/reports/latest.json 1176 6839b26094071a39",
+            "out/reports/profession-switch-20261120-090000.html 13169 aa3c50d9c7294258",
+            "out/reports/profession-switch-20261120-090000.json 1176 6839b26094071a39"
+          ],
+          "stdout": "sha256:e3a4ccc207208d4fc980d699973adbcf9757404af3b34bc7b688adf1fa3c5750"
+        },
+        "served": false
+      },
+      "start": "32defa47f3483a69139755af9feaa1d43958528d6358fe78cea5c959aa175e17"
+    },
+    "profession_hands_over_before_a_write#2": {
+      "answer": {
+        "inputs": "8a1ba98326ec5c9726a441c3ae57ec3bd3fa4807c42316c0550cb6a911d07e27",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 d7f9b417e92b602d"
+          ],
+          "stdout": "sha256:366e21af0f9627cd4d348c1ff26078885cc4a088d530e9969288c5b2516d2c04"
+        },
+        "served": false
+      },
+      "start": "1ca6a44f88f66db348f49c0845e1648a2335728e6e1e3cb1935794d50dd2355e"
+    },
+    "profession_reads_and_labels_like_python#0": {
+      "answer": {
+        "inputs": "71c468617d94ec6973d04d4b62ce3c84184f7ae635a81d4df311fb5d0b884bd2",
+        "python": {
+          "code": 0,
+          "events": [
+            "blockers\": 0;command\": \"profession-switch\";done\": 1;event\": \"report.write\";next\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "out/reports/latest.html 23073 e8cffdae3dc18e21",
+            "out/reports/latest.json 1333 9fc0273ca0be1f12",
+            "out/reports/profession-switch-20261120-090000.html 23073 e8cffdae3dc18e21",
+            "out/reports/profession-switch-20261120-090000.json 1333 9fc0273ca0be1f12",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:e660a41316c3a25147ee0235f6855df7ff153306919e11daf10807f81c55a76b"
+        },
+        "served": true
+      },
+      "start": "637a9d85756fde2856a8cc4186ee295f771bb53823a35d447d5cc5b30a8b3863"
+    },
+    "profession_reads_and_labels_like_python#1": {
+      "answer": {
+        "inputs": "dbe48ffe7f69c032fc38c6bb07a730330b2d6f7b7c45b2a1edc1e7310cf51cdf",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:4e6114eaa0b3006f90adb9ae92cc80cd0d9a6c3c2eb5ea582921a4464a782e1d"
+        },
+        "served": true
+      },
+      "start": "e63734318d0240d4d247f23be6af26cb898cd8e1a43b0159b2bab16b6c52696a"
+    },
+    "profession_reads_and_labels_like_python#2": {
+      "answer": {
+        "inputs": "5544c71308cfa0cc642167b59741844b80b492639d5416e0fffaf6e10494bb67",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:3152b570160ae1ad5c95d4fb842c8617d547791d17c9412940d4f0f3d9423b38"
+        },
+        "served": true
+      },
+      "start": "d5c661bbe23a6af6406309f6aec27f3752364f4a962e52d5a3217ea3d971021b"
+    },
+    "profession_reads_and_labels_like_python#3": {
+      "answer": {
+        "inputs": "787efc867b9b7b635ba4e553240eb12fda30bee08201102d1f66b77c8407b84c",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:0f0ade7f8f3d9a5e28df961e17fbbd689ab81a98f6e9c03fde3302d239cf40e6"
+        },
+        "served": true
+      },
+      "start": "003ca31dcb56ff62c2876ac784a043a1a0f4827f7b331f1e6a087f6545207692"
+    },
+    "profession_reads_and_labels_like_python#4": {
+      "answer": {
+        "inputs": "8e516682a37b7b1f1b21404d0b37cfc718ee2d6ea0e0c2db1e2c6c7c17f98428",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:0e069081173cf8c85e81f473489c4e8dc7a7c07f1677d70bfcc7614cb889a539"
+        },
+        "served": true
+      },
+      "start": "1fc8100d32a88543e4ffe183fb17f9d680915a2967dba6e188dcbdb2ea95239f"
+    },
+    "profession_reads_and_labels_like_python#5": {
+      "answer": {
+        "inputs": "28c9f47eadadae1c437867e806d9579232043e0ab173383ebdd7c49cb6aaf967",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:853d4e9ed5c885fed34a3dce4adeddc5b59c7ba8ce56af448a8855e27abcdf2f"
+        },
+        "served": true
+      },
+      "start": "36c7864b1d52545a46a09a55ed7c4c432cc60a66bd689a46ce174c6e829554bf"
+    },
+    "profession_reads_and_labels_like_python#6": {
+      "answer": {
+        "inputs": "3adac731618133446dd9a7a0ca5779bf5f8f9d55417f3b0a95e223530f53b274",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:16e025e800ef70cec40bfdf165a3e315b1f688f3f9777593854abaafaa77770d"
+        },
+        "served": true
+      },
+      "start": "a3b0076ad0e70cae6ccb572cd8ed10eaa651ee6f96fae5f30e7baa1574574176"
+    },
+    "profession_reads_and_labels_like_python#7": {
+      "answer": {
+        "inputs": "85d64fd8938d323b80397397bf474db417d360595aeb187507d6f5c5aa029c6c",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/2026-11-20-64a87152.json 49806 585f5d28bc275e94",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:43e44cc6db79f68596630fcd1064507dee4df70b535665e97c54686c1446c740"
+        },
+        "served": true
+      },
+      "start": "410761f2195964a012994e4e0126cfe89ffcd567a1c23b6e4841f0a479a40a8b"
+    },
+    "profession_refuses_an_empty_place_like_python#0": {
+      "answer": {
+        "inputs": "bba932344133f3f6fed64935c38f253786d653b5031df5f679c988b40dc168da",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/80ab4244a8e739467488ffc1.json 30 c045815e06e00184",
+            "cache/aee1b930b1b5805e3148ce2f.json 30 c045815e06e00184",
+            "cache/beb1b1aa0529117bfeececaf.json 327 30d624ebf1bdd6c3",
+            "checkout/package.json 2 08f44b07b5901a25",
+            "checkout/templates/portals.example.yml 22 2a395bc8a07cf76f",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession/.reports.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "sha256:e4ce76806ae2341ab1ce032ea6bf7ce157bc9157450c414cfba871aaeab6f6a3"
+        },
+        "served": true
+      },
+      "start": "2ab7b220e67004d2c3fc2ccf62551faba138768536af284992446458b4f95a32"
+    },
+    "profession_refuses_an_empty_place_like_python#1": {
+      "answer": {
+        "inputs": "b27ef3a66ab3bfd867b51ccd149c514a5debe9b9d4e463d9f5623f50052fbb41",
+        "python": {
+          "code": 2,
+          "events": [],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/80ab4244a8e739467488ffc1.json 30 c045815e06e00184",
+            "cache/aee1b930b1b5805e3148ce2f.json 30 c045815e06e00184",
+            "cache/beb1b1aa0529117bfeececaf.json 327 30d624ebf1bdd6c3",
+            "checkout/package.json 2 08f44b07b5901a25",
+            "checkout/templates/portals.example.yml 22 2a395bc8a07cf76f",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession/.reports.lock 0 cbf29ce484222325"
+          ],
+          "stdout": ""
+        },
+        "served": true
+      },
+      "start": "3899d50b2f146261f8074d6c236fd8df5c453d1207e8ea0b6538ae80e4c6e9d6"
+    },
+    "profession_saves_like_python#0": {
+      "answer": {
+        "inputs": "1283b978d4ae2a004ca904db5371b9a4885255f8dace7080841adb23714ff332",
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"save\";checked\": 3;event\": \"jobs.profession\";meanings\": 1;rows\": 1;rules\": 5;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"profession-switch\";done\": 1;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/80ab4244a8e739467488ffc1.json 30 c045815e06e00184",
+            "cache/aee1b930b1b5805e3148ce2f.json 30 c045815e06e00184",
+            "cache/beb1b1aa0529117bfeececaf.json 327 30d624ebf1bdd6c3",
+            "checkout/package.json 2 08f44b07b5901a25",
+            "checkout/templates/portals.example.yml 22 2a395bc8a07cf76f",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession/.reports.lock 0 cbf29ce484222325",
+            "jobs/profession/2026-11-20-1b51c5ee.json 9270 94ec0b0822d94371",
+            "out/reports/latest.html 13169 aa3c50d9c7294258",
+            "out/reports/latest.json 1176 6839b26094071a39",
+            "out/reports/profession-switch-20261120-090000.html 13169 aa3c50d9c7294258",
+            "out/reports/profession-switch-20261120-090000.json 1176 6839b26094071a39"
+          ],
+          "stdout": "sha256:e3a4ccc207208d4fc980d699973adbcf9757404af3b34bc7b688adf1fa3c5750"
+        },
+        "served": true
+      },
+      "start": "6f796a0340bad840a6f068e61ae6be64af0a0f65d1643ae41cc776c9983c3bb3"
+    },
+    "profession_saves_like_python#1": {
+      "answer": {
+        "inputs": "4551b2a73680fc27bce2b68fce25d0bbd7dcc488294c7451b4bd70259f3c245a",
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"save\";checked\": 0;event\": \"jobs.profession\";meanings\": 2;rows\": 16;rules\": 6;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"profession-switch\";done\": 1;event\": \"report.write\";next\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/applications.jsonl 1247 123f42e7b3827ed0",
+            "jobs/preferences-2027.yaml 29 db824bcc0fead4c7",
+            "jobs/profession.yaml 77 a8b310da95127f8c",
+            "jobs/profession/.reports.lock 0 cbf29ce484222325",
+            "jobs/profession/2026-11-20-64a87152.json 49826 b4994fd29d8c8db0",
+            "out/reports/latest.html 23061 f90e149322d9e667",
+            "out/reports/latest.json 1333 9fc0273ca0be1f12",
+            "out/reports/profession-switch-20261120-090000.html 23061 f90e149322d9e667",
+            "out/reports/profession-switch-20261120-090000.json 1333 9fc0273ca0be1f12",
+            "profile.yaml 55 ed6071acb3bb3880",
+            "sensitive-terms.txt 11 4535c25ae6baf1b3"
+          ],
+          "stdout": "sha256:e660a41316c3a25147ee0235f6855df7ff153306919e11daf10807f81c55a76b"
+        },
+        "served": true
+      },
+      "start": "03d3786c094e70373bfee7e7f07a1e96d098aabf47d83d10b5ac9b91f3c8d241"
+    },
+    "profession_sets_your_inputs_like_python#0": {
+      "answer": {
+        "inputs": "71c468617d94ec6973d04d4b62ce3c84184f7ae635a81d4df311fb5d0b884bd2",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:0eda147b668d8be16b8787de98cccef35d481f0161a5a803e99368ad4e9aca7f"
+        },
+        "served": true
+      },
+      "start": "721323699fa38daf80176f45928f0ef6d340920b4006b3402954611c5500abe8"
+    },
+    "profession_sets_your_inputs_like_python#1": {
+      "answer": {
+        "inputs": "67f63f8f0d3e76db8f7833e38edc55ee8b0d20f53efc58556c8ea0c0fd569792",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:5841444da785d425858659a829e91689ec9825141ea20d3ae9a216458fd02238"
+        },
+        "served": true
+      },
+      "start": "8509539b7ad12053c1e4c4a2e90a58875b1c95f39e172065eba5f7898cf9bf49"
+    },
+    "profession_sets_your_inputs_like_python#10": {
+      "answer": {
+        "inputs": "ed68ed8491e1cd2163fc42b2ac378ebe5dc580f0443a863dd06ee9c8a4da8e23",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:e4ce76806ae2341ab1ce032ea6bf7ce157bc9157450c414cfba871aaeab6f6a3"
+        },
+        "served": true
+      },
+      "start": "3aa07ae47003524213050016c80675377090d48989b67afefbe43fc6e7625fbd"
+    },
+    "profession_sets_your_inputs_like_python#11": {
+      "answer": {
+        "inputs": "8fdda822f41557b48115aaf21d02a553f6a7c065c9e467c8da47535008cd9f80",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:bdf532045f079401c7047f36c95c810caabab9e5505d144810c38127c1765a89"
+        },
+        "served": true
+      },
+      "start": "4d00a08613ea2b4be79b85a157a2cc862afe765d08593a2e60911e93e785fe1d"
+    },
+    "profession_sets_your_inputs_like_python#2": {
+      "answer": {
+        "inputs": "eca48cd03613a6373ae0e59d3b73da29b65444a15453c599a9387a2e4b0aa2d6",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession.yaml 30 cb941cb833e8822e"
+          ],
+          "stdout": "sha256:f95d14b16f2d1d5cd83cb010e7975c2b4543eee85ebbb4936bf227817dbd1076"
+        },
+        "served": true
+      },
+      "start": "755853a4cdae0383e97cbba27843c96321674f8b99ab89c9fcb495541f89410e"
+    },
+    "profession_sets_your_inputs_like_python#3": {
+      "answer": {
+        "inputs": "78407bfde4278debad330b48c6dee3ac222970e4664fed14c3da56602980654e",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 860b3427211381af"
+          ],
+          "stdout": "sha256:48871b614a5e7a9f9330fb9b20d90d1112adde6c4bbb7672ab365b35d32de10c"
+        },
+        "served": true
+      },
+      "start": "0b3a7b0b86a75c542cf18b14ac2936394a4d4e062f4f0be3900405ab3aaeebea"
+    },
+    "profession_sets_your_inputs_like_python#4": {
+      "answer": {
+        "inputs": "8a7e74320228aab5a2b130c0e58090fe206f267f0af4e3787567da9b294b1e2f",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.profession\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession.yaml 14 d3861a283dd448ce"
+          ],
+          "stdout": "sha256:0c81fd48f5051889fc4d8c73697a372ec9d922e2069fe967ef4f749d2316498f"
+        },
+        "served": true
+      },
+      "start": "90661c1db854d5b028c1076fec3b2090e219af1d931eba75cbfe4bba55878bc5"
+    },
+    "profession_sets_your_inputs_like_python#5": {
+      "answer": {
+        "inputs": "53fa1697e67f977b2a6655e32b353c6a6d4774d3a45b1fbf0abacea9c26ebda0",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/.profession.yaml.lock 0 cbf29ce484222325",
+            "jobs/profession.yaml 24 58e156554d73d168"
+          ],
+          "stdout": "sha256:ee98a8dad37d2cea2541df94c9672a06742f2cf55c0632d71ef6efd9300a1be2"
+        },
+        "served": true
+      },
+      "start": "48ef7fe7e49fb94e64edda6391f11f93b197cce592e3cac889da7d54fe723abd"
+    },
+    "profession_sets_your_inputs_like_python#6": {
+      "answer": {
+        "inputs": "df5ecab706a1b89cb24092b3cb30596cb21a91e5987fb31baf332ffa3f5f2094",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:d50712e5b5c5f1938c579a8de2d3d75cc77054ec9d408c23bedece2b4f0753f8"
+        },
+        "served": true
+      },
+      "start": "e3fa52bcf192ef2b968152daa181b301e99e24693d9a2f8740cfa0e116d49f75"
+    },
+    "profession_sets_your_inputs_like_python#7": {
+      "answer": {
+        "inputs": "a0466a35af21256dfc3c785f4ca075c5a39bf72748c915cc05ae82f477b8a1d5",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:f8b76a0adbdd29f5958384d86fe020f0ca3560cb8fc61a98a2e84b3ae7b728dd"
+        },
+        "served": true
+      },
+      "start": "d3377dc50d3a63f0a714305776ed3d1f87c5bfb1c49c713e17b9392ce7203610"
+    },
+    "profession_sets_your_inputs_like_python#8": {
+      "answer": {
+        "inputs": "933ad7f440b2b83a4e6035fd69814f28db04f7ed8880135f93c57c72749a23b4",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:d444d6c818fbfa9a09c52aa1d1ed84d8382adb14657e1440d12e16bf44eaede1"
+        },
+        "served": true
+      },
+      "start": "c1c09c9b25c8bb21763a069461ceeab87f9b8e6f9c67cd9f155b8dc53e0e99bf"
+    },
+    "profession_sets_your_inputs_like_python#9": {
+      "answer": {
+        "inputs": "e8310b03ced465686a07da1632a1d4b32d07ba15bc5cf83cedeccc77ac5e2a45",
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"jobs.profession\";error\": \"professionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "jobs/profession.yaml 12 24cce05dda5684e2"
+          ],
+          "stdout": "sha256:4cf52f096df549a30c9a09f6b4708aebf96f89cef7e43ade3a84074814ed9a4b"
+        },
+        "served": true
+      },
+      "start": "4be7cf61deec4eda514c23093af1405a050979395d9a8350401bc23db51f7af1"
     },
     "profile_terms_apply_to_say_only#0": {
       "args": [
@@ -640,5 +1366,5 @@
       "start": "ab8f845800d82659feb3d9c2f6c4016db8ea680596be9f456c44272658630710"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
 }

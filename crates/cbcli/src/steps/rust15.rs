@@ -272,6 +272,20 @@ pub(super) fn claim_ok(claim: &Canon) -> bool {
             .is_some()
 }
 
+/// The session store as Python's `_load` accepts it: the same row checks
+/// each command that reads it uses.
+pub(super) fn sessions_ok(root: &Path) -> bool {
+    careerbrew_sessions::sessions::load(root).is_ok()
+        && read_json(root, "work/sessions.json").is_some_and(|store| {
+            let rows = |key: &str| match get(&store, key) {
+                None => Some(&[][..]),
+                value => list(value),
+            };
+            rows("sessions").is_some_and(|rows| rows.iter().all(session_ok))
+                && rows("claims").is_some_and(|rows| rows.iter().all(claim_ok))
+        })
+}
+
 /// Python's `find`: the newest open session with this id, else the newest
 /// open session of this project.
 fn find<'a>(sessions: &'a [Canon], target: &str) -> Option<&'a Canon> {
@@ -1335,8 +1349,9 @@ fn agent_events_ok(root: &Path) -> bool {
     })
 }
 
-/// Python stops on a promise with no title.
-fn promises_ok(root: &Path) -> bool {
+/// Python stops on a promise with no title, and on a PM update promise with a
+/// missing or odd field.
+pub(super) fn promises_ok(root: &Path) -> bool {
     if !root.join("work/projects.yaml").exists() {
         return true;
     }
@@ -1348,14 +1363,37 @@ fn promises_ok(root: &Path) -> bool {
     };
     projects.iter().all(|(_, project)| {
         get(project, "promise").is_none_or(|promise| {
-            !matches!(promise, Canon::Map(_)) || string(project, "title").is_some()
+            !matches!(promise, Canon::Map(_))
+                || (string(project, "title").is_some()
+                    && (string(promise, "source") != Some("pm-update") || pm_promise_ok(promise)))
         })
     })
 }
 
+/// The fields `pm_promises` reads on its own records without a check.
+fn pm_promise_ok(promise: &Canon) -> bool {
+    let text_or_absent =
+        |key: &str| get(promise, key).is_none_or(|value| matches!(value, Canon::Str(_)));
+    let map_or_empty = |key: &str| {
+        get(promise, key).is_none_or(|value| {
+            matches!(value, Canon::Map(_))
+                || !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)))
+        })
+    };
+    string(promise, "due").is_some()
+        && matches!(
+            get(promise, "weight"),
+            Some(Canon::Int(_) | Canon::Float(_))
+        )
+        && text_or_absent("pm_day")
+        && text_or_absent("identity_digest")
+        && map_or_empty("pm_observation")
+        && map_or_empty("pm_decision")
+}
+
 /// The day command reads today's file and carries from yesterday's. A damaged
 /// one gets another answer, or other words, from Python.
-fn recent_day_files_ok(root: &Path) -> bool {
+pub(super) fn recent_day_files_ok(root: &Path) -> bool {
     let today = careerbrew_workday::today();
     [Some(today), today.pred_opt()]
         .into_iter()
@@ -2119,6 +2157,21 @@ pub(super) fn step_source(
     Some(super::rust28b::start::toplevel(&real))
 }
 
+/// `machine.role()` is `personal`: no file, no `role` key, or that word.
+fn personal_role(root: &Path) -> Option<()> {
+    if !root.join("machine.yaml").exists() {
+        return Some(());
+    }
+    let machine =
+        careerbrew_workday::read_yaml(root, "machine.yaml", Value::Object(Default::default()))
+            .ok()?;
+    machine
+        .as_object()?
+        .get("role")
+        .is_none_or(|role| role == "personal")
+        .then_some(())
+}
+
 /// `day run` (text) for the plan home `plan` accepts, with business text
 /// hidden: `cmd_day_run`'s lines. `--json` (its `start_of_day` runs the
 /// shell and MCP preflight) stays with Python.
@@ -2128,6 +2181,9 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let root = ctx.root.as_path();
+    // The lines below name a personal machine and its rules. Any other role,
+    // the corporate one with its never-push rule, is not this function's.
+    personal_role(root)?;
     let plan = plan(ctx)?;
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();
