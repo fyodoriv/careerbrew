@@ -480,7 +480,7 @@ pub(super) fn clock_safe(settings: &Pairs) -> bool {
 
 /// Resolves a pin with no zone as `calendar.now()` does, for the components
 /// that read only RFC 3339 (#1995). A pin with a zone, or none, stays.
-pub(super) fn pin_naive_clock(root: &Path) -> Option<()> {
+pub(super) fn pin_zoneless_clock(root: &Path) -> Option<()> {
     let naive = careerbrew_vault::clock::text().is_some_and(|pin| {
         careerbrew_vault::clock::parse(&pin).is_ok_and(|(_, offset)| offset.is_none())
     });
@@ -5953,7 +5953,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         return signals_reset(ctx, &store, kind, source);
     }
-    pin_naive_clock(&ctx.root)?;
+    pin_zoneless_clock(&ctx.root)?;
     let now = signal_now(&store);
     let counts = inbox_counts(&store, &ctx.root, now)?;
     let pm = pm_signals(&store, &ctx.root)?;

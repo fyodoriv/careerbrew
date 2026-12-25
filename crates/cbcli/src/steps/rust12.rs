@@ -256,7 +256,7 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if !names.is_empty() {
-        super::rust24::pin_naive_clock(root)?;
+        super::rust24::pin_zoneless_clock(root)?;
         if !(clock_ok() && key_present()) {
             return None;
         }
