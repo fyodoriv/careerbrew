@@ -1677,7 +1677,7 @@ fn cards_grade_later_reviews_match_python_byte_for_byte() {
 #[test]
 fn cards_grade_and_review_read_a_state_with_one_more_key() {
     strict(NOW);
-    const MORE: &str = r#"{"kb-b34d21ae5816": {"card_id": 7, "state": 1, "step": 1, "stability": 2.3065, "difficulty": 2.118103970459016, "due": "2026-11-20T08:00:00+00:00", "last_review": "2026-11-20T07:50:00+00:00", "suspended": true}}
+    const MORE: &str = r#"{"kb-b34d21ae5816": {"card_id": 7, "difficulty": 2.118103970459016, "due": "2026-11-20T08:00:00+00:00", "last_review": "2026-11-20T07:50:00+00:00", "stability": 2.3065, "state": 1, "step": 1, "suspended": true}}
 "#;
     let home = prepare_setup(&Setup {
         id: "grade-more-keys",
