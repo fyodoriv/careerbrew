@@ -61,6 +61,8 @@ policy:
 
 A plugin can send careerbrew's anonymous usage counts to a Splunk HEC
 collector (US-282). Set `policy.telemetry_sink` in the plugin manifest.
+The same rules apply to a plugin from a local folder and from a Git source:
+an invalid sink stops the install.
 The native CLI handles the company send. The Python telemetry path blocks
 PostHog while the company sink is configured. Installing the sink ends
 any saved PostHog yes. After removal, run `careerbrew telemetry on` to
@@ -107,11 +109,17 @@ random install ID. The envelope includes the event time in epoch seconds,
 `error_logs: true` includes the exception class of a failed web control.
 
 On a corporate machine, list the collector by its exact host in
-`allowed_hosts`, including loopback. The sender checks policy before each batch. It refuses
+`allowed_hosts`, including loopback. The sender checks policy and consent before
+each batch, and runs every check again after it resolves the token. It refuses
 redirects and PostHog collectors on corporate machines. It reads up to the
 newest 2,000 eligible events from the last 30 days, in batches of up to 500.
 An HTTP success with HEC code zero advances the cursor. On a refusal, the
 sender stops and keeps the unaccepted events queued.
+A send refused before it starts, for example to a new destination with no
+consent yet, keeps the previous collector's cursor.
+Events logged while the refused collector is named stay queued. They go to the
+previous collector when the policy names it again, within the limits of 30 days
+and the newest 2,000 events.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
@@ -266,6 +274,20 @@ without failing required coverage. Owner source names still win over plugins.
 ## Reply drafts a plugin step writes
 
 A plugin step that writes chat reply drafts uses careerbrew's draft rules instead of its own (issue #269, US-98). It runs `careerbrew draft fit` on the thread's newest state, then saves with `careerbrew draft replace`, or reads its chat tool's draft back and runs `careerbrew draft check`. Python plugin code can call `careerbrew.work.drafts.replace(target, text, backend)` with a backend of three calls (`clear`, `save`, `read`) around its chat tool. The step declares `uses: slack-draft:<target>` so the runner keeps two writers of one target in different stages (issue #258).
+
+## Run history of a plugin checkup
+
+A plugin command reads and records its last checkup with the program that `scripts/setup.sh` builds:
+
+```sh
+"$(careerbrew where)/target/release/checkup-runs" last <name> [repo ...]
+"$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
+```
+
+It works from any folder and needs neither Python nor cargo to run.
+A repo left out means the folder the command runs in.
+Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
+The older `uv run python -m careerbrew.checkup_runs` form, with the same words, still works until the plugin switches. It needs cargo, and its first run and a run after a pull can take minutes. It goes away with the Python package (issue #1986).
 
 ## Problems a plugin command finds
 

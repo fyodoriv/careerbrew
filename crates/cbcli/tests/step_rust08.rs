@@ -199,7 +199,7 @@ fn pair_commands_refuse_what_python_must_run() {
 
 /// Negative controls: the comparison sees a planted difference (a personal
 /// and a corporate home print different lines), and an extra argument is
-/// refused by the argument reader.
+/// a usage error that runs no handler.
 #[test]
 fn pair_negative_controls() {
     strict(NOW);
@@ -229,7 +229,7 @@ fn pair_negative_controls() {
     );
     assert_ne!(oracle::result(&a), b);
     let extra = observe(&personal, &["pair", "join", KEY, "extra"], &Side::Native);
-    assert_eq!(extra.code, Some(64));
-    assert!(extra.events.is_empty());
+    assert_eq!(extra.code, Some(2));
+    assert!(extra.stdout.is_empty() && extra.events.is_empty());
     assert!(!pair_key(&personal).exists());
 }
