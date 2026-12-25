@@ -508,7 +508,6 @@ fn start_refuses_a_second_web_token() {
         id: "refuse-second-token",
         cli: &[],
         files: &[
-            ZONE,
             PLAIN,
             (
                 "day/web-token.json",
