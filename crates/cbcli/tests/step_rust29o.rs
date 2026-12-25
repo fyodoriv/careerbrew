@@ -67,6 +67,58 @@ fn day_start_and_run_serve_the_used_home() {
     }
 }
 
+/// Writes one more file into a used home and keeps it in the snapshot.
+fn put(h: &Home, rel: &str, text: &str) {
+    restore(h);
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .write_text(&h.data.join(rel), text)
+        .unwrap();
+    seed::snapshot(h);
+}
+
+/// With no search start set, a goal ahead or undated names the job search.
+#[test]
+fn day_start_finds_the_job_search_through_goals() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used-goals");
+    put(
+        &h,
+        "jobs/search.json",
+        r#"{"cap_hours_week": 8.0, "hours_per_week": 6.0}"#,
+    );
+    for args in [&["day", "start", "--json"][..], &["day", "run", "--json"]] {
+        assert_same(&h, args, true, "goals");
+    }
+}
+
+/// The start records the promises of yesterday's sent update. The projects
+/// file keeps its order, so the inbox after it asks the same questions.
+#[test]
+fn day_start_reads_the_sent_update_of_the_day_before() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used-sent");
+    put(
+        &h,
+        "day/pm-sent-2026-12-02.md",
+        "Tomorrow:\n- I will send the sample report.\n",
+    );
+    assert_same(&h, &["day", "start"], true, "sent");
+    after(&h, &[&["day", "start"]]);
+    assert_same(&h, &["day", "inbox", "--json"], true, "sent inbox");
+}
+
+/// An active goal hook beside a running session cron is a failed check.
+#[test]
+fn day_start_counts_the_cron_beside_an_active_goal_hook() {
+    strict("2026-12-03T10:00:00");
+    let mut h = used_home("rust29o-used-cron");
+    with_env(&mut h, "CAREERBREW_GOAL_ACTIVE", "1");
+    for args in [&["day", "start", "--json"][..], &["day", "run", "--json"]] {
+        assert_same(&h, args, true, "cron");
+    }
+}
+
 /// Python reads more date forms than `YYYY-MM-DD` as a search start, so
 /// `day run --json` leaves them to it.
 #[test]
