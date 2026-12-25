@@ -147,10 +147,38 @@ fn a_half_tenth_age_leaves_the_stalest_source_to_python() {
     assert!(out.stdout.contains("2 stale; stalest: garden repo first"));
 }
 
+const POLICY: &str = "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  allowed_hosts: [example.org]\n";
+
+/// Installs a synthetic plugin from the home folder. The recording keeps the
+/// lock Python writes; both sides then start from the same two files.
+fn install_policy_plugin(h: &Home) {
+    let source = h.home.join("policy-plugin");
+    let lock = h.data.join("plugins.lock.json");
+    let at = h.home.display().to_string();
+    let saved = oracle::answer("host-policy-lock", serde_json::json!([POLICY]), || {
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("careerbrew-plugin.yaml"), POLICY).unwrap();
+        let done = python(h, &["plugin", "add", source.to_str().unwrap()])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        let text = std::fs::read_to_string(&lock)
+            .unwrap()
+            .replace(&at, "<home>");
+        restore(h);
+        serde_json::json!(text)
+    });
+    let installed = h.data.join("plugins/test-policy");
+    std::fs::create_dir_all(&installed).unwrap();
+    std::fs::write(installed.join("careerbrew-plugin.yaml"), POLICY).unwrap();
+    std::fs::write(&lock, saved.as_str().unwrap().replace("<home>", &at)).unwrap();
+    keep(h);
+}
+
 #[test]
 fn an_unchecked_url_outside_allowed_hosts_is_a_reference() {
     strict("2026-11-30T09:00:00");
-    // The plugin is written as installed, so no command writes its own lock.
     let mut h = prepare_setup(&Setup {
         id: "checkup-host-policy",
         cli: &[],
@@ -161,16 +189,9 @@ fn an_unchecked_url_outside_allowed_hosts_is_a_reference() {
                 "work/projects.yaml",
                 "projects: {garden: {sources: [{kind: url, ref: 'https://example.net/doc'}]}}\n",
             ),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"test-policy":{"name":"test-policy","version":"1.0.0"}}}"#,
-            ),
-            (
-                "plugins/test-policy/careerbrew-plugin.yaml",
-                "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  allowed_hosts: [example.org]\n",
-            ),
         ],
     });
+    install_policy_plugin(&h);
     checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let args = ["checkup", "--offline"];
