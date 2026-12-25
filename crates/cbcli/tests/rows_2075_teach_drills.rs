@@ -306,6 +306,7 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     let attempts = home.rows("tutor/attempts.jsonl");
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0]["item"], step["drill"]["id"]);
+    assert_eq!(attempts[0]["at"], "2027-01-04T09:20:00+00:00");
     assert_ne!(home.next(later)["kind"], "drill", "one AI drill a week");
 }
 
@@ -379,7 +380,13 @@ fn the_first_design_drill_opens_the_design_cards() {
         step = home.next(MONDAY);
     }
     assert_eq!(step["kind"], "drill", "{step}");
+    assert_eq!(step["drill"]["id"], "ai-sd-evals-1", "{step}");
     let mut following = home.finish(MONDAY, &step, 60)["next"].clone();
+    let attempts = home.rows("tutor/attempts.jsonl");
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0]["item"], "ai-sd-evals-1");
+    assert_eq!(attempts[0]["score"].as_f64(), Some(1.0));
+    assert_ne!(following["kind"], "drill");
     for _ in 0..3 {
         if tags_of(&following).contains(&design) {
             return;
@@ -554,6 +561,30 @@ fn a_refusal_reads_no_file_and_writes_no_record() {
         assert!(said.contains(want), "{said}");
     }
     assert!(!home.path("teach").exists());
+}
+
+#[test]
+fn a_finished_step_cannot_be_resubmitted() {
+    let home = Home::ai(600);
+    let first = home.next(MONDAY);
+    home.finish(MONDAY, &first, 60);
+    let rows = home.rows(LOG);
+    assert_eq!(rows.len(), 1);
+    let (code, said) = home.said(
+        MONDAY,
+        &[
+            "teach",
+            "complete",
+            first["id"].as_str().unwrap(),
+            "--confirm",
+            "yes",
+            "--seconds",
+            "60",
+        ],
+    );
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("is not the current step"), "{said}");
+    assert_eq!(home.rows(LOG), rows);
 }
 
 #[test]

@@ -171,6 +171,45 @@ fn pm_rule_candidates_stay_in_the_encrypted_history() {
 }
 
 #[test]
+fn promotion_freshness_and_mistake_stamps_use_the_pinned_clock() {
+    let (_env, _home, ctx) = home();
+    std::env::set_var("CAREERBREW_NOW", "2026-01-05T09:00:00-04:00");
+    std::fs::create_dir(ctx.root.join("work")).unwrap();
+    std::fs::write(
+        ctx.root.join("work/evidence.jsonl"),
+        concat!(
+            r#"{"id":"note:sample","kind":"note","title":"Mentored a synthetic learner","tags":["leadership"],"at":"2025-02-01T09:00:00-04:00","origin":"user"}"#,
+            "\n"
+        ),
+    )
+    .unwrap();
+    let at = careerbrew_feed::now();
+    let result = careerbrew_career::promo::assess("generic-swe", "senior", &at).unwrap();
+    let lead = result
+        .rows
+        .iter()
+        .find(|row| row.id == "leadership")
+        .unwrap();
+    assert_eq!(lead.credit, 1.0);
+    assert!(result.at.starts_with("2026-01-05T09:00"), "{}", result.at);
+    let cards = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/cards");
+    let mistake = careerbrew_tutor::mistakes::record(
+        &ctx.root,
+        &cards,
+        "contains-duplicate",
+        "arrays and hashing",
+        "edge-case",
+        "empty input",
+        None,
+    )
+    .unwrap();
+    assert!(mistake["at"]
+        .as_str()
+        .unwrap()
+        .starts_with("2026-01-05T13:00"));
+}
+
+#[test]
 fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
     let (_env, _home, ctx) = home();
     let listener = careerbrew_web::server::bind(0).unwrap();
@@ -243,6 +282,43 @@ fn dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry() {
     }
 }
 
+#[test]
+fn a_standalone_inbox_agrees_with_the_day_log() {
+    let (_env, _home, ctx) = home();
+    std::fs::create_dir(ctx.root.join("work")).unwrap();
+    std::fs::write(
+        ctx.root.join("work/tasks.yaml"),
+        concat!(
+            "tasks:\n",
+            "- {id: t001, title: Review rollout, impact: 3, urgency: 3, estimate_h: 1, ",
+            "competencies: [], status: proposed, source: agent, why: The release is Thursday}\n",
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir(ctx.root.join("day")).unwrap();
+    std::fs::write(
+        ctx.root.join("day/inbox.json"),
+        concat!(
+            r#"{"items":[{"id":"agent-task-synthetic","kind":"agent-task","type":"proposal","#,
+            r#""status":"open","text":"Plan t001: Review rollout","origin":"agent","#,
+            r#""created_at":"2026-10-19T08:00:00+00:00","#,
+            r#""data":{"task":"t001","title":"Review rollout","source":"agent"}}]}"#,
+        ),
+    )
+    .unwrap();
+    let state = server(&ctx);
+    let response = request(&state, "GET", "/api/inbox", b"", true);
+    assert_eq!(response.status, 200);
+    assert_eq!(response.header("X-Careerbrew-Cache"), None);
+    let inbox = json(&response);
+    let items = inbox["inbox"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "agent-task");
+    let daylog = request(&state, "GET", "/api/daylog", b"", true);
+    assert_eq!(daylog.status, 200);
+    assert_eq!(json(&daylog)["inbox"], inbox["inbox"]);
+}
+
 fn wait_warm(state: &State) {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
@@ -274,4 +350,65 @@ fn the_warmer_skips_builds_when_the_cache_is_off() {
     }
     let log = std::fs::read_to_string(ctx.root.join("logs/events.jsonl")).unwrap_or_default();
     assert!(!log.contains("\"web.warm\""), "{log}");
+}
+
+#[test]
+fn the_warmer_builds_the_initial_views_and_refreshes_after_a_new_result() {
+    let (_env, _home, ctx) = home();
+    std::env::set_var("CAREERBREW_EVENTS", "on");
+    let state = Arc::new(server(&ctx));
+    let get = |path: &str| request(&state, "GET", path, b"", true);
+    assert_eq!(json(&get("/api/ping"))["warm"], "off");
+    state.start_views_warmer();
+    let mut paths = vec![
+        "/api/daylog".to_owned(),
+        "/api/today".to_owned(),
+        "/api/work".to_owned(),
+        "/api/feed/asks".to_owned(),
+        "/api/week?days=7".to_owned(),
+    ];
+    paths.extend(
+        careerbrew_web::plan_views::BLOCKS
+            .into_iter()
+            .chain(careerbrew_web::focus_views::BLOCKS)
+            .map(|id| format!("/api/focus/{id}")),
+    );
+    let check = || {
+        wait_warm(&state);
+        for path in &paths {
+            let response = get(path);
+            assert_eq!(response.status, 200, "{path}");
+            assert_eq!(response.header("X-Careerbrew-Cache"), Some("hit"), "{path}");
+        }
+    };
+    check();
+    std::fs::create_dir_all(ctx.root.join("work")).unwrap();
+    std::fs::write(
+        ctx.root.join("work/evidence.jsonl"),
+        concat!(
+            r#"{"id":"note:sample","kind":"note","title":"Shipped the synthetic order export","tags":["delivery"],"at":"2026-10-19T08:30:00+00:00","origin":"user"}"#,
+            "\n"
+        ),
+    )
+    .unwrap();
+    check();
+    assert!(json(&get("/api/work"))
+        .to_string()
+        .contains("Shipped the synthetic order export"));
+    let log = std::fs::read_to_string(ctx.root.join("logs/events.jsonl")).unwrap();
+    let warm: Vec<_> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "web.warm")
+        .collect();
+    assert!(!warm.is_empty());
+    for row in warm {
+        assert!(
+            row.as_object().unwrap().keys().all(|key| matches!(
+                key.as_str(),
+                "ts" | "v" | "event" | "status" | "views" | "rebuilt" | "failed" | "ms"
+            )),
+            "{row}"
+        );
+    }
 }

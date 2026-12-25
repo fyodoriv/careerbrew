@@ -206,6 +206,68 @@ fn saved_records_and_reports_carry_the_pinned_time() {
     assert!(saved.contains("2026-01-05T13:00"), "{saved}");
 }
 
+#[test]
+fn a_pinned_card_review_is_saved_and_counted_today() {
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.ok(&["cards", "grade", "kb-182800cfcc4c", "good"]);
+    let saved: Value = serde_json::from_str(home.read("tutor/card-reviews.jsonl").trim()).unwrap();
+    assert!(
+        saved["at"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-01-05T13:00"),
+        "{saved}"
+    );
+    let stats = home.ok(&["cards", "stats"]);
+    assert!(stats.contains("reviewed today 1 "), "{stats}");
+}
+
+#[test]
+fn a_sync_bundle_keeps_the_pinned_utc_stamp() {
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.ok(&["pair", "init"]);
+    let bundle = home.dir.path().join("bundle.cbs");
+    home.ok(&["sync", "export", bundle.to_str().unwrap()]);
+    let token = fs::read(bundle).unwrap();
+    let key = fs::read_to_string(home.dir.path().join(".config/careerbrew/pair.key")).unwrap();
+    let bytes = [careerbrew_vault::MAGIC, token.as_slice()].concat();
+    let plain = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+    let saved: Value = serde_json::from_slice(&plain).unwrap();
+    assert_eq!(saved["at"], "2026-01-05T13:00:00+00:00");
+}
+
+#[test]
+fn mixed_legacy_ratios_leave_only_the_valid_calibration() {
+    let home = Home::new("2026-10-19T09:00:00", "Etc/UTC");
+    let samples = ["NaN", "Infinity", "0.0", "2.0"]
+        .map(|value| {
+            format!(
+                "{{\"metric\":\"estimate_ratio\",\"value\":{value},\"at\":\"2026-10-18T10:00:00+00:00\"}}\n"
+            )
+        })
+        .concat();
+    home.write("metrics.jsonl", &samples);
+    home.ok(&["work", "task", "Synthetic task"]);
+    let plan = home.ok(&["day", "plan"]);
+    assert!(plan.contains("estimates x2.0"), "{plan}");
+    home.ok(&["review"]);
+    let saved = home.read("review.jsonl");
+    assert!(saved.contains("\"estimate_ratio\": 2.0"), "{saved}");
+}
+
+#[test]
+fn the_removal_of_an_unknown_company_creates_no_prep_mark() {
+    let home = Home::new("2026-10-19T09:00:00", "Etc/UTC");
+    home.ok(&["changes"]);
+    let path = "changes/snapshot.json";
+    let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
+    snapshot["companies"]["synthetic-former-company"] = json!("old");
+    home.write(path, &snapshot.to_string());
+    let output = home.ok(&["changes"]);
+    assert!(output.contains("synthetic-former-company"), "{output}");
+    assert!(!home.data.join("prep/stale.json").exists());
+}
+
 /// At 20:00 at UTC-4 the UTC date is already the next day.
 #[test]
 fn a_late_step_counts_today_in_any_machine_zone() {
