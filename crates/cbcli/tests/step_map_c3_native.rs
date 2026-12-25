@@ -85,6 +85,7 @@ fn each_web_control_signals_the_live_loop_and_not_the_old_pid() {
                 ("Host".into(), "127.0.0.1:4173".into()),
                 ("X-Careerbrew-Token".into(), "synthetic-token".into()),
                 ("Content-Type".into(), "application/json".into()),
+                ("Content-Length".into(), "2".into()),
             ],
             http09: false,
         };
