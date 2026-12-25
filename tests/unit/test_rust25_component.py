@@ -1979,10 +1979,12 @@ def _team_home(root: Path, extra: dict[str, str] | None = None) -> None:
         (root / name).write_text(text)
 
 
-def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, str]], extra: dict[str, str] | None = None, read: tuple[str, ...] = ()) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
+def _ask_team_home(
+    candidate: Path, base: Path, requests: list[tuple[str, str, str]], extra: dict[str, str] | None = None, read: tuple[str, ...] = (), cli: tuple[tuple[str, ...], ...] = ()
+) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
     """Send each request to a native front with no interpreter, then to Python, in one team home.
 
-    Return the answers by path and side, and the `read` files each side left.
+    Each side first runs the `cli` commands. Return the answers by path and side, and the `read` files each side left.
     """
     oracle = _oracle_module()
     env = synthetic_env(base)
@@ -2003,6 +2005,10 @@ def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, s
     for side, command in commands.items():
         shutil.rmtree(data)
         _team_home(data, extra)
+        program = [str(candidate)] if side == "native" else [sys.executable, "-I", "-B", "-m", "careerbrew"]
+        for args in cli:
+            done = subprocess.run([*program, *args], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)  # noqa: S603
+            assert done.returncode == 0, (side, args, done.returncode, done.stderr)
         if side == "python":  # `--serve-python` serves the dist the oracle names, inside the home.
             shutil.copytree(dist, data / oracle.DIST)
         port = oracle._free_port()
@@ -2029,7 +2035,6 @@ def team_answers(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> d
 
 TEAM_POSTS = (
     ("POST", "/api/drill/voice", json.dumps({"item": "arrays-two-pointers-1", "confirm": True, "met": ["clarify", "approach", "correct", "complexity"], "source": "typed", "seconds": 90})),
-    ("POST", "/api/inbox/competency-1/answer", json.dumps({"text": "shipping"})),
     ("POST", "/api/notifications/n1/accept", "{}"),
 )
 TEAM_WRITES = ("tutor/readiness.jsonl", "work/tasks.yaml", "goals.yaml", "day/plan-2026-11-20.json")
@@ -2073,7 +2078,8 @@ def team_writes(candidate: Path, tmp_path_factory: pytest.TempPathFactory) -> tu
         "snooze_until": None,
     }
     extra = {"day/inbox.json": json.dumps({"items": proposals}), "day/notifications.json": json.dumps({"items": [notice], "popups": []})}
-    return _ask_team_home(candidate, tmp_path_factory.mktemp("team-writes"), list(TEAM_POSTS), extra, TEAM_WRITES)
+    # The web hands a competency question to Python in every home: the command is the native reader of the team ladder.
+    return _ask_team_home(candidate, tmp_path_factory.mktemp("team-writes"), list(TEAM_POSTS), extra, TEAM_WRITES, cli=(("day", "answer", "competency-1", "shipping"),))
 
 
 @pytest.mark.parametrize("path", [path for _, path, _ in TEAM_POSTS])
