@@ -4,8 +4,8 @@
 //! become `<idN>` in the order in which they show.
 //!
 //! A script has one command on each line. `$D` is the data folder and `$ID` is
-//! the last id shown. A file or folder name may start with `$D/..`, beside the
-//! data folder. `@10-21` sets the clock to that day of 2026, `!rm <name>`
+//! the last id shown. `$R` is the folder that holds the data folder. A file
+//! name may start with `$D/..`, beside the data folder. `@10-21` sets the clock to that day of 2026, `!rm <name>`
 //! removes a file, `!stdin <text>` is the input of the next command, and `\n`
 //! in a word is a line break.
 mod common;
@@ -194,6 +194,8 @@ fn play(flow: &Flow, side: &Side) -> Value {
         home.path = "/usr/bin:/bin".to_owned();
     }
     let data = home.data.to_str().unwrap().to_owned();
+    // A plugin folder must be a plain path: the native wizard refuses `..`.
+    let live = home.data.parent().unwrap().to_str().unwrap().to_owned();
     let put = |name: &str, text: &str| {
         let path = home.data.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -228,6 +230,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
             .iter()
             .map(|arg| {
                 arg.replace("$D", &data)
+                    .replace("$R", &live)
                     .replace("$ID", &last)
                     .replace("\\n", "\n")
             })
@@ -427,7 +430,7 @@ fn a_finished_question_is_not_asked_again() {
 #[test]
 fn a_new_plugin_is_installed_with_the_hosts_of_its_machine() {
     let jira = "--jira-url https://jira.globex.example.com --no-prompt";
-    let new = r#"plugin new "Globex Corp" --dir $D/../globex"#;
+    let new = r#"plugin new "Globex Corp" --dir $R/globex"#;
     run(
         "wizard-scaffold",
         &[],
@@ -456,12 +459,12 @@ fn a_new_plugin_is_installed_with_the_hosts_of_its_machine() {
         "wizard-corporate-plain",
         &[],
         "machine set corporate
-         plugin new Initech --dir $D/../corp --no-prompt",
+         plugin new Initech --dir $R/corp --no-prompt",
     );
     run(
         "wizard-unknown-tool",
         &[],
-        "plugin new Initech --dir $D/../y --connect myspace --no-prompt
+        "plugin new Initech --dir $R/y --connect myspace --no-prompt
          secret set careerbrew.x",
     );
 }
