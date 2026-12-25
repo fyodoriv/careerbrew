@@ -58,10 +58,12 @@ const KEEP_PER_RUN: usize = 20;
 /// `runs.BUG_REPORT`.
 const BUG_LABEL: &str = "If careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine";
 
-/// `runs.BUG_REPORT.command`: the project's address is the `repository` of
-/// this crate, the same as `careerbrew.REPO` while Python stays.
+/// `runs.BUG_REPORT.command`: the project's address is the `repo` of
+/// `Agentfile.yaml`, the same as `careerbrew.REPO` while Python stays.
 fn bug_command() -> Option<String> {
-    let slug = env!("CARGO_PKG_REPOSITORY").strip_prefix("https://github.com/")?;
+    let slug = include_str!("../../../../Agentfile.yaml")
+        .lines()
+        .find_map(|line| line.strip_prefix("repo: "))?;
     Some(format!("gh issue create -R {slug}"))
 }
 
