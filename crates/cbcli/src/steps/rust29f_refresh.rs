@@ -404,14 +404,9 @@ pub(super) fn plan_work(
         return None;
     }
     let mut cycle = plan_as(ctx, store, vault, false, false)?;
-    // A company change, noted now or earlier today, is Python's in a work
-    // turn: its rebuild was not checked against a pivot row (#1835).
-    let held = careerbrew_day::results::load(&ctx.root, cycle.day.parse().ok()?).ok()?;
-    if !cycle.noted.is_empty() || held.iter().any(|row| row["kind"] == "pivot") {
-        return None;
-    }
     let day = &cycle.day;
-    if absent(&ctx.root.join(format!("day/log-{day}.md"))) {
+    // As `_rebuild`: a missing log, or a row the cycle adds.
+    if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
@@ -535,10 +530,15 @@ fn plan_as(
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
         store.read_text(&events, None, false).ok()?;
-        if !pivot_results(root, &format!("day/{day}.jsonl")) {
+        // A work turn reads its results; the rows filter pivots by kind.
+        if quiet && !pivot_results(root, &format!("day/{day}.jsonl")) {
             return None;
         }
         let held = careerbrew_day::results::load(root, day).ok()?;
+        // A row with no id stops the append, after the events are written.
+        if held.iter().any(|row| !row["id"].is_string()) {
+            return None;
+        }
         for change in &noted {
             let id = change.result("")?["id"].take();
             added += usize::from(!held.iter().any(|row| row["id"] == id));

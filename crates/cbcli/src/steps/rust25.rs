@@ -29,8 +29,9 @@
 //!   and the day's plan has no scheduling inputs, in a plaintext or a sealed
 //!   home. With an installed plugin it hashes the plugin trees, ladders and
 //!   company files, and serves a first run or an unchanged snapshot.
-//!   Fetching pages, a change with a plugin, and other promotion replans
-//!   stay on Python.
+//!   With `--fetch` it reads the source pages of the pipeline companies and
+//!   pivots on a changed one. A change with a plugin, a fetch in a plugin
+//!   home or through a proxy, and other promotion replans stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
@@ -57,7 +58,6 @@ use careerbrew_setup::plugins::Installed;
 use careerbrew_setup::redaction::plugin_resources;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
-use super::rust10::hunt::{read_page, save_page, Page, AGENT};
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -3380,7 +3380,6 @@ chart: {}",
 /// `cli.main`'s run row, with `saves` (time_saved.COMMAND_ACTION).
 fn promo_run_event(ctx: &Ctx, started: std::time::Instant, code: i32) {
     use super::rust28c::F;
-    crate::events::ran();
     super::rust28c::emit(
         ctx,
         "cli.run",
@@ -3650,18 +3649,6 @@ const COMPANY: &str = "companie";
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
 
-/// `changes.companies_for_source`: the names, sorted.
-fn citing<'a>(companies: &'a Companies, source: &str) -> Option<Vec<&'a str>> {
-    let mut names = Vec::new();
-    for (id, data) in &companies.records {
-        if cites(data, source)? {
-            names.push(company_name(id, data)?);
-        }
-    }
-    names.sort_unstable();
-    Some(names)
-}
-
 /// Sections follow `changes.check`: ladders, plugins, companies, then pages. In each,
 /// new and changed entries follow knowledge order, then removals follow
 /// snapshot order.
@@ -3689,7 +3676,7 @@ fn pivots<'a>(
             let change = match section.and_then(|old| get(old, id)) {
                 Some(Canon::Str(have)) if have == hash => continue,
                 Some(_) => "changed",
-                // A page seen for the first time only sets its baseline.
+                // A first read of a page only joins the snapshot.
                 None if kind == "page" => continue,
                 None => "added",
             };
@@ -3714,9 +3701,6 @@ fn pivots<'a>(
                 return None;
             }
             let mut names = Vec::new();
-            if kind == "page" && now.iter().any(|(have, _)| have == id) {
-                continue;
-            }
             match kind {
                 "ladder" => {
                     if ladders.records.contains_key(id) {
@@ -3733,6 +3717,8 @@ fn pivots<'a>(
                         continue;
                     }
                 }
+                // A page read now is not removed.
+                _ if now.iter().any(|(read, _)| read == id) => continue,
                 _ => names = citing(companies, id)?,
             }
             out.push(Pivot {
@@ -3744,6 +3730,18 @@ fn pivots<'a>(
         }
     }
     Some(out)
+}
+
+/// `changes.companies_for_source`: the sorted names that cite `source`.
+fn citing<'a>(companies: &'a Companies, source: &str) -> Option<Vec<&'a str>> {
+    let mut names = Vec::new();
+    for (id, data) in &companies.records {
+        if cites(data, source)? {
+            names.push(company_name(id, data)?);
+        }
+    }
+    names.sort();
+    Some(names)
 }
 
 /// Reject redirected output paths and paths with the wrong file type.
@@ -3781,7 +3779,6 @@ fn apply_pivots(
     snapshot: &str,
     changes: Vec<Pivot<'_>>,
     ladders: &Ladders,
-    pages: &[Page],
     terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_setup::value::to_canon;
@@ -3820,9 +3817,6 @@ fn apply_pivots(
         if !ordinary_output(&files.root.join(path), directory) {
             return None;
         }
-    }
-    if !pages_writable(files, pages) {
-        return None;
     }
     if store.encryption_enabled() {
         // An encrypted append reads the previous log before rewriting it.
@@ -3870,9 +3864,6 @@ fn apply_pivots(
         ));
     }
     let write = || -> Result<(), Stop> {
-        for page in pages {
-            save_page(ctx, &store, page).ok_or(Stop::Model(None))?;
-        }
         store.write_text(&files.root.join("changes/snapshot.json"), snapshot)?;
         for Pivot {
             kind,
@@ -3933,14 +3924,6 @@ fn apply_pivots(
     ok(stdout, 0)
 }
 
-/// Every page record goes to a plain file in a plain folder.
-fn pages_writable(files: &Files, pages: &[Page]) -> bool {
-    ["research", "research/pages"]
-        .iter()
-        .all(|path| ordinary_output(&files.root.join(path), true))
-        && pages.iter().all(|page| ordinary_output(page.path(), false))
-}
-
 /// True when the stored snapshot section `old` equals `items` (no change).
 fn same_section(old: Option<&Canon>, items: &[(String, String)]) -> Option<bool> {
     let old = match old {
@@ -3986,36 +3969,47 @@ fn plugin_hashes(plugins: &[Installed]) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
-/// `changes.check(fetch=False)` for the supported offline inputs.
-/// The pages `changes.current(fetch=True)` downloads, in its order: each
-/// source of each company of the saved job strategy, as (source id, url).
-fn pages_wanted(files: &Files, companies: &Companies) -> Option<Vec<(String, String)>> {
+/// `changes.check(fetch=False)` for the supported offline inputs. With a
+/// plugin it serves a first run and an unchanged snapshot; Python runs the
+/// pivot of a change.
+/// The `(source, url)` pairs `changes.current(fetch=True)` downloads, in its
+/// order: each source of each company in the saved job strategy.
+fn pages_to_fetch(files: &Files, companies: &Companies) -> Option<Vec<(String, String)>> {
     let store = files.vault.store();
     let path = files.root.join("jobs/strategy.json");
     let Some(text) = store.read_text(&path, None, false).ok()? else {
         return Some(Vec::new());
     };
     let plan = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+    // `read_json(...) or {}`, then `.get`: Python stops on any other shape.
+    let tiers = match &plan {
+        value if falsy(value) => None,
+        Canon::Map(_) => get(&plan, "tiers"),
+        _ => return None,
+    };
     let mut pipeline = Vec::new();
-    match get(&plan, "tiers") {
+    match tiers {
         None => {}
         Some(value) if falsy(value) => {}
         Some(Canon::Map(tiers)) => {
             for (_, rows) in tiers {
-                let Canon::List(rows) = rows else {
-                    return None;
-                };
-                for row in rows {
-                    let name = text_of(row, "company")?;
-                    pipeline.push(name.to_ascii_lowercase());
+                match rows {
+                    Canon::List(rows) => {
+                        for row in rows {
+                            pipeline.push(text_of(row, "company")?.to_ascii_lowercase());
+                        }
+                    }
+                    // Python loops over nothing; null, 0 and false stop it.
+                    Canon::Map(rows) if rows.is_empty() => {}
+                    Canon::Str(rows) if rows.is_empty() => {}
+                    _ => return None,
                 }
             }
         }
         Some(_) => return None,
     }
-    let sources = source_urls(files)?;
-    let mut wanted = Vec::new();
-    // `interview.companies()` keeps file order, and so does `hashes`.
+    let urls = source_urls()?;
+    let mut out = Vec::new();
     for (id, _) in &companies.hashes {
         let data = companies.records.get(id)?;
         let name = match get(data, "name") {
@@ -4026,109 +4020,165 @@ fn pages_wanted(files: &Files, companies: &Companies) -> Option<Vec<(String, Str
         if !pipeline.contains(&name.to_ascii_lowercase()) && !pipeline.contains(id) {
             continue;
         }
-        let ids = match get(data, "sources") {
+        let sources = match get(data, "sources") {
             None => continue,
+            Some(value) if falsy(value) => continue,
             Some(Canon::List(ids)) => ids,
             Some(_) => return None,
         };
-        for source in ids {
+        for source in sources {
             let Canon::Str(source) = source else {
                 return None;
             };
-            let Some(row) = sources.get(source).filter(|row| !falsy(row)) else {
-                continue;
-            };
-            if !plain_map(row) {
-                return None;
+            if let Some(url) = urls.get(source) {
+                out.push((source.clone(), url.clone()));
             }
-            match get(row, "url") {
-                Some(Canon::Str(url)) if !url.is_empty() => {
-                    wanted.push((source.clone(), url.clone()));
-                }
-                Some(url) if !falsy(url) => return None,
-                _ => {}
-            }
-        }
-    }
-    Some(wanted)
-}
-
-/// `interview.sources()`: the base file wins over the extra one.
-fn source_urls(files: &Files) -> Option<std::collections::BTreeMap<String, Canon>> {
-    let names: &[&str] = if extra_knowledge() {
-        &["sources-extra.yaml", "sources.yaml"]
-    } else {
-        &["sources.yaml"]
-    };
-    let mut out = std::collections::BTreeMap::new();
-    for name in names {
-        let data = read_yaml_or_empty(files, &knowledge().join(name))?;
-        match get(&data, "sources") {
-            None => {}
-            Some(value) if falsy(value) => {}
-            Some(Canon::Map(pairs)) => {
-                for (key, value) in pairs {
-                    let Canon::Str(key) = key else { return None };
-                    out.insert(key.clone(), value.clone());
-                }
-            }
-            Some(_) => return None,
         }
     }
     Some(out)
 }
 
-/// The downloaded pages, held in memory until nothing can hand over.
-#[derive(Default)]
-struct Fetched {
-    hashes: Vec<(String, String)>,
-    pages: Vec<Page>,
+/// `interview.sources()`: the url of each shipped source; a later file wins.
+fn source_urls() -> Option<std::collections::BTreeMap<String, String>> {
+    let files: &[&str] = if extra_knowledge() {
+        &["sources-extra.yaml", "sources.yaml"]
+    } else {
+        &["sources.yaml"]
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for name in files {
+        let path = knowledge().join(name);
+        if !path.exists() {
+            continue;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        let Some(Canon::Map(sources)) = get(&data, "sources") else {
+            continue;
+        };
+        for (id, source) in sources {
+            let Canon::Str(id) = id else { return None };
+            match get(source, "url") {
+                Some(Canon::Str(url)) if !url.is_empty() => {
+                    out.insert(id.clone(), url.clone());
+                }
+                Some(value) if !falsy(value) => return None,
+                _ => {
+                    out.remove(id);
+                }
+            }
+        }
+    }
+    Some(out)
 }
 
-/// `research.page` for each wanted address. An address Python skips (plain
-/// HTTP, a host outside the policy, an HTTP error) is skipped here too. Any
-/// other failure hands the run to Python, which downloads again: nothing was
-/// written yet.
-fn fetch_pages(ctx: &Ctx, files: &Files, wanted: &[(String, String)]) -> Option<Fetched> {
-    use careerbrew_sources::{http, transport::Transport};
-    let mut out = Fetched::default();
-    if wanted.is_empty() {
+/// Everything a run with pages to fetch reads or writes, checked before the
+/// first request. A hand-over after it would make Python fetch, save and log
+/// every page a second time, and the saved `changed` flags would be wrong.
+fn ready_to_fetch(
+    ctx: &Ctx,
+    files: &Files,
+    prev: &Canon,
+    ladders: &Ladders,
+    companies: &Companies,
+    targets: &[(String, String)],
+) -> Option<()> {
+    for (path, directory) in [
+        ("research", true),
+        ("research/pages", true),
+        ("changes", true),
+        ("prep", true),
+        ("changes/snapshot.json", false),
+        ("changes/.events.jsonl.lock", false),
+        ("changes/events.jsonl", false),
+        ("prep/stale.json", false),
+    ] {
+        if !ordinary_output(&files.root.join(path), directory) {
+            return None;
+        }
+    }
+    let store = files.vault.store();
+    for (_, url) in targets {
+        let name = careerbrew_day::sha256_hex(url);
+        let record = format!("research/pages/{}.json", name.get(..24)?);
+        let path = files.root.join(record);
+        if !ordinary_output(&path, false) {
+            return None;
+        }
+        let saved = store.read_json(&path, Canon::Map(Vec::new()), true).ok()?;
+        if !matches!(saved, Canon::Null | Canon::Map(_)) {
+            return None;
+        }
+    }
+    if *prev != Canon::Null {
+        // Every page that answers with other text, then every page that
+        // does not answer: together, all the pivots the fetch can lead to.
+        let other: Vec<(String, String)> = targets
+            .iter()
+            .map(|(id, _)| (id.clone(), String::new()))
+            .collect();
+        // The plugin trees are empty: a plugin home with pages went to Python.
+        let mut may = pivots(prev, ladders, companies, &[], &other)?;
+        may.extend(pivots(prev, ladders, companies, &[], &[])?);
+        if may.iter().any(|c| c.kind == "page") {
+            super::rust19::prepare_page_strategy(ctx, files.vault)?;
+        }
+        if !may.is_empty() {
+            clock_ok(files)?;
+            store
+                .read_text(&files.root.join("changes/events.jsonl"), None, false)
+                .ok()?;
+        }
+        if may.iter().any(|c| replans(c.kind)) {
+            if store.encryption_enabled() {
+                careerbrew_vault::synthetic::key_for_data(
+                    &files.root,
+                    &files.vault.key_file,
+                    false,
+                )
+                .ok()?;
+            }
+            ladder_pivot(ctx, files, ladders)?;
+        }
+        if may.iter().any(|c| !c.names.is_empty()) {
+            let marks = store
+                .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
+                .ok()?;
+            if !falsy(&marks) && !plain_map(&marks) {
+                return None;
+            }
+        }
+    }
+    // Last: this creates the key, as Python's first sealed write does.
+    if store.encryption_enabled() {
+        careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true).ok()?;
+    }
+    Some(())
+}
+
+/// Fetches each page as `research.page` does: the hash of each one that
+/// answered. A page that does not answer is left out, as in Python. None,
+/// before any fetch, when this machine needs a proxy for an address.
+fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, String)>> {
+    use careerbrew_sources::transport::Transport;
+    let mut out = Vec::new();
+    if targets.is_empty() {
         return Some(out);
     }
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    let allowed: Option<Vec<String>> = match policy.get("allowed_hosts") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(hosts) => Some(
-            hosts
-                .as_array()?
-                .iter()
-                .map(|h| h.as_str().map(str::to_owned))
-                .collect::<Option<Vec<_>>>()?,
-        ),
-    };
     let transport = Transport::from_env();
-    let store = files.vault.store();
-    for (source, url) in wanted {
+    let proxied = |url: &str| {
+        careerbrew_sources::http::parse_url(url).is_ok_and(|at| transport.proxied(&at.host))
+    };
+    if targets.iter().any(|(_, url)| proxied(url)) {
+        return None;
+    }
+    for (id, url) in targets {
         if !url.starts_with("https://") {
             continue;
         }
-        let parsed = http::parse_url(url).ok()?;
-        if transport.proxied(&parsed.host) {
-            return None;
+        if let Some(page) = super::rust10::hunt::save_page(ctx, &transport, None, url)? {
+            assign(&mut out, id.clone(), page.sha.get(..16)?.to_owned());
         }
-        if http::check_host(url, allowed.as_deref()).is_err() {
-            continue;
-        }
-        let bytes = match transport.get_page(url, AGENT, allowed.as_deref()) {
-            Ok(bytes) => bytes,
-            // Python's `OSError`: an HTTP error, or no recorded answer.
-            Err(error) if matches!(error.class, "HTTPError" | "FileNotFoundError") => continue,
-            Err(_) => return None,
-        };
-        let earlier = out.pages.iter().rev().find(|page| page.is(url));
-        let page = read_page(ctx, &store, url, &bytes, earlier)?;
-        assign(&mut out.hashes, source.clone(), page.sha.get(..16)?.to_owned());
-        out.pages.push(page);
     }
     Some(out)
 }
@@ -4143,18 +4193,15 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
-    let wanted = if args.flag("fetch") {
-        pages_wanted(files, &companies)?
+    let targets = if args.flag("fetch") {
+        pages_to_fetch(files, &companies)?
     } else {
         Vec::new()
     };
-    let fetched = fetch_pages(ctx, files, &wanted)?;
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &fetched.hashes),
-    ];
+    // A plugin home with pages to read may re-plan from plugin files.
+    if !plugins.is_empty() && !targets.is_empty() {
+        return None;
+    }
     let folder = files.root.join("changes");
     let path = folder.join("snapshot.json");
     let store = files.vault.store();
@@ -4163,13 +4210,24 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
     };
+    if prev != Canon::Null && !plain_map(&prev) {
+        return None;
+    }
+    // Last, so every check of the saved files comes before the fetches.
+    if !targets.is_empty() {
+        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?;
+    }
+    let pages = fetch_pages(ctx, &targets)?;
+    let now: [(&str, &[(String, String)]); 4] = [
+        ("ladders", &ladders.hashes),
+        ("plugins", &trees),
+        ("companies", &companies.hashes),
+        ("pages", &pages),
+    ];
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        if !plain_map(&prev) {
-            return None;
-        }
-        pivots(&prev, &ladders, &companies, &trees, &fetched.hashes)?
+        pivots(&prev, &ladders, &companies, &trees, &pages)?
     };
     // A page pivot rebuilds the job strategy, which reads plugin files.
     if !plugins.is_empty() && changes.iter().any(|c| c.kind == "page") {
@@ -4181,26 +4239,25 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             .collect(),
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
-    let write = old_text.as_deref() != Some(text.as_str());
-    if write && !changes.is_empty() {
-        return apply_pivots(ctx, files, &text, changes, &ladders, &fetched.pages, terms);
-    }
-    if !fetched.pages.is_empty() && !pages_writable(files, &fetched.pages) {
-        return None;
-    }
-    // The first sealed write creates the key in Python; load (or create)
-    // it first so a key error refuses before anything is written.
-    if store.encryption_enabled() && (write || !fetched.pages.is_empty()) {
-        careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true).ok()?;
-    }
-    for page in &fetched.pages {
-        if save_page(ctx, &store, page).is_none() {
-            return ok("error: could not save a fetched page\n".into(), 2);
+    if old_text.as_deref() != Some(text.as_str()) {
+        if !changes.is_empty() {
+            return apply_pivots(ctx, files, &text, changes, &ladders, terms);
         }
-    }
-    if write {
-        std::fs::create_dir_all(&folder).ok()?;
-        store.write_text(&path, &text).ok()?;
+        // The first sealed write creates the key in Python; load (or create)
+        // it first so a key error refuses before the snapshot is written.
+        if store.encryption_enabled() {
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true)
+                .ok()?;
+        }
+        let saved =
+            std::fs::create_dir_all(&folder).is_ok() && store.write_text(&path, &text).is_ok();
+        if !saved {
+            // With pages saved, a hand-over would fetch them a second time.
+            if targets.is_empty() {
+                return None;
+            }
+            return ok("error: could not save the changes snapshot\n".into(), 2);
+        }
     }
     ok(
         super::say_text(
