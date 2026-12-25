@@ -245,6 +245,29 @@
       "served": true,
       "start": "cf5a36e368628e970c5cfcf8963ca4ada314da583c5feaa48eafd9580723d439"
     },
+    "checkup_on_a_corporate_machine_matches_python#3": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "wide host fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 4;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 75 4728df269765325a"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\nFAIL  pull-only clone (push to origin disabled)  -> git remote set-url --push origin DISABLED\nFAIL  no cloud-synced data or backups (Dropbox)  -> careerbrew machine ready\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\nFAIL  corporate readiness 6/14  -> careerbrew machine ready\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 7/11 passed\n"
+      },
+      "served": true,
+      "start": "26184dd794b43cd03cbcd0ad78788f3b603718b9f7e3441d5f7d780b9aefda49"
+    },
     "day_send_with_an_impact_record_matches_python#0": {
       "args": [
         "day",
