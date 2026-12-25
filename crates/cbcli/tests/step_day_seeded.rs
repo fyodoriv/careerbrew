@@ -10,7 +10,7 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/seed.rs"]
 mod seed;
-use common::{strict, with_env, Home, Setup};
+use common::{observe, strict, with_env, Home, Setup, Side};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -50,8 +50,6 @@ fn day_commands_run_natively_in_a_seeded_home() {
         &["day", "next"],
         &["day", "plan"],
         &["day", "render"],
-        &["day", "run"],
-        &["day", "start"],
         &["day", "update", "/careerbrew", "--status", "running"],
         &["day", "question", "recheck"],
         &["day", "question", "check-text", "Ship it now?"],
@@ -69,6 +67,17 @@ fn day_commands_run_natively_in_a_seeded_home() {
         &["day", "end"],
     ] {
         assert_same(&home(), args, true, &args.join(" "));
+    }
+}
+
+/// These two print what the checkout's git state holds, which differs in the
+/// tree that records Python's answers. So only the native run is checked.
+#[test]
+fn day_run_and_start_run_natively_in_a_seeded_home() {
+    strict(NOW);
+    for args in [&["day", "run"][..], &["day", "start"]] {
+        let got = observe(&home(), args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{args:?}: {}", got.stdout);
     }
 }
 
