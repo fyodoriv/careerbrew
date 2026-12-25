@@ -179,6 +179,17 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
     // The company sink keeps its own cursor and sends natively. Its collector
     // here never acknowledges, so only the request body counts.
     let plugin = h.home.join("sink-plugin");
+    let add_sink = || {
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(
+            plugin.join("careerbrew-plugin.yaml"),
+            format!(
+                "name: example-hec\nversion: 1.0.0\nrequires: \">=0.1.0\"\npolicy:\n  allowed_hosts: [127.0.0.1]\n  telemetry_sink: {{kind: splunk-hec, url: '{url}/hec', token: 'env:CB_TEST_HEC_TOKEN', consent: ask}}\n"
+            ),
+        )
+        .unwrap();
+        run(true, &["plugin", "add", plugin.to_str().unwrap()]);
+    };
     for (native, yes) in [
         (false, Yes::TelemetryOn),
         (true, Yes::TelemetryOn),
@@ -189,15 +200,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
     ] {
         let case = format!("company sink, native {native}, on by {yes:?}");
         restore(&h);
-        std::fs::create_dir_all(&plugin).unwrap();
-        std::fs::write(
-            plugin.join("careerbrew-plugin.yaml"),
-            format!(
-                "name: example-hec\nversion: 1.0.0\nrequires: \">=0.1.0\"\npolicy:\n  allowed_hosts: [127.0.0.1]\n  telemetry_sink: {{kind: splunk-hec, url: '{url}/hec', token: 'env:CB_TEST_HEC_TOKEN', consent: ask}}\n"
-            ),
-        )
-        .unwrap();
-        run(true, &["plugin", "add", plugin.to_str().unwrap()]);
+        add_sink();
         run(true, &["telemetry", "on"]);
         run(true, &["telemetry", "off"]);
         log_row(&h, "review");
@@ -234,7 +237,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         );
 
         restore(&h);
-        run(true, &["plugin", "add", plugin.to_str().unwrap()]);
+        add_sink();
         run(true, &["telemetry", "on"]);
         run(true, &["telemetry", "off"]);
         log_row(&h, "review");
