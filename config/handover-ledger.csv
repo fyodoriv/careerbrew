@@ -7,7 +7,7 @@ draft.show;work.team.list;day.question.list;day.history;day.results,Read support
 work.proofs.list;work.proofs.view,Read proofs in a terminal with a plugin or on a pipe with an explicit business grant.,crates/cbcli/src/steps/rust19proofs.rs::run,normal,done,#1912
 *,Show a data file on a terminal or under a plugin business-reading policy.,crates/cbcli/src/steps/mod.rs::business_visibility;crates/cbcli/src/steps/mod.rs::terminal_write,normal,done,#1903
 *,"An argument is not valid UTF-8, so re-enter it using a UTF-8 terminal.",crates/cbcli/src/main.rs::main,rare,refuse,
-*,Parser errors outside the native help width or with unsupported argument syntax,crates/cbcli/src/steps/mod.rs::run,normal,port,#1835
+*,Parser errors outside the native help width or with unsupported argument syntax,crates/cbcli/src/steps/mod.rs::run,normal,done,#1982
 *,"The data folder is unavailable, so set CAREERBREW_HOME to an accessible data folder and try again.",crates/cbcli/src/steps/mod.rs::run,state,refuse,
 *,"The installed command list is incomplete, so reinstall careerbrew.",crates/cbcli/src/steps/mod.rs::run,rare,refuse,
 *,"The redaction rules or error text cannot be read safely, so check the configured rules and use a supported text format.",crates/cbcli/src/steps/mod.rs::say_terms;crates/cbcli/src/steps/mod.rs::python_error;crates/cbcli/src/steps/mod.rs::python_key_error,rare,refuse,

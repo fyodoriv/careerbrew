@@ -1,15 +1,17 @@
 //! A conservative argparse reader for routed commands, built from each
 //! command's argument spec in the generated registry.
 //!
-//! It accepts only forms whose meaning is certain: exact `--flag` names
-//! (separate or attached values, no abbreviations), plain decimal numbers, values
-//! that do not start with `-` (except signed `report list --top` integers),
-//! and listed choices. Anything else returns
-//! `None`, so the command refuses (exit 64) and Python parses it, prints
-//! its own error and exits as before. A refusal is never wrong, only slower.
+//! `parse_command` accepts only forms whose meaning is certain: exact `--flag`
+//! names or a clear prefix, plain decimal numbers, values that do not start
+//! with `-` (except signed `report list --top` integers), and listed choices.
+//! Anything else returns `None`, and `read` (`argparse`) reads it as argparse
+//! does, so a step command never hands its arguments to Python.
 use crate::registry::{Json, Registry};
 use std::collections::BTreeMap;
 
+mod argparse;
+pub(crate) use argparse::DATA_SET;
+pub use argparse::{read, Read};
 mod measurement;
 mod unread;
 pub(crate) use measurement::accepts_measurement;
@@ -358,7 +360,12 @@ pub(crate) fn parse_command(
                         // A word after it may be its value or a positional.
                         let alone = attached.is_some()
                             || rest.get(i + 1).is_none_or(|next| next.starts_with("--"));
-                        if "--help".starts_with(flag) || !alone || !sets_aside(reg, name, arg) {
+                        // A word with a space may be a positional.
+                        if "--help".starts_with(flag)
+                            || !alone
+                            || arg.contains(' ')
+                            || !sets_aside(reg, name, arg)
+                        {
                             return None;
                         }
                         extras.push(arg);

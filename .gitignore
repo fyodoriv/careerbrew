@@ -291,6 +291,7 @@ __pycache__/
 !/crates/cbcli/src/args.rs
 !/crates/cbcli/src/args/
 !/crates/cbcli/src/args/measurement.rs
+!/crates/cbcli/src/args/argparse.rs
 !/crates/cbcli/src/pyyaml.rs
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
@@ -318,6 +319,7 @@ __pycache__/
 !/crates/cbcli/tests/day_next_urgent.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
+!/crates/cbcli/tests/argparse_parity.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/fake-agent-board.sh
