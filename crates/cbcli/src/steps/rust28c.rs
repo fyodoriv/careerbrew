@@ -43,7 +43,8 @@
 //!   an open proposal of a kind other than `agent-task` and `goal`;
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
-//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
+//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (the planner of `start`, the
+//!   watcher, `day next` and `day plan` also takes `0`);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
 //! - `day send --yes`, when the web route's send decision
@@ -145,6 +146,13 @@ fn planner_hidden(ctx: &Ctx) -> Option<bool> {
         return Some(false);
     }
     planner_policy(ctx)
+}
+
+/// Python reads this variable only for the company and source files
+/// (`interview.py`), which the planner never reads: `0` is as unset.
+/// Any other value still goes to Python.
+fn extra_knowledge_named() -> bool {
+    std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some_and(|value| value != "0")
 }
 
 fn planner_policy(ctx: &Ctx) -> Option<bool> {
@@ -1720,7 +1728,7 @@ pub(super) fn task_plan_with(
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
-        super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+        super::unowned::utf8_stdout() && !extra_knowledge_named()
     } else {
         planner_hidden(ctx)?
     };
@@ -2008,9 +2016,7 @@ pub(super) fn next_step(
     write: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
-    if (show && !super::unowned::utf8_stdout())
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if (show && !super::unowned::utf8_stdout()) || extra_knowledge_named() {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -3030,7 +3036,7 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
-    if shown || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if shown || extra_knowledge_named() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;

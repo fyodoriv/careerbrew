@@ -270,3 +270,23 @@ fn a_paused_watcher_is_like_python_or_goes_to_it() {
     same(&h, ARGS, false, "used paused");
     assert_refused_unwritten(&h, &["start", "--no-web"], "paused watcher turned on");
 }
+
+/// The browser-test home sets `CAREERBREW_EXTRA_KNOWLEDGE=0` (#2167). Python
+/// reads it only for company files, so the planner serves such a home.
+#[test]
+fn a_start_with_extra_knowledge_off_is_like_python() {
+    strict(NOW);
+    let off = |id| {
+        let mut h = used(id, &[&["init"]], &[PLAIN, USED_TASKS]);
+        with_env(&mut h, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
+        h
+    };
+    let id = "rust29f-used-no-extra-knowledge";
+    same(&off(id), ARGS, false, id);
+    for (id, args) in [
+        ("rust29f-next-no-extra-knowledge", &["day", "next"]),
+        ("rust29f-plan-no-extra-knowledge", &["day", "plan"]),
+    ] {
+        oracle::assert_same(&off(id), args, true, id);
+    }
+}

@@ -13829,3 +13829,10 @@ A yes is saved before any count is sent, and the test points the send at a close
 - Success: 0 differences from Python over 4 answers in a synthetic fresh home.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+### `CAREERBREW_EXTRA_KNOWLEDGE=0` in the planner (#2167)
+
+Python reads this variable only for the company and source files.
+So `start`, the watcher, `day next` and `day plan` serve a home that sets it to `0`, as the browser tests do.
+Any other value still goes to Python.
+The `seeded` rows of `start` and the watcher stay: saved files of that home still need Python.
