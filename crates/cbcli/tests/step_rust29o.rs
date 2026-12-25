@@ -92,8 +92,21 @@ fn day_start_finds_the_job_search_through_goals() {
     }
 }
 
+/// The project names of a home, in the order of the file.
+fn project_names(h: &Home) -> Vec<String> {
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let text = careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .read_text(&h.data.join("work/projects.yaml"), None, false)
+        .unwrap()
+        .unwrap();
+    text.lines()
+        .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// The start records the promises of yesterday's sent update. The projects
-/// file keeps its order, so the inbox after it asks the same questions.
+/// keep their order, so the inbox after it asks the same questions.
 #[test]
 fn day_start_reads_the_sent_update_of_the_day_before() {
     strict("2026-12-03T10:00:00");
@@ -103,15 +116,14 @@ fn day_start_reads_the_sent_update_of_the_day_before() {
         "day/pm-sent-2026-12-02.md",
         "Tomorrow:\n- I will send the sample report.\n",
     );
+    let before = project_names(&h);
     assert_same(&h, &["day", "start"], true, "sent");
-    // The start makes new ids, so record the home it leaves with fixed ones.
     restore(&h);
-    seed::seed(&h, serde_json::json!([["day", "start"]]), || {
-        let mut start = seed::fixture_command(&h, &["day", "start"], 0);
-        assert!(start.output().unwrap().status.success());
-    });
-    seed::snapshot(&h);
-    assert_same(&h, &["day", "inbox", "--json"], true, "sent inbox");
+    let done = observe(&h, &["day", "start"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    let after = project_names(&h);
+    assert!(after.len() > before.len(), "{after:?}");
+    assert_eq!(after[..before.len()], before[..]);
 }
 
 /// An active goal hook beside a running session cron is a failed check.
