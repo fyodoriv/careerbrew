@@ -9,7 +9,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     let command = "day.suggest";
     let installed = careerbrew_setup::redaction::installed()?;
     if !installed.iter().any(|p| p.name == plugin) {
-        pin_clock(&ctx.root)?;
+        pin_local_clock(&ctx.root)?;
         let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
         let outcome = super::super::rust14::cli_error(ctx, command, "inboxerror", &message);
         return super::super::said(outcome, terms, Said::One);
@@ -39,7 +39,10 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let old = store.read_text(&path, None, true).ok()?.unwrap_or_default();
+    let old = store
+        .read_text(&path, None, false)
+        .ok()?
+        .unwrap_or_default();
     let key = |row: &Canon| (get(row, "origin").cloned(), get(row, "ref").cloned());
     let mut rows = String::new();
     for line in careerbrew_policy::text::splitlines(&old) {
@@ -47,7 +50,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
             continue;
         }
         let row = careerbrew_vault::json_yaml::json_read(line).ok()?;
-        if !plain_canon(&row) || has_float(&row) || !matches!(row, Canon::Map(_)) {
+        if !plain_canon(&row) || !matches!(row, Canon::Map(_)) {
             return None;
         }
         if key(&row) != key(&new.row) {

@@ -64,6 +64,19 @@ use std::time::Instant;
 #[path = "rust15_review.rs"]
 mod reviews;
 
+/// The review-ask step of a watch pass, prepared before the pass writes.
+pub(super) struct ReviewAsks(reviews::Reviews);
+
+impl ReviewAsks {
+    pub(super) fn prepare(ctx: &Ctx) -> Option<Self> {
+        reviews::Reviews::prepare(ctx).map(Self)
+    }
+
+    pub(super) fn run(&self, ctx: &Ctx, step: &Value, seconds: f64) -> bool {
+        reviews::cycle(ctx, &self.0, step, seconds)
+    }
+}
+
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust15.rs`.
@@ -1369,6 +1382,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
+        // No end reads these; a wrap-up that is still due checks its own.
+        _ if opts.clock_end && key.starts_with("notify_") => true,
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.after_start() && value.is_string(),
         "work_checkouts" => opts.after_start() && value.is_array() && strings_ok(value),

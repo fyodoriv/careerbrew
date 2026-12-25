@@ -1959,6 +1959,8 @@ fn day_decisions_match_python() {
         ("accept new task", &["day", "accept", "new-task-1"]),
         ("accept task done", &["day", "accept", "task-done-1"]),
         ("accept goal", &["day", "accept", "goal-1"]),
+        ("accept feed rule", &["day", "accept", "feed-rule-1"]),
+        ("accept feed task", &["day", "accept", "feed-task-1"]),
         ("accept question", &["day", "accept", "impact-1"]),
         ("accept unknown", &["day", "accept", "nothing-1"]),
         ("accept decided", &["day", "accept", "dismissed-1"]),
@@ -1990,14 +1992,11 @@ fn day_decisions_match_python() {
         ),
         ("answer blank", &["day", "answer", "memory-1", " "]),
         ("answer proposal", &["day", "answer", "goal-1", "yes"]),
-        ("accept feed task", &["day", "accept", "feed-task-1"]),
     ];
     for (label, args) in served {
         let command = format!("day.{}", args[1]);
         assert_same(&home, args, true, &format!("{command}: {label}"));
     }
-    // These still need Python.
-    assert_refused(&home, &["day", "accept", "feed-rule-1"], "inbox refusal");
 }
 
 #[test]

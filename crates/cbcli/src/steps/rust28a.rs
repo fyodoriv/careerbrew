@@ -96,7 +96,17 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return open_report(ctx, report);
     }
     if let Some(id) = id {
-        super::rust14::readable(ctx, id)?;
+        if super::rust14::readable(ctx, id).is_none() {
+            if !super::rust14::unknown_notification(ctx, id)? {
+                return None;
+            }
+            // Python marks it read first, which names the unknown id.
+            let terms = ctx.say_terms()?;
+            let error = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).err()?;
+            let mut out = super::rust14::cli_error(ctx, name, "notifyerror", &error.message);
+            out.stdout = crate::say_lines(&out.stdout, &terms);
+            return Some(out);
+        }
     }
     let view = match id {
         Some(id) => format!("notifications/{id}"),
@@ -106,7 +116,10 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
     let terms = ctx.say_terms()?;
-    let (port, url) = match started(ctx, &view)? {
+    let Some(start) = started(ctx, &view) else {
+        return cannot_start(ctx);
+    };
+    let (port, url) = match start {
         Ok(found) => found,
         Err(why) => {
             // Python marks the notification read before it finds the port held.
@@ -134,16 +147,88 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     outcome(format!("{shown}\n"), 0)
 }
 
+const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
+const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
+const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
+const STALE_STATE: &str = "day/web.json names a server that has no sign-in token, so stop that server, delete day/web.json and try again.";
+
+fn refused(why: &str) -> Option<Outcome> {
+    Some(Outcome {
+        stdout: format!("error: {why}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+/// No server can be reused or started and Python cannot do it either: say
+/// what to fix. None leaves a `web_server: python` start, and the switch of
+/// a running server back to Python's, to Python.
+fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
+    let vault = Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let port = u16::try_from(serve_port(&vault)?).ok()?;
+    let state = vault
+        .store()
+        .read_json(
+            &ctx.root.join("day/web.json"),
+            Canon::Map(Vec::new()),
+            false,
+        )
+        .ok()?;
+    let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null))
+        || field(&state, "token").is_some();
+    if tracked && std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_err() {
+        return refused(STALE_STATE);
+    }
+    // While Python's server is the default, it replaces a tracked server of
+    // another kind, also one saved with no kind. Nothing is written.
+    let wanted = wanted_kind(&vault, ctx)?;
+    if tracked
+        && wanted == "python"
+        && !matches!(field(&state, "kind"), Some(Canon::Str(kind)) if kind == "python")
+    {
+        return None;
+    }
+    if background_serve_command(&vault, ctx, port).is_none() {
+        return refused(NO_SERVER);
+    }
+    // A server could start, so the saved state stops it: a server of the
+    // other kind that cannot be proven ours, or a damaged record. Nothing
+    // is written yet.
+    refused(SAVED_SERVER)
+}
+
+/// `Path.as_uri` for an absolute POSIX path: every byte but the unreserved
+/// ones and `/` is percent-encoded.
+fn file_uri(path: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::from("file://");
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/_.-~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
 /// `careerbrew open --report R`: the run page through the web app when it is
-/// built, else the page file. None refuses a page folder or a path that could
-/// read differently from Python.
+/// built, else the page file. None refuses a page folder that could read
+/// differently from Python.
 fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     use crate::registry::Json;
     let terms = ctx.say_terms()?;
     let say = |text: String, code| outcome(super::say_text(&text, &terms), code);
-    serve_port(&Context::from_env().ok()?)?;
+    let port = serve_port(&Context::from_env().ok()?);
     let root = super::unowned::shown_root(ctx)?;
-    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx))?;
+    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx));
+    let (Some(_), Some(pages)) = (port, pages) else {
+        return refused(UNREADABLE_PAGES);
+    };
     // `report.resolve`: `latest`, a page id, or a run name (its newest page).
     let text = |page: &Json, key: &str| page.get(key).and_then(Json::as_str).map(str::to_owned);
     let found = pages.iter().find(|page| {
@@ -164,12 +249,7 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
             Err(why) => return Some(start_error(ctx, "open", &why, &terms)),
         }
     } else {
-        // `Path.as_uri` escapes every other character: Python does that.
-        let plain = |c: char| c.is_ascii_alphanumeric() || "/_.-~".contains(c);
-        if !page.chars().all(plain) {
-            return None;
-        }
-        format!("file://{page}")
+        file_uri(&page)
     };
     if !server::open_browser(&url) {
         return say(
@@ -301,8 +381,27 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     // A server of another kind is replaced (#1499).
     let other = answers.is_some() && other_server(&vault, ctx, field(&state, "kind"), sport, spid)?;
     if other {
-        // `web_ready` proved that the new Rust server starts; anything else is Python's.
-        stop_answering(spid, sport, stored.as_deref()?)?;
+        // `server.start_background`: nothing stops until the new server can
+        // take the port and has started on a spare one (#1499).
+        let tok = stored.as_deref()?;
+        let port16 = u16::try_from(port).ok()?;
+        let holders = listening_pids(port16);
+        if holders.iter().any(|pid| *pid != spid && !runs_serve(*pid))
+            || (port16 != sport && holders.is_empty() && server::bind(port16).is_err())
+        {
+            *failed = Some(format!(
+                "port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)"
+            ));
+            return None;
+        }
+        if !starts_on_a_spare_port(&vault, ctx, tok) {
+            *failed = Some(format!(
+                "the new web server does not start, so the old one keeps running (see {})",
+                ctx.root.join("logs/web.log").display()
+            ));
+            return None;
+        }
+        stop_answering(spid, sport, tok)?;
     }
     let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
@@ -764,7 +863,7 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
     Some(argv)
 }
 
-fn checkout_root() -> Option<PathBuf> {
+pub(super) fn checkout_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
@@ -811,7 +910,7 @@ fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     let wanted = vault.root == ctx.root && rust_server(&token::settings(&vault)?)?;
     if !wanted {
-        return None;
+        return python().is_none().then(|| refused(NO_SERVER)).flatten();
     }
     if !checkout_root()?.join("web/dist/index.html").is_file() {
         return outcome(
@@ -819,9 +918,10 @@ fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
             1,
         );
     }
-    server::bind(u16::try_from(port).ok()?)
-        .is_err()
-        .then_some(())?;
+    if server::bind(u16::try_from(port).ok()?).is_ok() {
+        // The port is free: a named front or the interpreter is missing.
+        return refused(NO_SERVER);
+    }
     outcome(
         format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
         1,
@@ -1002,4 +1102,19 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
         .env_remove("CAREERBREW_NATIVE_HANDOFF")
         .exec();
     None
+}
+
+#[cfg(test)]
+mod uri_tests {
+    /// The answers are CPython's `Path(p).as_uri()`.
+    #[test]
+    fn a_file_uri_escapes_as_python_does() {
+        for (path, want) in [
+            ("/a/b_c-d.e~/f.html", "file:///a/b_c-d.e~/f.html"),
+            ("/My Data/r#1?.html", "file:///My%20Data/r%231%3F.html"),
+            ("/\u{e9}/100%.html", "file:///%C3%A9/100%25.html"),
+        ] {
+            assert_eq!(super::file_uri(path), want);
+        }
+    }
 }

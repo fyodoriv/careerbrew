@@ -289,6 +289,7 @@ uv run careerbrew report latest [--run review] [--json]   # the newest run page 
 uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals; a goal dated after the current one joins the queue behind it, never replaces it
 uv run careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30   # grow into a skill at your current job (works on a corporate machine)
 uv run careerbrew work growth          # your AI share of finished work, the target, top AI tasks and next moves
+uv run careerbrew work tokens          # tokens each /work day used, from local agent chats: numbers and step names only
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
 uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
@@ -385,7 +386,7 @@ To let an agent work on careerbrew itself, run `/careerbrew-grind` in Claude Cod
 
 It ends each batch with an HTML report and asks you what to do next. Then it watches for new issues and tasks every 5 minutes and ships each one at once.
 
-Agent workflows support Claude Code and ChatGPT Work/Codex through the same action catalogue. See [Agent hosts](docs/agent-hosts.md) for native controls, shared-memory boundaries and source-managed plugin deployment.
+Agent workflows support Claude Code and ChatGPT Work/Codex through the same action catalogue. See [Agent hosts](docs/agent-hosts.md) for native controls, shared-memory boundaries, and [Agent host development](docs/agent-hosts-development.md) for source-managed plugin deployment.
 
 In Codex, explicitly invoke `$agentbrew-command-careerbrew`; Claude Code uses `/careerbrew`. Both resolve this repo’s source command through agentbrew.
 

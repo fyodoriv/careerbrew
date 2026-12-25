@@ -14,8 +14,6 @@
 //!   `target_level`, a non-text level, a level Python's `repr` quotes
 //!   differently, a settings file that is not a map);
 //! - a symlink sits in a job-hunt folder (Python's `rglob` walk differs);
-//! - the repo scan cannot finish natively (`scan-incomplete`: for example a
-//!   staged visual snapshot, whose pixel scan is not ported);
 //! - an earlier run page reads differently natively (`unowned::summaries`),
 //!   or the clock or zone could differ from Python's;
 //! - stdout may not be UTF-8 for non-ASCII output.

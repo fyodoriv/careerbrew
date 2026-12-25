@@ -46,13 +46,8 @@ pub fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
     dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
     let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
     for (_, row) in dated {
-        // `strategy.company_key` joins every spelling of a company (issue
-        // 875); Python casefolds a non-ASCII name, so that run is refused.
-        let company = str_of(row, "company")?;
-        if !company.is_ascii() {
-            return None;
-        }
-        let company = company_key(company);
+        // `strategy.company_key` joins every spelling of a company (issue 875).
+        let company = company_key(str_of(row, "company")?);
         let stage = str_of(row, "stage")?.to_owned();
         let tier = match get(row, "tier") {
             Some(Canon::Null) => String::new(),
@@ -347,5 +342,8 @@ mod tests {
         assert_eq!(run(), Some(None), "node exit 1");
         write(&script, "console.log('no data yet');\n");
         assert_eq!(run(), Some(None), "not JSON");
+        write(&script, "console.log('{}');\n");
+        std::fs::remove_dir(root.join("career-ops")).unwrap();
+        assert_eq!(run(), Some(None), "no career-ops data");
     }
 }

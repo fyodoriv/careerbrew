@@ -31,6 +31,7 @@ provides:                       # every path must exist and stay inside the plug
   skills: skills/
   commands: commands/           # command sources (*.md): agentbrew deploys the exact selection to both agent hosts
   proofs: proofs.yaml           # accomplishment rows for the proof pack (`work linkedin --pack`): see "Proof rows"
+  checks: checks.yaml           # recurring checks (`work check list`): see "Recurring checks"
 sensitive_terms: sensitive-terms.txt   # codenames, customers, people: blocked from every exit
 checkup:                        # extra `careerbrew checkup` steps; run only with `plugin add --allow-exec`
   - {name: vpn, run: [scripts/check-vpn.sh]}
@@ -194,6 +195,23 @@ proofs:
 - Common YAML shapes are read as you meant them: an unquoted `at: 2026-10-01` (a date) and a quoted one sort together, `impact: 40` counts as text, an empty `tags:` means no tags, and a tag that is not text is dropped. A link that is not a valid URL is held back. A row whose `at` or `impact` is a list or a mapping is skipped and counted.
 - The proof pack shows valid dates and timestamps as calendar days. A missing or invalid date leaves the Day cell blank. The final leak check includes the displayed days.
 - `--since` takes a date as YYYY-MM-DD; any other text is refused.
+
+## Recurring checks
+
+A plugin can ship the checks its team runs every week (US-138). `provides.checks` names one or more YAML files. They are data only: careerbrew never starts a command from them.
+
+```yaml
+# checks.yaml
+checks:
+  - name: parity check                     # required
+    every: 1w                              # required: a number and d, w, m or y
+    about: compare the two totals          # optional
+    link: https://example.com/parity       # optional
+    project: checkout                      # optional
+    last_known: {at: 2026-10-02, result: 2 gaps, evidence: doc 4}  # optional; real history, never an invented day
+```
+
+An entry with any other key is skipped and counted. `last_known` counts only until your first `careerbrew work check done`. Your own `work check add` with the same name wins over the plugin's fields.
 
 ## Live feed sources and roster
 
@@ -443,4 +461,4 @@ To set up a corporate laptop from scratch, follow [corporate-machine.md](corpora
 
 A worked synthetic example lives in `tests/fixtures/plugin-acme/`.
 
-Host controls, shared memory, native feed adapters and verified legacy migration: [Agent hosts](agent-hosts.md).
+Host controls and shared memory: [Agent hosts](agent-hosts.md). Native feed adapters and verified legacy migration: [Agent host development](agent-hosts-development.md).

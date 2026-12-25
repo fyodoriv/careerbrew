@@ -33,7 +33,7 @@ const MAP: &str = "mcp__chat__*=chat, mcp__tickets__*=tickets, mcp__mail__*=mail
 const TOKEN: &str = "env:CB_TEST_TOKEN";
 
 #[derive(Default)]
-struct SyntheticComponents;
+pub(crate) struct SyntheticComponents;
 
 fn instant(value: Option<&Value>) -> Option<DateTime<Utc>> {
     value

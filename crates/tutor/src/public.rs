@@ -2,7 +2,7 @@
 
 use crate::{
     casefold, chars, digest, field, now, read_json, read_yaml, read_yaml_abs, stamp_at, strings,
-    text, truthy, write_json, write_text_abs, write_yaml, Result, TutorError,
+    text, truthy, write_json, write_text_abs, Result, TutorError,
 };
 use careerbrew_vault::canon::Canon;
 use regex::Regex;
@@ -421,6 +421,135 @@ pub fn explain_queue(
         .collect())
 }
 
+fn find<'a>(cards: &'a [(String, Value)], id: &str) -> Option<&'a Value> {
+    cards
+        .iter()
+        .find(|(known, _)| known == id)
+        .map(|(_, card)| card)
+}
+
+/// A dict write: a known id keeps its place, a new one goes last.
+fn upsert<T>(cards: &mut Vec<(String, T)>, id: String, card: T) {
+    match cards.iter_mut().find(|(known, _)| *known == id) {
+        Some(slot) => slot.1 = card,
+        None => cards.push((id, card)),
+    }
+}
+
+/// The saved explanations with these cards merged in, in question order. A
+/// saved card keeps the order of its keys.
+/// The saved private explanations by id. `publish` reads them before its
+/// first write: a damaged file stops it, and is never written over.
+fn saved_private(root: &Path) -> Result<Vec<(String, Canon)>> {
+    let path = root.join("tutor/private-explanations.yaml");
+    let saved = crate::context()?
+        .store()
+        .read_yaml(&path, Canon::Null, true)?;
+    let damaged =
+        || TutorError::value("tutor/private-explanations.yaml is damaged: fix it by hand");
+    let rows = match &saved {
+        Canon::Null => return Ok(Vec::new()),
+        Canon::Map(_) => match canon_field(&saved, "cards") {
+            None => return Ok(Vec::new()),
+            Some(Canon::List(rows)) => rows,
+            Some(_) => return Err(damaged()),
+        },
+        _ => return Err(damaged()),
+    };
+    let mut cards = Vec::new();
+    for card in rows {
+        match (canon_field(card, "id"), canon_field(card, "question")) {
+            (Some(Canon::Str(id)), Some(Canon::Str(_))) => {
+                upsert(&mut cards, id.clone(), card.clone())
+            }
+            _ => return Err(damaged()),
+        }
+    }
+    Ok(cards)
+}
+
+fn write_private(
+    root: &Path,
+    mut cards: Vec<(String, Canon)>,
+    new: &[(String, Value)],
+) -> Result<()> {
+    let path = root.join("tutor/private-explanations.yaml");
+    let context = crate::context()?;
+    let store = context.store();
+    for (id, card) in new {
+        upsert(&mut cards, id.clone(), ordered_card(card));
+    }
+    cards.sort_by_key(|(_, card)| match canon_field(card, "question") {
+        Some(Canon::Str(question)) => casefold(question),
+        _ => String::new(),
+    });
+    let cards = cards.into_iter().map(|(_, card)| card).collect();
+    // `store.write_yaml`: PyYAML's `safe_dump` at its default width.
+    let document = Canon::Map(vec![(Canon::Str("cards".into()), Canon::List(cards))]);
+    let body = crate::pyyaml::safe_dump_width(&document, 80)
+        .ok_or_else(|| publish_error("cannot encode private explanations"))?;
+    store.write_text(&path, &body)?;
+    Ok(())
+}
+
+fn canon_field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, value)| value)
+}
+
+/// Companies in the owner's application log, as written, without a legal
+/// suffix. Read locally, never printed.
+fn applied_companies(root: &Path) -> Result<BTreeSet<String>> {
+    let path = root.join("jobs/applications.jsonl");
+    if std::fs::symlink_metadata(&path).is_err() {
+        return Ok(BTreeSet::new());
+    }
+    let rows = crate::context()?.store().read_jsonl(&path, false)?;
+    let suffix = regex::Regex::new(r"(?i),?\s+(?:inc|corp|corporation|llc|ltd|gmbh|co)\.?$")
+        .map_err(|_| TutorError::value("company suffix"))?;
+    Ok(rows
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .map(|row| {
+            let name = text(field(&row, "company"));
+            suffix.replace(name.trim(), "").trim().to_owned()
+        })
+        .filter(|name| !name.is_empty())
+        .collect())
+}
+
+/// A question that names a company from the applications, case-sensitively
+/// and as whole words, so "Linear" never blocks "linear search".
+fn applied_hit(
+    card: &Value,
+    samples: &BTreeSet<String>,
+    applied: &BTreeSet<String>,
+) -> Option<String> {
+    let question = text(field(card, "question"));
+    let part = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-');
+    applied
+        .iter()
+        .filter(|name| name.chars().count() >= 3)
+        .filter(|name| {
+            let folded = casefold(name);
+            let first = folded.split(' ').next().unwrap_or_default();
+            !samples.contains(&folded) && !samples.contains(first)
+        })
+        .any(|name| {
+            question.char_indices().any(|(at, _)| {
+                question[at..].starts_with(name.as_str())
+                    && !part(question[..at].chars().next_back())
+                    && !part(question[at + name.len()..].chars().next())
+            })
+        })
+        .then(|| "names a company from your applications".to_owned())
+}
+
 pub fn publish(
     root: &Path,
     public_dir: &Path,
@@ -429,13 +558,13 @@ pub fn publish(
     dry_run: bool,
 ) -> Result<Value> {
     let version = prompt_version(repo_root)?;
-    let public = load(public_dir)?
-        .into_iter()
-        .map(|card| (text(field(&card, "id")), card))
-        .collect::<BTreeMap<_, _>>();
+    let mut public: Vec<(String, Value)> = Vec::new();
+    for card in load(public_dir)? {
+        upsert(&mut public, text(field(&card, "id")), card);
+    }
     let by_q = public
-        .values()
-        .map(|card| {
+        .iter()
+        .map(|(_, card)| {
             (
                 qhash(&text(field(card, "question"))),
                 text(field(card, "id")),
@@ -443,14 +572,12 @@ pub fn publish(
         })
         .collect::<BTreeMap<_, _>>();
     let mut skip = skipped(root)?;
-    let mut new = BTreeMap::<String, Value>::new();
-    let mine = private_cards(root)?
-        .into_iter()
-        .map(|card| (text(field(&card, "id")), card))
-        .collect::<BTreeMap<_, _>>();
-    let mut new_private = BTreeMap::<String, Value>::new();
+    let mine = saved_private(root)?;
+    let mut new: Vec<(String, Value)> = Vec::new();
+    let mut new_private: Vec<(String, Value)> = Vec::new();
     let mut problems = Vec::new();
     let samples = sample_companies(&repo_root.join("knowledge/companies"))?;
+    let applied = applied_companies(root)?;
     let mut skipped_count = 0;
     for (index, row) in rows.iter().enumerate() {
         let source = text(field(row, "source_id"));
@@ -475,16 +602,9 @@ pub fn publish(
                 .cloned()
                 .unwrap_or_else(|| format!("kb-{hash}"))
         };
-        let mut matches = strings(
-            public
-                .get(&id)
-                .map(|card| field(card, "match"))
-                .unwrap_or(None),
-        );
+        let mut matches = strings(find(&public, &id).and_then(|card| field(card, "match")));
         matches.extend(strings(
-            new.get(&id)
-                .map(|card| field(card, "match"))
-                .unwrap_or(None),
+            find(&new, &id).and_then(|card| field(card, "match")),
         ));
         if !source.is_empty() {
             matches.push(source.clone());
@@ -529,20 +649,27 @@ pub fn publish(
             });
             let bad = lint(&card);
             if bad.is_empty() {
-                new_private.insert(text(field(&card, "id")), card);
+                upsert(&mut new_private, text(field(&card, "id")), card);
             } else {
                 problems.push(format!("card {}: {}", index + 1, bad.join("; ")));
             }
             continue;
         }
         let mut bad = lint(&card);
-        bad.extend(company_hits(&card, &samples));
         let hits = personal_hits(root, &card)?;
         if !hits.is_empty() {
             bad.push(format!("personal data ({})", hits.join(", ")));
         }
+        let mut named = company_hits(&card, &samples);
+        named.extend(applied_hit(&card, &samples, &applied));
+        if !named.is_empty() {
+            bad.push(format!(
+                "{} (fix: ask it as \"Why this company?\" with `rewrite: kb-182800cfcc4c`, or skip it as personal)",
+                named.join("; ")
+            ));
+        }
         if bad.is_empty() {
-            new.insert(text(field(&card, "id")), card);
+            upsert(&mut new, text(field(&card, "id")), card);
         } else {
             problems.push(format!("card {}: {}", index + 1, bad.join("; ")));
         }
@@ -554,19 +681,18 @@ pub fn publish(
             problems.join("\n")
         )));
     }
-    let merged = public
-        .iter()
-        .chain(new.iter())
-        .map(|(id, card)| (id.clone(), card.clone()))
-        .collect::<BTreeMap<_, _>>();
+    let mut merged = public.clone();
+    for (id, card) in &new {
+        upsert(&mut merged, id.clone(), card.clone());
+    }
     let result = json!({"published": new.len(), "skipped": skipped_count, "total": merged.len(), "private": new_private.len()});
     if dry_run {
         return Ok(result);
     }
     let done = new
-        .keys()
-        .chain(new_private.keys())
-        .cloned()
+        .iter()
+        .chain(&new_private)
+        .map(|(id, _)| id.clone())
         .collect::<BTreeSet<_>>();
     let flagged = flags(root)?;
     if done.iter().any(|id| flagged.get(id).is_some()) {
@@ -584,22 +710,10 @@ pub fn publish(
         )?;
     }
     if !new_private.is_empty() {
-        let mut by_id = mine.clone();
-        by_id.extend(
-            new_private
-                .iter()
-                .map(|(id, card)| (id.clone(), card.clone())),
-        );
-        let mut cards = by_id.into_values().collect::<Vec<_>>();
-        cards.sort_by_key(|card| casefold(&text(field(card, "question"))));
-        write_yaml(
-            root,
-            "tutor/private-explanations.yaml",
-            &json!({"cards": cards}),
-        )?;
+        write_private(root, mine, &new_private)?;
     }
     let mut files = BTreeMap::<PathBuf, Vec<Value>>::new();
-    for card in merged.values() {
+    for (_, card) in &merged {
         files
             .entry(topic_file(public_dir, &text(field(card, "topic"))))
             .or_default()
@@ -653,39 +767,39 @@ const CARD_KEYS: [&str; 8] = [
     "prompt",
 ];
 
+/// A card with its keys in the order `publish` builds them.
+fn ordered_card(card: &Value) -> Canon {
+    let items = card.as_object().cloned().unwrap_or_default();
+    let mut pairs = CARD_KEYS
+        .iter()
+        .filter_map(|key| {
+            items.get(*key).map(|value| {
+                (
+                    Canon::Str((*key).into()),
+                    careerbrew_setup::value::to_canon(value),
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+    pairs.extend(
+        items
+            .iter()
+            .filter(|(key, _)| !CARD_KEYS.contains(&key.as_str()))
+            .map(|(key, value)| {
+                (
+                    Canon::Str(key.clone()),
+                    careerbrew_setup::value::to_canon(value),
+                )
+            }),
+    );
+    Canon::Map(pairs)
+}
+
 /// `yaml.safe_dump({"cards": cards}, sort_keys=False, allow_unicode=True,
 /// width=100)`: insertion key order and PyYAML's fold at 100 columns, so a
 /// native publish leaves an unchanged deck file byte for byte.
 pub(crate) fn public_yaml(cards: &[Value]) -> Result<String> {
-    let ordered = cards
-        .iter()
-        .map(|card| {
-            let items = card.as_object().cloned().unwrap_or_default();
-            let mut pairs = CARD_KEYS
-                .iter()
-                .filter_map(|key| {
-                    items.get(*key).map(|value| {
-                        (
-                            Canon::Str((*key).into()),
-                            careerbrew_setup::value::to_canon(value),
-                        )
-                    })
-                })
-                .collect::<Vec<_>>();
-            pairs.extend(
-                items
-                    .iter()
-                    .filter(|(key, _)| !CARD_KEYS.contains(&key.as_str()))
-                    .map(|(key, value)| {
-                        (
-                            Canon::Str(key.clone()),
-                            careerbrew_setup::value::to_canon(value),
-                        )
-                    }),
-            );
-            Canon::Map(pairs)
-        })
-        .collect::<Vec<_>>();
+    let ordered = cards.iter().map(ordered_card).collect::<Vec<_>>();
     let document = Canon::Map(vec![(Canon::Str("cards".into()), Canon::List(ordered))]);
     crate::pyyaml::safe_dump_width(&document, 100)
         .ok_or_else(|| publish_error("cannot encode public cards"))
