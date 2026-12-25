@@ -1409,8 +1409,84 @@ fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
     assert_clock_end(ClockEndHome::ConfiguredCycle);
 }
 
+#[test]
+fn day_loop_ends_a_wrapped_day_with_a_growth_goal() {
+    assert_clock_end(ClockEndHome::GrowGoal);
+}
+
+const GROW_GOAL: &str = "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: Example Widgets\n  topics: []\n  minutes_per_day: 30\n- id: g1\n  kind: grow\n  title: Grow into AI engineering\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n";
+const GROW_TASKS: &str = "tasks:\n- {id: t001, title: Add LLM timeouts and retries, status: done, actual_h: 1.0, done_at: '2026-11-20T08:00:00'}\n- {id: t002, title: Fix the login redirect, status: done, actual_h: 3.0, done_at: '2026-11-20T08:00:00'}\n- {id: t003, title: Add vector search to the docs, status: open, estimate_h: 2.0, due: '2026-11-20'}\n";
+
+/// A record the counts cannot read stops the end while nothing has changed.
+#[test]
+fn day_end_with_a_damaged_growth_record_writes_nothing() {
+    strict(NOW);
+    for (id, damaged) in [
+        ("end-damaged-goals", "goals.yaml"),
+        ("end-damaged-tasks", "work/tasks.yaml"),
+        ("end-damaged-days", "growth/days.jsonl"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                ("goals.yaml", GROW_GOAL),
+                ("work/tasks.yaml", GROW_TASKS),
+            ],
+        });
+        let path = home._dir.path().join("snap/data").join(damaged);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Not UTF-8, so neither program can read it as text.
+        std::fs::write(&path, b"queue: [unclosed\n\xff\xfe\n").unwrap();
+        restore(&home);
+        assert_refused(&home, &["day", "end"], id);
+        assert!(!home.data.join("day/work-2026-11-20.json").exists(), "{id}");
+    }
+}
+
+/// The first end and a repeated one both save the day's growth counts.
+#[test]
+fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-grow-goal",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("goals.yaml", GROW_GOAL),
+            ("work/tasks.yaml", GROW_TASKS),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
+        let (got, _) = common::compare_live(&home, args, true, "a first end with a grow goal");
+        assert!(got
+            .files
+            .iter()
+            .any(|f| f.starts_with("growth/days.jsonl ")));
+        assert!(got.events.iter().any(|row| row.contains("growth.day")));
+    }
+    restore(&home);
+    let first = observe_current(&home, &["day", "end"], &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    // The ended day is where the next runs start.
+    std::fs::remove_file(home.data.join("logs/events.jsonl")).unwrap();
+    let live = home.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    common::copy_tree(live, &snap);
+    for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
+        let (got, _) = common::compare_live(&home, args, true, "a repeated end with a grow goal");
+        assert!(got.events.iter().any(|row| row.contains("growth.day")));
+    }
+}
+
 #[derive(PartialEq)]
 enum ClockEndHome {
+    GrowGoal,
     Empty,
     RunningWatcher,
     RunningFeed,
@@ -1462,6 +1538,14 @@ fn assert_clock_end(fixture: ClockEndHome) {
     match fixture {
         ClockEndHome::Empty | ClockEndHome::RunningWatcher => {
             with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+        }
+        ClockEndHome::GrowGoal => {
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+            with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+            let data = home._dir.path().join("snap/data");
+            std::fs::create_dir_all(data.join("work")).unwrap();
+            std::fs::write(data.join("goals.yaml"), GROW_GOAL).unwrap();
+            std::fs::write(data.join("work/tasks.yaml"), GROW_TASKS).unwrap();
         }
         ClockEndHome::RunningFeed => {}
         ClockEndHome::ConfiguredCycle => {
@@ -1557,6 +1641,8 @@ fn assert_clock_end(fixture: ClockEndHome) {
                 state["cycles"].clone(),
             )
         });
+        let growth = std::fs::read_to_string(home.data.join("growth/days.jsonl")).ok();
+        assert_eq!(growth.is_some(), fixture == ClockEndHome::GrowGoal);
         let repeat = observe_current(&home, args, &side);
         let events: Vec<_> = repeat
             .events
@@ -1573,6 +1659,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
             events,
             watcher_running.then(|| std::fs::read_to_string(watch_state).unwrap()),
             feed,
+            growth,
         )
     };
     assert_eq!(measure(Side::Native), measure(Side::Python));

@@ -13262,3 +13262,18 @@ This is true for every native project write, not only for sync (#2006).
 - **Success**: 0 differences from Python in output, memory files, sync state values and event rows, piped and on a terminal.
 - **Pivot**: If 1 or more shape still differs after 2 fix rounds, that shape stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`; [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+||||||| 04378db43
+
+
+## Day end with goal records (#1835)
+
+`day end` stays native while `goals.yaml` or `work/tasks.yaml` holds records in the shape that the app writes.
+A goal, task or growth day record that cannot be read stops it before the first write.
+With a grow goal, a first end, a repeated end and an end by clock save the day's counts to `growth/days.jsonl`, with the events Python writes.
+
+- Hypothesis: the native day end can save the growth counts as Python does.
+- Measurement: `cargo test --locked -p careerbrew-cli --test step_rust16 growth_goal` on hosted CI.
+- Success: 0 differences in output, events and files over the 3 ways to end a day.
+- Pivot: 1 difference; then the ledger row stays open.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
+
