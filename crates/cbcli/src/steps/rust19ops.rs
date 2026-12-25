@@ -26,6 +26,7 @@ pub const STEP: super::Step = super::Step {
     commands: &[
         "jobs.levels",
         "jobs.market",
+        "jobs.profession",
         "ops.coverage",
         "ops.mode",
         "ops.status",
@@ -49,6 +50,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     if name == "jobs.market" {
         return super::jobs_market::run(args, ctx, &terms);
+    }
+    if name == "jobs.profession" {
+        return super::jobs_profession::run(args, ctx, &terms);
     }
     let result = dispatch(name, args, ctx, &terms)?;
     // A script writes its own output; there is nothing left to redact.

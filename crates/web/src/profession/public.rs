@@ -366,7 +366,7 @@ fn meanings(query: &Query, table: &BTreeMap<String, Occupation>) -> ApiResult<Ve
     Ok(out)
 }
 
-fn checkout(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
+fn checkout(ctx: &Context, repo: &Path) -> Option<ApiResult<(PathBuf, String)>> {
     let raw = fs::read_to_string(repo.join("config/career-ops.yaml")).ok()?;
     let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
     let manifest = careerbrew_setup::value::from_canon(&value);
@@ -388,9 +388,13 @@ fn checkout(ctx: &Context, repo: &Path) -> Option<(PathBuf, String)> {
         base.join("careerbrew/career-ops")
             .join(format!("{tag}-{}", commit.get(..12)?))
     };
-    path.join("package.json")
-        .is_file()
-        .then(|| (path, commit.to_owned()))
+    Some(if path.join("package.json").is_file() {
+        Ok((path, commit.to_owned()))
+    } else {
+        Err(refuse(
+            "career-ops is not installed; run `careerbrew ops install`",
+        ))
+    })
 }
 
 fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<Value> {
@@ -454,7 +458,10 @@ fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
 /// Prepare the report and its cache writes. A handover cannot commit a cache.
 pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<ApiResult<Read>> {
     let query: Query = serde_json::from_value(request.clone()).ok()?;
-    let (home, commit) = checkout(ctx, repo)?;
+    let (home, commit) = match checkout(ctx, repo)? {
+        Ok(found) => found,
+        Err(error) => return Some(Err(error)),
+    };
     let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
     let clean = std::iter::once(query.0.as_str())
         .chain(std::iter::once(query.1.as_str()))

@@ -1793,6 +1793,134 @@ fn page(report: &Report, result: &Computed) -> Option<Canon> {
     ]))
 }
 
+// ---------- the command line ----------
+
+/// One sample row as `jobs profession label` prints it.
+pub struct SampleRow {
+    pub id: String,
+    pub company: String,
+    pub title: String,
+    pub url: String,
+    pub claim: String,
+}
+
+/// One keyword rule with its sample.
+pub struct Sampled {
+    pub rule: String,
+    pub sampled: i64,
+    pub labelled: i64,
+    pub right: i64,
+    pub checked: bool,
+    pub rows: Vec<SampleRow>,
+}
+
+/// A saved report as `careerbrew jobs profession` prints it.
+pub struct Printed {
+    pub id: String,
+    /// What `--json` prints: id, at, question, result and sources.
+    pub document: Canon,
+    pub verdicts: Vec<String>,
+    /// The tables of `runs.profession_switch`, sample tables last.
+    pub tables: Vec<Canon>,
+    pub samples: Vec<Sampled>,
+    pub rows: usize,
+    pub boards: usize,
+}
+
+pub enum Loaded {
+    /// A `ProfessionError`: there is no report to print.
+    Refused(String),
+    Report(Box<Printed>),
+}
+
+/// `profession.load(reference)`: the newest report, or the one named, with
+/// every number computed again. None for a file this cannot read as Python does.
+pub fn load(root: &Path, vault: &Context, reference: &str) -> Option<Loaded> {
+    let (folder, ids) = saved(root)?;
+    let named = ids.iter().position(|id| id == reference);
+    if named.is_none() && (reference != "latest" || ids.is_empty()) {
+        return Some(Loaded::Refused(if ids.is_empty() {
+            "no report yet: careerbrew jobs profession check --from <job> --to <job> --country CA"
+                .into()
+        } else {
+            "no such report".into()
+        }));
+    }
+    let mut reports = all_reports(vault, &folder, &ids)?;
+    let report = reports.swap_remove(named.or_else(|| latest(&reports))?);
+    printed(&report).map(|p| Loaded::Report(Box::new(p)))
+}
+
+fn printed(report: &Report) -> Option<Printed> {
+    let result = compute(report)?;
+    let stored = |key: &str| crate::stored::get(&report.stored, key).cloned();
+    let document = map(vec![
+        ("id", text(&report.id)),
+        ("at", text(&report.at)),
+        ("question", stored("question")?),
+        ("result", result.canon.clone()),
+        ("sources", stored("sources")?),
+    ]);
+    let mut shown = tables(report, &result)?;
+    let mut samples = Vec::new();
+    for (rule, rows) in &report.samples {
+        let (_, check) = result.checks.iter().find(|(r, _)| r == rule)?;
+        let rows: Vec<SampleRow> = rows
+            .iter()
+            .map(|r| SampleRow {
+                id: r.id.clone(),
+                company: r.company.clone(),
+                title: r.title.clone(),
+                url: r.url.clone(),
+                claim: claim(rule, r, &report.country),
+            })
+            .collect();
+        let labels = &report.samples.iter().find(|(name, _)| name == rule)?.1;
+        shown.push(table(
+            format!(
+                "Sample for {rule}: {} right of {} labeled, {} rows",
+                check.right, check.labelled, check.sampled
+            ),
+            &["#", "Company", "Title", "What the rule says", "Label"],
+            rows.iter()
+                .zip(labels)
+                .enumerate()
+                .map(|(n, (row, stored))| {
+                    vec![
+                        text((n + 1).to_string()),
+                        link(&row.company, &row.url),
+                        text(&row.title),
+                        text(&row.claim),
+                        text(if stored.label.is_empty() {
+                            "not read"
+                        } else {
+                            &stored.label
+                        }),
+                    ]
+                })
+                .collect(),
+            "Nothing here.",
+        ));
+        samples.push(Sampled {
+            rule: rule.clone(),
+            sampled: check.sampled,
+            labelled: check.labelled,
+            right: check.right,
+            checked: check.status == "checked",
+            rows,
+        });
+    }
+    Some(Printed {
+        id: report.id.clone(),
+        document,
+        verdicts: result.verdicts.iter().map(|v| v.text.clone()).collect(),
+        tables: shown,
+        samples,
+        rows: report.rows.len(),
+        boards: list_of(field_or_empty(report, "boards"))?.len(),
+    })
+}
+
 // ---------- the files ----------
 
 fn yaml(vault: &Context, path: &Path) -> Option<Pairs> {

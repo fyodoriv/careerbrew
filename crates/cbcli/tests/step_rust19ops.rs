@@ -301,3 +301,142 @@ fn market_refuses_a_file_it_cannot_use() {
         assert!(!result.stdout.contains("canary"), "{text}");
     }
 }
+
+/// The made-up home with one saved report that the web tests use.
+fn filled_home() -> Home {
+    let text = include_str!("../../web/tests/fixtures/profession.json");
+    let fixture: serde_json::Value = serde_json::from_str(text).unwrap();
+    let files: Vec<(&'static str, &'static str)> = fixture["homes"]["filled"]["files"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, body)| {
+            (
+                &*name.clone().leak(),
+                &*body.as_str().unwrap().to_owned().leak(),
+            )
+        })
+        .collect();
+    setup(files.leak())
+}
+
+#[test]
+fn profession_reads_and_labels_like_python() {
+    let home = filled_home();
+    for args in [
+        &["jobs", "profession"][..],
+        &["jobs", "profession", "--json"],
+        &["jobs", "profession", "label"],
+        &["jobs", "profession", "label", "--rule", "education"],
+        &["jobs", "profession", "label", "--rule", "pay"],
+        &["jobs", "profession", "--report", "canary"],
+        &[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            "canary",
+            "--labels",
+            "r",
+        ],
+        &[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            "education",
+            "--labels",
+            "x",
+        ],
+    ] {
+        oracle::job_case(&home, args, true, "jobs.profession");
+    }
+}
+
+#[test]
+fn profession_sets_your_inputs_like_python() {
+    let home = setup(&[
+        (".plaintext", ""),
+        ("jobs/profession.yaml", "weeks: 20.0\n"),
+    ]);
+    for args in [
+        &["jobs", "profession"][..],
+        &["jobs", "profession", "set"],
+        &["jobs", "profession", "set", "--set", "education=Master"],
+        &["jobs", "profession", "set", "--set", "weeks= 1_0 "],
+        &[
+            "jobs",
+            "profession",
+            "set",
+            "--set",
+            "currency=cad",
+            "--set",
+            "weeks=",
+        ],
+        &[
+            "jobs",
+            "profession",
+            "set",
+            "--set",
+            "country=us",
+            "--set",
+            "color=1",
+        ],
+        &["jobs", "profession", "set", "--set", "weeks=canary"],
+        &["jobs", "profession", "set", "--set", "weeks=nan"],
+        &["jobs", "profession", "set", "--set", "place=moon"],
+        &["jobs", "profession", "set", "--set", "currency=dollar"],
+        &[
+            "jobs",
+            "profession",
+            "check",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--country",
+            "XX",
+        ],
+        &["jobs", "profession", "check", "--to", "b"],
+    ] {
+        oracle::job_case(&home, args, true, "jobs.profession");
+    }
+}
+
+/// The run page links each company, as `report._cell` does.
+#[test]
+fn profession_page_links_companies() {
+    let home = filled_home();
+    let result = observe(&home, &["jobs", "profession"], &Side::Native);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let page = std::fs::read_to_string(home.data.join("out/reports/latest.html")).unwrap();
+    assert!(
+        page.contains("target=\"_blank\" rel=\"noopener\">"),
+        "{page}"
+    );
+    assert!(page.contains("Sample for education:"), "{page}");
+}
+
+/// Python names the missing checkout and saves nothing.
+#[test]
+fn profession_check_names_a_missing_career_ops() {
+    let mut home = setup(&[(".plaintext", "")]);
+    with_env(&mut home, "CAREERBREW_CAREER_OPS_DIR", "/nonexistent");
+    let args = [
+        "jobs",
+        "profession",
+        "check",
+        "--from",
+        "tester",
+        "--to",
+        "analyst",
+    ];
+    let result = observe(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(2), "{}", result.stdout);
+    assert!(
+        result.stdout.contains("career-ops is not installed"),
+        "{}",
+        result.stdout
+    );
+    assert!(!home.data.join("jobs/profession").exists());
+}
