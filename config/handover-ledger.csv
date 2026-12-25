@@ -675,3 +675,7 @@ open;notify.open,"The key is missing but data files are encrypted, so restore th
 settings.team;config.show,An installed plugin's team settings file turns invalid after install,crates/setup/src/team_settings.rs::layers;crates/cbcli/src/steps/rust07.rs::select_team,state,port,#2128
 connect,The piped Outlook sign-in refusal (the output is not a terminal),crates/cbcli/src/steps/rust28c_policy.rs::outlook_device,state,port,#2150
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
+work.focus,A saved task has a text impact,crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
+work.task,"A task link that is not a plain web address: another scheme, upper-case HTTPS, no host or plain text",crates/cbcli/src/steps/rust13.rs::work_task,normal,port,#2171
+checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#2171
+work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#2171
