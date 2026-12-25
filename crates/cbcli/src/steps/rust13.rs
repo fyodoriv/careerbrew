@@ -2427,6 +2427,7 @@ const INBOX_SETTINGS: [&str; 16] = [
     "work_start",
     "work_steps",
 ];
+const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
 
 /// The first Jira source of `work/sources.yaml`, which `evidence.sources_list`
 /// gives before any plugin source. None refuses a shape Python may read.
@@ -3042,7 +3043,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // The config writer saves an integer. A negative saved value fills no
     // slots, just as Python's comparison against the open count does.
     let question_limit = match settings.get("questions_per_day") {
-        None => 5,
+        None => DEFAULT_QUESTIONS_PER_DAY,
         Some(value) => usize::try_from(value.as_i64()?.max(0)).ok()?,
     };
     // Every file is read and checked before the Jira request, so a refusal
