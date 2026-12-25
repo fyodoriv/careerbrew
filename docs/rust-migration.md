@@ -13418,7 +13418,7 @@ Four inputs no longer hand over to Python.
 Rare shapes still go to Python: a very deep or huge job-switch file, an unreadable file, and a direct cycle next to saved cycle rows.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust05 step_rust14"`.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).

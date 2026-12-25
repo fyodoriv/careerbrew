@@ -3141,8 +3141,15 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits)).unwrap();
         };
+        // `observe` rebuilds the home, which would undo the lock.
+        restore(&home);
         mode(0o000);
-        refused(&home, file);
+        let direct = observe_current(&home, &args, &Side::Native);
+        assert_eq!(direct.code, Some(64), "{file}: {direct:?}");
+        assert!(
+            direct.stdout.is_empty() && direct.events.is_empty(),
+            "{file}"
+        );
         mode(0o600);
     }
 }
