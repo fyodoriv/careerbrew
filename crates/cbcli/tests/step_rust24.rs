@@ -3081,6 +3081,144 @@ fn project_sync_reads_a_local_memory_file_with_feed_records() {
     assert_eq!(capture(&Side::Console), want);
 }
 
+const NOTE_PROJECTS: &str = "projects:
+  alpha:
+    memory: notes.md
+    sources:
+    - {kind: tracker, ref: SYN-1, checked_at: null, status: ''}
+  child:
+    parent: alpha
+    sources:
+    - {kind: chat, ref: '#synthetic', checked_at: null, status: ''}
+  outer:
+    memory: ../agent-notes.md
+    sources:
+    - {kind: tracker, ref: OUT-1, checked_at: null, status: ''}
+";
+
+/// Every time form Python reads, one item out of the window, one of noise and
+/// one personal.
+const NOTE_FEED: &str = concat!(
+    r#"{"id":"ev-z","source":"slack","triage":"ask","title":"SYN-1 zulu","at":"2026-11-20T08:00Z","url":null}"#,
+    "\n",
+    r#"{"id":"ev-short","source":"jira","triage":"act","title":"SYN-1 no seconds","at":"2026-11-19T10:00+02:00","url":"https://example.test/a"}"#,
+    "\n",
+    r#"{"id":"ev-day","source":"jira","title":"SYN-1 a date alone, café naïve 東京 and a title that goes on past one hundred and sixty letters so the writer has to cut it: one two three four five six seven eight nine ten eleven twelve","at":"2026-11-18"}"#,
+    "\n",
+    r#"{"id":"ev-naive","source":"slack","title":"a question","channel":"synthetic","at":"2026-11-19 11:00","team":["Sam Sample"]}"#,
+    "\n",
+    r#"{"id":"ev-old","source":"slack","title":"SYN-1 old","at":"2026-11-01"}"#,
+    "\n",
+    r#"{"id":"ev-noise","source":"slack","triage":"noise","title":"SYN-1 noise","at":"2026-11-19"}"#,
+    "\n",
+    r#"{"id":"ev-mine","personal":true,"title":"SYN-1 private","at":"2026-11-19"}"#,
+    "\n",
+    r#"{"id":"ev-never","source":"slack","title":"SYN-1 undated","at":"soon"}"#,
+    "\n",
+);
+
+const NOTE_EVIDENCE: &str = concat!(
+    r#"{"id":"git:synthetic:abc1234","kind":"commit","title":"OUT-1 ship the sample","at":"2026-11-19T12:00:00"}"#,
+    "\n",
+);
+
+#[test]
+fn project_sync_writes_the_notes_python_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-writes-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", NOTE_PROJECTS),
+            ("notes.md", "# Synthetic working notes\n"),
+            ("work/feed/events.jsonl", NOTE_FEED),
+            ("work/evidence.jsonl", NOTE_EVIDENCE),
+        ],
+    });
+    plant(&home, "../agent-notes.md", "# Synthetic agent notes\n");
+    let args = ["work", "project", "sync"];
+    for terminal in [false, true] {
+        let capture = |side: &Side| {
+            let mut seen = if terminal {
+                observe_tty(&home, &args, side)
+            } else {
+                observe(&home, &args, side)
+            };
+            // Compare the stored values and keep the other file checks byte-for-byte.
+            seen.files.retain(|line| {
+                !line.starts_with("work/projects.yaml ")
+                    && !line.starts_with("work/memory-sync.json ")
+            });
+            let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
+            let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
+            let state: serde_json::Value =
+                serde_json::from_str(&read("work/memory-sync.json")).unwrap();
+            let memory = (read("notes.md"), read("../agent-notes.md"));
+            (seen, projects, state, memory)
+        };
+        let want = capture(&Side::Python);
+        assert_eq!(want.0.code, Some(0), "{want:?}");
+        // Notes are business content: a pipe writes none, the terminal all.
+        let count = if terminal {
+            "5 new note(s)"
+        } else {
+            "0 new note(s)"
+        };
+        assert!(want.0.stdout.contains(count), "{want:?}");
+        // A second run starts from what the first one wrote.
+        let twice = |side: &Side| {
+            let live = home.home.parent().unwrap();
+            let snap = live.with_file_name("snap");
+            let kept = live.with_file_name("kept");
+            let first = capture(side);
+            std::fs::rename(&snap, &kept).unwrap();
+            copy_tree(live, &snap);
+            let second = capture(side);
+            std::fs::remove_dir_all(&snap).unwrap();
+            std::fs::rename(&kept, &snap).unwrap();
+            assert!(second.0.stdout.contains("0 changed file(s)"), "{second:?}");
+            assert!(second.0.stdout.contains("0 new note(s)"), "{second:?}");
+            assert_eq!(second.0.files, first.0.files, "terminal: {terminal}");
+            assert_eq!(second.1, first.1, "terminal: {terminal}");
+            assert_eq!(second.2, first.2, "terminal: {terminal}");
+            assert_eq!(second.3, first.3, "terminal: {terminal}");
+            (first, second)
+        };
+        let want = twice(&Side::Python);
+        assert_eq!(twice(&Side::Native), want, "terminal: {terminal}");
+        assert_eq!(twice(&Side::Console), want, "terminal: {terminal}");
+    }
+}
+
+#[test]
+fn project_sync_leaves_unproven_note_inputs_to_python() {
+    strict(NOW);
+    for (id, feed, notes) in [
+        (
+            "sync-compact-date",
+            r#"{"id":"ev-1","title":"SYN-1","at":"20261119T1000"}"#,
+            "# Synthetic notes\n",
+        ),
+        (
+            "sync-crlf-notes",
+            r#"{"id":"ev-1","title":"SYN-1","at":"2026-11-19"}"#,
+            "# Synthetic notes\r\n",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN, ("work/projects.yaml", NOTE_PROJECTS)],
+        });
+        plant(&home, "work/feed/events.jsonl", feed);
+        plant(&home, "notes.md", notes);
+        plant(&home, "../agent-notes.md", "# Synthetic agent notes\n");
+        refused(&home, &["work", "project", "sync"], id);
+    }
+}
+
 #[test]
 fn drill_progress_matches_python() {
     strict(NOW);
@@ -5861,13 +5999,16 @@ fn a_damaged_private_file_stops_publish_before_the_first_write() {
     assert_refused_unwritten(&home, &["cards", "publish", &path], "damaged private file");
 }
 
+/// The longest one session may take from start to end.
+const SESSION_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Runs one side up to its first prompt, presses Ctrl-C, and returns the
 /// output and the exit code.
 fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String, Option<i32>) {
-    use std::io::Read;
-    use std::process::{Command, Stdio};
+    use std::process::Command;
+    use std::time::Duration;
     restore(home);
-    let mut command = if matches!(side, Side::Python) {
+    let command = if matches!(side, Side::Python) {
         let mut command = python(home, args);
         command.env("CAREERBREW_NATIVE", "off");
         command
@@ -5877,6 +6018,27 @@ fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String
         base(&mut command, home);
         command
     };
+    // CPython loses a signal that lands between its prompt and its read, and
+    // then waits for input forever. So only Python gets a second Ctrl-C.
+    let again = matches!(side, Side::Python).then(|| Duration::from_secs(10));
+    let side = if again.is_some() { "Python" } else { "native" };
+    let label = format!("{side} {args:?}");
+    press_ctrl_c(command, &label, prompt, SESSION_DEADLINE, again)
+}
+
+/// Sends Ctrl-C once `prompt` shows, and once more after `again`. A session
+/// still running at `deadline` is killed and fails the test by name.
+fn press_ctrl_c(
+    mut command: std::process::Command,
+    label: &str,
+    prompt: &str,
+    deadline: std::time::Duration,
+    mut again: Option<std::time::Duration>,
+) -> (String, Option<i32>) {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc::{self, RecvTimeoutError};
+    use std::time::{Duration, Instant};
     // The input stays open: only the signal can end the wait.
     let mut child = command
         .stdin(Stdio::piped())
@@ -5884,21 +6046,79 @@ fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String
         .spawn()
         .unwrap();
     let mut out = child.stdout.take().unwrap();
+    let (send, receive) = mpsc::channel();
+    // Reads aside, so that no read can outlast the deadline.
+    std::thread::spawn(move || {
+        let mut chunk = [0; 1024];
+        while let Ok(read @ 1..) = out.read(&mut chunk) {
+            if send.send(chunk[..read].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    let ctrl_c = |id: u32| {
+        let sent = Command::new("/bin/kill")
+            .args(["-INT", &id.to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+    };
+    let started = Instant::now();
+    let mut pressed = None;
     let mut seen = Vec::new();
-    let mut chunk = [0; 1024];
-    while !String::from_utf8_lossy(&seen).contains(prompt) {
-        let read = out.read(&mut chunk).unwrap();
-        assert!(read > 0, "{}", String::from_utf8_lossy(&seen));
-        seen.extend_from_slice(&chunk[..read]);
-    }
-    let sent = Command::new("/bin/kill")
-        .args(["-INT", &child.id().to_string()])
-        .status()
-        .unwrap();
-    assert!(sent.success());
-    out.read_to_end(&mut seen).unwrap();
-    let code = child.wait().unwrap().code();
-    (String::from_utf8(seen).unwrap(), code)
+    let status = loop {
+        if pressed.is_none() && String::from_utf8_lossy(&seen).contains(prompt) {
+            ctrl_c(child.id());
+            pressed = Some(Instant::now());
+        }
+        match receive.recv_timeout(Duration::from_millis(100)) {
+            Ok(chunk) => seen.extend(chunk),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => match child.try_wait().unwrap() {
+                Some(status) => break status,
+                None => std::thread::sleep(Duration::from_millis(10)),
+            },
+        }
+        if pressed
+            .zip(again)
+            .is_some_and(|(at, after)| at.elapsed() >= after)
+        {
+            ctrl_c(child.id());
+            again = None;
+        }
+        if started.elapsed() >= deadline {
+            // Where the child waits, on Linux.
+            let wait = std::fs::read_to_string(format!("/proc/{}/wchan", child.id()));
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "{label}: the session did not end in {deadline:?} (Ctrl-C sent: {}, waiting in: {}):\n{}",
+                pressed.is_some(),
+                wait.as_deref().unwrap_or("unknown"),
+                String::from_utf8_lossy(&seen)
+            );
+        }
+    };
+    assert!(
+        pressed.is_some(),
+        "{label}: no prompt: {}",
+        String::from_utf8_lossy(&seen)
+    );
+    (String::from_utf8(seen).unwrap(), status.code())
+}
+
+#[test]
+fn a_session_that_ignores_ctrl_c_fails_in_bounded_time() {
+    let mut deaf = std::process::Command::new("/bin/sh");
+    deaf.args(["-c", "trap '' INT; echo ready; read line"]);
+    let deadline = std::time::Duration::from_secs(2);
+    let session = move || press_ctrl_c(deaf, "deaf", "ready", deadline, None);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(session)).unwrap_err();
+    let message = failed.downcast_ref::<String>().unwrap();
+    assert!(
+        message.contains("deaf: the session did not end"),
+        "{message}"
+    );
 }
 
 #[test]

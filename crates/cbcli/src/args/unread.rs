@@ -120,6 +120,20 @@ mod tests {
     }
 
     #[test]
+    fn arguments_the_whole_reader_took_are_checked_too() {
+        let reg = Registry::load().expect("the registry loads");
+        // `+3` is a form only the whole reader takes.
+        let words = ["demo", "--value", "+3", "--yes"].map(str::to_owned);
+        assert!(super::super::parse(&reg, "indie.measure", &words).is_none());
+        let Some(super::super::Read::Parsed(args)) =
+            super::super::read(&reg, "indie.measure", &words)
+        else {
+            panic!("the whole reader takes these words");
+        };
+        assert_eq!(unread(&args, Some(0)), ["id", "--value", "--yes"]);
+    }
+
+    #[test]
     fn a_fallback_to_python_is_not_flagged() {
         assert!(check(UNDO, |_| None).is_empty());
         assert!(check(UNDO, |_| Some(UNSUPPORTED)).is_empty());

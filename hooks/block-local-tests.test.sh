@@ -19,10 +19,12 @@ unset CAREERBREW_ALLOW_LOCAL_TESTS
 check() { # expected-exit command [cwd] [env assignment]
   local input got
   input=$(python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$2" "${3:-$CHECKOUT}")
+  # A file, not a pipe: a hook that allows without reading would break a pipe (exit 141).
+  printf '%s\n' "$input" > "$TMP/input.json"
   if [ -n "${4:-}" ]; then
-    echo "$input" | env "$4" bash "$SCRIPT" >/dev/null 2>&1; got=$?
+    env "$4" bash "$SCRIPT" < "$TMP/input.json" >/dev/null 2>&1; got=$?
   else
-    echo "$input" | bash "$SCRIPT" >/dev/null 2>&1; got=$?
+    bash "$SCRIPT" < "$TMP/input.json" >/dev/null 2>&1; got=$?
   fi
   if [ "$got" != "$1" ]; then echo "FAIL: expected $1, got $got: $2 (cwd ${3:-checkout})"; FAIL=1; fi
 }
@@ -110,6 +112,18 @@ for c in "uv run ruff check --fix ." "uv run ruff format ." "uv run pyright" "np
          "uv sync" "ls tests/e2e"; do
   check 0 "$c"
 done
+
+# The step recorder and replay run cargo test (#1469).
+for c in "scripts/step-oracle.sh record step_one_reader" "heavy-run scripts/step-oracle.sh record" \
+         "bash scripts/step-oracle.sh replay" "./scripts/step-oracle.sh hosted" \
+         "STEP_SUITES=step_demo scripts/step-oracle.sh hosted"; do
+  check 2 "$c"
+done
+for c in "bash -n scripts/step-oracle.sh" "scripts/step-oracle.sh" "cat scripts/step-oracle.sh" \
+         "gh workflow run ci.yml --ref x -f part=record-steps -f suites=step_one_reader"; do
+  check 0 "$c"
+done
+check 0 "scripts/step-oracle.sh record step_one_reader" "$CHECKOUT" "CAREERBREW_ALLOW_LOCAL_TESTS=1"
 
 # Allowed: test runs outside a careerbrew checkout, or in a look-alike repo.
 check 0 "uv run pytest" "$OTHER"

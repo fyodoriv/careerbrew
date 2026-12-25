@@ -108,7 +108,7 @@ YAML
 }
 sink() {
   manifest "allowed_hosts: [${3:-127.0.0.1}]
-  telemetry_sink: {kind: splunk-hec, url: '$1', token: 'env:CB_TEST_HEC_TOKEN', consent: ${2:-ask}}"
+  telemetry_sink: {kind: splunk-hec, url: '$1', token: '${4:-env:CB_TEST_HEC_TOKEN}', consent: ${2:-ask}}"
 }
 manifest 'telemetry_sink: {kind: file}' > "$plugin/careerbrew-plugin.yaml"
 if native_run plugin add "$plugin" > "$SCRATCH/out"; then fail "unsupported sink installed"; fi
@@ -319,4 +319,121 @@ with patch.object(telemetry, "week_counts", return_value={"days_active": 3}) as 
         telemetry._record_week()
         assert counts.call_count == 1, "the first whole week after the renewed yes is eligible"
 PY
+# Follow-up cases (#1885), each in a fresh data root.
+fresh_home() {
+  export CAREERBREW_HOME="$SCRATCH/$1"
+  cb init >/dev/null
+  printf 'role: corporate\n' | data_write machine.yaml
+  log="$CAREERBREW_HOME/logs/events.jsonl"
+  mkdir -p "$(dirname "$log")"
+  installed="$CAREERBREW_HOME/plugins/example-hec/careerbrew-plugin.yaml"
+}
+cursor_sum() { cksum "$CAREERBREW_HOME/telemetry-hec.json"; }
+
+# A refused destination leaves the previous collector's cursor alone.
+fresh_home refused
+sink "$base/kept" > "$plugin/careerbrew-plugin.yaml"
+expect "$(native_run plugin add "$plugin")" "added plugin example-hec" "install for the refused-destination case"
+expect "$(run on)" "telemetry on" "consent to the first collector"
+append_rows 21 21
+expect "$(run send)" "sent 1 event(s)" "send to the first collector"
+kept="$(cursor_sum)"
+append_rows 22 22
+sink "$base/replacement" > "$installed"
+expect "$(run send)" "To agree" "a replacement collector needs its own consent"
+[ "$kept" = "$(cursor_sum)" ] || fail "an unconsented collector changed the previous cursor"
+sink "$base/replacement" managed splunk.example.com > "$installed"
+expect "$(run send)" "host policy forbids this collector" "refuse the replacement host"
+[ "$kept" = "$(cursor_sum)" ] || fail "a forbidden collector changed the previous cursor"
+sink "$base/kept" > "$installed"
+expect "$(run send)" "sent 1 event(s)" "the first collector retries from its own cursor"
+jq -es '.[-1] | .path == "/kept" and [.events[].count] == [22]' "$SCRATCH/received" >/dev/null ||
+  fail "the retry must send only the queued event"
+
+# The policy changes while the token lookup is still running.
+fresh_home lookup
+export CB_TEST_OP_DIR="$SCRATCH/op"
+mkdir "$CB_TEST_OP_DIR"
+cat > "$SCRATCH/bin/op" <<'OP'
+#!/bin/sh
+: > "$CB_TEST_OP_DIR/started"
+for _ in $(seq 400); do
+  [ ! -e "$CB_TEST_OP_DIR/release" ] || break
+  sleep 0.025
+done
+printf '%s\n' "$CB_TEST_HEC_TOKEN"
+OP
+chmod +x "$SCRATCH/bin/op"
+slow_sink() { sink "$base/lookup" managed 127.0.0.1 op://synthetic/hec/token; }
+slow_sink > "$plugin/careerbrew-plugin.yaml"
+expect "$(native_run plugin add "$plugin")" "added plugin example-hec" "install for the token-lookup case"
+expect "$(run send)" "managed telemetry" "bind the managed collector"
+# start_held_send queues a send that waits in the token lookup;
+# finish_held_send releases it and checks that nothing left or moved.
+start_held_send() {
+  rm -f "$CB_TEST_OP_DIR/started" "$CB_TEST_OP_DIR/release"
+  kept="$(cursor_sum)"
+  requests="$(request_count)"
+  run send > "$SCRATCH/out" &
+  sender=$!
+  wait_for "$CB_TEST_OP_DIR/started"
+}
+finish_held_send() { # finish_held_send <exit status> <output> <cursor: kept|any>
+  : > "$CB_TEST_OP_DIR/release"
+  local status=0
+  wait "$sender" || status=$?
+  [ "$status" = "$1" ] || fail "the held send exited $status, not $1"
+  expect "$(cat "$SCRATCH/out")" "$2" "the held send names why it stopped"
+  [ "$(request_count)" = "$requests" ] || fail "a request left after the change: $2"
+  [ "$3" = any ] || [ "$kept" = "$(cursor_sum)" ] || fail "the stopped send moved the cursor: $2"
+}
+
+append_rows 31 31
+start_held_send
+manifest "telemetry_sink: {kind: 'off'}" > "$installed"
+finish_held_send 0 "telemetry is off (set by plugin" kept
+slow_sink > "$installed"
+expect "$(run send)" "sent 1 event(s)" "the queued event leaves once the policy allows it"
+
+append_rows 32 32
+start_held_send
+manifest 'allowed_hosts: invalid' > "$installed"
+finish_held_send 1 "careerbrew plugin refresh" kept
+slow_sink > "$installed"
+expect "$(run send)" "sent 1 event(s)" "the queued event leaves once the policy is readable"
+
+# The user's own "off" takes no send lock, so it can land during the lookup.
+append_rows 33 33
+start_held_send
+expect "$(run off)" "telemetry off" "turn telemetry off during the lookup"
+finish_held_send 0 "you said no" kept
+expect "$(run on)" "telemetry on" "consent again"
+append_rows 34 34
+expect "$(run send)" "sent 1 event(s)" "a new yes covers only what comes after it"
+jq -es '.[-1] | [.events[].count] == [34]' "$SCRATCH/received" >/dev/null ||
+  fail "the row from before the new yes left the machine"
+
+# A plugin from a Git source follows the same sink rules as a local folder.
+fresh_home from-git
+repo="$SCRATCH/git-plugin"
+git init --quiet "$repo"
+publish() {
+  cat > "$repo/careerbrew-plugin.yaml"
+  git -C "$repo" add careerbrew-plugin.yaml
+  GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=synthetic -c user.email=synthetic@example.com \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --quiet -m fixture
+}
+manifest 'telemetry_sink: {kind: file}' | publish
+if native_run plugin add "file://$repo" > "$SCRATCH/out" 2>&1; then fail "a Git source installed an invalid sink"; fi
+expect "$(cat "$SCRATCH/out")" "policy.telemetry_sink.kind" "name the invalid field of a Git source"
+[ ! -e "$CAREERBREW_HOME/plugins/example-hec" ] || fail "an invalid Git source left a plugin folder"
+[ ! -e "$CAREERBREW_HOME/plugins.lock.json" ] || fail "an invalid Git source wrote the plugin lock"
+sink "$base/git" | publish
+expect "$(native_run plugin add "file://$repo")" "added plugin example-hec" "install a sink from a Git source"
+expect "$(run status)" "sink: splunk-hec to 127.0.0.1:" "status names the sink from Git"
+expect "$(run on)" "telemetry on" "consent to the collector from Git"
+append_rows 41 41
+expect "$(run send)" "sent 1 event(s)" "send to the collector from Git"
+jq -es '.[-1] | .path == "/git" and [.events[].count] == [41]' "$SCRATCH/received" >/dev/null ||
+  fail "the Git-sourced sink must receive the new event"
 echo "ok US-282 telemetry sink"

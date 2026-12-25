@@ -202,3 +202,48 @@ fn unicode_checkout_names_keep_the_python_json_bytes() {
 "#
     );
 }
+
+/// Issue #1986: a plugin runs the built program from its own folder, with no
+/// home set and only git on PATH (no Python, no cargo).
+#[test]
+fn the_built_program_works_from_any_folder_without_python_or_cargo() {
+    // Inside the build folder, so that a hard link to the program is possible.
+    let tmp = tempfile::tempdir_in(Path::new(BIN).parent().unwrap()).unwrap();
+    let root = tmp.path();
+    for folder in ["co/crates/cbcli", "co/target/release", "plugin", "path"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::write(root.join("co/crates/cbcli/Cargo.toml"), "").unwrap();
+    let program = root.join("co/target/release/checkup-runs");
+    fs::hard_link(BIN, &program).unwrap();
+    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|folder| folder.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    std::os::unix::fs::symlink(git, root.join("path/git")).unwrap();
+    // The build folder is inside this checkout: git must not find it.
+    let ceiling = root.canonicalize().unwrap();
+    let invoke = |args: &[&str]| {
+        let out = Command::new(&program)
+            .args(args)
+            .env_clear()
+            .env("HOME", root.join("home"))
+            .env("PATH", root.join("path"))
+            .env("GIT_CEILING_DIRECTORIES", &ceiling)
+            .env("XDG_STATE_HOME", root.join("state"))
+            .env("CAREERBREW_NOW", FIRST)
+            .env("TZ", "UTC")
+            .current_dir(root.join("plugin"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    assert!(invoke(&["record", "acme", "green"]).is_empty());
+
+    assert_eq!(
+        invoke(&["last", "acme"]),
+        "last acme checkup: Mon Oct 19 09:00 (green)\n"
+    );
+}

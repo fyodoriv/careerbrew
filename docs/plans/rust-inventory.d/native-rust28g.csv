@@ -1,2 +1,3 @@
-crates/cbcli/src/steps/rust28g.rs,keep-native,rust-00,native CLI handlers owned by step rust-28g: telemetry users; indie dashboard with no project; career gains list; career gain judge with nothing to judge; career gain add argument errors
-crates/cbcli/tests/step_rust28g.rs,keep-native,rust-00,native CLI parity cases for rust-28g telemetry users and indie dashboard and career gain commands; recorded PostHog answers; refused model and writer cases; negative controls
+crates/cbcli/src/steps/rust28g.rs,keep-native,rust-00,native CLI handlers owned by step rust-28g: telemetry users; indie dashboard; career gains list
+crates/cbcli/tests/step_rust28g.rs,keep-native,rust-00,native CLI parity cases for rust-28g telemetry users and indie dashboard and career gain commands; recorded PostHog answers; recorded judge answers; saved gains; negative controls
+crates/cbcli/src/steps/rust28g_gains.rs,keep-native,rust-00,career gain add and career gain judge (#1838)

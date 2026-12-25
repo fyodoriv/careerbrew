@@ -1040,6 +1040,23 @@ pub fn inputs(io: &Io, public: &Path) -> Option<Extras> {
     Some(extras)
 }
 
+/// `search.compute(day)["values"]["hours-week"]`: the search hours in the
+/// seven days that end on `day` (a day number).
+pub fn hours_week(io: &Io, public: &Path, day: i64) -> Option<f64> {
+    let extras = practice(io, public)?;
+    let s = settings(io)?;
+    let logs = log_rows(io)?;
+    let since = started(&s, &logs, day);
+    let logged = logs.iter().filter_map(|r| Some((r.day?, r.hours)));
+    let timed = extras.timed.iter().map(|(_, at, hours)| (*at, *hours));
+    let rows = logged
+        .chain(timed)
+        .filter(|(at, _)| *at >= since && *at <= day)
+        .collect::<Vec<_>>();
+    let week = sum_round(rows.iter().filter(|r| r.0 > day - 7).map(|r| r.1), 2);
+    Some(week.num())
+}
+
 /// `search.compute()`.
 pub fn compute(io: &Io, public: &Path) -> Option<J> {
     let extras = inputs(io, public)?;

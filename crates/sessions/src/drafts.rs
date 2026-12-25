@@ -224,7 +224,8 @@ pub fn replace(
 
 fn words(text: &str) -> String {
     let lowercase = text.to_lowercase();
-    let text = regex(r"<[^>]*>|:[a-z0-9_+-]+:|@\w+").replace_all(&lowercase, " ");
+    // A mention ends where Python's `\w` ends: before a combining mark.
+    let text = regex(r"<[^>]*>|:[a-z0-9_+-]+:|@[\p{L}\p{N}_]+").replace_all(&lowercase, " ");
     regex(r"[^a-z0-9+' ]+")
         .replace_all(&text, " ")
         .split_whitespace()
