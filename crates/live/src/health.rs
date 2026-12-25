@@ -57,6 +57,14 @@ fn age(value: &str, at: DateTime<Utc>, highwater: Option<&str>) -> Option<f64> {
     Some((at - stamp).num_microseconds()? as f64 / 1_000_000.0)
 }
 
+/// Python passes `checked_at` on as saved. Only an absent or null value is no
+/// highwater; any other type is a time that cannot be read.
+fn highwater(value: Option<&Value>) -> Option<&str> {
+    value
+        .filter(|value| !value.is_null())
+        .map(|value| value.as_str().unwrap_or_default())
+}
+
 fn iso_timestamp(at: DateTime<Utc>) -> String {
     let precision = if at.timestamp_subsec_micros() == 0 {
         SecondsFormat::Secs
@@ -233,13 +241,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
                 .unwrap_or(&Value::Null),
         ));
         let mut age = direct_bound
-            .then(|| {
-                age(
-                    &stamp,
-                    at,
-                    field(&direct, "checked_at").and_then(Value::as_str),
-                )
-            })
+            .then(|| age(&stamp, at, highwater(field(&direct, "checked_at"))))
             .flatten();
         let mut health = if age.is_none() {
             "unknown"
@@ -292,7 +294,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
                 age(
                     &text(field(&receipt, "acquired_at")),
                     at,
-                    field(&state, "checked_at").and_then(Value::as_str),
+                    highwater(field(&state, "checked_at")),
                 )
             })
             .flatten();

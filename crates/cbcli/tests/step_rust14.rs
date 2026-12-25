@@ -1214,6 +1214,9 @@ const NOTIFY_CHECK: &str = "notify.check";
 const STARTED_NO_SOURCES: &str = "{\"cursors\": {}, \"cycles\": 4, \"running\": true, \"started_at\": \"2026-11-20T08:00:00Z\"}\n";
 
 /// One file source with no fresh intake.
+const NULL_BINDING: &str = "76f04eb07597ef9700e472bd714133110f6ec7c580b1710c74e9a3c6cea29732";
+const NULL_INBOX: &str =
+    "sources:\n- name: chat\n  kind: chat\n  required: true\n  adapter: file\n  inbox: /dev/null\n";
 const SOURCES_YAML: &str = "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n";
 
 #[test]
@@ -3069,7 +3072,7 @@ fn work_live_status_with_a_saved_direct_cycle_matches_python() {
         ),
         (
             "direct-with-sources",
-            &[("work/live-sources.yaml", SOURCES_YAML)][..],
+            &[("work/live-sources.yaml", NULL_INBOX)][..],
         ),
     ] {
         let home = direct_home(id, changed);
@@ -3079,6 +3082,46 @@ fn work_live_status_with_a_saved_direct_cycle_matches_python() {
         ] {
             assert_same(&home, argv, true, &format!("{LIVE_STATUS} {id}"));
         }
+    }
+}
+
+/// A wrong type of `checked_at` must stay a time that cannot be read, also
+/// without a direct cycle. The receipt's identity is the digest of a file
+/// source with the inbox `/dev/null`.
+#[test]
+fn work_live_status_reads_a_wrong_checked_at_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    for checked in [
+        r#""2026-11-20T08:59:00+00:00""#,
+        "null",
+        "5",
+        "0",
+        "1.5",
+        "true",
+        "false",
+        "[1]",
+        "[]",
+        "{}",
+        "\"\"",
+        r#""x""#,
+    ] {
+        let state = format!(
+            r#"{{"checked_at": {checked}, "validated": {{"chat": {{"identity": "{NULL_BINDING}", "acquired_at": "2026-11-20T08:58:00+00:00"}}}}}}"#
+        );
+        let home = prepare_setup(&Setup {
+            id: "status-wrong-checked",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                ("work/live-sources.yaml", NULL_INBOX),
+                (
+                    "work/live/state.json",
+                    Box::leak(state.into_boxed_str()) as &str,
+                ),
+            ])),
+        });
+        assert_same(&home, &["work", "live", "status"], true, checked);
     }
 }
 
@@ -3130,9 +3173,81 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
         ),
         ("settings-cut", "settings.yaml", "feed_tool_sources: [\n"),
         ("sources-wrong", "work/live-sources.yaml", "sources: 3\n"),
+        (
+            "limit-large",
+            "settings.yaml",
+            "live_source_max_age_minutes: 10081\n",
+        ),
+        (
+            "limit-huge",
+            "settings.yaml",
+            "live_source_max_age_minutes: 99999999999999999999\n",
+        ),
+        (
+            "limit-zero",
+            "settings.yaml",
+            "live_source_max_age_minutes: 0\n",
+        ),
+        (
+            "small-z",
+            DIRECT,
+            r#"{"checked_at": "2026-11-20T08:59:00z"}"#,
+        ),
+        (
+            "small-t",
+            DIRECT,
+            r#"{"checked_at": "2026-11-20t08:59:00Z"}"#,
+        ),
+        (
+            "nanoseconds",
+            DIRECT,
+            r#"{"checked_at": "2026-11-20T08:59:00.123456789Z"}"#,
+        ),
+        (
+            "minus-sign",
+            DIRECT,
+            "{\"checked_at\": \"2026-11-20T08:59:00\u{2212}05:00\"}",
+        ),
+        ("number-checked", DIRECT, r#"{"checked_at": 5}"#),
+        ("list-checked", STATE, r#"{"checked_at": [1]}"#),
         ("adapter-cycle", "work/live/cycles.jsonl", "{\"n\": 1}\n"),
     ] {
         refused(&direct_home(id, &[(file, text)]), id);
+    }
+    // Every inbox that the two readers can resolve differently.
+    for inbox in [
+        "inbox.jsonl",
+        "./inbox.jsonl",
+        "/nonexistent/synthetic-inbox.json",
+        "~/missing.json",
+        "~nobody/inbox.json",
+        "$HOME/inbox.json",
+        "/dev",
+        "/dev/null/",
+        "/dev/../dev/null",
+        "' /dev/null '",
+        "'/dev/null  x'",
+        "5",
+        "[/dev/null]",
+    ] {
+        let yaml: &'static str = Box::leak(NULL_INBOX.replace("/dev/null", inbox).into_boxed_str());
+        refused(
+            &direct_home("direct-inbox", &[("work/live-sources.yaml", yaml)]),
+            inbox,
+        );
+    }
+    for extra in [
+        "  connector: ' slack '\n",
+        "  pull: {since: 2026-11-20}\n",
+        "  pull: {limit: 1.5}\n",
+        "  pull: 7\n",
+        "  max_age_minutes: 10081\n",
+    ] {
+        let yaml: &'static str = Box::leak(format!("{NULL_INBOX}{extra}").into_boxed_str());
+        refused(
+            &direct_home("direct-source", &[("work/live-sources.yaml", yaml)]),
+            extra,
+        );
     }
     for file in [DIRECT, STATE, STANDUP, "settings.yaml"] {
         let home = direct_home("direct-locked", &[]);

@@ -108,7 +108,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             (out, how)
         }
         "work.live.status" if json => return live_status(args, ctx),
-        "work.live.status" => (live_status(args, ctx)?, Said::Unknown),
+        "work.live.status" => {
+            let shown = super::said(live_status(args, ctx)?, &terms, Said::Unknown)?;
+            std::fs::create_dir_all(ctx.root.join("work/live")).ok()?;
+            return Some(shown);
+        }
         "notify.check" => (notify_check(ctx, args.flag("wait"))?, Said::One),
         _ => return None,
     };
@@ -1586,7 +1590,9 @@ fn direct_status_inputs(root: &Path) -> Option<()> {
             })
         });
     if !no_live_sources(root) {
-        source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+        let config = read_yaml(root, "work/live-sources.yaml")?;
+        source_yaml(&config)?;
+        saved_as_read(root, &config)?;
     }
     (tools_ok
         && limit_ok
@@ -1597,6 +1603,38 @@ fn direct_status_inputs(root: &Path) -> Option<()> {
     .then_some(())
 }
 
+/// The source identity is a digest of the saved values. Serve only values
+/// that the native reader keeps as saved, and an inbox that both readers
+/// resolve to the same path: an absolute path to a present file, with no link.
+fn saved_as_read(root: &Path, config: &Canon) -> Option<()> {
+    let sources = careerbrew_live::live::sources(root).ok()?;
+    for (row, source) in list(get(config, "sources"))?.iter().zip(&sources) {
+        for key in ["name", "kind", "adapter", "inbox", "connector"] {
+            if let Some(Canon::Str(saved)) = get(row, key) {
+                (source[key].as_str() == Some(saved)).then_some(())?;
+            }
+        }
+        optional(row, "pull", |pull| {
+            matches!(pull, Canon::Null) || map_of(pull, texts)
+        })
+        .then_some(())?;
+    }
+    sources
+        .iter()
+        .filter(|source| source["adapter"] == "file")
+        .all(|source| {
+            let inbox = source["inbox"].as_str().unwrap_or_default();
+            let Some(path) = crate::events::expand_user(inbox, std::env::var("HOME").ok()) else {
+                return false;
+            };
+            let path = std::path::Path::new(&path);
+            path.is_absolute()
+                && !path.is_dir()
+                && path.canonicalize().is_ok_and(|real| real == path)
+        })
+        .then_some(())
+}
+
 /// The status over a saved direct cycle (#1995).
 fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
@@ -1605,7 +1643,10 @@ fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if result["exit"] != 0 {
         return None;
     }
-    std::fs::create_dir_all(root.join("work/live")).ok()?;
+    // The text form makes the folder after the redaction check in `run`.
+    if args.flag("json") {
+        std::fs::create_dir_all(root.join("work/live")).ok()?;
+    }
     Some(Outcome {
         stdout: result["stdout"].as_str()?.to_owned(),
         stderr: String::new(),
