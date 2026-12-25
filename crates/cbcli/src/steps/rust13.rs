@@ -3066,11 +3066,12 @@ struct Refresh {
 fn merge_fresh(
     stored: Vec<Canon>,
     fresh: &[(String, Pairs)],
+    resets: Option<&Canon>,
     created: &str,
     utc: chrono::DateTime<chrono::Utc>,
 ) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
-    let counts = signals::inbox_counts(&stored, None, utc).ok()?;
+    let counts = signals::inbox_counts(&stored, resets, utc).ok()?;
     let mut ordered = Vec::new();
     for (id, fields) in fresh {
         let key = signals::key(&Canon::Map(fields.clone())).ok()?;
@@ -3132,7 +3133,7 @@ fn merge_inbox(
     args: &Parsed,
     (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, created, utc)?;
+    let mut items = merge_fresh(stored, fresh, None, created, utc)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),

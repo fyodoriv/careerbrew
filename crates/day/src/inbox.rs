@@ -1104,7 +1104,9 @@ fn group_key(row: &Canon) -> R<Option<Vec<Canon>>> {
     Ok(Some(key))
 }
 
-fn resets(store: &Store, root: &Path) -> R<Option<Canon>> {
+/// `signals._resets`: the decisions the owner had forgotten, by signal. An
+/// empty file value is no reset.
+pub fn signal_resets(store: &Store, root: &Path) -> R<Option<Canon>> {
     let text = store
         .read_text(&root.join("day/signal-resets.json"), None, true)
         .map_err(store_error)?;
@@ -1112,6 +1114,9 @@ fn resets(store: &Store, root: &Path) -> R<Option<Canon>> {
     let data = careerbrew_vault::json_yaml::json_read(&text)
         .map_err(|_| Stop::Refuse("a signal-resets file that is not JSON"))?;
     let shape = Stop::Refuse("a signal-resets file of another shape");
+    if !truthy(&data) {
+        return Ok(None);
+    }
     if !matches!(data, Canon::Map(_)) {
         return Err(shape);
     }
@@ -1130,7 +1135,7 @@ fn open_of(
     now: DateTime<Utc>,
     tasks: Option<&[Canon]>,
 ) -> R<Vec<Canon>> {
-    let counts = signals::inbox_counts(every, resets(store, root)?.as_ref(), now)?;
+    let counts = signals::inbox_counts(every, signal_resets(store, root)?.as_ref(), now)?;
     let mut items = Vec::new();
     for item in every.iter().filter(|i| cstr(i, "status") == Some("open")) {
         let weight = signals::weight_of(counts.get(&signals::key(item)?));

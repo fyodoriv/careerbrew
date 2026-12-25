@@ -465,11 +465,11 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 ("day/plan-2026-12-03.json", r#"{"items": []}"#.to_owned()),
             ],
         ),
-        (
-            "a signal reset",
-            reset(r#"{"resets": {"goal": "2026-11-20T10:00:00-05:00"}}"#),
-        ),
         ("damaged signal resets", reset("{\"resets\": ")),
+        (
+            "an odd value inside the signal resets",
+            reset("{\"resets\": {\"goal|careerbrew\": 5}}"),
+        ),
         (
             "impact saved as text",
             vec![(

@@ -86,7 +86,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
 /// and the ladders, less the example evidence sources. `day inbox` reads more
 /// of them (`rust13::INBOX_ABSENT`). Any of them sends a rebuild to Python.
 /// `{day}` is today.
-const INBOX_ABSENT: [&str; 11] = [
+const INBOX_ABSENT: [&str; 10] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
@@ -97,7 +97,6 @@ const INBOX_ABSENT: [&str; 11] = [
     "work/projects.yaml",
     "goals.yaml",
     "work/evidence.jsonl",
-    "day/signal-resets.json",
 ];
 
 /// The inbox rebuild: `_merge` runs again under the lock on the items
@@ -378,6 +377,9 @@ fn regenerate(
             return None;
         }
     }
+    // Python stops on damaged resets. They only order the candidates, and
+    // this rebuild has one.
+    careerbrew_day::inbox::signal_resets(store, root).ok()?;
     let path = root.join("day/inbox.json");
     let lock = root.join("day/inbox.lock");
     if std::fs::symlink_metadata(&lock).is_ok_and(|m| !m.is_file()) {
@@ -403,7 +405,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
+const WORK_ABSENT: [&str; 1] = ["work/projects.yaml"];
 
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::records_read` checks them; a caller of
