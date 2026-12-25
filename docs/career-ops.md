@@ -62,7 +62,7 @@ row's own date. A row with a report takes the report's company name, so it
 joins the openings by report number. Other rows join by company name, with
 case, spaces and a trailing legal form ignored ("Acme" is "Acme Inc.").
 Code: `career_ops.applications`, `strategy.application_rows`,
-`strategy.company_key`. Tests: `tests/unit/test_issue_715.py`. While a
+`strategy.company_key`. Tests: `crates/cbcli/tests/step_map_d_jobs.rs`, `crates/cbcli/tests/port_jobs_center.rs`, `crates/career/src/career_ops.rs`. While a
 tracker exists, the native `jobs week --json` and `jobs metric` hand off to
 Python (rust-28f).
 
@@ -86,7 +86,7 @@ stage of that company, unless an `applied` row came between them. One
 exception: the Notion import already sends a resume rejection to `applied`,
 so its `rejected` rows always count as a loop. Code: `strategy.used_companies`,
 `strategy.pass_rates`, `strategy.INTERVIEW_STAGES`. Tests:
-`tests/unit/test_issue_835.py`.
+`crates/cbcli/tests/step_map_d_jobs.rs`, `crates/cbcli/tests/port_jobs_center.rs`.
 
 The pass rates read each company's rows in date order, not file order, and
 take its tier from the newest row that sets one. A Notion import row (tier

@@ -92,7 +92,7 @@ def _leak_spans() -> list[dict[str, Any]]:
         "repeat": f"{CANARY_SHORT} {CANARY_SHORT}\n{CANARY_SHORT}",
         "phrase": f"see {CANARY_PHRASE}\nand {CANARY_PHRASE.lower()}",
         "clean": "nothing here",
-        # tests/unit/test_privacy_scan_file.py: the line and how it matched.
+        # crates/cbcli/tests/step_rust04.rs covers this: the line and how it matched.
         "unit-whole-word": f"## Problem\nthe {CANARY_LONG} repo failed\n",
         "unit-spread-words": "one line\n" + " ".join(CANARY_LONG) + "\n",
         "unit-line-break": f"a\n{CANARY_LONG[:4]}\n{CANARY_LONG[4:]}\n",
@@ -281,7 +281,7 @@ def _private_path() -> list[dict[str, Any]]:
         "empty": "",
         "only-head": "private/",
         "second-match": "/private/tmp/x and private/y",
-        # tests/unit/test_privacy_scan_file.py: each path is flagged ...
+        # crates/cbcli/tests/step_rust04.rs covers this: each path is flagged ...
         "unit-dot-relative": "see ./private/day/log.md",
         "unit-home-nested": "in ~/apps/careerbrew/private/out/a.md",
         "unit-paren": "(private/profile.yaml)",
