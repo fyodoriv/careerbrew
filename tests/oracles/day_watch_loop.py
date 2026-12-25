@@ -92,6 +92,8 @@ RESULTS = (
 )
 # Results of the day before, which no turn of today reads.
 EARLIER = RESULTS.replace("2026-12-03T", "2026-12-02T").replace("])", "], __import__('datetime').date(2026, 12, 2))")
+# The append that wrote the input also left its lock. No turn makes it.
+EARLIER += "; from careerbrew import paths; paths.sub('day', '.2026-12-02.jsonl.lock').unlink()"
 # A file from before the goal queue, whose `upcoming` goal is empty: Python reads no goal.
 EMPTY_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'upcoming': {}})"
 WORK = {

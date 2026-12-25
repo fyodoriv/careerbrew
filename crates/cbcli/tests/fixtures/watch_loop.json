@@ -738,7 +738,6 @@
    "files": [
     ".plaintext",
     "changes/snapshot.json",
-    "day/.2026-12-02.jsonl.lock",
     "day/.2026-12-03.jsonl.lock",
     "day/.pm-sent-2026-12-02.lock",
     "day/.pm-sent-2026-12-03.lock",
@@ -867,7 +866,6 @@
    "files": [
     ".plaintext",
     "changes/snapshot.json",
-    "day/.2026-12-02.jsonl.lock",
     "day/.2026-12-03.jsonl.lock",
     "day/.pm-sent-2026-12-02.lock",
     "day/.pm-sent-2026-12-03.lock",
