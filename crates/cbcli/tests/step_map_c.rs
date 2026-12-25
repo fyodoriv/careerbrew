@@ -458,6 +458,41 @@ fn source_references_are_saved_in_one_form() {
 }
 
 #[test]
+fn project_item_selectors_keep_their_exact_scope() {
+    run(
+        "338-exact",
+        &[],
+        "work project add billing
+         work project source billing url https://github.com/acme/billing/pull/41#discussion_r1
+         work project reference billing https://github.com/acme/billing/pull/41#discussion_r1
+         work project reference billing https://github.com/acme/billing/pull/41#discussion_r2 --off
+         work project source billing url https://docs.google.com/document/d/doc-a/edit
+         work project reference billing https://docs.google.com/document/d/doc-a/edit
+         work project source billing doc doc-a
+         work project check billing https://docs.google.com/document/d/doc-a/edit --status Reviewed
+         work project show billing",
+    );
+    run(
+        "338-match",
+        &[],
+        "work project add invoices
+         work project source invoices repo acme/billing
+         work project absorb https://github.com/acme/billing/pull/41
+         work project show invoices",
+    );
+    run(
+        "338-items",
+        &[],
+        "work project add billing
+         work project absorb billing https://github.com/acme/billing/pull/41
+         work project absorb billing https://github.com/acme/billing/issues/42
+         work project absorb billing https://github.example.com/acme/billing/pull/41
+         work project absorb billing https://github.example.com/acme/billing/issues/42
+         work project show billing",
+    );
+}
+
+#[test]
 fn projects_absorb_links_and_research() {
     let refs = [
         "t001",
