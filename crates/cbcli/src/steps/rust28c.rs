@@ -1549,8 +1549,8 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    // `init` writes `mail.yaml`; the planner opens no mail settings.
-    task_plan_with(ctx, date, &|rel| rel == "mail.yaml" || beside_day(rel))
+    let plain = !ctx.plugins_present();
+    task_plan_with(ctx, date, &|rel| plain && beside_plan(rel))
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1709,6 +1709,13 @@ fn beside_day(rel: &str) -> bool {
         || dated(rel, "day/work-")
 }
 
+/// `day next` and `day plan` also accept `mail.yaml`, which `init` writes and
+/// the planner never opens. A home with a plugin keeps the narrower list: a
+/// plugin source can make Python read more.
+fn beside_plan(rel: &str) -> bool {
+    rel == "mail.yaml" || beside_day(rel)
+}
+
 /// Saved records that do not participate in planning or picking a next task.
 fn planner_records(relative: &str) -> bool {
     matches!(relative, "work/evidence.jsonl" | "day/loops.json")
@@ -1823,7 +1830,8 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    let also = |rel: &str| rel == "mail.yaml" || beside_day(rel);
+    let plain = !ctx.plugins_present();
+    let also = |rel: &str| plain && beside_plan(rel);
     let (outcome, nudge) = next_step(ctx, &also, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
