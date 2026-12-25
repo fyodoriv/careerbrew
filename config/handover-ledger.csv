@@ -655,3 +655,8 @@ open;notify.open,"The web app cannot open because a saved setting, term list, no
 open;notify.open,"day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+changes,"A source page is reached through a proxy, or a fetch fails in another way than an HTTP error",crates/cbcli/src/steps/rust25.rs::fetch_pages,normal,port,#1835
+changes,A plugin is installed and a fetched page changed or was removed,crates/cbcli/src/steps/rust25.rs::changes,normal,port,#1835
+changes,"A promotion replan in a home the native planner cannot read, such as an unknown file, another time zone or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::full_plan;crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,port,#1835
+changes,"A promotion replan with a model route, ladder name or plugin file outside the native checks",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,port,#1835
+changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,

@@ -4009,7 +4009,7 @@ fn has_outlook(ctx: &Ctx) -> bool {
 }
 
 /// Study blocks can fill today's plan before the owner adds a first task.
-fn has_planner_inputs(ctx: &Ctx) -> bool {
+pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
@@ -4263,7 +4263,7 @@ fn check_items(due: &[careerbrew_projects::checks::Row]) -> Vec<careerbrew_day::
 }
 
 /// Keep the stored blocks when the only change is when they would start.
-fn replace_plan(
+pub(super) fn replace_plan(
     store: &careerbrew_vault::store::Store,
     path: &Path,
     plan: &Canon,

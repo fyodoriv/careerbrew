@@ -5752,17 +5752,16 @@ To roll back the attention case, restore the `same_section` check for
   [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
-With `CAREERBREW_LLM=off`, the native `changes` command can rebuild the
-promotion document and today's plan after a ladder change. It uses the
+The native `changes` command rebuilds the
+promotion document and today's plan after a ladder or plugin change. It uses the
 selected built-in or user ladder and existing evidence. It saves the document
 and one `promo_coverage` row per ladder change. It emits `work.promo` and
 `day.plan` in the same order as Python. It writes the plan only when the plan
 bytes change. A repeat with no ladder changes writes no plan or metrics.
 
-This route covers homes without tasks, calendar feeds, goals, redaction
-inputs or estimate calibration. Plaintext homes are covered here and sealed
-homes in the next section. Other inputs, including model routes and installed
-plugins, return to Python before the snapshot is written.
+Plaintext homes are covered here and sealed homes in the next section.
+Tasks, goals, plugins and model routes are covered by the
+[next port](#plugin-changes-page-fetches-and-full-replans-in-changes-1835).
 The rust-24 component resource batch measures its registered reports and
 metrics workload separately. To roll back this capability, return `None`
 from the assessable arm in `ladder_pivot`.
@@ -5803,6 +5802,25 @@ home also refuses the inputs the plaintext route refuses: tasks, goals,
 redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
+
+#### Plugin changes, page fetches and full replans in `changes` (#1835)
+
+- **Hypothesis**: At 3dfebeb06 the native `changes` command hands 3 input
+  kinds to Python: a changed plugin, `--fetch` with pages to read, and a
+  replan with tasks, goals, plugins or a model. Rust can serve all 3.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust25`.
+  Each case runs Python and Rust on made-up homes and compares exit code,
+  output, saved files and, with a fake model server, the model request.
+- **Success**: 3/3 input kinds served and 0 differences from Python.
+- **Pivot**: Keep a kind on Python after 1 difference, or when it needs more
+  than 600 changed lines of source.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py) at `3dfebeb06`.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+Some parts still return to Python before the first write: a proxied page or a
+fetch failure that is not an HTTP error, a fetched page change while a plugin
+is installed, a home the native planner cannot read, and damaged saved files.
+Each has a row in `config/handover-ledger.csv`.
 
 #### Project rules under the writer lock (#1582, #303)
 

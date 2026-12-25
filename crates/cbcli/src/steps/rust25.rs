@@ -2788,7 +2788,20 @@ fn ladder_hashes(files: &Files, plugins: &[Installed]) -> Option<Ladders> {
 struct PromotionReplan {
     assessment: careerbrew_career::promo::Assessment,
     path: PathBuf,
-    plan: String,
+    plan: DayRecord,
+}
+
+/// What `planner.build` saves after a replan.
+enum DayRecord {
+    /// A home with nothing to plan.
+    Empty(String),
+    /// The full plan, as `day plan` builds it.
+    Full {
+        record: Canon,
+        meetings: usize,
+        tasks: usize,
+        notes: Vec<String>,
+    },
 }
 
 struct LadderPivot {
@@ -2817,16 +2830,11 @@ fn ladder_pivot(ctx: &Ctx, files: &Files, ladders: &Ladders) -> Option<LadderPiv
     ) {
         return None;
     }
-    // The planner reads work hours and more from a team, so only a team
-    // ladder and level are served.
     let team = if ctx.plugins_present() {
         ctx.team_layers()?
     } else {
         Default::default()
     };
-    if team.keys().any(|key| key != "ladder" && key != "target_level") {
-        return None;
-    }
     let pick = |key: &str, default: &'static str| match get(&settings, key)
         .or_else(|| team.get(key).map(|(value, _)| value))
     {
@@ -2941,19 +2949,19 @@ fn prepare_replan(
 ) -> Option<LadderPivot> {
     use careerbrew_career::promo;
 
-    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off")
-        || ![ladder, level].iter().all(|id| {
-            !id.is_empty()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        })
-    {
+    if ![ladder, level].iter().all(|id| {
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    }) {
         return None;
     }
     let document = format!("out/promo-{ladder}-{level}.md");
     let related = |rel: &str| {
         rel == document
+            || rel.starts_with("research/pages/")
+            || matches!(rel, "jobs/strategy.json" | "prep/stale.json")
             || (rel.starts_with("ladders/") && rel.ends_with(".yaml"))
             || matches!(
                 rel,
@@ -2966,7 +2974,6 @@ fn prepare_replan(
                     | ".metrics.jsonl.lock"
             )
     };
-    let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
     if ![
         ("out", true),
         (&document, false),
@@ -2978,20 +2985,38 @@ fn prepare_replan(
     ]
     .iter()
     .all(|(path, directory)| ordinary_output(&files.root.join(path), *directory))
-        || files.root.join("goals.yaml").exists()
     {
         return None;
     }
-    // The rows this pivot appends measure coverage, so they do not affect
-    // the planner's estimate calibration.
-    if files
-        .jsonl("metrics.jsonl")?
-        .iter()
-        .any(|row| !plain_map(row) || text(row, "metric") == Some("estimate_ratio"))
-    {
-        return None;
+    let (path, plan) = if super::rust16::has_planner_inputs(ctx) {
+        full_plan(ctx, &related)?
+    } else {
+        // The rows this pivot appends measure coverage, so they do not
+        // affect the empty plan's estimate calibration.
+        if files
+            .jsonl("metrics.jsonl")?
+            .iter()
+            .any(|row| !plain_map(row) || text(row, "metric") == Some("estimate_ratio"))
+        {
+            return None;
+        }
+        let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
+        (path, DayRecord::Empty(plan))
+    };
+    let words = goal_words(files)?;
+    let assessment = assessed(ctx, files, ladder, level, record, &words)?;
+    // Everything the model call needs, checked while the run can still hand
+    // over. A remote route without a grant is Python's to refuse.
+    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
+        if ctx.plugins_present() && promo_route_stop()?.is_some() {
+            return None;
+        }
+        promo::summary_prompt(&assessment)?;
+        careerbrew_voice::models::set_config_dir(Some(
+            super::unowned::repo_root()?.join("config"),
+        ));
+        careerbrew_voice::models::allowed_routes("business").ok()?;
     }
-    let assessment = assessed(ctx, files, ladder, level, record, &Default::default())?;
     let gaps = promo::gaps(&assessment);
     let top = gaps.first().map_or("none", |gap| &gap.id);
     Some(LadderPivot {
@@ -3002,6 +3027,81 @@ fn prepare_replan(
             plan,
         }),
     })
+}
+
+/// `planner.build` for a home with tasks, goals, meetings or a calendar.
+fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayRecord)> {
+    let also = |rel: &str| {
+        related(rel) || rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
+    };
+    let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
+    let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
+    let data = careerbrew_setup::value::from_canon(&record);
+    let meetings = data["meetings"].as_array()?.len();
+    let tasks = data["schedule"].as_array()?.len();
+    let notes = data["calendar_errors"]
+        .as_array()?
+        .iter()
+        .filter_map(|note| note.as_str().map(str::to_owned))
+        .collect();
+    let path = ctx.root.join(format!("day/plan-{}.json", plan.day));
+    ordinary_output(&path, false).then_some((
+        path,
+        DayRecord::Full {
+            record,
+            meetings,
+            tasks,
+            notes,
+        },
+    ))
+}
+
+/// `models.complete` and `promo.write_doc`, then `planner.build`'s save. Err
+/// holds the class of the exception Python raises on the model's reply.
+fn replan_once(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+    replan: &PromotionReplan,
+) -> std::result::Result<(), Option<String>> {
+    use super::rust28c::{calendar_note_events, emit, plan_event, F};
+    use careerbrew_career::promo;
+    let a = &replan.assessment;
+    let (summary, route) = match promo_summary(a) {
+        Some(Ok(summary)) => summary,
+        Some(Err(class)) => return Err(Some(class)),
+        None => return Err(None),
+    };
+    let out = ctx.root.join("out");
+    let document = out.join(format!("promo-{}-{}.md", a.ladder, a.level));
+    std::fs::create_dir_all(&out).map_err(|_| None)?;
+    std::fs::write(document, promo::render_doc_with(a, &summary, &route)).map_err(|_| None)?;
+    promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
+    emit(
+        ctx,
+        "work.promo",
+        &[("coverage", F::Float(a.overall)), ("status", F::S("ok"))],
+    );
+    match &replan.plan {
+        DayRecord::Empty(text) => {
+            store
+                .write_text_if_changed(&replan.path, text)
+                .map_err(|_| None)?;
+            plan_event(ctx, 0, 0);
+        }
+        DayRecord::Full {
+            record,
+            meetings,
+            tasks,
+            notes,
+        } => {
+            super::rust16::replace_plan(store, &replan.path, record)
+                .and_then(std::result::Result::ok)
+                .ok_or(None)?;
+            calendar_note_events(ctx, notes.iter().map(String::as_str));
+            plan_event(ctx, *meetings, *tasks);
+        }
+    }
+    Ok(())
 }
 
 /// `promo.assess` over evidence and a ladder whose shapes Python reads the
@@ -3655,6 +3755,19 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
+/// Why a pivot's writes stopped.
+enum Stop {
+    /// A failed write, or the class of the exception a model reply raises.
+    Model(Option<String>),
+    Save,
+}
+
+impl From<careerbrew_vault::atomic::StoreError> for Stop {
+    fn from(_: careerbrew_vault::atomic::StoreError) -> Self {
+        Self::Save
+    }
+}
+
 /// `changes.pivot` re-assesses the promotion case for these two kinds.
 fn replans(kind: &str) -> bool {
     matches!(kind, "ladder" | "plugin")
@@ -3756,10 +3869,9 @@ fn apply_pivots(
             &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
         ));
     }
-    let write = || -> Result<(), careerbrew_vault::atomic::StoreError> {
+    let write = || -> Result<(), Stop> {
         for page in pages {
-            save_page(ctx, &store, page)
-                .ok_or(careerbrew_vault::atomic::StoreError::Codec("fetched page"))?;
+            save_page(ctx, &store, page).ok_or(Stop::Model(None))?;
         }
         store.write_text(&files.root.join("changes/snapshot.json"), snapshot)?;
         for Pivot {
@@ -3771,20 +3883,7 @@ fn apply_pivots(
         {
             if replans(kind) {
                 if let Some(replan) = ladder.as_ref().and_then(|pivot| pivot.replan.as_ref()) {
-                    careerbrew_career::promo::write_doc(&replan.assessment).map_err(|_| {
-                        careerbrew_vault::atomic::StoreError::Codec("promotion document")
-                    })?;
-                    use super::rust28c::{emit, plan_event, F};
-                    emit(
-                        ctx,
-                        "work.promo",
-                        &[
-                            ("coverage", F::Float(replan.assessment.overall)),
-                            ("status", F::S("ok")),
-                        ],
-                    );
-                    store.write_text_if_changed(&replan.path, &replan.plan)?;
-                    plan_event(ctx, 0, 0);
+                    replan_once(ctx, &store, replan).map_err(Stop::Model)?;
                 }
             }
             // Python saves once per page, even when no company cites it.
@@ -3808,8 +3907,27 @@ fn apply_pivots(
         store.append_jsonl(&log, &rows)?;
         Ok(())
     };
-    if write().is_err() {
-        return ok("error: could not save changes and prep marks\n".into(), 2);
+    match write() {
+        Ok(()) => {}
+        // Python crashes on this reply: a traceback, exit 1 and `cli.error`.
+        Err(Stop::Model(Some(class))) => {
+            super::rust28c::emit(
+                ctx,
+                "cli.error",
+                &[
+                    ("command", super::rust28c::F::S("changes")),
+                    ("error", super::rust28c::F::S(&class)),
+                    ("via", super::rust28c::F::S(ctx.env.caps.via)),
+                ],
+            );
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("error: the model gave no usable summary ({class})\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+        Err(_) => return ok("error: could not save changes and prep marks\n".into(), 2),
     }
     emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
     ok(stdout, 0)
