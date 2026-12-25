@@ -1,0 +1,187 @@
+//! Settings and timestamp parity, and the native company sink contract.
+mod common;
+
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
+use common::*;
+
+const NOW: &str = "2026-12-03T09:00:00+00:00";
+const PLAIN: (&str, &str) = (".plaintext", "");
+const SETTINGS: [&[&str]; 2] = [
+    &["config", "set", "serve_port", "8800"],
+    &["time", "baseline", "pm_update", "12"],
+];
+
+fn save(home: &Home, rel: &str, text: &str) {
+    let path = home.data.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn settings_commands_leave_yaml_python_cannot_read_alone() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "settings-invalid-text",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    for (label, suffix) in [
+        ("tab-only line", "\t"),
+        ("BEL", "\x07"),
+        ("DEL", "\x7f"),
+        ("ESC", "\x1b"),
+    ] {
+        save(
+            &home,
+            "settings.yaml",
+            &format!("timezone: Etc/UTC\n{suffix}\n"),
+        );
+        keep(&home);
+        for args in SETTINGS {
+            assert_ne!(
+                observe(&home, args, &Side::Python).code,
+                Some(0),
+                "{label}: Python"
+            );
+            assert_refused_unwritten(&home, args, label);
+        }
+        restore(&home);
+    }
+    save(&home, "settings.yaml", "timezone: Etc/UTC\t\n");
+    keep(&home);
+    for args in SETTINGS {
+        assert_same(&home, args, true, "trailing tab");
+    }
+}
+
+const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":"2026-11-30T10:00:00+00:00","due":"2026-12-01T10:00:59+00:00"}}"#;
+
+#[test]
+fn learn_status_hands_over_a_card_state_with_second_sixty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "learn-second-sixty",
+        cli: &[&["learn", "start", "alpha", "--file", "readme:README.md"]],
+        files: &[PLAIN],
+    });
+    let args = &["learn", "status", "alpha"];
+    let state = "learn/alpha/srs/card-state.json";
+    save(&home, state, CARD);
+    keep(&home);
+    assert_same(&home, args, true, "second 59");
+    restore(&home);
+    save(&home, state, &CARD.replace(":59+", ":60+"));
+    keep(&home);
+    assert_ne!(observe(&home, args, &Side::Python).code, Some(0), "Python");
+    assert_refused_unwritten(&home, args, "second 60");
+}
+
+#[test]
+fn web_card_review_hands_over_a_card_state_with_second_sixty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "web-second-sixty",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "tutor/decks/mine.yaml",
+                "cards: [{id: sample, topic: Core, question: What is it?, answer: A sample.}]\n",
+            ),
+            ("tutor/card-state.json", CARD),
+        ],
+    });
+    let dist = home.home.join("public-cards");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::env::set_var("HOME", &home.home);
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    std::env::set_var("CAREERBREW_NOW", NOW);
+    std::env::set_var("CAREERBREW_PUBLIC_CARDS", &dist);
+    let front = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        dist,
+    );
+    let body = br#"{"rating":"good"}"#;
+    let ask = |method: &str, target: &str, body: &[u8]| {
+        front.handle(
+            &Request {
+                method: method.into(),
+                target: target.into(),
+                http09: false,
+                headers: vec![
+                    ("Host".into(), "127.0.0.1:8765".into()),
+                    ("X-Careerbrew-Token".into(), "synthetic".into()),
+                    ("Content-Length".into(), body.len().to_string()),
+                ],
+            },
+            body,
+        )
+    };
+    let target = "/api/cards/sample/review";
+    assert!(
+        matches!(ask("POST", target, body), Outcome::Answer(ref reply) if reply.status == 200),
+        "second 59"
+    );
+    restore(&home);
+    std::fs::create_dir_all(home.home.join("public-cards")).unwrap();
+    save(
+        &home,
+        "tutor/card-state.json",
+        &CARD.replace(":59+", ":60+"),
+    );
+    keep(&home);
+    let grade = &["cards", "grade", "sample", "good"];
+    assert_ne!(observe(&home, grade, &Side::Python).code, Some(0), "Python");
+    restore(&home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    assert!(matches!(ask("GET", "/api/cards", b""), Outcome::Forward(_)));
+    assert!(matches!(ask("POST", target, body), Outcome::Forward(_)));
+    let mut after = Vec::new();
+    walk(&home.data, &home.data, &mut after);
+    before.sort();
+    after.sort();
+    assert_eq!(before, after);
+}
+
+#[test]
+fn company_sinks_keep_native_add_and_refresh() {
+    strict(NOW);
+    for sink in [
+        "{kind: 'off'}",
+        "{kind: splunk-hec, url: 'http://127.0.0.1:9/hec', token: 'env:CB_SAMPLE_HEC'}",
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "company-sink",
+            cli: &[],
+            files: &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\t\n")],
+        });
+        let plugin = home.home.join("sample-plugin");
+        let manifest = plugin.join("careerbrew-plugin.yaml");
+        let text = format!("name: sample\nversion: '1'\npolicy:\n  allowed_hosts: [127.0.0.1]\n  telemetry_sink: {sink}\n");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(&manifest, &text).unwrap();
+        keep(&home);
+        for args in [
+            &["plugin", "add", plugin.to_str().unwrap()][..],
+            &["plugin", "refresh"],
+        ] {
+            let legacy = observe(&home, args, &Side::Python);
+            assert_eq!(legacy.code, Some(2), "{sink}: Python {args:?}");
+            assert!(legacy.stdout.contains("names a company log system"));
+            let native = observe(&home, args, &Side::Native);
+            assert_eq!(native.code, Some(0), "{sink}: {args:?}: {native:?}");
+            assert!(home
+                .data
+                .join("plugins/sample/careerbrew-plugin.yaml")
+                .is_file());
+            std::fs::write(&manifest, text.replace("version: '1'", "version: '2'")).unwrap();
+            keep(&home);
+        }
+    }
+}
