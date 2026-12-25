@@ -3035,15 +3035,9 @@ fn prepare_replan(
 
 /// `planner.build` for a home with tasks, goals, meetings or a calendar.
 fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayRecord)> {
-    // Turned around (#1835): refuse only for a file that `changes` reads and
-    // cannot serve. `out/` holds written pages, and the planner reads none of
-    // the three files.
-    let also = |rel: &str| {
-        related(rel)
-            || rel.starts_with("out/")
-            || matches!(rel, "mail.yaml" | "review.jsonl" | "metrics-share.json")
-            || super::rust15::shared_home_file(&ctx.root, rel)
-    };
+    // Beside the files of the promotion case, the shared rule of the day
+    // commands decides which files may be there (#1835).
+    let also = |rel: &str| related(rel) || super::rust15::shared_home_file(&ctx.root, rel);
     let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);

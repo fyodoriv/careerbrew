@@ -5866,11 +5866,12 @@ Some parts still return to Python before the first write: a plugin home with
 source pages, a home the native planner cannot read, and damaged saved files.
 Each has a row in `config/handover-ledger.csv`.
 
-A re-plan does not hand over for a file it never reads. It takes the shared
-rule of the day commands (`shared_home_file` in `rust15.rs`), and also `out/`,
-`mail.yaml`, `review.jsonl` and `metrics-share.json`. So an `init` home, the
-census's used home and a home with a local calendar re-plan in Rust. A run with
-`--fetch` builds the plan once, before the first request.
+Beside the files of the promotion case, a re-plan takes the shared rule of the
+day commands (`shared_home_file` in `rust15.rs`, which holds `other_record`).
+So an `init` home, the census's used home and a home with a local calendar
+re-plan in Rust. A file the shared rule does not name still hands over; the
+wider measurement is #2168. A run with `--fetch` builds the plan once, before
+the first request.
 
 #### Project rules under the writer lock (#1582, #303)
 
