@@ -105,19 +105,22 @@ fn check_proofs(
     Ok(())
 }
 
-/// A test file that starts Python and records no answers (`mod oracle;`):
-/// its proofs end with the Python code.
+/// A proof that starts Python and records no answers ends with the Python code.
+/// In a source file only the named test counts. A file under `tests/` counts as
+/// a whole, because its helpers start Python; `mod oracle;` records them.
 fn needs_live_python(root: &Path, rust_test: &str) -> bool {
-    let path = rust_test
-        .split_once("::")
-        .map_or(rust_test, |(path, _)| path);
-    let source = std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    let (path, name) = rust_test.split_once("::").unwrap_or((rust_test, ""));
+    let mut source = std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    let in_source = path.split('/').any(|part| part == "src");
+    if in_source {
+        source = function_body(&source, name);
+    }
     let code: Vec<&str> = source
         .lines()
         .map(str::trim)
         .filter(|line| !line.starts_with("//"))
         .collect();
-    if code.contains(&"mod oracle;") {
+    if !in_source && code.contains(&"mod oracle;") {
         return false;
     }
     // A whole name: `hands_a_send_to_python(` is not `python(`.
@@ -130,25 +133,52 @@ fn needs_live_python(root: &Path, rust_test: &str) -> bool {
     // The harness setup runs each `cli` command with Python.
     let python_setup = code.contains(&"mod common;")
         && (uses("prepare_setup") || uses("prepare("))
-        && code
-            .iter()
-            .any(|line| line.starts_with("cli:") && !line.starts_with("cli: &[],"));
+        && code.iter().any(|line| {
+            (line.starts_with("cli:") && !line.starts_with("cli: &[],"))
+                // The shorthand names a `cli` variable.
+                || *line == "cli,"
+                || (line.contains("Setup {")
+                    && (line.contains(" cli,") || line.contains(" cli }")))
+        });
     python_setup || LIVE_PYTHON.iter().any(|name| uses(name))
 }
 
 /// What starts Python in a test: the two Python sides, the `common/mod.rs`
 /// helpers that run them, and the interpreter itself.
-const LIVE_PYTHON: [&str; 9] = [
+const LIVE_PYTHON: [&str; 10] = [
     "Side::Python",
     "Side::Console",
     "assert_same",
     "compare_live",
     "assert_parity_after_init",
     "assert_console_tty",
+    "check_refusals",
     "python(",
     "python_setup",
     ".venv/bin/python",
 ];
+
+/// The lines of `fn name`, up to the brace that closes it. `rustfmt` puts that
+/// brace at the indent of the `fn`.
+fn function_body(source: &str, name: &str) -> String {
+    let mut lines = source.lines().skip_while(|line| {
+        let code = line.trim_start();
+        let code = code.strip_prefix("async ").unwrap_or(code);
+        code.strip_prefix("fn ").map(identifier) != Some(name)
+    });
+    let Some(first) = lines.next() else {
+        return String::new();
+    };
+    let mut body = first.to_owned();
+    if !first.ends_with('}') {
+        let close = format!("{}}}", &first[..first.len() - first.trim_start().len()]);
+        for line in lines.take_while(|line| *line != close) {
+            body.push('\n');
+            body.push_str(line);
+        }
+    }
+    body
+}
 
 /// The test functions of a Python file. A method is `Class.name`, so that two
 /// classes cannot share one proof.
@@ -345,11 +375,41 @@ mod tests {
             "mod common;\nfn f() { observe(&h, ARGS, &Side::Python); }\n",
             "mod common;\nfn f() { assert_same(&h, ARGS, true, \"a\"); }\n",
             "mod common;\nfn f() { prepare_setup(&Setup {\ncli: SETUP,\n}); }\n",
+            "mod common;\nfn f() { prepare_setup(&Setup {\ncli,\n}); }\n",
+            "mod common;\nfn f() { prepare_setup(&Setup { id, cli, files }); }\n",
+            "mod common;\nfn f() { check_refusals(&setup, COMMANDS); }\n",
         ] {
             let error = with(python).unwrap_err();
             assert!(error.contains("compares with live Python"), "{error}");
             assert_eq!(with(&format!("mod oracle;\n{python}")), Ok(1));
         }
+
+        // In a source file, only the named test counts.
+        fs::create_dir_all(root.join("crates/a/src")).unwrap();
+        fs::write(
+            root.join("crates/a/src/lib.rs"),
+            concat!(
+                "mod tests {\n",
+                "    #[test]\n",
+                "    fn native() {\n",
+                "        run();\n",
+                "    }\n",
+                "\n",
+                "    #[test]\n",
+                "    fn live() {\n",
+                "        Command::new(root.join(\".venv/bin/python\"));\n",
+                "    }\n",
+                "}\n",
+            ),
+        )
+        .unwrap();
+        let named = |name: &str| {
+            let line = format!("tests/unit/test_a.py,test_one,crates/a/src/lib.rs::{name}\n");
+            proofs(&format!("{line}{two}"))
+        };
+        assert_eq!(named("native"), Ok(1));
+        let error = named("live").unwrap_err();
+        assert!(error.contains("compares with live Python"), "{error}");
 
         let stale = "tests/unit/test_a.py,test_gone,crates/a.rs::proves\n";
         let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();
