@@ -1703,7 +1703,7 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\n"
       },
-      "served": false,
+      "served": true,
       "start": "07592802e8fa913ecbae5392187024eaf2a9c5b07f51adaf8d4a189fd15daf43"
     },
     "day_inbox_refuses_what_it_cannot_repeat#1": {
@@ -7489,7 +7489,7 @@
         ],
         "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
       },
-      "served": false,
+      "served": true,
       "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
