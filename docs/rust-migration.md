@@ -13701,4 +13701,3 @@ A plugin command row whose `title` is not text, or whose `tags` are not a list, 
 The native collect stores no row of that source, keeps the other sources and counts one source error.
 `careerbrew work collect` prints the reason.
 Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
-
