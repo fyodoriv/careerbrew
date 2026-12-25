@@ -54,13 +54,14 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     Err(_) => return Some(unsupported("the file is not JSON or YAML")),
                 };
                 let Some(items) = list_entries(from_canon(&data)) else {
-                    return Some(unsupported(
-                        "the file holds a list of proofs, or {proofs: [...]}",
-                    ));
+                    return Some(unsupported(NO_PROOF_LIST));
                 };
                 ("save", "saved", items)
             }
-            "work.proofs.save" => ("save", "saved", save_file(&path_arg)?),
+            "work.proofs.save" => match save_file(&path_arg)? {
+                Some(items) => ("save", "saved", items),
+                None => return Some(unsupported(NO_PROOF_LIST)),
+            },
             "work.proofs.import" => match cache(&store, &path_arg)? {
                 Ok(items) => ("import", "imported", items),
                 Err(message) => return Some(unsupported(message)),
@@ -217,7 +218,7 @@ fn bad_input(name: &str, path: &str) -> Option<Option<&'static str>> {
         Ok(text) => {
             let line = text.strip_suffix('\n').unwrap_or(&text);
             (!line.is_empty() && line.chars().all(|c| c == ' ' || c.is_ascii_alphabetic()))
-                .then_some("the file holds a list of proofs, or {proofs: [...]}")
+                .then_some(NO_PROOF_LIST)
         }
         Err(error) => {
             (error.kind() == std::io::ErrorKind::NotFound).then_some("cannot read the proofs file")
@@ -225,15 +226,17 @@ fn bad_input(name: &str, path: &str) -> Option<Option<&'static str>> {
     })
 }
 
-fn save_file(file: &str) -> Option<Vec<Value>> {
+/// The entries of a proofs file; `Some(None)` when it holds no list of them.
+fn save_file(file: &str) -> Option<Option<Vec<Value>>> {
     if file == "-" || file.starts_with('~') || !Path::new(file).is_file() {
         return None;
     }
     let text = std::fs::read_to_string(file).ok()?;
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    list_entries(from_canon(&data))
+    Some(list_entries(from_canon(&data)))
 }
 
+const NO_PROOF_LIST: &str = "the file holds a list of proofs, or {proofs: [...]}";
 const LIST_KEYS: &[&str] = &["proofs", "claims", "entries", "items"];
 const INDEX_NAMES: &[&str] = &["index.json", "index.yaml", "index.yml", "index.jsonl"];
 
