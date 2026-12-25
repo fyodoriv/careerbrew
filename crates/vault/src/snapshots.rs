@@ -24,6 +24,8 @@ const UNREADABLE_ARCHIVE: &str = "could not read the backup archive; choose a re
 const UNREADABLE_DESTINATION: &str =
     "could not restore into the destination; choose a writable local folder with no conflicting files";
 const BACKEND_PREFIX: &str = "configure a local repository path without a restic backend prefix";
+const UNVERIFIED: &str =
+    "warning: a newer snapshot is not verified; run `careerbrew backup create`\n";
 const INSTALL: &str = if cfg!(target_os = "macos") {
     "restic was not found on PATH; install it with `brew install restic`"
 } else {
@@ -180,7 +182,8 @@ impl Backups<'_> {
         for path in paths.iter().cloned() {
             snapshot_stage::check()?;
             let repo = Repository::new(path, &binary, &password);
-            let _lock = crate::lock::acquire_parent(&repo.path.join("config"))?;
+            let config = repo.path.join("config");
+            let _lock = crate::lock::acquire_parent_unless(&config, snapshot_stage::check)?;
             init(&repo)?;
             let pending = match self.save_and_compare(&repo, &root, &vault_tag, &source) {
                 Ok(Some(id)) => id,
@@ -303,6 +306,7 @@ impl Backups<'_> {
         let paths = self.allowed_paths(self.context.configured_targets()?)?;
         let mut repositories = Vec::new();
         let mut legacy = Vec::new();
+        let mut unverified = false;
         for path in paths {
             let mut snapshots = path.join("config").is_file() && has_snapshot_files(&path)?;
             // An interrupted first backup leaves unverified snapshots beside old archives.
@@ -312,6 +316,7 @@ impl Backups<'_> {
                     .verified(None)
                     .map_err(|failure| restic_error("snapshots", failure))?
                     .is_empty();
+                unverified |= !snapshots;
             }
             if snapshots {
                 repositories.push(path);
@@ -332,7 +337,11 @@ impl Backups<'_> {
             legacy.extend(repositories);
         }
         if let Some(path) = backup::latest(&legacy)? {
-            return self.verify_legacy(&path).map(Some);
+            let mut report = self.verify_legacy(&path)?;
+            if unverified {
+                report.push_str(UNVERIFIED);
+            }
+            return Ok(Some(report));
         }
         if unidentified || tag.is_some() {
             return Err(no_vault_backup());

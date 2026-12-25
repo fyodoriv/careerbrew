@@ -51,11 +51,11 @@ expect "$out" "use an absolute path or ~/" "named-user repository is refused"
   expect "$out" "unset RESTIC_REPOSITORY_FILE" "reject repository files"
   out="$(RESTIC_PASSWORD_COMMAND='echo synthetic' cb backup create || true)"
   expect "$out" "unset RESTIC_PASSWORD_COMMAND" "reject a password command with a reason"
-  for list in "sftp:user@example.com:/srv/restic" "$SCRATCH/listed:s3:bucket/folder"; do
+  for list in "sftp:user@example.com:$SCRATCH/listed-sftp" "$SCRATCH/listed:s3:bucket/folder"; do
     out="$(env -u RESTIC_REPOSITORY HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BACKUP_DIRS="$list" "$native" backup create || true)"
     expect "$out" "without a restic backend prefix" "reject a backend in a folder list"
   done
-  [ ! -e sftp ] && [ ! -e s3 ] && [ ! -e "$SCRATCH/listed" ] || fail "a split backend address was written as a folder"
+  [ ! -e sftp ] && [ ! -e s3 ] && [ ! -e "$SCRATCH/listed" ] && [ ! -e "$SCRATCH/listed-sftp" ] || fail "a split backend address was written as a folder"
   [ ! -e "$RESTIC_REPOSITORY" ] || fail "an unsupported setting wrote to the repository"
 )
 out="$(cb backup restore archive.cbk '~synthetic-user/restore' || true)"
@@ -118,9 +118,10 @@ expect "$out" "backup written and verified" "backup create verifies"
 refute "$out" "$RESTIC_PASSWORD_FILE" "password path stays private"
 f="$(printf '%s\n' "$RESTIC_REPOSITORY"/snapshots/*)"
 expect "$(cb backup verify)" "restores and verifies" "verify latest"
-# A doubled separator after ~ stays under HOME.
-out="$(RESTIC_REPOSITORY='~//tilde-backups' cb backup create)"
-expect "$out" "backup written and verified: $(cd "$CAREERBREW_CLIENT_HOME" && pwd -P)/tilde-backups/" "~// stays under HOME"
+# A doubled separator after ~ stays under HOME. The rest is a path in the test
+# folder, so a broken expansion cannot write outside it.
+out="$(RESTIC_REPOSITORY="~/$SCRATCH/tilde-backups" cb backup create)"
+expect "$out" "backup written and verified: $(cd "$CAREERBREW_CLIENT_HOME" && pwd -P)/${SCRATCH#/}/tilde-backups/" "~// stays under HOME"
 # A parent step after a link into the vault would land inside the vault.
 ln -s "$CAREERBREW_HOME/deep" "$SCRATCH/into-vault"
 out="$(cb backup restore "$f" "$SCRATCH/into-vault/../escaped" || true)"
@@ -149,6 +150,7 @@ restic --no-cache --repo "$only_old" init >/dev/null
 cp "$archive" "$only_old/"
 out="$(RESTIC_REPOSITORY="$only_old" cb backup verify)"
 expect "$out" "ok: ${archive##*/} decrypts" "name the old archive, not a missing backup"
+expect "$out" "a newer snapshot is not verified" "say that the newer snapshot is not verified"
 
 mkdir "$SCRATCH/fresh-home"
 out="$(HOME="$SCRATCH/fresh-home" CAREERBREW_HOME="$SCRATCH/fresh-vault" "$native" backup verify)"
@@ -318,6 +320,25 @@ for attempt in {1..100}; do
   sleep 0.1
 done
 [ "$locked" -eq 1 ] || fail "the real restic backup never acquired its lock"
+# Ctrl-C ends a second backup that waits for the first one.
+HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_HOME="$SCRATCH/slow-vault" RESTIC_REPOSITORY="$SCRATCH/slow-repo" "$native" backup create >"$SCRATCH/waiter-out" 2>"$SCRATCH/waiter-err" &
+waiter_pid=$!
+sleep 3
+kill -0 "$waiter_pid" || fail "the second backup did not wait for the first"
+kill -INT "$waiter_pid"
+for attempt in {1..100}; do
+  kill -0 "$waiter_pid" 2>/dev/null || break
+  sleep 0.1
+done
+if kill -0 "$waiter_pid" 2>/dev/null; then
+  kill -KILL "$waiter_pid"
+  kill -INT "$slow_pid"
+  fail "Ctrl-C did not end the waiting backup"
+fi
+rc=0
+wait "$waiter_pid" || rc=$?
+[ "$rc" -eq 130 ] || fail "the interrupted waiting backup must exit 130"
+kill -0 "$slow_pid" || fail "the first backup must keep running"
 kill -INT "$slow_pid"
 rc=0
 wait "$slow_pid" || rc=$?
@@ -408,7 +429,9 @@ for how in INT TERM; do
   kill -s "$how" "$parent_pid"
   rc=0
   wait "$parent_pid" || rc=$?
-  [ "$rc" -gt 128 ] || fail "the launcher did not report $how"
+  want=130
+  [ "$how" = INT ] || want=143
+  [ "$rc" -eq "$want" ] || fail "the launcher must exit $want after $how, not $rc"
   [ ! -e "${staged%/vault}" ] || fail "$how through the launcher left a plaintext stage"
   [ ! -e "$SCRATCH/launcher-restore" ] || fail "an interrupted launcher restore was published"
 done
