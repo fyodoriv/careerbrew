@@ -604,6 +604,9 @@ checkout: pytest, cargo test or nextest, `scripts/check.sh`,
 `scripts/e2e.sh`, `scripts/batch-gate.sh`, `tests/e2e/*.sh`,
 `evals/run.sh`, and the web tests (`npm test`, `npm run visual*`, vitest,
 `playwright test`), also through heavy-run, xargs, npx, bash -c or eval.
+It also blocks `scripts/step-oracle.sh record`, `replay` and `hosted`,
+which run `cargo test`. To record step answers, use the
+[hosted recorder](#record-step-answers-on-linux).
 Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 

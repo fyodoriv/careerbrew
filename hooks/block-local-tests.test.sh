@@ -111,6 +111,18 @@ for c in "uv run ruff check --fix ." "uv run ruff format ." "uv run pyright" "np
   check 0 "$c"
 done
 
+# The step recorder and replay run cargo test (#1469).
+for c in "scripts/step-oracle.sh record step_one_reader" "heavy-run scripts/step-oracle.sh record" \
+         "bash scripts/step-oracle.sh replay" "./scripts/step-oracle.sh hosted" \
+         "STEP_SUITES=step_demo scripts/step-oracle.sh hosted"; do
+  check 2 "$c"
+done
+for c in "bash -n scripts/step-oracle.sh" "scripts/step-oracle.sh" "cat scripts/step-oracle.sh" \
+         "gh workflow run ci.yml --ref x -f part=record-steps -f suites=step_one_reader"; do
+  check 0 "$c"
+done
+check 0 "scripts/step-oracle.sh record step_one_reader" "$CHECKOUT" "CAREERBREW_ALLOW_LOCAL_TESTS=1"
+
 # Allowed: test runs outside a careerbrew checkout, or in a look-alike repo.
 check 0 "uv run pytest" "$OTHER"
 check 0 "scripts/check.sh" "$LOOKALIKE"
