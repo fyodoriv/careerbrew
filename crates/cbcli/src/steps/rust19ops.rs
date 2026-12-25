@@ -964,7 +964,13 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     for entry in fs::read_dir(&modes).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name().into_string().ok()?;
-        let shared = ["interview", "regional", "heuristics", "oferta-signals", "pdf"];
+        let shared = [
+            "interview",
+            "regional",
+            "heuristics",
+            "oferta-signals",
+            "pdf",
+        ];
         if entry.path().is_dir() && !shared.contains(&name.as_str()) {
             found.insert(format!("lang:{name}"));
         }
