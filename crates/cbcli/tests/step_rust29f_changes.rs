@@ -107,3 +107,42 @@ fn a_ladder_change_goes_to_python() {
     age_cursors(&h);
     assert_refused(&h, ARGS, "ladder change");
 }
+
+/// A first start that stopped half-way through `init`: some examples are
+/// written and `profile.yaml` is not. The next start writes the rest.
+#[test]
+fn a_start_finishes_a_half_made_data_folder_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-half-init",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    remove(&h, &["profile.yaml", "work/sources.yaml", "mail.yaml"]);
+    same(&h, ARGS, false, "half init");
+}
+
+/// An install that lost example files but kept `profile.yaml`: no `init`
+/// runs and the start serves the folder as it is.
+#[test]
+fn a_start_serves_an_install_with_missing_examples_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-lost-examples",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    remove(&h, &["settings.yaml", "day/calendars.yaml", "mail.yaml"]);
+    same(&h, ARGS, false, "lost examples");
+}
+
+/// Delete data files from the home and from the copy each side restores.
+fn remove(h: &Home, rels: &[&str]) {
+    for rel in rels {
+        std::fs::remove_file(h.data.join(rel)).unwrap();
+    }
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+}
