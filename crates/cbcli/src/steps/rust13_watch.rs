@@ -35,6 +35,11 @@ struct Recorded {
     titles: Vec<String>,
 }
 
+/// None refuses a task whose recorded impact Python cannot read.
+pub(super) fn readable_record(task: &Canon) -> Option<()> {
+    Recorded::default().add(task)
+}
+
 impl Recorded {
     /// None refuses a record Python cannot read.
     fn add(&mut self, task: &Canon) -> Option<()> {
@@ -139,12 +144,19 @@ pub(super) fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Op
         .read_yaml(&ctx.root.join("goals.yaml"), Canon::Null, false)
         .ok()?;
     let top = match &data {
-        Canon::Null => return Some(Some(false)),
+        empty if !careerbrew_day::inbox::truthy(empty) => return Some(Some(false)),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
+    // Python stops on any other `long_term`.
+    match super::super::rust14::get(&data, "long_term") {
+        None => {}
+        Some(Canon::List(goals)) if goals.iter().all(|g| matches!(g, Canon::Map(_))) => {}
+        _ => return None,
+    }
     let queue = match super::super::rust14::get(&data, "queue") {
         Some(Canon::List(queue)) => queue.clone(),
+        Some(Canon::Map(queue)) if queue.is_empty() => Vec::new(),
         None | Some(Canon::Null) => match top.iter().find(|(k, _)| *k == ctext("upcoming")) {
             // `goals.load`: every empty value means no goal.
             Some((_, goal)) if careerbrew_day::inbox::truthy(goal) => match goal {
@@ -158,16 +170,22 @@ pub(super) fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Op
     if queue.is_empty() {
         return Some(Some(false));
     }
+    // Python sorts every entry, so each one is checked before the first
+    // current one answers. It cannot compare a YAML date with today's text.
+    let readable = |goal: &Canon| {
+        matches!(goal, Canon::Map(_))
+            && matches!(
+                super::super::rust14::get(goal, "date"),
+                None | Some(Canon::Null | Canon::Str(_))
+            )
+    };
+    if !queue.iter().all(readable) {
+        return None;
+    }
     for goal in &queue {
         match super::super::rust14::get(goal, "date") {
-            None | Some(Canon::Null) => return Some(None),
-            Some(Canon::Date(date)) if date.to_string().as_str() >= today => return Some(None),
-            Some(Canon::Str(date)) if date.is_empty() || date.as_str() >= today => {
-                return Some(None)
-            }
-            Some(Canon::Str(_)) => {}
-            // Python cannot compare a passed YAML date with today's text.
-            _ => return None,
+            Some(Canon::Str(date)) if !date.is_empty() && date.as_str() < today => {}
+            _ => return Some(None),
         }
     }
     Some(Some(true))

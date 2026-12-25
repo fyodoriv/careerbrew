@@ -2291,11 +2291,15 @@ fn no_home_tickets(store: &Store<'_>, root: &Path) -> Option<()> {
     let data = store
         .read_yaml(&root.join("work/sources.yaml"), Canon::Null, false)
         .ok()?;
-    if data == Canon::Null {
+    if !careerbrew_day::inbox::truthy(&data) {
         return Some(());
     }
+    if !matches!(data, Canon::Map(_)) {
+        return None;
+    }
     match super::rust14::get(&data, "sources") {
-        None | Some(Canon::Null) => Some(()),
+        None => Some(()),
+        Some(Canon::Map(sources)) if sources.is_empty() => Some(()),
         Some(Canon::List(sources)) => sources
             .iter()
             .all(|source| cstr(source, "kind").is_some_and(|kind| kind != "jira"))
@@ -2319,8 +2323,92 @@ fn no_dismissed_ask(store: &Store<'_>, root: &Path) -> Option<()> {
     items
         .iter()
         .all(|item| {
-            cstr(item, "status") != Some("dismissed")
-                || cstr(item, "key").is_some_and(|key| !key.starts_with("feed:"))
+            matches!(item, Canon::Map(_))
+                && (cstr(item, "status") != Some("dismissed")
+                    || cstr(item, "key").is_some_and(|key| !key.starts_with("feed:")))
+        })
+        .then_some(())
+}
+
+/// One saved project as `inbox.candidates` reads it, archived or not.
+fn readable_project(project: &Canon) -> Option<()> {
+    use super::rust14::get;
+    use careerbrew_day::inbox::truthy;
+    let text = |key| matches!(get(project, key), None | Some(Canon::Null | Canon::Str(_)));
+    let Some(Canon::List(sources)) = get(project, "sources") else {
+        return None;
+    };
+    if !sources.iter().all(|source| cstr(source, "ref").is_some())
+        || !text("parent")
+        || !text("memory")
+        || !matches!(get(project, "tasks"), None | Some(Canon::List(_)))
+        // `.nan` is true in Python and is lost in the JSON value.
+        || matches!(get(project, "archived_at"), Some(Canon::Float(_)))
+    {
+        return None;
+    }
+    if get(project, "archived_at").is_some_and(truthy) {
+        return Some(());
+    }
+    match get(project, "proposed") {
+        None => Some(()),
+        Some(Canon::List(proposed)) if proposed.is_empty() => Some(()),
+        Some(_) => None,
+    }
+}
+
+/// The names in `work/projects.yaml`, in file order, when every project has
+/// a shape Python reads.
+fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String>> {
+    use careerbrew_day::inbox::truthy;
+    let saved = store
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
+        .ok()?;
+    if !truthy(&saved) {
+        return Some(Vec::new());
+    }
+    if !matches!(saved, Canon::Map(_)) {
+        return None;
+    }
+    match super::rust14::get(&saved, "projects") {
+        None => Some(Vec::new()),
+        Some(empty) if !truthy(empty) => Some(Vec::new()),
+        Some(Canon::Map(projects)) => projects
+            .iter()
+            .map(|(name, project)| match name {
+                Canon::Str(name) => readable_project(project).map(|()| name.clone()),
+                _ => None,
+            })
+            .collect(),
+        Some(_) => None,
+    }
+}
+
+/// Python stops on a `project_priority` it cannot walk, and on an evidence
+/// row whose title or tags are not text.
+fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
+    let settings = store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    if super::rust14::get(&settings, "project_priority").is_some_and(|value| {
+        careerbrew_day::inbox::truthy(value)
+            && !matches!(value, Canon::Str(_) | Canon::List(_) | Canon::Map(_))
+    }) {
+        return None;
+    }
+    let rows = store
+        .read_jsonl(&root.join("work/evidence.jsonl"), false)
+        .ok()?;
+    rows.iter()
+        .map(careerbrew_setup::value::from_canon)
+        .all(|row| {
+            row.as_object().is_some_and(|row| {
+                row.get("title").is_none_or(Value::is_string)
+                    && row.get("tags").is_none_or(|tags| {
+                        tags.as_array()
+                            .is_some_and(|tags| tags.iter().all(Value::is_string))
+                    })
+            })
         })
         .then_some(())
 }
@@ -2341,39 +2429,20 @@ fn project_root<'a>(every: &'a serde_json::Map<String, Value>, name: &'a str) ->
 }
 
 /// The notes question of each project tree with no memory file. None refuses
-/// a project with a proposed source, which Python words.
+/// a shape Python stops on, and a proposed source, which Python words.
 fn memory_questions(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
+    // Python asks in file order, which the loaded value does not keep.
+    let names = project_names(store, root)?;
+    if names.is_empty() {
+        return Some(Vec::new());
+    }
     let value = careerbrew_projects::projects::load(root).ok()?;
     let every = value.as_object()?;
-    // Python asks in file order, which the value above does not keep.
-    let saved = store
-        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
-        .ok()?;
-    let names = match super::rust14::get(&saved, "projects") {
-        None | Some(Canon::Null) => Vec::new(),
-        Some(Canon::Map(projects)) => projects
-            .iter()
-            .map(|(name, _)| match name {
-                Canon::Str(name) => Some(name.clone()),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?,
-        Some(_) => return None,
-    };
     let mut waiting = Vec::new();
     for name in &names {
         let project = every.get(name)?.as_object()?;
         if careerbrew_day::truthy(project.get("archived_at")) {
             continue;
-        }
-        let text = |key: &str| {
-            matches!(
-                project.get(key),
-                None | Some(Value::Null | Value::String(_))
-            )
-        };
-        if careerbrew_day::truthy(project.get("proposed")) || !text("memory") || !text("parent") {
-            return None;
         }
         if project.get("kind").and_then(Value::as_str) != Some("promise")
             && careerbrew_projects::projects::notes_path(&value, name).is_empty()
@@ -2648,6 +2717,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     };
     no_home_tickets(&store, root)?;
     no_dismissed_ask(&store, root)?;
+    readable_work(&store, root)?;
     let goals = watch::wants_goal(&store, ctx, &today)?;
     let (before, stored) = inbox_items(&store, &path)?;
     let mut when = day;
@@ -2664,6 +2734,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // The inbox reads no link and rewrites no task, so an old one is fine here.
     for task in task_list(&store, &root.join("work/tasks.yaml"), true)? {
         let task = Canon::Map(task);
+        watch::readable_record(&task)?;
         // No `status` is an open task, as in `priorities.is_open`.
         let status = match super::rust14::get(&task, "status") {
             None => "open",
