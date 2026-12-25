@@ -2849,15 +2849,13 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let q = if let Some(previous) = matches.into_iter().next() {
         previous
     } else {
-        // A home whose other files are sealed and whose key is gone.
-        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-        if let Some(why) = super::rust28a::missing_key_text(&vault) {
-            return ctx
-                .python_error("day.question", "vaulterror", &why)
-                .or_else(|| Some(day_write_recovery()));
-        }
         let Ok(saved) = careerbrew_workday::questions::save(root, &record, day, false) else {
-            return Some(day_write_recovery());
+            // The other files are sealed and the key is gone: Python's sentence.
+            return careerbrew_vault::transfer::Context::from_env()
+                .ok()
+                .and_then(|vault| super::rust28a::missing_key_text(&vault))
+                .and_then(|why| ctx.python_error("day.question", "vaulterror", &why))
+                .or_else(|| Some(day_write_recovery()));
         };
         saved
     };
