@@ -343,9 +343,8 @@ pub(super) fn record(ctx: &Ctx, draft: &str, tagged: &[Vec<usize>], day: &str) -
     if tagged.iter().all(Vec::is_empty) {
         return Some(0);
     }
-    let lines: Vec<serde_json::Value> = draft
-        .lines()
-        .filter(|l| !l.trim().is_empty())
+    let lines: Vec<serde_json::Value> = super::draft_lines(draft)
+        .into_iter()
         .zip(tagged)
         .map(|(line, dims)| {
             let dims: Vec<&str> = dims.iter().map(|&i| COMPETENCIES[i].0).collect();
