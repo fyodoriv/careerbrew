@@ -2714,6 +2714,22 @@
       "served": true,
       "start": "5578664fbb09a2dfec58f906105992285c5a67cfc085e3391de9810b8ca1d3fb"
     },
+    "order/project_writers_keep_the_order_of_the_file#1": {
+      "answer": "projects:\n  zeta:\n    title: Zeta\n    tasks: []\n    sources:\n    - status: ''\n      ref: SYN-1\n      kind: tracker\n      checked_at: null\n    - kind: memory\n      ref: notes.md\n      checked_at: '2026-11-20T09:00:00+00:00'\n      status: ''\n    memory: notes.md\n  sample:\n    promise:\n      pm_observation:\n        state: done\n        revision: ID\n        due: ''\n        day: '2026-11-19'\n      due: '2026-11-19'\n    kind: promise\n    sources: []\n  alpha:\n    parent: zeta\n    sources: []\n    memory: ''\n",
+      "start": "b235a3d0491af7ff1e8fcec68a816a3ae31e3822ff2913a50e30537e5c1ddc85"
+    },
+    "order/project_writers_keep_the_order_of_the_file#2": {
+      "answer": "projects:\n  zeta:\n    title: Zeta\n    tasks: []\n    sources:\n    - status: ''\n      ref: SYN-1\n      kind: tracker\n      checked_at: null\n    memory: notes.md\n  sample:\n    promise:\n      pm_observation:\n        state: done\n        revision: ID\n        due: ''\n        day: '2026-11-19'\n      due: '2026-11-19'\n    kind: promise\n    sources: []\n  alpha:\n    parent: zeta\n    sources: []\n    memory: ''\n    updates:\n    - at: '2026-11-20T09:00:00+00:00'\n      kind: team\n      text: New line\n",
+      "start": "81c166fdc2a7bfd9e7cee9e323e657c0b1452568ce589b89e77b4ce7010a45f5"
+    },
+    "order/project_writers_keep_the_order_of_the_file#3": {
+      "answer": "projects:\n  zeta:\n    title: Zeta\n    tasks: []\n    sources:\n    - status: ''\n      ref: SYN-1\n      kind: tracker\n      checked_at: null\n    memory: notes.md\n  sample:\n    promise:\n      pm_observation:\n        state: done\n        revision: ID\n        due: ''\n        day: '2026-11-19'\n      due: '2026-11-19'\n    kind: promise\n    sources: []\n  alpha:\n    parent: zeta\n    sources: []\n    memory: ''\n  promise-61ec1117:\n    incarnation_id: ID\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Send the sample report\n    promise:\n      source: pm-update\n      pm_day: '2026-11-20'\n      identity_digest: 05e171fe7618ec9d0c5df8f2\n      event: pm-update:2026-11-20:promise-61ec1117\n      due: '2026-11-23'\n      weight: 100\n      to: ''\n      made_at: '2026-11-20T00:00:00'\n      steps: {}\n  promise-b5f6cef1:\n    incarnation_id: ID\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Fix the zebra build\n    promise:\n      source: pm-update\n      pm_day: '2026-11-20'\n      identity_digest: cfb69096cdfc98d407c0a32a\n      event: pm-update:2026-11-20:promise-b5f6cef1\n      due: '2026-11-23'\n      weight: 100\n      to: ''\n      made_at: '2026-11-20T00:00:00'\n      steps: {}\n  promise-7c0457ca:\n    incarnation_id: ID\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Ask about the apple budget\n    promise:\n      source: pm-update\n      pm_day: '2026-11-20'\n      identity_digest: d87ed0215ef89fd98c9774be\n      event: pm-update:2026-11-20:promise-7c0457ca\n      due: '2026-11-23'\n      weight: 100\n      to: ''\n      made_at: '2026-11-20T00:00:00'\n      steps: {}\n",
+      "start": "ef485221dc493e0f568e37e8f68019849c462b17747a2822da84f6da605b1ad8"
+    },
+    "order/project_writers_keep_the_order_of_the_file#4": {
+      "answer": "projects:\n  zeta:\n    title: Zeta\n    tasks: []\n    sources:\n    - status: ''\n      ref: SYN-1\n      kind: tracker\n      checked_at: null\n    memory: notes.md\n  sample:\n    promise:\n      pm_observation:\n        state: done\n        revision: ID\n        due: ''\n        day: '2026-11-19'\n      due: '2026-11-19'\n      pm_decision:\n        revision: ID\n        state: done\n        day: '2026-11-19'\n        due: ''\n        accepted_at: '2026-11-20T09:00:00+00:00'\n      closed: done\n    kind: promise\n    sources: []\n    archived_at: '2026-11-20T09:00:00+00:00'\n  alpha:\n    parent: zeta\n    sources: []\n    memory: ''\n",
+      "start": "227133505dbd7b1db28b63363e7c68a2962e959763e56304961c3da46a23b674"
+    },
     "plugin_business_grant_defers_work_views_before_writing#1": {
       "args": [
         "day",
@@ -2765,6 +2781,36 @@
       },
       "served": true,
       "start": "bad443802695d3363d0f87ef6d409ebb033fc6601ca38999c7428e4fca18e04a"
+    },
+    "project_writers_keep_the_order_of_the_file#0": {
+      "answer": {
+        "args": [
+          "work",
+          "promise",
+          "outcomes",
+          "--json"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/pm-sent-2026-11-19.md 24 8d397afe93a446f0",
+            "day/pm-sent-outcome-2026-11-19.json 83 e3b600e2097299df",
+            "day/pm-sent-receipt-2026-11-19.json 27 aefb21ca3ce826e9",
+            "day/pm-shown-2026-11-20.json 52 55ec2f7c9ad492f0",
+            "notes.md 26 a34e9aca12aaea23",
+            "sent.txt 85 45b982c6b3f4a0b6",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/projects.yaml 432 565a3d536eeb025b"
+          ],
+          "stdout": "{\"outcomes\": [{\"id\": \"pm-outcome-f475e07fb653751c7063e09e\", \"promise\": \"sample\", \"state\": \"done\", \"due\": \"\"}]}\n"
+        }
+      },
+      "start": "a7aa0aa4679fc414f3be10bcf3f5b0831de2787337be8fbe02efa0b2a95a49d6"
     },
     "promise_outcomes_and_stats_redact_installed_plugin_terms#1": {
       "args": [
@@ -7478,5 +7524,5 @@
       "start": "c605748e5f39ac96981bc6f58274df16934c4e587b41dfb05dcc08cef098ef8d"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
 }
