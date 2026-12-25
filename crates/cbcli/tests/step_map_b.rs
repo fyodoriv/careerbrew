@@ -42,7 +42,7 @@ struct Flow {
     events: bool,
     /// Folders beside the data folder to compare.
     beside: Vec<&'static str>,
-    /// Text that no native answer, page or event may hold.
+    /// Text that no native standard output, standard error or event log may hold.
     deny: Vec<&'static str>,
     /// The local server of the flow, written as `$PORT`.
     port: u16,
@@ -408,6 +408,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
         let out = String::from_utf8_lossy(&got.stdout).into_owned();
         let err = String::from_utf8_lossy(&got.stderr).into_owned();
         if matches!(side, Side::Native) {
+            assert_ne!(got.status.code(), Some(64), "{} handed over", flow.name);
             for text in &flow.deny {
                 assert!(
                     !out.contains(text) && !err.contains(text),
@@ -435,11 +436,6 @@ fn play(flow: &Flow, side: &Side) -> Value {
         said.push(json!(row));
     }
     let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
-    assert!(
-        !log.contains("cli.native_fallback"),
-        "{} handed over to Python",
-        flow.name
-    );
     if matches!(side, Side::Native) {
         for text in &flow.deny {
             assert!(!log.contains(text), "{}: {text} in the log", flow.name);
@@ -952,10 +948,10 @@ fn work_day_questions() {
         "@10-28T07:00\n{add} 'same?' --recheck true\n@10-28T09:00\n{add} 'same?' --option yes --option no --recheck true"
     );
     same(ask("ask-twice", &[], &script));
-    let script = format!("@10-27T17:00\n{add} \"yesterday's ask\" --recheck false\n@10-28T09:00\nday question list\nday question recheck --json");
+    let script = format!("@10-27T17:00\n{add} \"yesterday's ask\" --recheck \"sh -c 'test ! -e $R/done'\"\n@10-28T09:00\nday question list\n!write $R/done x\nday question recheck --json");
     same(ask("ask-carry", &[], &script));
     let row = "day update /careerbrew --status";
-    let script = format!("{row} blocked --needs-you 'Pick a reviewer'\nday question list\n{row} blocked --needs-you 'Pick a reviewer today'\nday question list\n{row} done --needs-you ''\nday question list");
+    let script = format!("!business\n{row} blocked --needs-you 'Pick a reviewer'\nday question list\n{row} blocked --needs-you 'Pick a reviewer today'\nday question list\n{row} done --needs-you ''\nday question list");
     same(ask("ask-blocked-row", &[], &script));
     let script = format!("config set work_checkouts ''\n{add} 'kept?' --recheck true\n{row} running --handled pr:example/app#1\nday start\nday check\nday question list\n{add} another --recheck true");
     same(ask("ask-writers", &[], &script));
@@ -1033,7 +1029,7 @@ fn notes_paths_and_connector_defaults() {
     );
 
     let defaults = "connector_defaults:\n  jira: {base_url: 'https://jira.example.com', email: me@example.com}\n  github: {api: 'https://github.example.com/api/v3'}\n";
-    let script = "connect jira --ref env:CB_T\nconnect github --ref env:CB_T --user me --no-verify\nconnect jira --ref env:CB_T --base-url https://scoped.atlassian.example.com --no-verify";
+    let script = "connect jira --ref env:CB_T\n!business\ndata show work/connectors.yaml\nconnect github --ref env:CB_T --user me --no-verify\nconnect jira --ref env:CB_T --base-url https://scoped.atlassian.example.com --no-verify";
     same(online(acme("defaults", defaults, script)));
     let override_page =
         "connector_defaults:\n  jira: {token_page: 'https://sso.example.com/tokens'}\n";
@@ -1266,10 +1262,16 @@ fn standup_rows_and_proofs() {
     let zebra = proof("2026-10-19T09:30", PULL, "github", "PROJECTZEBRA merged");
     let secret = json!({"Order export": check("pass", &[zebra], "")});
     let shipped = json!({"Order export": "Shipped it."});
-    let script = format!("{PROVE}\nwork standup --talk $R/in1.json\n@10-20T15:00\nwork standup");
-    let mut sealed = standup("standup-sealed", &[secret, shipped], &script);
-    sealed.sealed = true;
-    same(sealed);
+    // The first run keeps the notes, so their sealed form shows. The second drops them.
+    for (name, later) in [
+        ("standup-sealed", ""),
+        ("standup-dropped", "\n@10-20T15:00\nwork standup"),
+    ] {
+        let script = format!("{PROVE}\nwork standup --talk $R/in1.json{later}");
+        let mut sealed = standup(name, &[secret.clone(), shipped.clone()], &script);
+        sealed.sealed = true;
+        same(sealed);
+    }
     let empty = [json!({}), json!([])];
     let script = "work standup --rows $R/empty.json\nwork standup --talk $R/in0.json --extra $R/in1.json --proof $R/in0.json";
     same(standup("standup-cleared", &empty, script));
