@@ -1,6 +1,8 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
 mod common;
+#[path = "python_need/used.rs"]
+mod used;
 
 use common::*;
 
@@ -3159,4 +3161,62 @@ fn a_business_grant_serves_day_and_session_commands_like_python() {
     ] {
         assert_same(&home, args, true, "plugin grant");
     }
+}
+
+/// A home in daily use (#1995): every command on the work-day plan is native
+/// beside the files of other features.
+#[test]
+fn the_work_day_serves_the_used_home() {
+    strict("2026-12-03T10:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "used",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    for args in [
+        &["day", "check"][..],
+        &["day", "check", "--json"],
+        &["day", "update", "/careerbrew", "--status", "running"],
+        &["day", "update", "/sample-step", "--status", "done"],
+        &["day", "render"],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "https://example.com/q",
+        ],
+        &["day", "question", "recheck"],
+        &[
+            "day",
+            "question",
+            "stamp",
+            "q-missing",
+            "--evidence",
+            "https://example.com/x",
+        ],
+        &["day", "question", "check-text", "Synthetic question"],
+    ] {
+        assert_same(&home, args, true, "used");
+    }
+}
+
+/// Python stops on job search settings it cannot read, so this goes to it.
+#[test]
+fn the_work_day_refuses_broken_job_search_settings() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "broken-search",
+        cli: &[],
+        files: &[(".plaintext", ""), ("jobs/search.json", "{")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["day", "check"],
+        false,
+        "broken search"
+    ));
 }

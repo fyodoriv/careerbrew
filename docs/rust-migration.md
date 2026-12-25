@@ -212,6 +212,11 @@ The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. `serve`, `open`
 and `notify.open` have open ledger rows under #1952, and the other 31 under
 #1995.
+The work-day plan commands (`day check`, `update`, `render`, `history` and
+`question`) share one list of files that `plan.build` never opens
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
+file there, not to each command.
+
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 

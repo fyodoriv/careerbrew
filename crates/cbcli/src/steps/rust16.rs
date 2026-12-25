@@ -1712,16 +1712,20 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
-    // The command reads no setting but the zone; `init`'s own keys change nothing.
+    // A small home holds careerbrew's own step only. Any other home is read
+    // as `plan.build` reads it, which names the steps it declares.
     let init = |key: &str| matches!(key, "ladder" | "target_level" | "backup_targets");
-    if settings
+    let small = !settings
         .as_object()
         .is_some_and(|map| map.keys().any(|key| key != "timezone" && !init(key)))
-        || !super::rust15::init_settings_ok(&settings)
-    {
-        return None;
-    }
-    history_home_ok(root, root, history_plugins(ctx)?)?;
+        && super::rust15::init_settings_ok(&settings)
+        && history_plugins(ctx)
+            .is_some_and(|plugins| history_home_ok(root, root, plugins).is_some());
+    let declared = if small {
+        vec![("/careerbrew".to_owned(), "careerbrew".to_owned())]
+    } else {
+        super::rust15::declared_steps(ctx)?
+    };
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
@@ -1794,20 +1798,36 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         day_rows.push((day, entries.len(), counts, took));
     }
-    // `timing.labels` with only careerbrew's own step declared: every other
-    // name becomes `other step <n>`, numbered in name order.
+    // `timing.labels`: careerbrew's and the setting's steps by name, a
+    // plugin's as `plugin:<name> step <n>`, and every name no longer declared
+    // as `other step <n>`, numbered in name order.
     let mut names: Vec<&str> = per.iter().map(|p| p.name.as_str()).collect();
     names.sort_unstable();
+    let mut seen: Vec<&str> = Vec::new();
+    let mut known: Vec<(&str, String)> = Vec::new();
+    for (name, from) in &declared {
+        let label = if from.starts_with("plugin:") {
+            seen.push(from);
+            let n = seen.iter().filter(|seen| **seen == from).count();
+            format!("{from} step {n}")
+        } else {
+            name.clone()
+        };
+        known.push((name, label));
+    }
     let mut n = 0;
     let labels: Vec<(&str, String)> = names
         .iter()
         .map(|name| {
-            if show || *name == "/careerbrew" {
-                (*name, (*name).to_owned())
+            let label = if show {
+                (*name).to_owned()
+            } else if let Some((_, label)) = known.iter().find(|(step, _)| step == name) {
+                label.clone()
             } else {
                 n += 1;
-                (*name, format!("other step {n}"))
-            }
+                format!("other step {n}")
+            };
+            (*name, label)
         })
         .collect();
     let mut steps: Vec<(String, &StepRuns, Option<i64>)> = per

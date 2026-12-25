@@ -1218,8 +1218,61 @@ pub(super) fn init_zone_ok(settings: &Value) -> bool {
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
     plan_home_with(root, dir, None, &|rel| {
-        plugin_file(rel) || used_day_file(rel)
+        plugin_file(rel) || used_day_file(rel) || other_record(root, rel)
     })
+}
+
+/// What a home in daily use holds beside the work day (#1995). `plan.build`
+/// and the commands on it open none of these, except the goals and the job
+/// search settings (`mode.job_search_active`), which must still parse.
+fn other_record(root: &Path, rel: &str) -> bool {
+    let folder = rel.split_once('/').map_or("", |(folder, _)| folder);
+    match rel {
+        "goals.yaml" => careerbrew_projects::read_yaml(root, rel, Value::Null).is_ok_and(|goals| {
+            goals.is_null()
+                || goals.as_object().is_some_and(|map| {
+                    map.get("queue")
+                        .is_none_or(|queue| queue.is_null() || queue.is_array())
+                })
+        }),
+        "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
+        "approvals.json"
+        | ".approvals.json.lock"
+        | "checkup.json"
+        | "work/evidence.jsonl"
+        | "work/.evidence.jsonl.lock"
+        | "work/sources.yaml"
+        | "work/tasks.yaml"
+        | "work/.tasks.yaml.lock"
+        | "work/team.yaml"
+        | "work/.team.lock"
+        | "day/calendars.yaml"
+        | "day/cursors.json"
+        | "day/inbox.json"
+        | "day/inbox.lock"
+        | "day/notifications.json"
+        | "day/suggestions.jsonl"
+        | "day/watch.json"
+        | "day/web-token.json"
+        | "day/web.json" => true,
+        _ => {
+            matches!(
+                folder,
+                "career" | "growth" | "indie" | "jobs" | "learn" | "library" | "prep" | "teach" | "tutor"
+            ) || rel.starts_with("work/feed/")
+                || rel.starts_with("work/proofs/")
+                || dated_day_file(rel, "plan-", ".json")
+                || dated_day_file(rel, "log-", ".md")
+                || dated_day_file(rel, "pm-shown-", ".json")
+        }
+    }
+}
+
+fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
+    rel.strip_prefix("day/")
+        .and_then(|name| name.strip_prefix(prefix))
+        .and_then(|name| name.strip_suffix(suffix))
+        .is_some_and(day_form)
 }
 
 // The dispatcher checks plugin steps and resources. Keep the separate
@@ -1376,6 +1429,13 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
+        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" | "feed_tool_sources"
+            if opts.records =>
+        {
+            value.is_string()
+        }
+        "project_priority" if opts.records => strings_ok(value),
+        "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
         "work_days" if opts.used => value.as_array().is_some_and(|days| {
@@ -1595,6 +1655,21 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     )
 }
 
+/// Each step `plan.build` declares here, in run order: its name and where it
+/// comes from. None where this home's plan is Python's (#1995).
+pub(super) fn declared_steps(ctx: &Ctx) -> Option<Vec<(String, String)>> {
+    plan(ctx)?
+        .steps
+        .iter()
+        .map(|step| {
+            Some((
+                step["step"].as_str()?.to_owned(),
+                step["from"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
 fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> {
     plan_with(
         ctx,
@@ -1610,6 +1685,7 @@ fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> 
 fn day_opts() -> Opts {
     Opts {
         used: true,
+        records: true,
         daily: true,
         stamped: true,
         ended: true,
@@ -1644,6 +1720,8 @@ pub(super) struct Opts {
     pub(super) sessions: bool,
     /// The work-day runner can read normal saved session and day outputs.
     pub(super) used: bool,
+    /// The command only builds the plan: the home may hold `other_record`.
+    pub(super) records: bool,
     /// The day writers accept a healthy directory link at day/.
     pub(super) linked_day: bool,
     pub(super) extra_rows: bool,
@@ -1692,6 +1770,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
+            || (opts.records && other_record(root, rel))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
@@ -3185,6 +3264,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
             daily: true,
             stamped: true,
             used: true,
+            records: true,
             pages_off: !pages,
             extra_rows: true,
             team: true,
@@ -3400,7 +3480,7 @@ const STAMP_MINUTES: i64 = 15;
 
 /// The home both commands read: plain text, the plan home, the local clock,
 /// and carried day files whose questions may hold a live stamp.
-fn stamp_home_ok(ctx: &Ctx, commands: bool) -> Option<()> {
+fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
     if !plan_store_ok(root)? {
         return None;
@@ -3416,7 +3496,7 @@ fn stamp_home_ok(ctx: &Ctx, commands: bool) -> Option<()> {
             ended: true,
             stamped: true,
             daily: true,
-            used: commands,
+            used: true,
             ..Opts::default()
         },
     )
@@ -3529,7 +3609,7 @@ fn newest_day(
 fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let ident = args.text("id")?;
     let evidence = args.text("evidence")?;
-    stamp_home_ok(ctx, false)?;
+    stamp_home_ok(ctx)?;
     if !evidence_ok(evidence)? {
         return Some(workday_fail("evidence must be an HTTPS link", "US-104"));
     }
@@ -3591,7 +3671,7 @@ fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if odd_space(raw) {
         return None;
     }
-    stamp_home_ok(ctx, true)?;
+    stamp_home_ok(ctx)?;
     let fail = |message: &str| Some(workday_fail(message, "US-104"));
     let text = one_line(raw);
     let length = text.chars().count();
