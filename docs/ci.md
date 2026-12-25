@@ -368,7 +368,7 @@ build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a recorded answer file](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
@@ -754,6 +754,13 @@ For a new suite compare against `/dev/null`. After review, copy only the
 approved files into `crates/cbcli/tests/common/oracle/`, stage each by
 name and commit. The artifact expires after seven days. If either pass
 differs or replay fails, fix the suite before recording again.
+
+A merge can leave two cases under one key in a recorded file, and JSON
+readers keep only the last one.
+The replay then reports `stale inputs` for a case that nobody changed.
+`xtask/tests/gate_inputs.rs` fails in `gate-tests` and names the file and the
+key, for both folders of recorded answers.
+Delete the stale copy.
 
 ## Safety rules
 

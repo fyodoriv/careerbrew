@@ -5,10 +5,14 @@
 //! reads a path its inputs leave out. So these tests grep all code a step
 //! runs for the left-out paths, and for walks over the whole repo, and fail
 //! on any hit that is not on a reviewed list with its reason.
+//!
+//! The last tests guard another gate input, the recorded answer files: a
+//! merge can leave two cases under one key, and JSON readers keep the last.
 
 use regex::Regex;
-use std::collections::{BTreeMap, BTreeSet};
-use std::{fs, path::Path, process::Command};
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::{fmt, fs, path::Path, process::Command};
 
 const CODE: &str = r"\.(py|sh|ts|tsx|js|mjs|cjs|json|ya?ml|toml)$|^hooks/|^lefthook";
 /// A walk, search or copy of a folder: a hit when the line names the repo
@@ -456,4 +460,116 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     assert!(!re(CD_ROOT).is_match(r#"cd "$ROOT/web""#));
     let run = run.unwrap_or_default();
     assert!(run.contains("conftest") && run.contains("test_server"));
+}
+
+/// The folders of recorded answer files.
+const RECORDED: &[&str] = &[
+    "crates/cbcli/tests/common/oracle",
+    "xtask/tests/fixtures/oracle",
+];
+
+/// Any JSON value, read only to fail on an object that repeats a key.
+struct UniqueKeys;
+
+impl<'de> Deserialize<'de> for UniqueKeys {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        input.deserialize_any(UniqueKeys)
+    }
+}
+
+impl<'de> Visitor<'de> for UniqueKeys {
+    type Value = Self;
+
+    fn expecting(&self, out: &mut fmt::Formatter) -> fmt::Result {
+        out.write_str("a JSON value")
+    }
+    fn visit_unit<E>(self) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_str<E>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Self, A::Error> {
+        while items.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self, A::Error> {
+        let mut seen = HashSet::new();
+        while let Some(key) = entries.next_key::<String>()? {
+            if !seen.insert(key.clone()) {
+                return Err(A::Error::custom(format!("duplicate key {key:?}")));
+            }
+            entries.next_value::<Self>()?;
+        }
+        Ok(self)
+    }
+}
+
+/// One line for each file of `folder` that repeats a key or is not JSON.
+fn bad_records(folder: &Path) -> Vec<String> {
+    let mut files: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "json"))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "no recorded files in {folder:?}");
+    files
+        .iter()
+        .filter_map(|path| {
+            let error = serde_json::from_slice::<UniqueKeys>(&fs::read(path).unwrap()).err()?;
+            Some(format!("{}: {error}", path.display()))
+        })
+        .collect()
+}
+
+#[test]
+fn recorded_answer_files_repeat_no_key() {
+    let bad: Vec<String> = RECORDED
+        .iter()
+        .flat_map(|folder| bad_records(&root().join(folder)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "a recorded file repeats a key, often after a merge; readers keep only the last copy. \
+         Delete the stale copy:\n{}",
+        bad.join("\n")
+    );
+}
+
+#[test]
+fn a_repeated_case_key_is_named_with_its_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let write = |name: &str, body: &str| fs::write(folder.path().join(name), body).unwrap();
+    write(
+        "good.json",
+        r#"{"a#0": {"code": 0}, "a#1": [{"code": 1.5}, null, true]}"#,
+    );
+    write("top.json", r#"{"case#0": 1, "case#1": 2, "case#0": 3}"#);
+    write(
+        "nested.json",
+        r#"{"cases": [{"one#0": {"code": 0, "code": 1}}]}"#,
+    );
+    let bad = bad_records(folder.path());
+    assert_eq!(bad.len(), 2, "{bad:?}");
+    assert!(
+        bad[0].contains(r#"nested.json: duplicate key "code""#),
+        "{bad:?}"
+    );
+    assert!(
+        bad[1].contains(r#"top.json: duplicate key "case#0""#),
+        "{bad:?}"
+    );
 }
