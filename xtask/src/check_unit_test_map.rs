@@ -86,6 +86,10 @@ fn check_proofs(
         }
         if !rust_test_exists(root, rust_test) {
             findings.push(format!("{PROOFS}: no Rust test {rust_test}"));
+        } else if needs_live_python(root, rust_test) {
+            findings.push(format!(
+                "{PROOFS}: {rust_test} compares with live Python; move it to a recorded suite"
+            ));
         }
         proven.insert((file.to_owned(), function.to_owned()));
     }
@@ -99,6 +103,17 @@ fn check_proofs(
         }
     }
     Ok(())
+}
+
+/// A CLI test file with the parity harness (`mod common;`) and no recorded
+/// answers (`mod oracle;`) starts Python, so its proofs end with the Python code.
+fn needs_live_python(root: &Path, rust_test: &str) -> bool {
+    let path = rust_test
+        .split_once("::")
+        .map_or(rust_test, |(path, _)| path);
+    let source = std::fs::read_to_string(root.join(path)).unwrap_or_default();
+    let declares = |module: &str| source.lines().any(|line| line == module);
+    declares("mod common;") && !declares("mod oracle;")
 }
 
 /// The test functions of a Python file. A method is `Class.name`, so that two
@@ -275,6 +290,21 @@ mod tests {
             let error = proofs(&format!("{line}{two}")).unwrap_err();
             assert!(error.contains("no Rust test"), "{error}");
         }
+
+        fs::write(
+            root.join("crates/live.rs"),
+            "mod common;\n#[test]\nfn compares() {}\n",
+        )
+        .unwrap();
+        let live = "tests/unit/test_a.py,test_one,crates/live.rs::compares\n";
+        let error = proofs(&format!("{live}{two}")).unwrap_err();
+        assert!(error.contains("compares with live Python"), "{error}");
+        fs::write(
+            root.join("crates/live.rs"),
+            "mod common;\nmod oracle;\n#[test]\nfn compares() {}\n",
+        )
+        .unwrap();
+        assert_eq!(proofs(&format!("{live}{two}")), Ok(1));
 
         let stale = "tests/unit/test_a.py,test_gone,crates/a.rs::proves\n";
         let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();

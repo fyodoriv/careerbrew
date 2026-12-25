@@ -6918,6 +6918,11 @@ functions, and one function may need several lines. The check fails when a
 function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
 
+A proof must outlive the Python code (#2037).
+The check also fails when a line names a test file that declares `mod common;` without `mod oracle;`.
+Such a file compares with live Python.
+Move the test to a [recorded suite](#adding-a-recorded-suite), for example `step_proofs.rs`.
+
 The `rust_test` column names Rust source paths and test functions. For
 `covered` rows, every Python assertion has a Rust test that fails for the
 same bug, and `missing` records a shared assertion. For `partly`
