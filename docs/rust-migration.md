@@ -10064,7 +10064,7 @@ in 12 cases. Unsupported candidate sources and grouping still use Python.
 
 A competing dismissal now survives the refresh. Rust bases the output
 and event counts on the saved decision. An agent proposal alongside an
-accepted, dismissed or answered item still needs Python for ordering.
+accepted, dismissed or answered item needed Python for ordering until #1835.
 The sealed proposal and the already dismissed goal both matched the
 pinned answers. A malformed inbox, truncated ciphertext and a symlink to
 a sealed task without a key all left the home unchanged. The task reader
