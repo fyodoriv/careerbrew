@@ -385,6 +385,20 @@ fn a_socks_proxy_for_all_addresses_is_ignored_as_urllib_does() {
     assert!(!seen.lock().unwrap().is_empty());
 }
 
+/// `store.cached` answers a saved batch with no request, so Python never
+/// looks at the proxy (src/careerbrew/jobs/levels.py).
+#[test]
+fn a_cached_answer_ignores_a_proxy_nothing_can_use() {
+    let (url, seen) = server(200, bands());
+    let mut home = home("levels-cached-proxy", &url, &[PLAIN]);
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    let first = levels(&home, &args);
+    assert_eq!(first.0, 0, "{}", first.1);
+    with_env(&mut home, "HTTPS_PROXY", "http://proxy.example.com:port");
+    assert_eq!(levels(&home, &args), first);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn a_proxy_address_nothing_can_use_is_named() {
     let (url, seen) = server(200, bands());

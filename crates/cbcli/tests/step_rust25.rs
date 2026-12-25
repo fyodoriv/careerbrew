@@ -1908,12 +1908,19 @@ fn changes_ladder_replan_names_a_field_python_stops_on() {
     assert_stopped_unwritten(&home, &["changes"], "a weight in text");
     let said = said(&home, &["changes"]);
     assert!(said.contains("ladders/heavy.yaml"), "{said}");
+    assert_python_fails(&home, &["changes"]);
 }
 
 const FORMS_EVIDENCE: (&str, &str) = (
     "work/evidence.jsonl",
     "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\",\"quality\"]}\n",
 );
+
+/// A native stop stands only where Python fails too.
+fn assert_python_fails(home: &Home, args: &[&str]) {
+    let python = observe(home, args, &Side::Python);
+    assert_ne!(python.code, Some(0), "Python serves it: {python:?}");
+}
 
 /// The standard error of a native run, which `Observed` leaves out.
 fn said(home: &Home, args: &[&str]) -> String {
@@ -1969,6 +1976,7 @@ fn changes_replan_stops_on_a_broken_output_link() {
     let data = home._dir.path().join("snap/data");
     std::os::unix::fs::symlink("../gone/out", data.join("out")).unwrap();
     assert_stopped_unwritten(&home, &["changes"], "a broken output link");
+    assert_python_fails(&home, &["changes"]);
 }
 
 /// Python stops on a proxy port that is not a number (`InvalidURL` out of
@@ -1992,6 +2000,73 @@ fn changes_fetch_stops_on_a_proxy_address_nothing_can_use() {
     assert_stopped_unwritten(&home, &["changes", "--fetch"], "a bad proxy");
     let said = said(&home, &["changes", "--fetch"]);
     assert!(said.contains("https_proxy"), "{said}");
+    assert_python_fails(&home, &["changes", "--fetch"]);
+}
+
+/// `urllib` never reads the port of a proxy for a bypassed host
+/// (src/careerbrew/connectors.py:131), so only a redirect could reach the bad
+/// value: the run hands over.
+#[test]
+fn changes_fetch_keeps_a_bad_proxy_that_every_page_bypasses() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-bypassed-proxy",
+        cli: BASELINE,
+        files: &[
+            PLAIN,
+            (
+                "jobs/strategy.json",
+                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+            ),
+        ],
+    });
+    common::with_env(&mut home, "https_proxy", "http://proxy.example.com:port");
+    common::with_env(&mut home, "no_proxy", "stripe.com");
+    common::assert_refused_unwritten(&home, &["changes", "--fetch"], "a bypassed bad proxy");
+}
+
+/// A ladder with one competency, for the current home.
+fn one_competency(ladder: &'static str) -> common::Home {
+    let files = vec![
+        PLAIN,
+        ("ladders/one.yaml", ladder),
+        ("settings.yaml", "ladder: one\ntarget_level: one\n"),
+    ];
+    let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    home
+}
+
+/// Python computes with `.nan` and `.inf` (src/careerbrew/work/promo.py:107)
+/// and writes the document, so the run is not refused.
+#[test]
+fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
+    strict(NOW);
+    for weight in [".nan", ".inf"] {
+        let ladder = format!(
+            "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: {weight}\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n"
+        );
+        let home = one_competency(Box::leak(ladder.into_boxed_str()));
+        common::assert_refused_unwritten(&home, &["changes"], weight);
+    }
+}
+
+/// Python prints a mapping or a float with its own `str`
+/// (src/careerbrew/work/promo.py:188, :198), so it keeps these.
+#[test]
+fn changes_ladder_replan_keeps_text_only_python_prints() {
+    strict(NOW);
+    for field in [
+        "examples: {one: {looks_like: [{Reviews: \"the user's need\"}]}}",
+        "how_to_close: {b: 1, a: 2}",
+        "how_to_close: 1.0e+16",
+    ] {
+        let ladder = format!(
+            "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n"
+        );
+        let home = one_competency(Box::leak(ladder.into_boxed_str()));
+        common::assert_refused_unwritten(&home, &["changes"], field);
+    }
 }
 
 /// Every input a fetch run needs is read before the first request, so a

@@ -80,14 +80,6 @@ fn cut_short(vault: &Context, path: &std::path::Path) -> bool {
 /// also only before the first request.
 pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result<(), Outcome>> {
     let stop = |message: &str| Some(Err(out(super::say_text(message, terms), 1)));
-    // Before the token is read. The proxy is the one `urllib` takes (#2274).
-    match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
-        None => {}
-        Some(ProxyProblem::Stops(setting)) => {
-            return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
-        }
-        Some(_) => return None,
-    }
     let reference = args.text("token")?;
     let location = args.text("location")?;
     let family = args.text("family")?;
@@ -126,6 +118,12 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             Canon::Str(key_text(batch, family, location)),
         ]
     };
+    let now = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |since| since.as_secs_f64())
+    };
+    let mut requested = no_cache && !slugs.is_empty();
     // Every cache file of every batch can be read.
     if !no_cache {
         for batch in slugs.chunks(BATCH) {
@@ -137,9 +135,27 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
                 }
                 let entry = vault.store().read_json(&path, Canon::Null, true).ok()?;
                 field(&entry, "value")?;
-                matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
-                    .then_some(())?;
+                let at = match field(&entry, "at")? {
+                    Canon::Float(at) => *at,
+                    Canon::Int(at) => at.to_string().parse().ok()?,
+                    _ => return None,
+                };
+                requested |= now() - at >= BANDS_TTL;
+            } else {
+                requested = true;
             }
+        }
+    }
+    // Before the token is read, and only for a run that sends a request: a
+    // cached answer never looks at the proxy, which is the one `urllib` takes
+    // (#2274).
+    if requested {
+        match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
+            None => {}
+            Some(ProxyProblem::Stops(setting)) => {
+                return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
+            }
+            Some(_) => return None,
         }
     }
     // Both folders take a write with this key.
@@ -183,11 +199,6 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         let reply = if no_cache {
             ask()
         } else {
-            let now = || {
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0.0, |since| since.as_secs_f64())
-            };
             let key = cache_key(batch);
             helpers::cached(&vault.store(), &key, Some(BANDS_TTL), now, &mut ask)
                 .map(|(value, _)| value)

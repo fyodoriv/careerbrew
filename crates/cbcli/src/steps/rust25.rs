@@ -2916,6 +2916,18 @@ fn py_number(value: &serde_json::Value) -> Option<f64> {
     .filter(|number| number.is_finite())
 }
 
+/// False when a number anywhere in `value` is `.nan` or `.inf`.
+fn finite(value: &Canon) -> bool {
+    match value {
+        Canon::Float(number) => number.is_finite(),
+        Canon::List(items) => items.iter().all(finite),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| finite(key) && finite(value)),
+        _ => true,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -2926,17 +2938,27 @@ fn document_ladder(
     level: &str,
     unused: bool,
 ) -> std::result::Result<serde_json::Value, Option<&'static str>> {
-    use careerbrew_setup::{cli::python_repr, value::from_canon};
+    use careerbrew_setup::value::from_canon;
     use serde_json::{json, Value};
     // `str(value)`.
+    // A float, a list or a mapping prints in another way here, so Python
+    // keeps it.
     let said = |value: &Value| match value {
-        Value::String(text) => text.clone(),
-        other => python_repr(other),
+        Value::String(text) => Ok(text.clone()),
+        Value::Null => Ok("None".to_owned()),
+        Value::Bool(true) => Ok("True".to_owned()),
+        Value::Bool(false) => Ok("False".to_owned()),
+        Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
+        _ => Err(None),
     };
     let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
     // `int` and `float` stop on these.
     let no_number =
         |value: &Value| matches!(value, Value::Null | Value::Array(_) | Value::Object(_));
+    // JSON has no `.nan` or `.inf`, which Python computes with.
+    if !finite(&record.data) {
+        return Err(None);
+    }
     let mut data = from_canon(&record.data);
     if let Some(months) = data.get_mut("window_months") {
         // `int(value)`.
@@ -2983,7 +3005,7 @@ fn document_ladder(
             comp.insert("effort".into(), json!(number));
         }
         if let Some(how) = comp.get("how_to_close") {
-            let how = said(how);
+            let how = said(how)?;
             comp.insert("how_to_close".into(), json!(how));
         }
         if unused {
@@ -3015,11 +3037,12 @@ fn document_ladder(
         }
         if let Some(descriptions) = comp.get_mut("descriptions") {
             let map = descriptions.as_object_mut().ok_or(Some("descriptions"))?;
-            match map.get(level).map(|v| (falsy(v), said(v))) {
-                Some((true, _)) => {
+            match map.get(level) {
+                Some(value) if falsy(value) => {
                     map.remove(level);
                 }
-                Some((false, text)) => {
+                Some(value) => {
+                    let text = said(value)?;
                     map.insert(level.to_owned(), json!(text));
                 }
                 None => {}
@@ -3038,7 +3061,7 @@ fn document_ladder(
                         None | Some(Value::String(_)) => {}
                         Some(Value::Array(list)) => {
                             for item in list {
-                                *item = json!(said(item));
+                                *item = json!(said(item)?);
                             }
                         }
                         // Python walks the keys of a mapping.
@@ -4483,24 +4506,33 @@ fn ready_to_fetch(
     Some(prepared)
 }
 
-/// Why no page request can use the proxy, checked before the first write. A
-/// redirect can name a host that no exception list names.
+/// Why no page request can use the proxy, checked before the first write.
+/// `Stops` only for a real target. A redirect can name a host that no
+/// exception list names, so a problem with a made-up host is `Unknown`.
 fn proxy_problem(
     targets: &[(String, String)],
 ) -> Option<careerbrew_sources::transport::ProxyProblem> {
     use careerbrew_sources::transport::{ProxyProblem, Transport};
-    if targets.is_empty() {
-        return None;
-    }
-    let transport = Transport::from_env();
-    targets
+    let hosts: Vec<&str> = targets
         .iter()
         .filter(|(_, url)| url.starts_with("https://"))
         .filter_map(|(_, url)| url.split('/').nth(2))
-        .chain(["unlisted.invalid:443"])
-        .filter_map(|authority| transport.page_proxy_problem(authority))
-        // Each such request fails, and its page is left out, as in Python.
-        .find(|problem| *problem != ProxyProblem::NoRequest)
+        .collect();
+    // With no https page Python makes no request.
+    if hosts.is_empty() {
+        return None;
+    }
+    let transport = Transport::from_env();
+    // Each `NoRequest` page is left out, as in Python.
+    let problem = |host| {
+        transport
+            .page_proxy_problem(host)
+            .filter(|problem| *problem != ProxyProblem::NoRequest)
+    };
+    hosts
+        .into_iter()
+        .find_map(problem)
+        .or_else(|| problem("unlisted.invalid:443").map(|_| ProxyProblem::Unknown))
 }
 
 /// Fetches each page as `research.page` does: the hash of each one that

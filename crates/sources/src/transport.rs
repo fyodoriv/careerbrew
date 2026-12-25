@@ -858,18 +858,22 @@ fn tunnel_rule(
             .then(|| set.get("no").map(|(_, value)| (*value).clone()))
             .flatten()
     };
-    if bypassed(&no_proxy, authority) {
-        return Ok(None);
-    }
     let Some((name, value)) = set.get("https") else {
         return Ok(None);
     };
-    tunnel_address(value)
-        .map(Some)
-        .map_err(|problem| match problem {
-            ProxyProblem::Stops(_) => ProxyProblem::Stops((*name).clone()),
-            other => other,
-        })
+    let address = tunnel_address(value);
+    // `urllib` parses the value before it looks at `NO_PROXY`, and reads the
+    // port only after.
+    if address == Err(ProxyProblem::NoRequest) {
+        return Err(ProxyProblem::NoRequest);
+    }
+    if bypassed(&no_proxy, authority) {
+        return Ok(None);
+    }
+    address.map(Some).map_err(|problem| match problem {
+        ProxyProblem::Stops(_) => ProxyProblem::Stops((*name).clone()),
+        other => other,
+    })
 }
 
 /// `urllib`'s `_parse_proxy` and `http.client`'s host and port, written as
@@ -1934,6 +1938,15 @@ mod tests {
         assert_eq!(
             rule(&[("HTTPS_PROXY", "http:/proxy")]),
             Err(ProxyProblem::NoRequest)
+        );
+        let skip = ("NO_PROXY", "api.example.com");
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http:/proxy"), skip]),
+            Err(ProxyProblem::NoRequest)
+        );
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http://proxy:port"), skip]),
+            Ok(None)
         );
         assert_eq!(
             resolve("00000000000000000000000000000001.ipv6.invalid:8080").unwrap(),

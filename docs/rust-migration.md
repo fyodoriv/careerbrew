@@ -6065,8 +6065,9 @@ The replan now does this:
 - It reads ladder forms Python accepts, such as a `weight` of `true`, one text
   in place of a list of `tags` or `keywords`, and an empty `how_to_close`.
 - It writes the document of a ladder name with `/` into folders, as Python does.
-- With no task or goal, it writes through a linked `out` folder, plan, metrics,
-  evidence, goal or event file.
+- With no task or goal, it follows a linked `out` folder or metrics file, as
+  Python does; these two are compared with Python. It also accepts a linked day
+  plan, event log, evidence or goal file; no test compares those four.
 
 It stops before the first write, with exit 2 and one sentence, only where
 Python stops too: a name part over 255 bytes, a ladder field Python fails on,
@@ -6074,8 +6075,8 @@ an `out` that is a file or a broken link, or a day file Python cannot use.
 
 Still handed over: a linked output in a home with tasks or goals (the full
 planner's home check), a day file in an odd shape that Python reads, a ladder
-`id` or `name` that is not text, odd `signals`, and number text that only
-Python reads.
+`id` or `name` that is not text, odd `signals`, number text that only Python
+reads, `.nan` or `.inf`, and a float, list or mapping where Python prints text.
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
@@ -13773,6 +13774,7 @@ The pages go through the proxy that Python's `urllib` picks (#2274).
 `urllib` sends `CONNECT` to the proxy's host whatever its scheme says, so `socks5://host:port` is used as that address, and a real SOCKS server answers no page, as in Python.
 A proxy port that is not a number ends the run with exit 2 and names the setting, before the first request, as Python fails there.
 A proxy value with no `//` after its scheme leaves every page out, as in Python.
+Some forms still hand over: a bad port that only a redirect would use, a port such as `+80`, a value that is not UTF-8, other IPv6 spellings and system settings the client cannot read.
 A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
 A page change there rebuilds the job strategy natively: the rebuild reads no company file of a plugin, in either language (#2274).
 The check is `-f suites=step_rust25`.
