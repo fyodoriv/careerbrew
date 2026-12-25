@@ -61,6 +61,8 @@ policy:
 
 A plugin can send careerbrew's anonymous usage counts to a Splunk HEC
 collector (US-282). Set `policy.telemetry_sink` in the plugin manifest.
+The same rules apply to a plugin from a local folder and from a Git source:
+an invalid sink stops the install.
 The native CLI handles the company send. The Python telemetry path blocks
 PostHog while the company sink is configured. Installing the sink ends
 any saved PostHog yes. After removal, run `careerbrew telemetry on` to
@@ -107,11 +109,17 @@ random install ID. The envelope includes the event time in epoch seconds,
 `error_logs: true` includes the exception class of a failed web control.
 
 On a corporate machine, list the collector by its exact host in
-`allowed_hosts`, including loopback. The sender checks policy before each batch. It refuses
+`allowed_hosts`, including loopback. The sender checks policy and consent before
+each batch, and runs every check again after it resolves the token. It refuses
 redirects and PostHog collectors on corporate machines. It reads up to the
 newest 2,000 eligible events from the last 30 days, in batches of up to 500.
 An HTTP success with HEC code zero advances the cursor. On a refusal, the
 sender stops and keeps the unaccepted events queued.
+A send refused before it starts, for example to a new destination with no
+consent yet, keeps the previous collector's cursor.
+Events logged while the refused collector is named stay queued. They go to the
+previous collector when the policy names it again, within the limits of 30 days
+and the newest 2,000 events.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
