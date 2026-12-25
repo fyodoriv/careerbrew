@@ -12893,6 +12893,8 @@ Groups, links and agent tasks are served, piped and on a terminal with no plugin
 `--group <id>` shows one group.
 Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
 
+`day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
+
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
