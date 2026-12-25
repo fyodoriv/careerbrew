@@ -214,19 +214,62 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
     };
     plan()?;
     let lock = ctx.root.join(".settings.yaml.lock");
-    let answer = careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<J> {
+    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<Answer> {
+        let stored = match stored_settings(ctx)? {
+            Canon::Map(pairs) => pairs,
+            _ => Vec::new(),
+        };
         let (text, answer) = plan()?;
-        let path = ctx.root.join("settings.yaml");
-        ctx.store().write_text(&path, &text).ok()?;
-        Some(answer)
+        // The row comes before the consent time, so a yes does not cover it.
+        let save = || {
+            let path = ctx.root.join("settings.yaml");
+            let written = ctx.store().write_text(&path, &text).is_ok();
+            if written {
+                let fields = vec![("status", Canon::Str("ok".into()))];
+                crate::server::emit(&ctx.root, "config.set", fields);
+            }
+            written
+        };
+        if key != "telemetry_consent" {
+            return save().then_some(Ok(answer));
+        }
+        let was = crate::consent::answer(&stored);
+        let open = personal(ctx);
+        match crate::consent::around(&ctx.store(), &ctx.root, was, raw, open, save) {
+            Ok(()) => Some(Ok(answer)),
+            Err(failed) => failed.text().map(|text| Err((500, text))),
+        }
     })
-    .ok()??;
-    crate::server::emit(
-        &ctx.root,
-        "config.set",
-        vec![("status", Canon::Str("ok".into()))],
-    );
-    Some(Ok(answer))
+    .ok()?
+}
+
+/// No machine record, or one plain personal role: PostHog is permitted, as
+/// the command line decides. Elsewhere a yes gets its time at the first
+/// read, which checks the destination.
+fn personal(ctx: &Context) -> bool {
+    let path = ctx.root.join("machine.yaml");
+    match std::fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+        Ok(meta) if meta.is_file() => {}
+        _ => return false,
+    }
+    let Ok(Some(raw)) = ctx.store().read_text(&path, None, false) else {
+        return false;
+    };
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    // PyYAML and yaml-rust2 disagree on these characters.
+    let odd = ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}'];
+    if text.contains("<<") || text.contains(odd) {
+        return false;
+    }
+    // A duplicate key is refused.
+    matches!(
+        careerbrew_vault::json_yaml::strict_documents(text).as_deref(),
+        Ok([Canon::Map(pairs)]) if pairs.iter().any(|(name, value)| {
+            matches!(name, Canon::Str(name) if name == "role")
+                && matches!(value, Canon::Str(role) if role == "personal")
+        })
+    )
 }
 
 /// `{r["key"]: r["value"] for r in config.effective()}` for the stored settings.

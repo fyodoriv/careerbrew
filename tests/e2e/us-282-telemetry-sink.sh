@@ -436,4 +436,25 @@ append_rows 41 41
 expect "$(run send)" "sent 1 event(s)" "send to the collector from Git"
 jq -es '.[-1] | .path == "/git" and [.events[].count] == [41]' "$SCRATCH/received" >/dev/null ||
   fail "the Git-sourced sink must receive the new event"
+
+# A yes covers only what comes after it (#2106), on each path that turns consent on.
+yes_by() {
+  case "$1" in
+    command) native_run config set telemetry_consent yes ;;
+    python) CAREERBREW_NATIVE=off cb config set telemetry_consent yes ;;
+    page) HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/python" -c \
+      'from careerbrew import server; server.post("/api/config", {"key": "telemetry_consent", "value": "yes"})' ;;
+  esac
+}
+row=50
+for path in command python page; do
+  expect "$(run off)" "telemetry off" "stop sends before the $path yes"
+  append_rows "$row" "$row"
+  yes_by "$path" >/dev/null
+  append_rows "$((row + 1))" "$((row + 1))"
+  expect "$(run send)" "sent 1 event(s)" "the $path yes sends one row"
+  jq -es --argjson want "$((row + 1))" '.[-1] | [.events[].count] == [$want]' "$SCRATCH/received" >/dev/null ||
+    fail "the $path yes must send only the row recorded after it"
+  row=$((row + 10))
+done
 echo "ok US-282 telemetry sink"

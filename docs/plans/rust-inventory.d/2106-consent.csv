@@ -1,0 +1,2 @@
+crates/cbcli/tests/consent_covers_after.rs,keep-native,rust-00,Live check in both programs that a yes sends only later rows (#2106)
+crates/web/src/consent.rs,keep-native,rust-00,The one step after each save of the telemetry answer (#2106)
