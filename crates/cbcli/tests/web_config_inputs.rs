@@ -113,8 +113,8 @@ fn web_settings_and_a_missing_program_answer_natively() {
         assert_eq!(saved(&refused), before, "{body}");
     }
 
-    // With a pinned web token no token file is stored: an owner action goes to
-    // Python, and an action that needs no owner proof still runs here.
+    // No token file is stored, so there is no owner proof here: an owner action
+    // goes to Python, and an action that needs no owner proof still runs here.
     std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
     let owner = json!({"values": {"project": "billing"}});
     assert!(!refused.data.join("day/web-token.json").exists());
