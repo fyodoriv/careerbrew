@@ -40,6 +40,7 @@ while IFS= read -r line; do
       [ "$FAKE_MODE" = answer-one-then-crash ] && [ "$id" = 2 ] && exit 3
       # Ends its side first, then waits for the end of its input.
       [ "$FAKE_MODE" = closes-output ] && { exec >&-; cat >/dev/null; echo eof >>"$FAKE_LOG"; exit 0; }
+      [ "$FAKE_MODE" = slow-after-close ] && { trap '' TERM; exec >&-; while :; do sleep 1; done; }
       printf '{"jsonrpc":"2.0","id":%s,"result":{"done":true}}\n' "$id"
       [ "$FAKE_MODE" = exit-after-answer ] && exit 0 ;;
     *'"id":"s1"'*) : ;;
@@ -234,10 +235,13 @@ fn a_session_passes_only_the_read_tools() {
     assert!(log.contains("overrides auto=unset profile=unset daemon=unset transport=unset"));
     assert!(!profile.starts_with(home.path("data")));
     assert!(log.contains("notifications/initialized"));
-    assert!(log.lines().filter_map(|line| line.strip_prefix("got ")).any(|line| {
-        serde_json::from_str::<Value>(line).unwrap()
-            == json!({"jsonrpc": "2.0", "id": "s1", "result": {}})
-    }));
+    assert!(log
+        .lines()
+        .filter_map(|line| line.strip_prefix("got "))
+        .any(|line| {
+            serde_json::from_str::<Value>(line).unwrap()
+                == json!({"jsonrpc": "2.0", "id": "s1", "result": {}})
+        }));
     for hidden in [
         "send_message",
         "get_conversation",
@@ -719,6 +723,86 @@ fn a_tool_list_that_is_not_a_list_becomes_empty() {
 }
 
 #[test]
+fn a_late_call_is_answered_while_the_upstream_is_shutting_down() {
+    let home = Home::new();
+    let mut child = home
+        .command(
+            "serve",
+            &[
+                ("FAKE_MODE", "slow-after-close"),
+                ("CAREERBREW_LINKEDIN_STOP_WAIT", "3"),
+            ],
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let answer = |id| {
+        let line = receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        let value: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["id"], id);
+        refusal(&value, -32603, "stopped");
+    };
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
+    answer(1);
+    writeln!(input, "{}", call(2, "get_job_details")).unwrap();
+    answer(2);
+    drop(input);
+    assert_eq!(ended(child).status.code(), Some(1));
+    assert!(!home.read("fake.log").contains("get_job_details"));
+}
+
+#[test]
+fn audit_events_keep_verdicts_and_counts_without_tool_content() {
+    let home = Home::new();
+    let tools = json!([{"name": "search_jobs", "description": CANARY}]).to_string();
+    let output = home.serve(
+        &[
+            call(1, "search_jobs"),
+            call(2, "send_message"),
+            request(3, "tools/list"),
+        ],
+        &[("FAKE_MODE", "recorded-list"), ("FAKE_TOOLS", &tools)],
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let log = home.read("data/logs/events.jsonl");
+    assert!(!log.contains(CANARY));
+    let rows: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| {
+            matches!(
+                row["event"].as_str(),
+                Some("linkedin.tool" | "linkedin.list")
+            )
+        })
+        .collect();
+    assert_eq!(rows.len(), 3);
+    for (row, tool, verdict) in [
+        (&rows[0], "search_jobs", "allowed"),
+        (&rows[1], "send_message", "refused"),
+    ] {
+        assert_eq!(row["event"], "linkedin.tool");
+        assert_eq!(row["tool"], tool);
+        assert_eq!(row["status"], verdict);
+    }
+    assert_eq!(rows[2]["event"], "linkedin.list");
+    assert_eq!(rows[2]["shown"], 1);
+    assert_eq!(rows[2]["hidden"], 0);
+}
+
+#[test]
 fn an_answered_call_is_not_answered_again_when_the_upstream_ends() {
     let home = Home::new();
     let mut child = home
@@ -792,19 +876,42 @@ fn the_pinned_release_starts_with_uvx() {
     let home = Home::new();
     let bin = home.path("bin");
     std::fs::create_dir(&bin).unwrap();
-    script(&bin.join("uvx"), "echo \"$*\" >\"$FAKE_LOG\"");
+    script(&bin.join("uvx"), "exec /bin/sh \"$FAKE_SCRIPT\" \"$@\"");
     let path = format!("{}:/usr/bin:/bin", bin.display());
+    let upstream = home.path("upstream.sh");
     let env = [
         ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
         ("PATH", path.as_str()),
+        ("FAKE_SCRIPT", upstream.to_str().unwrap()),
+        ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
+        ("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on"),
     ];
-    let output = home.command("status", &env).output().unwrap();
+    for mode in ["login", "status"] {
+        let output = home.command(mode, &env).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+    }
+    let output = home.serve(&[request(1, "ping")], &env);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(by_id(&replies(&output), 1)["result"], json!({}));
     let log = home.read("fake.log");
-    assert!(
-        log.starts_with("mcp-server-linkedin@4.31.0 --no-auto-import"),
-        "{log}"
+    let prefix = format!(
+        "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir {} ",
+        home.path("xdg/careerbrew/linkedin-browser/profile")
+            .display()
     );
+    let (started, optouts): (Vec<_>, Vec<_>) = (
+        log.lines()
+            .filter_map(|line| line.strip_prefix(&prefix))
+            .collect(),
+        log.lines()
+            .filter(|line| line.starts_with("env "))
+            .collect(),
+    );
+    assert_eq!(started.len(), 3, "{log}");
+    assert_eq!(&started[..2], &["--login", "--status"]);
+    assert!(started[2].starts_with("--transport stdio"), "{log}");
+    assert!(!log.contains(" --auto-import") && !log.contains(" --import-from-browser"));
+    assert_eq!(optouts, ["env import=unset remote=off updates=off"; 3]);
 }
 
 #[test]

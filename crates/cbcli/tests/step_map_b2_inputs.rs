@@ -1,5 +1,64 @@
 //! Native boundaries whose caller supplies transport or saved-input options.
 use careerbrew_sources::{http, mail};
+use careerbrew_voice::http::{Fixture, Reply};
+
+#[test]
+fn telemetry_send_stops_at_the_first_collector() {
+    use std::{fs, process::Command};
+
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    fs::create_dir(root.join("logs")).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    fs::write(root.join("machine.yaml"), "role: personal\n").unwrap();
+    fs::write(root.join("settings.yaml"), "telemetry_consent: 'yes'\n").unwrap();
+    fs::write(root.join("telemetry.json"), r#"{"telemetry_consent_time":"2000-01-01T00:00:00Z","install_id":"0123456789abcdef0123456789abcdef"}"#).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let event = serde_json::json!({
+        "ts": careerbrew_cli::events::stamp(now.as_secs()),
+        "event": "cli.run", "command": "review", "status": "ok",
+    });
+    fs::write(root.join("logs/events.jsonl"), format!("{event}\n")).unwrap();
+
+    let other = Fixture::start(vec![Reply::Json(200, b"{}".to_vec())]).unwrap();
+    let first = Fixture::start(vec![Reply::Raw(
+        format!(
+            "HTTP/1.0 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n",
+            other.url(),
+        )
+        .into_bytes(),
+    )])
+    .unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["telemetry", "send"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", root)
+        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_NOW", "2026-10-25T12:00:00Z")
+        .env("DO_NOT_TRACK", "0")
+        .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+        .env("CAREERBREW_TELEMETRY_URL", first.url())
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(1), "{ran:?}");
+    let requests = first.seen();
+    assert_eq!(requests.len(), 1, "{ran:?}");
+    assert_eq!(requests[0].method, "POST");
+    assert!(other.seen().is_empty());
+    assert!(String::from_utf8_lossy(&ran.stdout).contains("events stay queued"));
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("telemetry.json")).unwrap()).unwrap();
+    assert_eq!(
+        state
+            .get("offset")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0),
+        0
+    );
+}
 
 #[test]
 fn connector_redirects_respect_scheme_origin_port_and_all_token_headers() {
