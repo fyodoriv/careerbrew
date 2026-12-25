@@ -13,6 +13,8 @@ mod day_home;
 mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
+#[path = "python_need/used.rs"]
+mod used;
 use oracle::{assert_same, prepare_setup};
 
 use common::*;
@@ -35,6 +37,52 @@ fn run_home(id: &'static str, files: Files) -> Home {
     });
     day_home::day_tools(&mut h);
     h
+}
+
+/// The used home (`python_need/used.rs`) with the same fake tools.
+fn used_home(id: &'static str) -> Home {
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&h);
+    day_home::day_tools(&mut h);
+    h
+}
+
+/// A home in daily use (#1995): the start and the run read the records of
+/// other features, count the session crons and name the job search.
+#[test]
+fn day_start_and_run_serve_the_used_home() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used");
+    for args in [
+        &["day", "start"][..],
+        &["day", "start", "--json"],
+        &["day", "run"],
+        &["day", "run", "--json"],
+    ] {
+        assert_same(&h, args, true, "used");
+    }
+}
+
+/// Python reads more date forms than `YYYY-MM-DD` as a search start, so
+/// `day run --json` leaves them to it.
+#[test]
+fn day_run_hands_over_an_odd_search_start() {
+    strict("2026-12-03T10:00:00");
+    let h = used_home("rust29o-used-search");
+    restore(&h);
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .write_text(
+            &h.data.join("jobs/search.json"),
+            r#"{"started": "20261201"}"#,
+        )
+        .unwrap();
+    seed::snapshot(&h);
+    assert_refused(&h, &["day", "run", "--json"], "odd search start");
 }
 
 /// Runs setup commands once each and keeps the result as the state every
