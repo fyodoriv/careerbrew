@@ -641,4 +641,4 @@ day.inbox,"More than 100 open inbox items, so the list is cut and the answer cou
 GET /api/week,"The days value is not a whole number, so reload the planner.",crates/web/src/plan_views.rs::week,rare,refuse,
 work.task,"The due date is not a real date written as YYYY-MM-DD, so pass one.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 work.task,"The hours are outside 0.05 to 200, so pass --hours in that range.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
-day.plan,A saved task has a text estimate that Python plans as 1 hour,crates/cbcli/src/steps/rust16.rs::day_plan,rare,port,#2047
+day.plan,A saved task has a text estimate that Python plans as 1 hour,crates/cbcli/src/steps/rust16.rs::day_plan,state,port,#2047

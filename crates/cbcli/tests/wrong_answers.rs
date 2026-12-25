@@ -138,7 +138,7 @@ fn the_web_server_setting_takes_native_alone() {
     }
     let temp = home(&[]);
     let out = native(temp.path(), &["config", "set", "web_server", "python"]);
-    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    assert_eq!(out.status.code(), Some(2), "{}", said(&out));
     assert!(said(&out).contains("web_server: use one of native\n"));
     assert!(!temp.path().join("data/settings.yaml").exists());
 }
