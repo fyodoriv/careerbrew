@@ -13008,6 +13008,10 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
+`day inbox` in normal use is native since #1835: results of today, a home Jira source, three dismissed feed asks from one place, proposed project sources and muted questions.
+It hands a home to Python when a saved value has another type, when a Jira summary is null, and when evidence or the feed shows an assigned ticket of a home Jira source as done.
+The reasons are the `day.inbox` rows of `config/handover-ledger.csv`.
+
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
