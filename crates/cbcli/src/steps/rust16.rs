@@ -3798,6 +3798,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
+            // No plan reads the saved standup.
+            || rel == "work/standup.json"
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -4066,6 +4068,8 @@ fn has_outlook(ctx: &Ctx) -> bool {
 /// Study blocks can fill today's plan before the owner adds a first task.
 pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
+        // The full planner reads the connector list and checks it (#2165).
+        || ctx.root.join("work/connectors.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()

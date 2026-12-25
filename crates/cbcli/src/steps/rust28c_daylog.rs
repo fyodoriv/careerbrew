@@ -387,13 +387,10 @@ fn save<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) => !super::extra_knowledge_named(),
-        View::Sending(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::Web(_) if ctx.terminal() => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::Grading(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::End { .. } if ctx.terminal() => {
-            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-        }
+        View::Log(_) | View::Sending(_) => !crate::steps::unowned::knowledge_changed(),
+        View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
+        View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
+        View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
         View::End { cfg: Some(_), .. } => super::planner_hidden(ctx)?,
         View::End { cfg: None, .. } => hidden_view(ctx)?,
         View::Web(_) => super::planner_policy(ctx)?,

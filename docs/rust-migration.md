@@ -255,6 +255,14 @@ and focus (#2166), and `start` with the watcher (#2167).
 stamp may end in `Z`, and a saved standup dates the row review. `work focus`
 stays open in #2166.
 
+**The `day` commands in that home (#2165).** Four things sent them to Python.
+Notification and speech settings: only the watcher, `notify` and voice practice read them.
+The saved standup: only `work live` and `checkup` read it.
+The connector list: it is now read as the source list is, and an Outlook entry in either still hands over where no calendar is fetched.
+`CAREERBREW_EXTRA_KNOWLEDGE=0`: Python reads it only for interview companies and sources.
+`day inbox` still needs Python there until it reads a day with saved results (PR #2156).
+`day plan` and `day next` also read a task estimate saved as text, as Python's `float()` does; a text with `_`, another alphabet's digits or a control character still hands over (#2047).
+
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
 `learn list` hands over a card deck that Python cannot count. `work feed
