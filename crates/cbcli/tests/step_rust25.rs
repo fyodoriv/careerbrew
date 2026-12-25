@@ -1633,11 +1633,16 @@ fn changes_matches_python() {
 #[test]
 fn changes_fetches_pipeline_pages_like_python() {
     strict(NOW);
-    let strategy = r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#;
     let mut home = prepare_setup(&Setup {
         id: "changes-pages",
         cli: BASELINE,
-        files: &[PLAIN, ("jobs/strategy.json", strategy)],
+        files: &[
+            PLAIN,
+            (
+                "jobs/strategy.json",
+                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+            ),
+        ],
     });
     let fixtures = home._dir.path().join("page-http");
     let page = |name: &str, body: &str| {

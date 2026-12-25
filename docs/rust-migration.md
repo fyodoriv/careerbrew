@@ -13362,6 +13362,13 @@ A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` d
 The rebuild reads result rows by their kind, so a pivot row changes no text in it.
 The suite runs the turn of both sides in a plaintext and a sealed home, and the turn after it.
 
+`careerbrew changes --fetch` is native too.
+It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
+A page that differs from the last fetch rebuilds the strategy and marks prep stale.
+A page that does not answer is left out, as in Python.
+A plugin home with such pages, and an address that needs a proxy, still run in Python.
+The check is `-f suites=step_rust25`.
+
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
 - Success: 0 differences from Python in output, files and events over 3 synthetic homes.
