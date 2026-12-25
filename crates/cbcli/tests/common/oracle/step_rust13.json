@@ -2912,6 +2912,45 @@
       "served": true,
       "start": "bfb5d2d1a2b4fad3b9bfaaa4a4bc332799b4eaac3cb18b26bac240e528366b7e"
     },
+    "good-reply-0": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 2;new\": 0;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 72bcaa6069c95369"
+        ],
+        "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "8d2f17703442095715c5d5a131c76b356ad14b0f36ad1c53992200e9f7a79d9f"
+    },
+    "good-reply-1": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 1;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 428 e8a62a033a4d2c91",
+          "work/feed/feed-cycle.json 228 dd6b06db98c82447",
+          "work/feed/originals.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 1 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "66cf4259a3c78332e38842a13d4d5accd19ca652bcc9583c6ad3a80a5aac87dc"
+    },
     "group/a_group_keeps_the_members_saved_before_a_failed_write#0": {
       "answer": {
         "group": "grp-c6dbc3f608",
@@ -3998,6 +4037,36 @@
         }
       },
       "start": "a6c9f9dfbe0aae6f230f21a3f2d7570fd83aa8cefd46add19f63aa42b1973cd5"
+    },
+    "setup/feed_transcript_hands_over_damaged_replies#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "86f02496a8c7562c6fd022ac634c9835b74d6f6400ef3fe2cedcc8ff88317b81"
     },
     "setup/feed_transcript_reads_good_files_as_python_does#0": {
       "answer": {
@@ -7118,5 +7187,5 @@
       "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
 }
