@@ -37,6 +37,7 @@ fn inbox_rows_and_pm_update_rules_hold() {
     content_rules_flag_drafts();
     bare_references_are_named();
     a_generated_draft_passes_and_a_saved_edit_is_checked(&home);
+    a_generated_draft_of_unlinked_rows_passes(&home);
     a_ticket_pattern_also_matches_a_project_name();
     the_report_names_each_project_and_marks_what_nothing_checked(&home);
 }
@@ -304,6 +305,23 @@ fn bare_references_are_named() {
     assert_eq!(named("billing: BILL-7 is done.", &ranked).len(), 1);
 }
 
+/// Rows with no URL: the generator removes the bare references, and a number
+/// that a source title holds needs no link.
+fn a_generated_draft_of_unlinked_rows_passes(home: &Path) {
+    let root = root_in(home, "unlinked", &[]);
+    let rows = [
+        "Speed up search 3x (#2)",
+        "BILL-1 export (#4)",
+        "fix: flaky test (#5)",
+    ]
+    .map(|title| json!({"kind": "pr", "repo": "acme/shop", "title": title}));
+    let answer = report_rows(&root, &rows, &[], &[]);
+    assert_eq!(answer["checks"], json!([]), "{answer}");
+    let draft = answer["draft"].as_str().unwrap();
+    assert!(draft.contains("3x"), "{draft}");
+    assert!(pm_checks::unlinked_lines(draft, &[]).is_empty(), "{draft}");
+}
+
 /// The PM report of one day whose done rows are these merged PRs.
 fn report(root: &Path, prs: &[(&str, String)], planned: &[Value], ranked: &[Value]) -> Value {
     let rows: Vec<Value> = prs
@@ -315,6 +333,10 @@ fn report(root: &Path, prs: &[(&str, String)], planned: &[Value], ranked: &[Valu
                    "url": format!("https://github.example.com/acme/{repo}/pull/{}", n + 1)})
         })
         .collect();
+    report_rows(root, &rows, planned, ranked)
+}
+
+fn report_rows(root: &Path, rows: &[Value], planned: &[Value], ranked: &[Value]) -> Value {
     let titles: Vec<&Value> = rows.iter().map(|row| &row["title"]).collect();
     let day = json!({"day": "2026-10-21", "tomorrow": "2026-10-22",
                      "done": {"Shipped": titles},
