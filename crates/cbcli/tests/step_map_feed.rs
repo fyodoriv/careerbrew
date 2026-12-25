@@ -10,7 +10,7 @@ use common::*;
 use oracle::{assert_same, prepare_setup};
 use serde_json::{json, Value};
 
-const NOW: &str = "2026-10-21T16:00";
+const NOW: &str = "2026-10-21T16:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const TICKETS: &str = r#"{"total":3,"tickets":[{"key":"PROJ-7","summary":"Fix the login bug","description":"Steps CANARYTICKET","status":"In Progress","updated":"2026-10-21T12:00:00Z","url":"https://tickets.example.com/browse/PROJ-7"},{"key":"PROJ-8","fields":{"summary":"Write the API docs","status":{"name":"To Do"},"updated":"2026-10-21T12:30:00Z","project":{"name":"Docs"}}},{"key":"PROJ-9","summary":"no time on this one"}]}"#;
 const MOVED: &str = r#"{"tickets":[{"key":"PROJ-7","summary":"Fix the login bug","status":"Done","updated":"2026-10-21T15:00:00Z"}]}"#;
