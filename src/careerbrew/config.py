@@ -382,7 +382,7 @@ def unset(key: str) -> None:
     with _settings_lock():
         data = _file()
         if key == "telemetry_consent":
-            telemetry.consent_saving(data.get(key), None)
+            telemetry.consent_saving(data.get(key, "no" if data.get("telemetry") is False else None), None)
         if data.pop(key, None) is not None:
             config_io.write_settings(data)
 

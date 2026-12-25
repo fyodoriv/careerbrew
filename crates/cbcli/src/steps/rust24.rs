@@ -6694,6 +6694,14 @@ fn send_of(
     // Read under the lock: a send that just ended has moved the cursor.
     let state = json_map(&store, &path)?;
     let (items, end) = pending_events(&state, &log, &install)?;
+    let mut seen = careerbrew_web::consent::cursor(&state, "telemetry_consent_time");
+    let mut move_to = |offset: usize| -> Option<()> {
+        let time = "telemetry_consent_time";
+        let offset = offset as u64;
+        careerbrew_web::consent::move_cursor(&store, &ctx.root, &path, time, &seen, offset)?;
+        seen.1 = Some(Canon::Int(offset.into()));
+        Some(())
+    };
     keep_id()?;
     let why = gate()?;
     if !why.is_empty() {
@@ -6747,14 +6755,14 @@ fn send_of(
         // The cursor moves only after a 2xx answer.
         let last = (index + 1) * 500 >= items.len();
         let offset = if last { end } else { chunk[chunk.len() - 1].1 };
-        if save("offset", Canon::Int((offset as u64).into())).is_none() {
+        if move_to(offset).is_none() {
             return fail("OSError");
         }
     }
     let day = super::rust18::py_now(ctx)
         .map(|at| at.date_naive().to_string())
         .unwrap_or_else(|| chrono::Local::now().date_naive().to_string());
-    if (items.is_empty() && save("offset", Canon::Int((end as u64).into())).is_none())
+    if (items.is_empty() && move_to(end).is_none())
         || save("last_send_day", Canon::Str(day)).is_none()
     {
         return fail("OSError");

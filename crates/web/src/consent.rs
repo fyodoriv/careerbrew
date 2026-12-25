@@ -86,6 +86,41 @@ pub fn around(
     Ok(())
 }
 
+/// Where a send stands: the consent time (`since` for a company sink) and
+/// the offset.
+pub type Cursor = (Option<Canon>, Option<Canon>);
+
+pub fn cursor(state: &[(Canon, Canon)], time: &str) -> Cursor {
+    let get = |name: &str| {
+        let found = state.iter().find(|(key, _)| is(key, name));
+        found.map(|(_, value)| value.clone())
+    };
+    (get(time), get("offset"))
+}
+
+/// Save a send's offset in `path` only if no new yes moved the cursor while
+/// the send ran. False: it moved, and nothing is written.
+pub fn move_cursor(
+    store: &Store,
+    root: &Path,
+    path: &Path,
+    time: &str,
+    seen: &Cursor,
+    offset: u64,
+) -> Option<bool> {
+    let lock = root.join("settings.yaml");
+    careerbrew_vault::lock::with_lock(&lock, || {
+        let mut pairs = read(store, path)?;
+        if cursor(&pairs, time) != *seen {
+            return Some(false);
+        }
+        put(&mut pairs, "offset", Canon::Int(offset.into()));
+        store.write_json_if_changed(path, &Canon::Map(pairs)).ok()?;
+        Some(true)
+    })
+    .ok()?
+}
+
 /// Start the time of a saved yes and move the cursor to the end of the log.
 pub fn start(store: &Store, root: &Path) -> Option<()> {
     let path = root.join("telemetry.json");
