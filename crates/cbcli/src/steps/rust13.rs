@@ -3060,17 +3060,35 @@ struct Refresh {
     maybe: usize,
 }
 
+/// `signals._resets`: the decisions the owner had forgotten, by signal. None
+/// refuses a file Python stops on.
+pub(super) fn signal_resets(store: &Store, root: &Path) -> Option<Option<Canon>> {
+    let data = store
+        .read_json(&root.join("day/signal-resets.json"), Canon::Null, false)
+        .ok()?;
+    match &data {
+        empty if !inbox::truthy(empty) => Some(None),
+        Canon::Map(_) => match super::rust14::get(&data, "resets") {
+            None => Some(None),
+            Some(map @ Canon::Map(_)) => Some(Some(map.clone())),
+            Some(_) => None,
+        },
+        _ => None,
+    }
+}
+
 /// `inbox._merge` of `stored` with the `fresh` candidates, less the check
 /// of what is done elsewhere. None refuses what Python could order or
 /// update another way.
 fn merge_fresh(
     stored: Vec<Canon>,
     fresh: &[(String, Pairs)],
+    resets: Option<&Canon>,
     created: &str,
     utc: chrono::DateTime<chrono::Utc>,
 ) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
-    let counts = signals::inbox_counts(&stored, None, utc).ok()?;
+    let counts = signals::inbox_counts(&stored, resets, utc).ok()?;
     let mut ordered = Vec::new();
     for (id, fields) in fresh {
         let key = signals::key(&Canon::Map(fields.clone())).ok()?;
@@ -3132,7 +3150,7 @@ fn merge_inbox(
     args: &Parsed,
     (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, created, utc)?;
+    let mut items = merge_fresh(stored, fresh, None, created, utc)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),

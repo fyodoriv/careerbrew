@@ -428,6 +428,54 @@ fn a_work_turn_reads_kept_records_like_python() {
     }
 }
 
+/// Three dismissed goals rank a new goal below the impact question, until a
+/// signal reset forgets them.
+#[test]
+fn a_work_turn_weighs_decisions_after_a_signal_reset_like_python() {
+    strict(NOW);
+    let dismissed: Vec<serde_json::Value> = ["a", "b", "c"]
+        .iter()
+        .map(|id| {
+            serde_json::json!({"id": id, "type": "proposal", "kind": "goal", "status": "dismissed",
+                "data": {}, "decided_at": "2026-11-18T10:00:00-05:00"})
+        })
+        .collect();
+    let decided = serde_json::json!({ "items": dismissed }).to_string();
+    let reset = r#"{"resets": {"goal|careerbrew": "2026-11-20T10:00:00-05:00"}}"#;
+    for (id, resets, goal_first) in [
+        ("rust29f-resets", Some(reset), true),
+        ("rust29f-resets-none", None, false),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let tasks = TASKS.replace("status: open", "status: done");
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", tasks.as_str()),
+                ("day/2026-11-30.jsonl", SHIPPED),
+                ("day/inbox.json", decided.as_str()),
+            ],
+        );
+        if let Some(resets) = resets {
+            plant(&h, &[("day/signal-resets.json", resets)]);
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+        let goal = inbox.find("\"goal-").expect(&inbox);
+        let impact = inbox.find("\"impact-").expect(&inbox);
+        assert_eq!(goal < impact, goal_first, "{id}: {inbox}");
+    }
+}
+
 /// An agent's proposed task, which the inbox offers as a plan proposal.
 fn proposed(title: &str) -> String {
     format!("{TASKS}- id: t2\n  title: {title}\n  status: proposed\n  why: A sample reason\n  source: agent\n")
