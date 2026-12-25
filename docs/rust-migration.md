@@ -6150,7 +6150,12 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   token to the child's stdin, and the child then gives the owner's view, as
   `OWNER_UI` does (issue #1838); an expired token grants nothing. A server
   with a pinned token stores a current one in `day/web-token.json` before an
-  owner action, and requests still need the pinned token (issue #2069). The variable alone grants nothing, so an
+  action that needs the owner: one that changes data, and also a read action
+  that a page runs, such as `indie.dashboard`. Requests still need the pinned
+  token (issue #2069). The server keeps its pinned token to itself. The native
+  program writes `day/web-token.json` and `day/web.json` with mode 0600, and
+  `open`, `start` and `serve` narrow a wider mode that another writer left
+  (issue #2063). The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. These actions still go to Python
   after their checks: `jobs.profession` (its route is
