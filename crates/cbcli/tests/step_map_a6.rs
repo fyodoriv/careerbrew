@@ -491,12 +491,12 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
         "a6-web",
         &[],
         &[PLAIN, ZONE_ONLY],
-        &[
-            ("day/web-token.json", token.as_bytes()),
-            ("in/events.jsonl", events.as_bytes()),
-        ],
+        &[("in/events.jsonl", events.as_bytes())],
     );
     restore(&h);
+    // Written after the setup: the time in it is no input of a recorded case.
+    fs::create_dir_all(h.data.join("day")).unwrap();
+    fs::write(h.data.join("day/web-token.json"), token).unwrap();
     for (key, value) in [
         ("HOME", h.home.as_os_str()),
         ("CAREERBREW_HOME", h.data.as_os_str()),
