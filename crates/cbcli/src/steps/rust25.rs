@@ -3598,6 +3598,8 @@ fn pivots<'a>(
                         continue;
                     }
                 }
+                // A page read now is not removed.
+                _ if now.iter().any(|(read, _)| read == id) => continue,
                 _ => names = citing(companies, id)?,
             }
             out.push(Pivot {
