@@ -3263,6 +3263,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             used: true,
             stamped: true,
             pages_off: !pages,
+            growth: true,
             ..Opts::default()
         },
     )?;
@@ -3300,7 +3301,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return Some(day_write_recovery());
     }
-    let _ = crate::steps::rust30::record_day(ctx);
+    crate::steps::rust30::keep_counts(ctx);
     Some(answer.unwrap_or_else(|| {
         let mut error = cli_error(ctx, "day.end", "keyerror", "'edited'");
         error.stdout.insert_str(

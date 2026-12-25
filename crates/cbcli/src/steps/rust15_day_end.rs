@@ -457,6 +457,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             daily: true,
             stamped: true,
             used: true,
+            growth: true,
             ..Opts::default()
         },
     )?;
@@ -546,9 +547,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             claim_failed = true;
             return None;
         }
-        if by_clock {
-            let _ = crate::steps::rust30::record_day(ctx);
-        }
+        crate::steps::rust30::keep_counts(ctx);
         // No refusal from here: a failed write is reported, never replayed.
         let done = handoff::replace_owned(root, OWNER, &items, day).is_ok()
             && put(
@@ -671,9 +670,6 @@ fn finish(
         "page": shown_page,
     });
     put(root, iso, "end", rec, false)?;
-    if !by_clock {
-        let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
-    }
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());
     emit_fields(
         root,

@@ -158,8 +158,26 @@ pub(super) fn keep_proposal(ctx: &Ctx, repo: &std::path::Path) -> String {
     String::new()
 }
 
-/// Saves today's counts while a `grow` goal exists; `day end` calls it too.
-pub(super) fn record_day(ctx: &Ctx) -> Option<()> {
+/// `keep("--record-day")`: day end saves the counts while a `grow` goal
+/// exists, with the events of the `work growth` run Python starts for it.
+/// It never stops the day end.
+pub(super) fn keep_counts(ctx: &Ctx) {
+    if growth::grow_goal(&ctx.root).ok().flatten().is_none() {
+        return;
+    }
+    let started = std::time::Instant::now();
+    if record_day(ctx).is_some() {
+        crate::events::emit_command(
+            &ctx.env.caps,
+            "work.growth",
+            true,
+            started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
+        );
+    }
+}
+
+/// Saves today's counts while a `grow` goal exists.
+fn record_day(ctx: &Ctx) -> Option<()> {
     let now = careerbrew_teacher::now_local(&ctx.root);
     if let Some(row) = growth::record_day(&ctx.root, now).ok()? {
         let number = |key: &str| Field::Num(row[key].as_f64().unwrap_or(0.0));
