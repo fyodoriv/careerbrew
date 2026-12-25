@@ -114,6 +114,12 @@ impl Fixture {
     }
 
     fn start_at(&self, now: &str, extra: &[&str], env: &[(&str, &str)]) -> Output {
+        let mut args = vec!["day", "start", "--update-only"];
+        args.extend_from_slice(extra);
+        self.run_at(now, &args, env)
+    }
+
+    fn run_at(&self, now: &str, args: &[&str], env: &[(&str, &str)]) -> Output {
         let bin = self.root.join("bin");
         Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
@@ -132,8 +138,7 @@ impl Fixture {
             .env("DO_NOT_TRACK", "1")
             .env("TZ", "UTC")
             .envs(env.iter().copied())
-            .args(["day", "start", "--update-only"])
-            .args(extra)
+            .args(args)
             .output()
             .unwrap()
     }
@@ -308,6 +313,77 @@ fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
     let ceiling = linked.join("ceiling");
     let without = report(&[("GIT_CEILING_DIRECTORIES", ceiling.to_str().unwrap())], 0);
     assert_eq!(without["refresh"].as_array().unwrap().len(), 1, "{without}");
+}
+
+#[test]
+fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
+    let f = Fixture::new();
+    let outside = f.root.join("synthetic-foreign-checkout");
+    let commands = outside.join("commands");
+    let aliases = f.root.join("home/.agents/commands");
+    fs::create_dir_all(&commands).unwrap();
+    fs::create_dir_all(&aliases).unwrap();
+    for name in ["map-alpha.md", "map-beta.md"] {
+        fs::write(
+            commands.join(name),
+            "---\ndescription: Synthetic external step\n---\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(commands.join(name), aliases.join(name)).unwrap();
+    }
+    fs::write(
+        f.root.join("records/settings.yaml"),
+        "timezone: Etc/UTC\nwork_steps: [map-alpha, map-beta]\nwork_checkouts: [careerbrew]\n",
+    )
+    .unwrap();
+    let day = f.root.join("records/day");
+    fs::create_dir(&day).unwrap();
+    fs::write(
+        day.join("work-2026-11-20.json"),
+        r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[],"start":{"preflight":[{"check":"synthetic","ok":true,"value":"saved fixture","safe":"no host check"}]}}"#,
+    )
+    .unwrap();
+    let plan = || {
+        let out = f.run_at(START, &["day", "run", "--json"], &[]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let raw = String::from_utf8(out.stdout).unwrap();
+        assert!(!raw.contains("synthetic-foreign-checkout"), "{raw}");
+        serde_json::from_str::<Value>(&raw).unwrap()
+    };
+    let before = plan();
+    assert_eq!(
+        before["start_of_day"]["checkouts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    git(&outside, &["init", "-q", "--template="]);
+    git(&outside, &["add", "."]);
+    git(&outside, &["commit", "-q", "-m", "Synthetic external step"]);
+    let after = plan();
+    let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
+    assert_eq!(checkouts.len(), 2, "{after}");
+    assert_eq!(
+        checkouts[1]["for"],
+        serde_json::json!(["step:/map-alpha", "step:/map-beta"])
+    );
+    let head = &checkouts[1]["commit"];
+    assert!(head.as_str().is_some_and(|value| value.len() == 12));
+    assert_ne!(checkouts[0]["commit"], *head);
+    for name in ["/map-alpha", "/map-beta"] {
+        let step = |plan: &Value| {
+            plan["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["step"] == name)
+                .unwrap()["source"]["commit"]
+                .clone()
+        };
+        assert_eq!(step(&before), "");
+        assert_eq!(step(&after), *head);
+    }
 }
 
 #[test]

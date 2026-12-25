@@ -51,17 +51,37 @@ fn legacy_question_probes_receive_literal_arguments_and_close_only_on_one() {
                 called.display()
             ),
         );
-        let before = home.read(QUESTIONS);
+        fs::remove_file(home.data.join(".plaintext")).unwrap();
+        let key = careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            &home.base.join("backup.key"),
+            true,
+        )
+        .unwrap();
+        let original = home.read(QUESTIONS);
+        let path = home.data.join(QUESTIONS);
+        let before = careerbrew_vault::seal(&key, original.as_bytes()).unwrap();
+        fs::write(&path, &before).unwrap();
         let answer = recheck(&home, &[]);
+        let after = fs::read(&path).unwrap();
+        assert!(after.starts_with(careerbrew_vault::MAGIC));
+        let stored = careerbrew_vault::open(Some(&key), &after).unwrap();
+        let stored: Value = serde_json::from_slice(&stored).unwrap();
+        let original: Value = serde_json::from_str(&original).unwrap();
+        assert_eq!(stored["questions"][0]["id"], original["questions"][0]["id"]);
+        assert_eq!(
+            stored["questions"][0]["recheck"],
+            original["questions"][0]["recheck"]
+        );
         assert_eq!(fs::read_to_string(&called).unwrap(), "called");
         assert_eq!(answer[bucket][0]["id"], "q-synthetic");
         if exit == 0 {
             assert_eq!(answer[bucket][0]["state"], "open");
             assert_eq!(answer[bucket][0]["recheck"], "command");
-            assert_eq!(home.read(QUESTIONS), before);
+            assert_eq!(after, before);
         } else {
             assert_eq!(answer[bucket][0]["why"], "recheck: closed (exit 1)");
-            assert_ne!(home.read(QUESTIONS), before);
+            assert_ne!(after, before);
         }
     }
 }
@@ -134,7 +154,7 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
         NOW,
         &["work", "project", "check", "billing", alias, "--since"],
     );
-    assert!(out.contains("never read"), "{out}");
+    assert!(out.contains("never checked"), "{out}");
     assert_eq!(snapshot(), before);
     let unrelated = link.join("unrelated.md");
     let (code, out, err) = home.run(
@@ -164,4 +184,142 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     let updated = home.read("work/projects.yaml");
     assert!(updated.contains("status: Reviewed") && !updated.contains("checked_at: null"));
     assert_eq!(updated.matches("kind: doc").count(), 1);
+}
+
+#[test]
+fn a_source_alias_shared_by_two_kinds_cannot_stamp_either() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let actual = home.base.join("notes.md");
+    fs::write(&actual, "# Synthetic notes\n").unwrap();
+    let file = actual.to_str().unwrap();
+    home.ok(
+        NOW,
+        &["work", "project", "add", "billing", "--memory", file],
+    );
+    home.ok(NOW, &["work", "project", "source", "billing", "doc", file]);
+    let before = home.read("work/projects.yaml");
+    let (code, out, err) = home.run(
+        NOW,
+        &["work", "project", "check", "billing", &format!(" {file} ")],
+    );
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("multiple source kinds"), "{out}");
+    assert_eq!(home.read("work/projects.yaml"), before);
+}
+
+#[test]
+fn absorption_reads_only_the_requested_pull_request_or_issue() {
+    for (link, path, id, merged, description) in [
+        (
+            "pull/41",
+            "pulls_41",
+            41,
+            json!("2026-10-19T08:00:00Z"),
+            "PR #41 merged",
+        ),
+        (
+            "issues/42",
+            "issues_42",
+            42,
+            Value::Null,
+            "issue #42 closed",
+        ),
+    ] {
+        let home = Home::new(&[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_SYNTH_ITEM'}]\n",
+            ),
+        ]);
+        let replies = home.base.join("replies");
+        fs::create_dir_all(replies.join("api.github.com")).unwrap();
+        fs::write(
+            replies.join(format!("api.github.com/repos_acme_billing_{path}.json")),
+            json!({"number":id,"title":"Synthetic billing ledger","state":"closed",
+                "merged_at":merged, "updated_at":"2026-10-19T08:00:00Z"})
+            .to_string(),
+        )
+        .unwrap();
+        home.ok(
+            NOW,
+            &[
+                "work",
+                "project",
+                "add",
+                "billing",
+                "--memory",
+                "work/notes.md",
+            ],
+        );
+        let url = format!("https://github.com/acme/billing/{link}");
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[
+                ("CAREERBREW_NATIVE_STDOUT_TTY", "1"),
+                ("CAREERBREW_HTTP_FIXTURES", replies.to_str().unwrap()),
+                ("CB_SYNTH_ITEM", "synthetic"),
+            ],
+            &["work", "project", "absorb", "billing", &url],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let notes = home.read("work/notes.md");
+        assert!(
+            notes.contains("Synthetic billing ledger") && notes.contains(description),
+            "{notes}"
+        );
+        let records = home.read("work/projects.yaml");
+        assert!(
+            records.contains(&url) && !records.contains("kind: repo"),
+            "{records}"
+        );
+    }
+}
+
+#[test]
+fn syncing_notes_matches_only_the_exact_item_number() {
+    for host in ["github.com", "GitHub.com"] {
+        let reference = format!("https://{host}/acme/billing/pull/41");
+        let evidence = [
+            ("0", "Wrong numbered item"),
+            ("#discussion", "Exact numbered item"),
+        ]
+        .into_iter()
+        .map(|(suffix, title)| {
+            json!({"id":format!("pr:41{suffix}"),"title":title,
+                    "at":"2026-10-19T09:00:00Z","url":format!("{reference}{suffix}")})
+            .to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+        let home = Home::new(&[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/evidence.jsonl", &format!("{evidence}\n")),
+            ("work/notes.md", "# Synthetic notes\n"),
+        ]);
+        home.ok(
+            NOW,
+            &[
+                "work",
+                "project",
+                "add",
+                "billing",
+                "--memory",
+                "work/notes.md",
+            ],
+        );
+        home.ok(
+            NOW,
+            &["work", "project", "source", "billing", "url", &reference],
+        );
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("CAREERBREW_NATIVE_STDOUT_TTY", "1")],
+            &["work", "project", "sync"],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let notes = home.read("work/notes.md");
+        assert!(notes.contains("Exact numbered item"), "{notes}");
+        assert!(!notes.contains("Wrong numbered item"), "{notes}");
+    }
 }

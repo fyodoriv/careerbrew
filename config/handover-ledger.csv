@@ -418,6 +418,7 @@ work.project.sync,Sync a project with saved sources and no memory file,crates/cb
 work.project.sync,"A stored work item has a compact or week-form time, so write its at value as YYYY-MM-DDTHH:MM before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A stored work item has a printed field that is not text, so repair that feed or evidence record before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A project memory file has Windows or other unusual line breaks, so save it with Unix line breaks before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
+work.project.sync,Sync an exact linked GitHub item into a configured project memory file that does not exist yet.,crates/cbcli/src/steps/rust24.rs::project_sync,state,port,#2088
 work.promise.*,Promises from supported saved messages or ledgers outside the native subset,crates/cbcli/src/steps/rust16.rs::promise_scan;crates/cbcli/src/steps/rust16.rs::promise_step;crates/cbcli/src/steps/rust16.rs::promise_add;crates/cbcli/src/steps/rust16.rs::promise_close;crates/cbcli/src/steps/rust17.rs::promise_list,normal,done,#1922
 work.promise.list,"A saved promise has a plain value in its sources list, so replace it with a source record.",crates/cbcli/src/steps/rust17.rs::row_of,rare,refuse,
 work.promise.outcomes;work.promise.stats;work.promise.accept,Supported decision receipts or saved outcomes outside the native representation,crates/cbcli/src/steps/rust17.rs::outcomes_cmd;crates/cbcli/src/steps/rust17.rs::stats_cmd;crates/cbcli/src/steps/rust17.rs::accept_cmd,normal,done,#1930
@@ -671,6 +672,7 @@ day.inbox,The work feed holds an event with a stored agent review (work feed ana
 day.inbox,A Jira source assigns a ticket with a null summary.,crates/cbcli/src/steps/rust13.rs::assigned_ticket_candidates,state,port,#1835
 day.inbox,A note in work/evidence.jsonl holds an impact that is not text on a day with results.,crates/day/src/inbox_candidates.rs::note_text,state,port,#1835
 day.inbox,The work feed holds a marked event or an ask mark (work feed mark).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
+day.inbox,"List legacy proposals with saved task IDs outside t followed by ASCII digits while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
 day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c.rs::log_level_ok,state,port,#1995
 day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::day_locks_open,state,port,#1995
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
