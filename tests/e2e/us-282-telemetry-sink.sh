@@ -368,20 +368,50 @@ slow_sink() { sink "$base/lookup" managed 127.0.0.1 op://synthetic/hec/token; }
 slow_sink > "$plugin/careerbrew-plugin.yaml"
 expect "$(native_run plugin add "$plugin")" "added plugin example-hec" "install for the token-lookup case"
 expect "$(run send)" "managed telemetry" "bind the managed collector"
+# start_held_send queues a send that waits in the token lookup;
+# finish_held_send releases it and checks that nothing left or moved.
+start_held_send() {
+  rm -f "$CB_TEST_OP_DIR/started" "$CB_TEST_OP_DIR/release"
+  kept="$(cursor_sum)"
+  requests="$(request_count)"
+  run send > "$SCRATCH/out" &
+  sender=$!
+  wait_for "$CB_TEST_OP_DIR/started"
+}
+finish_held_send() { # finish_held_send <exit status> <output> <cursor: kept|any>
+  : > "$CB_TEST_OP_DIR/release"
+  local status=0
+  wait "$sender" || status=$?
+  [ "$status" = "$1" ] || fail "the held send exited $status, not $1"
+  expect "$(cat "$SCRATCH/out")" "$2" "the held send names why it stopped"
+  [ "$(request_count)" = "$requests" ] || fail "a request left after the change: $2"
+  [ "$3" = any ] || [ "$kept" = "$(cursor_sum)" ] || fail "the stopped send moved the cursor: $2"
+}
+
 append_rows 31 31
-kept="$(cursor_sum)"
-requests="$(request_count)"
-run send > "$SCRATCH/out" &
-sender=$!
-wait_for "$CB_TEST_OP_DIR/started"
+start_held_send
 manifest "telemetry_sink: {kind: 'off'}" > "$installed"
-: > "$CB_TEST_OP_DIR/release"
-wait "$sender" || fail "the sender must exit cleanly after policy turns sending off"
-expect "$(cat "$SCRATCH/out")" "telemetry is off" "name the new policy"
-[ "$(request_count)" = "$requests" ] || fail "a request left after the policy change"
-[ "$kept" = "$(cursor_sum)" ] || fail "the stopped send moved the cursor"
+finish_held_send 0 "telemetry is off (set by plugin" kept
 slow_sink > "$installed"
 expect "$(run send)" "sent 1 event(s)" "the queued event leaves once the policy allows it"
+
+append_rows 32 32
+start_held_send
+manifest 'allowed_hosts: invalid' > "$installed"
+finish_held_send 1 "careerbrew plugin refresh" kept
+slow_sink > "$installed"
+expect "$(run send)" "sent 1 event(s)" "the queued event leaves once the policy is readable"
+
+# The user's own "off" takes no send lock, so it can land during the lookup.
+append_rows 33 33
+start_held_send
+expect "$(run off)" "telemetry off" "turn telemetry off during the lookup"
+finish_held_send 0 "you said no" kept
+expect "$(run on)" "telemetry on" "consent again"
+append_rows 34 34
+expect "$(run send)" "sent 1 event(s)" "a new yes covers only what comes after it"
+jq -es '.[-1] | [.events[].count] == [34]' "$SCRATCH/received" >/dev/null ||
+  fail "the row from before the new yes left the machine"
 
 # A plugin from a Git source follows the same sink rules as a local folder.
 fresh_home from-git

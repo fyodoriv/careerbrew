@@ -160,7 +160,7 @@ pub fn hec_body(events: &[Value], install_id: &str, sink: &Hec, keep_error: bool
 }
 
 /// Resolve the sink's token reference. A secret tool can take a while, so the
-/// caller checks the policy again between this call and `deliver`.
+/// caller runs its consent and policy checks again before `deliver`.
 pub fn token(hec: &Hec) -> Result<String, String> {
     careerbrew_sources::transport::secret(&hec.token)
         .map_err(|_| "the telemetry sink token did not resolve".to_owned())

@@ -162,6 +162,7 @@ fn company(
 
     let mut initial = None;
     let mut limit = None;
+    let mut resolved = None;
     loop {
         let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
             return Ok(policy_failure(sent));
@@ -344,15 +345,16 @@ fn company(
                     "sent {sent} event(s)\nsend failed ({why}); the events stay queued for the next send"
                 ), 1)))
             };
-            let token = match sink::token(&hec) {
-                Ok(token) => token,
-                Err(why) => return failed(sent, why),
-            };
-            // The lookup can outlast a policy change. Start over, so the
-            // checks above decide again before anything leaves the machine.
-            if careerbrew_setup::plugins::effective_policy().ok().as_ref() != Some(&policy) {
+            // A lookup can outlast `telemetry off` or a policy change. Keep
+            // the token and start over, so every check above runs again
+            // before anything leaves the machine.
+            let Some(token) = resolved.take() else {
+                match sink::token(&hec) {
+                    Ok(token) => resolved = Some(token),
+                    Err(why) => return failed(sent, why),
+                }
                 continue;
-            }
+            };
             if let Err(why) = sink::deliver(&hec, &token, &body, allowed.as_deref()) {
                 return failed(sent, why);
             }
