@@ -114,10 +114,7 @@ RECORDED = (
     "{'id': 'pr:example/app#9', 'at': '2026-12-03T09:30:00', 'kind': 'pr', 'title': 'Trim the image', 'source': 'evidence', 'origin': 'user'}])"
 )
 # Every saved goal date has passed: the turn proposes a new goal.
-PASSED_GOAL = (
-    "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'queue': ["
-    "{'id': 'graphs', 'kind': 'learn', 'title': 'Learn graph search', 'date': '2026-01-05'}], 'history': []})"
-)
+PASSED_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'queue': [{'id': 'graphs', 'kind': 'learn', 'title': 'Learn graph search', 'date': '2026-01-05'}], 'history': []})"
 WORK = {
     "tasks": (("work/tasks.yaml",), TASKS),
     "goals": (("goals.yaml",), GOALS),
