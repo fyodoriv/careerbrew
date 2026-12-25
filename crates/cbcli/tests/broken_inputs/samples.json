@@ -16,6 +16,7 @@
   "profile.yaml": "name: Sample Person\nemployer: Example Co\n",
   "sensitive-terms.txt": "zzsyntheticterm\n",
   "telemetry.json": "{\"install_id\": \"00000000000000000000000000000000\"}\n",
+  "telemetry-hec.json": "{\"destination\": \"00000000000000000000000000000000\", \"since\": \"2026-12-01T10:00:00+00:00\", \"offset\": 0}\n",
   "tutor/card-meta.json": "{\"suspended\": [\"other\"]}\n",
   "tutor/exercise-attempts.jsonl": "{\"exercise\": \"two-sum\", \"at\": \"2026-12-01T10:00:00+00:00\", \"seconds\": 60, \"hints\": 0, \"correct\": true, \"score\": 1.0, \"passed\": 3, \"total\": 3, \"first\": true, \"complexity_ok\": null, \"code\": \"pass\"}\n",
   "tutor/private-explanations.yaml": "cards:\n- {id: sample-1, question: What is it, answer: A sample., tags: [sample]}\n",
