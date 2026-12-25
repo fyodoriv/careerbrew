@@ -31,7 +31,7 @@ from typing import Any
 
 from . import __version__, config, connectors, events, keyfile, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
-from .console import AGENT_ENV, NATIVE_BIN, _native_route  # the agent env vars and the rust-03 route prelude
+from .console import AGENT_ENV, NATIVE_BIN, _native_route, run_backup  # the agent env vars and the rust-03 route prelude
 from .jobs import strategy
 from .tutor import engine as tutor
 from .work import evidence, linkedin, priorities, promo
@@ -2269,20 +2269,18 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
 
 # ---------- backup / plugin / privacy / review ----------
 def cmd_backup_native(a: argparse.Namespace) -> int:
-    import subprocess
-
     binary = os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN)
     files = [getattr(a, key) for key in ("file", "dest") if getattr(a, key, None) is not None]
     env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_VIA": ran_via()}
     try:
-        done = subprocess.run([binary, "backup", a.sub, "--", *files], env=env, capture_output=True, text=True, check=False)  # noqa: S603 (configured native binary)
+        done = run_backup([binary, "backup", a.sub, "--", *files], env)
     except OSError:
         done = None
     if done is None or done.returncode == 64:
         print("error: build the native backup command with scripts/build-native.sh")
         return 2
-    print(done.stdout, end="")
-    print(done.stderr, end="", file=sys.stderr)
+    print(done.stdout.decode(errors="replace"), end="")
+    print(done.stderr.decode(errors="replace"), end="", file=sys.stderr)
     return done.returncode
 
 
