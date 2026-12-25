@@ -1286,12 +1286,12 @@ work.feed.links,used,native,handled
 work.feed.mark,used,native,handled
 work.feed.open,used,native,handled
 work.feed.pending,used,native,handled
-work.feed.pull,used,python,exit-64
+work.feed.pull,used,native,handled
 work.feed.research,used,native,handled
 work.feed.retriage,used,native,handled
 work.feed.rules,used,native,handled
 work.feed.show,used,native,handled
-work.feed.transcript,used,python,exit-64
+work.feed.transcript,used,native,handled
 work.focus,used,python,exit-64
 work.gaps,used,native,handled
 work.growth,used,native,handled
@@ -1299,7 +1299,7 @@ work.impact,used,native,handled
 work.linkedin,used,native,handled
 work.live.cycle,used,native,handled
 work.live.start,used,native,handled
-work.live.status,used,python,exit-64
+work.live.status,used,native,handled
 work.live.stop,used,native,handled
 work.note,used,native,handled
 work.plan,used,native,handled
