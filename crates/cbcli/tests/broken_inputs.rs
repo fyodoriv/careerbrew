@@ -81,6 +81,12 @@ const CASES: &[Case] = &[
         only: "",
     },
     Case {
+        name: "checkup",
+        args: &["checkup"],
+        files: &[],
+        only: "",
+    },
+    Case {
         name: "indie.run",
         args: &["indie", "run"],
         files: &[],
@@ -286,6 +292,7 @@ commands! {
     work_feed_transcript: "work.feed.transcript",
     work_live_status: "work.live.status",
     work_proofs_save: "work.proofs.save",
+    checkup: "checkup",
     indie_run: "indie.run",
     day_check: "day.check",
     changes: "changes",

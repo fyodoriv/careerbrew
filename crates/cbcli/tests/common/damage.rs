@@ -16,8 +16,12 @@ const KEYS: usize = 12;
 /// How far down a value the damage goes.
 const DEPTH: usize = 5;
 /// The share of the damaged copies one run takes, when
-/// `BROKEN_INPUTS_SHARD` (`index/count`, from 0) does not say.
-const SHARD: &str = "0/16";
+/// `BROKEN_INPUTS_SHARD` (`i/n`) does not say: a sample. The hosted
+/// `broken-inputs` parts set it and take every copy between them.
+const SHARD: &str = "1/16";
+/// `checkup` takes about a minute, so it gets this many copies, spread
+/// over the files it reads.
+const CHECKUP_COPIES: usize = 24;
 
 /// Python writes each path it opens or asks about to `CAREERBREW_READ_LOG`.
 /// `path.exists()` is a `stat`, which no audit event reports.
@@ -123,6 +127,10 @@ fn tree(home: &Home) -> BTreeMap<String, Node> {
         for entry in fs::read_dir(dir).into_iter().flatten() {
             let path = entry.unwrap().path();
             let name = path.strip_prefix(root).unwrap().display().to_string();
+            // The hand-over log is Rust's own count, not a saved user file.
+            if name.contains("state/careerbrew/handovers") {
+                continue;
+            }
             if path.is_dir() && !path.is_symlink() {
                 let node = match fs::read_dir(&path) {
                     Ok(_) => Node::Folder,
@@ -626,10 +634,10 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
 /// The share of the copies this run takes.
 fn shard() -> (usize, usize) {
     let text = std::env::var("BROKEN_INPUTS_SHARD").unwrap_or_else(|_| SHARD.to_owned());
-    let (index, count) = text
-        .split_once('/')
-        .expect("BROKEN_INPUTS_SHARD is index/count");
-    (index.parse().unwrap(), count.parse().unwrap())
+    let (index, count) = text.split_once('/').expect("BROKEN_INPUTS_SHARD is i/n");
+    let (index, count): (usize, usize) = (index.parse().unwrap(), count.parse().unwrap());
+    assert!(index >= 1 && index <= count, "BROKEN_INPUTS_SHARD: {text}");
+    (index - 1, count)
 }
 
 /// Runs every damaged copy of every file the command reads, on `homes`
@@ -670,6 +678,14 @@ pub fn run(
         for (label, damage) in damages(&rel.display().to_string(), text.as_deref(), seal) {
             work.push((rel.clone(), label, damage, seal));
         }
+    }
+    if case.name == "checkup" && work.len() > CHECKUP_COPIES {
+        let step = work.len() / CHECKUP_COPIES;
+        work = work
+            .into_iter()
+            .step_by(step)
+            .take(CHECKUP_COPIES)
+            .collect();
     }
     let (index, count) = shard();
     let work: Vec<_> = work.into_iter().skip(index).step_by(count).collect();

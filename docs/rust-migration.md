@@ -275,15 +275,32 @@ It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/t
 The rule for each copy: Rust hands over (exit 64) or refuses by name with nothing written, or it gives the exit code, output and saved files of Python.
 A failure prints one table: command, file, damage, Python, Rust.
 
+How the two sides are compared:
+
+- Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
+- A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
+- When Rust answers, its events must be those of Python.
+- A damage reaches values below the top level. It also covers files that the good home does not hold, and raw empty or garbage bytes for a sealed record.
+- First the good home runs undamaged. A difference there fails the command as one row with file `-`.
+
+What the suite does not check:
+
+- A file that Python only lists or checks for, or that `git` reads, gets no damaged copy unless Python also asks for it by path.
+- Calendar, repository and key files are not damaged.
+- stderr is not compared.
+- `checkup` takes about a minute, so it gets 24 copies spread over its files.
+- The hand-over log (`~/.local/state/careerbrew/handovers`) is Rust's own count and is not compared.
+
 - Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
 - A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
-- Run it alone: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=broken_inputs`.
+- Run it in full: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`. Four jobs each take a quarter of the copies.
+- Any other run of the test takes a sample: 1 copy in 16.
 - When Python leaves the repository, the rule changes: a damaged file gives a clear refusal and no write.
 
 - **Hypothesis**: the suite finds this fault before a reviewer does, so a port needs fewer review rounds.
 - **Measurement**: review rounds per port pull request, from the `PR-REVIEW v1` comments. Before: 2 to 4 rounds.
 - **Success**: at least 5 real differences on the first run, and the next 5 port pull requests need at most 2 rounds each.
-- **Pivot**: fewer than 2 differences on the first run, or more than 10 minutes of hosted time. Then run it by hand, not as a gate.
+- **Pivot**: fewer than 2 differences on the first run, or a `broken-inputs` job over 15 minutes. Then run it by hand, not as a gate.
 - **Anchor**: Miller, Fredriksen, So (1990), [An Empirical Study of the Reliability of UNIX Utilities](https://dl.acm.org/doi/10.1145/96267.96279).
 
 ## Ports resumed (2026-12-14)

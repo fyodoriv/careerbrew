@@ -258,12 +258,21 @@ if [ -f Cargo.toml ]; then
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
-          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" || return 1
+          # The damaged-file suite has its own parts (`broken-inputs`).
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E 'not binary(broken_inputs)' || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
+        ;;
+      broken-inputs)
+        # Every share runs every command and takes its own damaged copies (#2073).
+        if ! [[ ${NATIVE_SHARD:-} =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+          echo "check.sh: NATIVE_SHARD must be i/n with 1 <= i <= n <= 9, got '${NATIVE_SHARD:-}'" >&2
+          return 1
+        fi
+        BROKEN_INPUTS_SHARD="$NATIVE_SHARD" cargo nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&

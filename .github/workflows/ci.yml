@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Space-separated Cargo test names for record-steps or a short native-cli run (e.g. step_one_reader)
@@ -238,6 +238,31 @@ jobs:
             steps: rust-test
             rust_group: cli-nextest
             shard: 2/2
+            skip_release: true
+          # Every damaged copy of each input file, Rust against Python (#2073).
+          - name: broken-inputs-1
+            select: broken-inputs
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 1/4
+            skip_release: true
+          - name: broken-inputs-2
+            select: broken-inputs
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 2/4
+            skip_release: true
+          - name: broken-inputs-3
+            select: broken-inputs
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 3/4
+            skip_release: true
+          - name: broken-inputs-4
+            select: broken-inputs
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 4/4
             skip_release: true
           - name: xtask
             steps: rust-test

@@ -417,6 +417,18 @@ fn rust_group(group: &str) -> bool {
                 &["nextest", "run", "-p", "careerbrew-cli", "--no-fail-fast"],
             ) && run("cargo", &["test", "--doc", "-p", "careerbrew-cli"])
         }
+        "broken-inputs" => run(
+            "cargo",
+            &[
+                "nextest",
+                "run",
+                "-p",
+                "careerbrew-cli",
+                "--no-fail-fast",
+                "--test",
+                "broken_inputs",
+            ],
+        ),
         "workspace-libs" => {
             run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"])
                 && run(
