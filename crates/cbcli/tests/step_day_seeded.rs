@@ -4,8 +4,14 @@
 //! reads the settings, the standup or that variable, so each one runs in
 //! Rust and answers as Python does.
 mod common;
-
-use common::*;
+#[path = "common/oracle.rs"]
+mod oracle;
+// Only `fixture_command` is used here.
+#[allow(dead_code)]
+#[path = "common/seed.rs"]
+mod seed;
+use common::{strict, with_env, Home, Setup};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 
