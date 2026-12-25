@@ -216,10 +216,16 @@ fn open_checks_error_redaction_before_starting_a_server() {
         fs::write(h.data.join("sensitive-terms.txt"), [0xff]).unwrap();
         let mut cmd = Command::new(common::BIN);
         base(&mut cmd, h);
-        run(
+        // It refuses here: nothing hands over to Python (#1952).
+        let out = run(
             cmd.args(args)
                 .env("CAREERBREW_NATIVE_PYTHON", h.home.join("missing")),
-            64,
+            2,
+        );
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            said.starts_with("error: ") && said.contains("sensitive-terms.txt"),
+            "{said}"
         );
         assert!(!h.data.join("day/web.lock").exists());
         assert!(case.events().is_empty());
