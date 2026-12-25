@@ -13357,6 +13357,11 @@ The next `careerbrew start` or watcher cycle then notes each change itself: the 
 A ladder or plugin change needs a re-plan, so that start still runs in Python.
 The two ledger rows for it stay `port` until the re-plan is native.
 
+The watcher's turn in a home with tasks, goals or results is native on such a day too.
+A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
+The rebuild reads result rows by their kind, so a pivot row changes no text in it.
+The suite runs the turn of both sides in a plaintext and a sealed home, and the turn after it.
+
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
 - Success: 0 differences from Python in output, files and events over 3 synthetic homes.
