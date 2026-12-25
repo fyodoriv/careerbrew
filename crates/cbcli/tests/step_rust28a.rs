@@ -401,6 +401,9 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
         }
         let _server = Server::of(&h);
         let out = run(&h, &browser, args, true);
+        // Python leaves the mode to the umask. The native file is private (#2063).
+        let mut want = want;
+        want["mode"] = 0o600.into();
         assert_eq!(first_token_run(&h, &out, &port), want, "{id}");
     }
 }
@@ -1908,13 +1911,15 @@ fn open_keeps_an_expired_token_when_no_server_can_start() {
     );
     assert!(out.links.is_empty());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
-    // A tracked server with no token is stale state, not a hand-over.
+    // A tracked server with no token is not a hand-over either: a start would
+    // give it one, so what stops it is the server that cannot start.
     std::fs::remove_file(&file).unwrap();
     std::fs::write(h.data.join("day/web.json"), r#"{"port":1,"pid":1}"#).unwrap();
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(2), "{}", out.stdout);
     assert!(
-        out.stdout.starts_with("error: day/web.json names a server"),
+        out.stdout
+            .starts_with("error: No web server can start here"),
         "{}",
         out.stdout
     );

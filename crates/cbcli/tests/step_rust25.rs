@@ -2530,14 +2530,7 @@ fn changes_ladder_replan_matches_python() {
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
     for files in [
-        &[
-            PLAIN,
-            LADDER,
-            (
-                "metrics.jsonl",
-                "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
-            ),
-        ] as &[(&str, &str)],
+        &[PLAIN, LADDER, ("metrics.jsonl", "[1]\n")] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,
@@ -2712,13 +2705,7 @@ fn changes_ladder_replan_sealed_with_terms_matches_python() {
 #[test]
 fn changes_ladder_replan_sealed_refuses_before_writing() {
     strict(NOW);
-    const FILES: &[(&str, &str)] = &[
-        LADDER,
-        (
-            "metrics.jsonl",
-            "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
-        ),
-    ];
+    const FILES: &[(&str, &str)] = &[LADDER, ("metrics.jsonl", "[1]\n")];
     let home = sealed_replan_home(FILES, &["ladders/synthetic.yaml", "metrics.jsonl"]);
     let data = home._dir.path().join("snap/data");
     let mut before = Vec::new();

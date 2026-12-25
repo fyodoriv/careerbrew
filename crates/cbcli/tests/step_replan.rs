@@ -145,6 +145,8 @@ fn changes_full_replan_matches_python() {
         &[PLAIN, LADDER, TASKS] as &[(&str, &str)],
         &[PLAIN, LADDER, TASKS, GOALS, RATIO],
         &[PLAIN, LADDER, GOALS],
+        // A saved estimate ratio and no task or goal.
+        &[PLAIN, LADDER, RATIO],
     ] {
         let mut home = ladder_home(files);
         offline(&mut home);
