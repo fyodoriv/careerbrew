@@ -26,7 +26,7 @@ runner (issue #880, owner decision 2026-12-13): the account has 5 macOS slots
 for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
 runs queued for hours behind them.
 [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
-five-part macOS matrix, including Darwin resource accounting, at 07:23 UTC and
+five-part macOS matrix at 07:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
@@ -192,12 +192,6 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 - **Hang guards, not speed checks.** A test limit only fires on a hang. Every wait ends as soon as its condition holds, so a wide limit costs nothing on a fast run.
   The guards are 600 s in `batch_gate.rs`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
-- **Owned-command cap.** One capture child may run at most 30 s times `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value means 1).
-  `scripts/check.sh` sets 4 when `heavy-run` holds the run and the variable is not set. Hosted CI keeps 1.
-  Tests use `owner_cap()`, never the literal 30.
-  `xtask/tests/rust07.rs` also sets 4 under a direct `heavy-run cargo test`, and a run with no record fails with the verifier's reason (#1197, #1131).
-- **Stall report.** `data_contract_control_groups` runs under a progress guard. If no phase changes for 30 minutes, it fails and names the phase.
-  It also lists each child process with its state; `T` means stopped, so a run paused by `heavy-run` no longer looks like a hang.
 - **Vitest worker timeout.** vitest fixes its worker-to-main RPC limit at 60 s and has no setting for it.
   `web-unit` in `scripts/check.sh` runs once more only when the output holds `[vitest-worker]: Timeout calling`. A real test failure fails the second run too.
   The opt-in native gate (`xtask/src/check_steps.rs`) has no retry yet.
@@ -473,7 +467,7 @@ The same command checks that each row of `config/python-need.csv` has a command,
 a home, `native` or `python`, and a reason. The draft quick job runs it too, so
 a broken row fails before the census, which takes about 20 minutes (#2204).
 macOS has no nextest and runs
-`careerbrew-xtask`, including Darwin resource tests. For the other packages,
+`careerbrew-xtask`. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
 skips those names. Each group builds the binaries its integration tests
 call and runs with `--no-fail-fast`, so it lists every failed test file. The CLI
