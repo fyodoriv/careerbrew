@@ -584,6 +584,8 @@ fn a_trial_shows_its_lesson_then_joins_the_list() {
     let line =
         "- [L-indie-1] declined: Try each new step once (metric step_fail_rate: 0.4 -> 0.6, REVERT)";
     assert!(code == 0 && said.contains(line), "{said}");
+    let got = status(&home, CLOSED_AT, "work");
+    assert_eq!(got["open_trial"], Value::Null, "{got}");
     let (code, said) = kept(&home, CLOSED_AT, &["experiment", "--json"]);
     assert_eq!(code, 0, "{said}");
     let got: Value = serde_json::from_str(&said).unwrap();

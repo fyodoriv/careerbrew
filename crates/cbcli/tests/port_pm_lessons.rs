@@ -214,6 +214,10 @@ fn the_report_the_web_save_and_signals_use_the_lessons() {
     ] {
         assert!(out.contains(said), "{out}");
     }
+    // A cut never empties the draft, so no line is named as left out.
+    let pm = pm_report::report(&lessons, &day, &settings, &[], &workday).unwrap();
+    assert!(pm["body"].as_str().unwrap().contains("Other:"), "{pm}");
+    assert_eq!(pm["left_out"], json!([]), "{pm}");
     let said = careerbrew(&["signals", "reset", "cut", "Other"]);
     assert!(
         said.contains("writes that line as generated again"),
