@@ -1,13 +1,25 @@
-//! Teacher, interview and teammate rules (#1812). One test owns this
-//! binary's environment.
+//! Teacher, interview and teammate rules (#1812). One test for each rule.
+//! Each test sets the environment, so it holds one lock: a runner with one
+//! process for each test runs them at the same time.
+use careerbrew_career::promo;
 use careerbrew_feed::feed;
 use careerbrew_projects::team;
-use careerbrew_teacher::{goals, interview, seams::Seams, teacher, Ctx};
+use careerbrew_teacher::{
+    goals, interview,
+    seams::{self, Seams},
+    teacher, Ctx,
+};
 use careerbrew_tutor::cards;
 use careerbrew_vault::{canon::Canon, transfer::Context};
 use chrono::DateTime;
 use serde_json::{json, Value};
-use std::{env, fs, path::Path, path::PathBuf, process::Command};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 /// A new plaintext data root under `home`, made the current one.
 fn root_in(home: &Path, name: &str) -> PathBuf {
@@ -18,8 +30,17 @@ fn root_in(home: &Path, name: &str) -> PathBuf {
     root
 }
 
-#[test]
-fn teacher_interview_and_teammate_rules_hold() {
+/// The environment of one test, held until it ends.
+struct Fixture {
+    _lock: MutexGuard<'static, ()>,
+    _tmp: tempfile::TempDir,
+    home: PathBuf,
+    repo: PathBuf,
+}
+
+fn fixture() -> Fixture {
+    static ENV: Mutex<()> = Mutex::new(());
+    let lock = ENV.lock().unwrap_or_else(PoisonError::into_inner);
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
     env::set_var("HOME", &home);
@@ -28,15 +49,31 @@ fn teacher_interview_and_teammate_rules_hold() {
     env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "0");
     env::set_var("CAREERBREW_NOW", "2026-10-21T09:00:00+00:00");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    every_seeded_loop_renders_with_tips_and_one_source_list(&home, &repo);
-    goal_topics_drops_and_retries_steer_teach_me(&home, &repo);
-    teammate_events_are_never_noise(&home);
-    two_low_ratings_move_due_cards_later(&home, &repo);
-    goal_words_match_by_stem_and_skip_generic_words();
-    an_owner_rule_that_names_team_wins(&home);
+    Fixture {
+        _lock: lock,
+        _tmp: tmp,
+        home,
+        repo,
+    }
 }
 
-fn every_seeded_loop_renders_with_tips_and_one_source_list(home: &Path, repo: &Path) {
+/// A teach context on a new data root with one upcoming goal.
+fn teach(f: &Fixture, kind: &str, topics: &[&str]) -> (PathBuf, Ctx) {
+    let root = root_in(&f.home, "teach");
+    let ctx = Ctx::from_env(&f.repo, Seams::synthetic(&f.repo).unwrap()).unwrap();
+    goal(&ctx, kind, topics);
+    (root, ctx)
+}
+
+fn goal(ctx: &Ctx, kind: &str, topics: &[&str]) {
+    let goal = json!({"kind": kind, "title": "Practice", "topics": topics, "minutes_per_day": 90});
+    goals::set_upcoming(ctx, Some(&goal)).unwrap();
+}
+
+#[test]
+fn every_seeded_loop_renders_with_tips_and_one_source_list() {
+    let f = fixture();
+    let (home, repo) = (&f.home, &f.repo);
     let root = root_in(home, "interview");
     let base = repo.join("knowledge");
     let vault = Context::from_env().unwrap();
@@ -99,14 +136,10 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list(home: &Path, repo: &P
     }
 }
 
-fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
-    let root = root_in(home, "teach");
-    let ctx = Ctx::from_env(repo, Seams::synthetic(repo).unwrap()).unwrap();
-    let goal = |kind: &str, topics: &[&str]| {
-        let goal =
-            json!({"kind": kind, "title": "Practice", "topics": topics, "minutes_per_day": 90});
-        goals::set_upcoming(&ctx, Some(&goal)).unwrap();
-    };
+#[test]
+fn goal_topics_come_first_among_new_cards() {
+    let f = fixture();
+    let (root, ctx) = teach(&f, "promotion", &[]);
 
     // The goal's topics reach the card queue: its new card comes first.
     let deck: Vec<Value> = ["otters", "herons", "badgers"]
@@ -120,7 +153,7 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
         .collect();
     cards::write_deck(&root, "test", &deck).unwrap();
     for topic in ["badgers", "herons"] {
-        goal("promotion", &[topic]);
+        goal(&ctx, "promotion", &[topic]);
         let step = teacher::next_step(&ctx).unwrap();
         assert_eq!(step["kind"], "card", "{step}");
         assert_eq!(step["card"]["topic"], topic, "{step}");
@@ -131,10 +164,15 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
         let at = careerbrew_tutor::now();
         let rows = cards::queue(&root, &ctx.public, at, Some(3), 100, wanted).unwrap();
         let herons = rows.iter().filter(|row| row["topic"] == "herons").count();
+        assert_eq!(rows.len(), 3, "{rows:?}");
         assert_eq!(herons == rows.len(), only, "{rows:?}");
     }
+}
 
-    // A dropped card leaves the review.
+#[test]
+fn a_dropped_card_leaves_the_review() {
+    let f = fixture();
+    let (root, ctx) = teach(&f, "custom", &[]);
     let tags = ["cs".to_owned()];
     let card = cards::add(&root, "What is a heap?", "A tree.", &tags, "mine").unwrap();
     let queued = || {
@@ -146,9 +184,16 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
     let step = json!({"kind": "validate", "card": card});
     teacher::complete(&ctx, &step, &json!({"decision": "drop"})).unwrap();
     assert!(!queued());
+}
 
-    // A retry exercise waits three days, and reading it does not use it up.
-    goal("custom", &[]);
+/// A retry waits three days, and reading it does not use it up.
+#[test]
+fn a_retry_comes_back_after_three_days_and_leaves_once_tried() {
+    let f = fixture();
+    let (root, ctx) = teach(&f, "custom", &[]);
+    let skip = ["contains-duplicate".to_owned()];
+    let next = seams::next_exercise(&ctx, &[], &skip).unwrap().unwrap();
+    assert_ne!(next["id"], "contains-duplicate", "{next}");
     let mut state = teacher::state(&ctx).unwrap();
     state["retry_later"] = json!(["contains-duplicate"]);
     teacher::save_state(&ctx, &state).unwrap();
@@ -183,14 +228,12 @@ fn goal_topics_drops_and_retries_steer_teach_me(home: &Path, repo: &Path) {
         state["retry_since"]["contains-duplicate"].is_string(),
         "{state}"
     );
-    env::set_var("CAREERBREW_NOW", "2026-10-21T09:00:00+00:00");
 }
 
-fn two_low_ratings_move_due_cards_later(home: &Path, repo: &Path) {
-    let root = root_in(home, "ratings");
-    let ctx = Ctx::from_env(repo, Seams::synthetic(repo).unwrap()).unwrap();
-    let goal = json!({"kind": "custom", "title": "Practice", "minutes_per_day": 90});
-    goals::set_upcoming(&ctx, Some(&goal)).unwrap();
+#[test]
+fn two_low_ratings_move_due_cards_later() {
+    let f = fixture();
+    let (root, ctx) = teach(&f, "custom", &[]);
     let tags = ["cs".to_owned()];
     let card = cards::add(&root, "What is a queue?", "A line.", &tags, "mine").unwrap();
     let past = DateTime::parse_from_rfc3339("2026-09-01T09:00:00+00:00").unwrap();
@@ -205,6 +248,7 @@ fn two_low_ratings_move_due_cards_later(home: &Path, repo: &Path) {
     assert!(after == "lesson" || after == "exercise", "{after}");
 }
 
+#[test]
 fn goal_words_match_by_stem_and_skip_generic_words() {
     for (id, name, words, named) in [
         (
@@ -217,13 +261,15 @@ fn goal_words_match_by_stem_and_skip_generic_words() {
     ] {
         let words = words.iter().map(|word| (*word).to_owned()).collect();
         let competency = json!({"id": id, "name": name});
-        let found = careerbrew_career::promo::named_by_goal(&competency, &words);
+        let found = promo::named_by_goal(&competency, &words);
         assert_eq!(found, named, "{id}");
     }
 }
 
-fn an_owner_rule_that_names_team_wins(home: &Path) {
-    let root = root_in(home, "team-rule");
+#[test]
+fn an_owner_rule_that_names_team_wins() {
+    let f = fixture();
+    let root = root_in(&f.home, "team-rule");
     fs::create_dir_all(root.join("work")).unwrap();
     let path = root.join("work/feed-rules.yaml");
     fs::write(
@@ -261,8 +307,10 @@ fn an_owner_rule_that_names_team_wins(home: &Path) {
     );
 }
 
-fn teammate_events_are_never_noise(home: &Path) {
-    let root = root_in(home, "team");
+#[test]
+fn teammate_events_are_never_noise() {
+    let f = fixture();
+    let root = root_in(&f.home, "team");
     fs::create_dir_all(root.join("work/feed")).unwrap();
     fs::write(
         root.join("work/feed-rules.yaml"),
@@ -335,4 +383,33 @@ fn teammate_events_are_never_noise(home: &Path) {
     assert_eq!(triage(), "fyi");
     team::remove(&root, "ana ruiz").unwrap();
     assert_eq!(triage(), "noise");
+}
+
+#[test]
+fn a_long_term_goal_raises_only_the_gaps_it_names() {
+    let f = fixture();
+    let root = root_in(&f.home, "gaps");
+    let at = DateTime::parse_from_rfc3339("2026-10-21T09:00:00+00:00").unwrap();
+    let gaps = || -> BTreeMap<String, (f64, bool)> {
+        let found = promo::assess("generic-swe", "senior", &at).unwrap();
+        promo::gaps(&found)
+            .into_iter()
+            .map(|gap| (gap.id, (gap.priority, gap.goal)))
+            .collect()
+    };
+    let before = gaps();
+    let goal = "long_term:\n- {text: \"Lead the platform's technical design reviews this year\"}\n";
+    fs::write(root.join("goals.yaml"), goal).unwrap();
+    let after = gaps();
+    assert!(after["design"].1, "a goal that names design raises it");
+    assert!(
+        after.values().any(|(_, named)| !named),
+        "the goal names all"
+    );
+    assert_eq!(after.len(), before.len());
+    for (id, (priority, named)) in &after {
+        let boost = if *named { promo::GOAL_BOOST } else { 1.0 };
+        let want = (before[id].0 * boost * 1000.0).round() / 1000.0;
+        assert!((priority - want).abs() < 1e-9, "{id}: {priority} != {want}");
+    }
 }

@@ -601,4 +601,3 @@ work.promise.add;work.promise.step;work.promise.done;work.promise.dropped,"The s
 work.promise.scan,"A saved feed record is malformed, so restore the affected feed file before scanning for promises.",crates/cbcli/src/steps/rust16.rs::feed_rows,rare,refuse,
 work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
-prep.check,"The company name matches more than one company, so use the full name of the company.",crates/cbcli/src/steps/rust19.rs::prep_check,rare,refuse,

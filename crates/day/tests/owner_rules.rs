@@ -242,13 +242,9 @@ fn content_rules_flag_drafts() {
         broken("billing: export the invoices (1 PR); next: export the invoices."),
         ["next-done"]
     );
-    let check = pm_checks::content_checks_for(
-        "billing: export the invoices (1 PR); next: export the invoices.",
-        &done,
-        &[],
-        &[],
-    )
-    .remove(0);
+    let line = "billing: export the invoices (1 PR); next: export the invoices.";
+    let check = pm_checks::content_checks_for(line, &done, &[], &[]).remove(0);
+    assert_eq!(check.line, line);
     assert!(json!(check.fix).to_string().contains("not done"));
 }
 
@@ -389,7 +385,7 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
         (
             "expected",
             "",
-            "Not sure: ",
+            "Not sure: helps the support team; expected: fewer failed exports",
             "measured by failed exports per day",
             "checked",
         ),
@@ -406,13 +402,24 @@ fn the_report_names_each_project_and_marks_what_nothing_checked(home: &Path) {
         let open = json!({"task": "t001", "title": "Fix the failed exports", "priority": ""});
         let answer = report(&root, &shop, &[open], &[]);
         let found = notes(&answer);
-        assert_eq!(found.len(), lines(&answer).len(), "a note for each line");
-        assert!(
-            found
-                .iter()
-                .any(|(_, n)| n.starts_with(prefix) && n.contains(holds) && !n.contains(lacks)),
-            "{name}: {found:?}"
-        );
+        let labels: Vec<String> = lines(&answer)
+            .iter()
+            .map(|line| line.split(':').next().unwrap().to_owned())
+            .collect();
+        let noted: Vec<&String> = found.iter().map(|(label, _)| label).collect();
+        assert_eq!(noted, labels.iter().collect::<Vec<_>>(), "{name}");
+        // Each note belongs to its line: the task's to Other, not to shop.
+        for (label, note) in &found {
+            if label == "Other" {
+                assert!(
+                    note.starts_with(prefix) && note.contains(holds) && !note.contains(lacks),
+                    "{name}: {note}"
+                );
+            } else {
+                assert_eq!((label.as_str(), note.as_str()), ("shop", unknown));
+            }
+        }
+        assert!(labels.contains(&"Other".to_owned()), "{name}: {labels:?}");
         // The note is for the owner: the text to send never holds it.
         for key in ["body", "draft", "subject"] {
             let sent = answer[key].as_str().unwrap();
