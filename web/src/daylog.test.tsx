@@ -150,16 +150,17 @@ describe("daily log panel", () => {
     const field = await first.findByRole("textbox", { name: `Answer: ${ask.text}` });
     fireEvent.change(field, { target: { value: "Cut the synthetic load time" } });
     fireEvent.click(first.getByRole("button", { name: "Answer" }));
+    fireEvent.change(field, { target: { value: "Cut the synthetic load time by half" } });  // typed while the server answers
     fireEvent.click(await second.findByRole("button", { name: "Skip" }));
     act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
     await waitFor(() => expect(first.queryByRole("textbox", { name: `Answer: ${ask.text}` })).toBeNull());
     await act(async () => { refuse(); });
-    expect(await first.findByRole("textbox", { name: `Kept answer: ${ask.text}` })).toHaveValue("Cut the synthetic load time");
+    expect(await first.findByRole("textbox", { name: `Kept answer: ${ask.text}` })).toHaveValue("Cut the synthetic load time by half");
     expect(first.getByRole("alert")).toHaveTextContent("impact-9 is already dismissed");
     expect(second.queryByRole("textbox", { name: /Kept answer/ })).toBeNull();
     const copied = clipboard(() => Promise.resolve());
     fireEvent.click(first.getByRole("button", { name: "Copy answer" }));
-    expect(copied).toHaveBeenCalledWith("Cut the synthetic load time");
+    expect(copied).toHaveBeenCalledWith("Cut the synthetic load time by half");
     fireEvent.click(first.getByRole("button", { name: "Discard" }));
     expect(first.queryByRole("textbox", { name: /Kept answer/ })).toBeNull();
     expect(posts.map((url) => url.split("/api/inbox/")[1])).toEqual(["impact-9/answer", "impact-9/dismiss"]);

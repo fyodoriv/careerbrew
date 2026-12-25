@@ -239,7 +239,7 @@ function Out({ url, children }: { url: string; children: string }) {
 
 // A typed answer lives in the block, not in its row (issue #1877): a live refresh or a dismissal elsewhere removes the row.
 interface Draft { ask: string; text: string; sending?: boolean; error?: string }
-type SetDraft = (id: string, draft: Draft | null) => void;
+type SetDraft = (id: string, change: (now?: Draft) => Draft | null) => void;
 
 // The answer whose question left the open list: to read and copy. Nothing here writes to the question.
 function KeptAnswer({ draft, onDiscard }: { draft: Draft; onDiscard: () => void }) {
@@ -271,14 +271,14 @@ function Item({ item, onDone, draft, onDraft }: { item: InboxItem; onDone: (v: D
   };
   // Answer and Skip: the draft goes only when the server takes the decision; a refusal stays with it.
   const decide = (action: "answer" | "dismiss") => act(async () => {
-    const typed = { ask: item.text, text };
-    onDraft?.(item.id, { ...typed, sending: true });
+    onDraft?.(item.id, () => ({ ask: item.text, text, sending: true }));
     try {
       const v = await api.inbox(item.id, action, action === "answer" ? text : undefined);
-      onDraft?.(item.id, null);
+      onDraft?.(item.id, () => null);
       return v;
     } catch (e) {
-      onDraft?.(item.id, { ...typed, error: explain(e) });
+      // The box stays open to typing while the request runs: keep what it holds now, not what was sent.
+      onDraft?.(item.id, (now) => ({ ask: item.text, text: now?.text ?? text, error: explain(e) }));
       throw e;
     }
   });
@@ -305,7 +305,7 @@ function Item({ item, onDone, draft, onDraft }: { item: InboxItem; onDone: (v: D
         </div>
       ) : (
         <form className="quick-add" onSubmit={(e) => { e.preventDefault(); decide("answer"); }}>
-          <input aria-label={`Answer: ${item.text}`} value={text} onChange={(e) => onDraft?.(item.id, { ask: item.text, text: e.target.value })} placeholder="Your answer" />
+          <input aria-label={`Answer: ${item.text}`} value={text} onChange={(e) => { const typed = e.target.value; onDraft?.(item.id, (now) => ({ ask: item.text, text: typed, sending: now?.sending })); }} placeholder="Your answer" />
           <button type="submit" disabled={a.busy || !text.trim()}>Answer</button>
           <button type="button" className="secondary" disabled={a.busy} onClick={() => decide("dismiss")}>Skip</button>
         </form>
@@ -471,8 +471,9 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
   const rows = items.data?.inbox.filter((i) => i.type === type) ?? [];
   useOpened("inbox", type === "proposal" && rows.length > 0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const setDraft: SetDraft = (id, draft) => setDrafts((all) => {
+  const setDraft: SetDraft = (id, change) => setDrafts((all) => {
     const next = { ...all };
+    const draft = change(all[id]);
     if (draft) next[id] = draft;
     else delete next[id];
     return next;
@@ -499,7 +500,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
           </>
         )}
       </State>
-      {kept.length > 0 && <ul className="rows">{kept.map(([id, d]) => <KeptAnswer key={id} draft={d} onDiscard={() => setDraft(id, null)} />)}</ul>}
+      {kept.length > 0 && <ul className="rows">{kept.map(([id, d]) => <KeptAnswer key={id} draft={d} onDiscard={() => setDraft(id, () => null)} />)}</ul>}
     </Section>
   );
 }
