@@ -818,3 +818,4 @@ __pycache__/
 !/crates/vault/tests/
 /crates/vault/tests/*
 !/crates/vault/tests/map_component.rs
+!/crates/cbcli/tests/bare_promise_due.rs

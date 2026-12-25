@@ -13606,6 +13606,11 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+`work promise list` and `day handoff show` read a bare date in a saved promise as text, in memory only (#2109).
+An older writer left such dates, and both commands handed them to Python.
+Neither command writes the ledger.
+A native `teach` read makes no `teach` folder, as in Python (#2152).
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.

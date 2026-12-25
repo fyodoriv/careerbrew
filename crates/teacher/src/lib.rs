@@ -96,15 +96,24 @@ pub fn sub(root: &Path, relative: &str) -> Result<()> {
     Ok(())
 }
 
+/// `paths.sub` for a read. Python reads `teach/` without it, so a read makes no
+/// folder there (#2152); every writer makes its own parent folder.
+fn sub_for_read(root: &Path, relative: &str) -> Result<()> {
+    if relative.starts_with("teach/") {
+        return Ok(());
+    }
+    sub(root, relative)
+}
+
 /// `store.read_json(paths.sub(...), default)`.
 pub fn read_json(root: &Path, relative: &str, default: Value) -> Result<Value> {
-    sub(root, relative)?;
+    sub_for_read(root, relative)?;
     careerbrew_tutor::read_json(root, relative, default)
 }
 
 /// `store.read_jsonl(paths.sub(...))`.
 pub fn read_jsonl(root: &Path, relative: &str) -> Result<Vec<Value>> {
-    sub(root, relative)?;
+    sub_for_read(root, relative)?;
     careerbrew_tutor::read_jsonl(root, relative)
 }
 
