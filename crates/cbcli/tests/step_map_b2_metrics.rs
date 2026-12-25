@@ -19,7 +19,10 @@ fn weekly_reports_count_local_days_and_keep_the_sunday_note() {
         files: &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: America/Toronto\n"),
-            ("metrics-share.json", "{\"machine_id\":\"0123456789abcdef\"}\n"),
+            (
+                "metrics-share.json",
+                "{\"machine_id\":\"0123456789abcdef\"}\n",
+            ),
             (
                 "work/evidence.jsonl",
                 "{\"title\":\"Shipped the importer\",\"at\":\"2026-10-26T00:09:00Z\"}\n",
