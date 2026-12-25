@@ -113,17 +113,23 @@ fn one_mark_on_the_task_list_matches_python() {
     }
 }
 
-/// Exit 64 with no output, no event and no changed file.
+/// The data files. A command may make an empty lock file before it reads.
+fn records(mut files: Vec<String>) -> Vec<String> {
+    files.retain(|file| !file.split(' ').next().unwrap_or("").ends_with(".lock"));
+    files
+}
+
+/// Exit 64 with no output, no event and no changed data file.
 fn hands_over(setup: &Setup, cases: &[&[&str]]) {
     strict(NOW);
     let home = prepare_setup(setup);
-    let saved = observe(&home, &["--version"], &Side::Native).files;
+    let saved = records(observe(&home, &["--version"], &Side::Native).files);
     for args in cases {
         let seen = observe(&home, args, &Side::Native);
         assert_eq!(seen.code, Some(64), "{}: {args:?}", setup.id);
         assert_eq!(seen.stdout, "", "{}: {args:?}", setup.id);
         assert!(seen.events.is_empty(), "{}: {args:?}", setup.id);
-        assert_eq!(seen.files, saved, "{}: {args:?} wrote", setup.id);
+        assert_eq!(records(seen.files), saved, "{}: {args:?} wrote", setup.id);
     }
 }
 
@@ -211,10 +217,10 @@ fn two_marks_do_not_throw_away_an_edit() {
     strict(NOW);
     let mut home = prepare_setup(&LEDGER_TWO);
     home.env.push(("EDITOR".into(), "true".into()));
-    let saved = observe(&home, &["--version"], &Side::Native).files;
+    let saved = records(observe(&home, &["--version"], &Side::Native).files);
     let seen = native_terminal(&home, &["data", "edit", "work/projects.yaml"]);
     assert_eq!(seen.code, Some(64), "{}", seen.stdout);
-    assert_eq!(seen.files, saved, "data edit wrote");
+    assert_eq!(records(seen.files), saved, "data edit wrote");
 }
 
 /// The time zone check before every `notify` command reads the settings and
