@@ -237,6 +237,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let results = root.join(format!("day/{today}.jsonl"));
     if root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
+        || root.join("work/projects.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
         return work_turn(ctx, &vault, &examples);
@@ -772,6 +773,9 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The projects and the record of their memory files.
+        || matches!(rel, "work/projects.yaml" | "work/.projects.yaml.lock")
+        || matches!(rel, "work/memory-sync.json" | "work/.memory-sync.lock")
         // The daily scan keeps its own record and career-ops its own data.
         || rel == "jobs/daily-scan.json"
         || rel.starts_with("career-ops/")

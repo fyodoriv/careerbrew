@@ -174,10 +174,6 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
             "rust29f-later-events",
             &[PLAIN, LOG, ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n")][..],
         ),
-        (
-            "rust29f-later-project",
-            &[PLAIN, LOG, ("work/projects.yaml", "projects: {}\n")][..],
-        ),
     ] {
         let h = used(id, &[&["init"]], files);
         assert_refused_unwritten(&h, ARGS, id);
@@ -185,6 +181,40 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
         if id != "rust29f-later-events" {
             assert_refused_unwritten(&h, &["day", "watch", "once"], id);
         }
+    }
+}
+
+/// Four sources never checked: the page lists three and counts all.
+const STALE_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-2, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-3, checked_at: '2026-11-01', status: ''}\n    - {kind: tracker, ref: PAR-4, checked_at: null, status: ''}\n    tasks: [t1]\n",
+);
+
+/// A project file next to tasks, on the first start of a day.
+#[test]
+fn a_start_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-projects",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, STALE_PROJECTS],
+    );
+    same(&h, ARGS, false, "used projects");
+    let page = report(&h, "latest.html");
+    assert!(page.contains("stale-parser"), "{page}");
+}
+
+/// A later start of a day, and `day watch once`, beside a project file.
+#[test]
+fn a_later_start_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
+    for (id, args) in [
+        ("rust29f-later-projects", ARGS),
+        ("rust29f-once-projects", &["day", "watch", "once"][..]),
+    ] {
+        let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
+        same(&h, args, false, id);
     }
 }
 

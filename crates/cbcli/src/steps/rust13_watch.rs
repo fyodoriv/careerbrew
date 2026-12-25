@@ -243,6 +243,99 @@ pub(super) fn passed_why(why: &str) -> Option<String> {
     Some(format!("{gap}your last goal's date has passed"))
 }
 
+/// What `inbox.candidates` reads in `work/projects.yaml`.
+struct Projects {
+    /// `_source_item` for each proposed source of a project that is watched.
+    proposals: Vec<(String, Pairs)>,
+    /// Every saved source.
+    refs: BTreeSet<String>,
+}
+
+/// Some(None) with no project. None refuses a shape Python reads in
+/// another way.
+fn project_inputs(store: &Store<'_>, root: &std::path::Path) -> Option<Option<Projects>> {
+    let names = super::project_names(store, root, true)?;
+    if names.is_empty() {
+        return Some(None);
+    }
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    let mut out = Projects {
+        proposals: Vec::new(),
+        refs: BTreeSet::new(),
+    };
+    let mut proposed = BTreeSet::new();
+    for name in &names {
+        let project = every.get(name)?;
+        for source in project.get("sources")?.as_array()? {
+            out.refs.insert(source.get("ref")?.as_str()?.to_owned());
+        }
+        if careerbrew_day::truthy(project.get("archived_at")) {
+            continue;
+        }
+        let Some(list) = project.get("proposed") else {
+            continue;
+        };
+        for found in list.as_array()? {
+            let (id, fields) = source_item(name, found)?;
+            // Python keeps one item of an id.
+            proposed.insert(id.clone()).then_some(())?;
+            out.proposals.push((id, fields));
+        }
+    }
+    Some(Some(out))
+}
+
+/// `inbox._source_item`.
+fn source_item(name: &str, found: &Value) -> Option<(String, Pairs)> {
+    let text = |key: &str| match found.get(key) {
+        None | Some(Value::Null) => Some(""),
+        Some(value) => value.as_str(),
+    };
+    let kind = found.get("kind")?.as_str()?;
+    let reference = found.get("ref")?.as_str()?;
+    let (title, parent, via) = (full(text("title")?), text("parent")?, text("via")?);
+    let why = if !parent.is_empty() {
+        format!("{reference} is a child of {parent}, which project {name} already follows; adding it makes its work count for {name}")
+    } else if via == "memory" {
+        format!("project {name}'s memory file names {reference}, but it is not one of the project's sources yet")
+    } else {
+        format!("a refresh of project {name} found {reference} linked to one of its sources")
+    };
+    let mut line = format!("Add {kind} {reference} to project {name}");
+    if !title.is_empty() {
+        line.push_str(": ");
+        line.push_str(&title);
+    }
+    let pairs = [
+        ("project", name),
+        ("kind", kind),
+        ("ref", reference),
+        ("title", title.as_str()),
+        ("parent", parent),
+        ("via", via),
+    ];
+    let data = Canon::Map(
+        pairs
+            .map(|(key, value)| (ctext(key), ctext(value)))
+            .to_vec(),
+    );
+    let id = item_id("source", &format!("{name}:{reference}"))?;
+    let fields = item(id.clone(), ("proposal", "source"), line, Some(why), data);
+    Some((id, fields))
+}
+
+/// The question for a ticket that no project has.
+fn project_question(reference: &str) -> Option<(String, Pairs)> {
+    let id = item_id("project", reference)?;
+    let text = format!("Which project is {reference} part of? (answer with a project name)");
+    let data = Canon::Map(vec![
+        (ctext("kind"), ctext("tracker")),
+        (ctext("ref"), ctext(reference)),
+    ]);
+    let fields = item(id.clone(), ("question", "project"), text, None, data);
+    Some((id, fields))
+}
+
 /// `inbox.candidates` in this home, merged once to refuse before any write.
 /// `keys`: every key `settings.yaml` may hold.
 pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Option<Inbox> {
@@ -341,6 +434,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     }
     // `inbox.candidates` asks to plan these after the task-done rows.
     fresh.extend(planned);
+    let projects = project_inputs(store, root)?;
+    let refs = projects.as_ref().map(|p| &p.refs);
+    fresh.extend(projects.iter().flat_map(|p| p.proposals.iter().cloned()));
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
             let mut when = day;
@@ -356,11 +452,25 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     let noted = noted(ctx, store)?;
+    let ticket = regex::Regex::new(r"\b[A-Z][A-Z0-9]+-\d+\b").ok()?;
+    let mut asked = BTreeSet::new();
     for (row, kind, title, source) in &results {
-        if !["pr", "github", "jira"].contains(kind)
+        if !SHIPPED.contains(kind) {
+            continue;
+        }
+        // The project of each ticket the row names, after its impact.
+        let unknown = ticket
+            .find_iter(title)
+            .map(|found| found.as_str())
+            .filter(|key| refs.is_some_and(|refs| !refs.contains(*key)))
+            .filter(|key| asked.insert(key.to_string()))
+            .map(project_question)
+            .collect::<Option<Vec<_>>>()?;
+        if *kind == "commit"
             || noted.contains(&title.chars().take(40).collect::<String>())
             || recorded.answers(source, title)?
         {
+            fresh.extend(unknown);
             continue;
         }
         let id = item_id("impact", row)?;
@@ -377,8 +487,10 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         ]);
         let item = item(id.clone(), ("question", "impact"), text, None, data);
         fresh.push((id, item));
+        fresh.extend(unknown);
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
+    fresh.extend(super::memory_questions(store, root, true)?);
     let inbox = Inbox {
         lock,
         path,

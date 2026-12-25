@@ -131,6 +131,8 @@ pub(super) struct Refresh {
     notice: Option<String>,
     rebuild: Option<Inbox>,
     work: Option<Work>,
+    /// The home has `work/projects.yaml`.
+    projects: bool,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -403,7 +405,7 @@ fn regenerate(
 
 /// The files the work rebuild does not read: each one sends the turn to
 /// Python.
-const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
+const WORK_ABSENT: [&str; 1] = ["day/signal-resets.json"];
 
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::records_read` checks them; a caller of
@@ -452,6 +454,75 @@ pub(super) fn plan_work(
     Some(cycle)
 }
 
+/// The `memory` source with no plugin, so no note goes out.
+fn sync_memory(root: &Path) -> Option<()> {
+    let found = careerbrew_memory::memory_sync::run(root, false).ok()?;
+    let count = |name: &str| found["in"][name].as_u64().unwrap_or(0) as usize;
+    let errors = count("errors");
+    if count("files") > 0 || errors > 0 {
+        let status = if errors == 0 { "ok" } else { "error" };
+        emit_fields(
+            root,
+            "work.memory.in",
+            &[
+                ("status", key(status)),
+                ("files", canon_int(count("files"))),
+                ("sources", canon_int(count("sources"))),
+                ("proposed", canon_int(count("proposed"))),
+                ("links", canon_int(count("links"))),
+                ("count", canon_int(count("status"))),
+                ("errors", canon_int(errors)),
+            ],
+        );
+    }
+    Some(())
+}
+
+/// `research.refresh(read_allowed=False)`: the sources it marks unreadable,
+/// as (project, ref). A source checked today is skipped.
+fn stale_unread(root: &Path) -> Option<Vec<(String, String)>> {
+    let now = careerbrew_projects::now().with_timezone(&chrono::Utc);
+    let today = now.date_naive().to_string();
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    let mut unread = Vec::new();
+    for stale in careerbrew_projects::projects::stale_sources(root).ok()? {
+        let name = stale["project"].as_str()?;
+        let source = every[name]["sources"]
+            .as_array()?
+            .iter()
+            .find(|s| s["kind"] == stale["kind"] && s["ref"] == stale["ref"])?;
+        if !source["checked_at"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with(&today)
+        {
+            unread.push((name.to_owned(), stale["ref"].as_str()?.to_owned()));
+        }
+    }
+    Some(unread)
+}
+
+/// True when a source was marked, which records the refresh.
+fn mark_stale(ctx: &Ctx) -> Option<bool> {
+    careerbrew_memory::research::normalize_sources(&ctx.root).ok()?;
+    let unread = stale_unread(&ctx.root)?;
+    if unread.is_empty() {
+        return Some(false);
+    }
+    crate::steps::rust24::mark_unread(ctx, &unread)?;
+    Some(true)
+}
+
+/// Some(true) for a projects file every step of a turn can read.
+fn projects_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
+    if absent(&root.join("work/projects.yaml")) {
+        return Some(false);
+    }
+    crate::steps::rust13::project_names(store, root, true)?;
+    stale_unread(root)?;
+    Some(true)
+}
+
 /// `watch._weekly_metrics`: a failed step is named and the cycle goes on.
 fn weekly_metrics(ctx: &Ctx) {
     if crate::steps::rust28e3::watch_weekly(ctx).is_none() {
@@ -471,8 +542,8 @@ pub(super) fn plan(
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
 ) -> Option<Refresh> {
-    // Only the first turn of a day rebuilds the inbox, which refuses these
-    // files. A later turn would skip them and say it ran.
+    // Only the first turn of a day rebuilds the inbox, which refuses this
+    // file. A later turn would skip it and say it ran.
     if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
         return None;
     }
@@ -622,6 +693,7 @@ fn plan_as(
         notice,
         rebuild,
         work: None,
+        projects: projects_ready(store, root)?,
         backend: backend(),
         goal,
     })
@@ -782,6 +854,9 @@ impl Refresh {
                 "memory" => {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
                     touch(&root.join("work/.memory-sync.lock")).ok_or("refresh")?;
+                    if self.projects {
+                        sync_memory(root).ok_or("memory")?;
+                    }
                 }
                 "changes" => {
                     if let Some(snapshot) = &self.snapshot {
@@ -831,6 +906,10 @@ impl Refresh {
         };
         let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
+            // With a source to mark, marking them records the refresh.
+            if self.projects && mark_stale(ctx).ok_or("research")? {
+                return Ok(());
+            }
             emit_fields(
                 root,
                 "work.project",
@@ -844,7 +923,14 @@ impl Refresh {
         };
         if let Some(work) = &self.work {
             refreshed()?;
-            let (p, q) = work.inbox.write(ctx, store).ok_or("inbox")?;
+            // Python reads the projects the two steps above may rewrite.
+            let again = if self.projects {
+                Some(crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS).ok_or("inbox")?)
+            } else {
+                None
+            };
+            let inbox = again.as_ref().unwrap_or(&work.inbox);
+            let (p, q) = inbox.write(ctx, store).ok_or("inbox")?;
             if crate::steps::rust28c::daylog::save_for_watch(ctx, work.wall, extra, true)
                 != Some(true)
             {
