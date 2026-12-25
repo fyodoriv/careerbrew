@@ -52,6 +52,10 @@ const DONE_TODAY: (&str, &str) = (
     "work/tasks.yaml",
     "tasks:\n- id: t1\n  title: Synthetic shipped task\n  status: done\n  done_at: '2026-11-30T08:00:00'\n  source: user\n- id: t2\n  title: Synthetic follow-up\n  status: open\n  source: user\n",
 );
+const DONE_RESULTS: (&str, &str) = (
+    "day/2026-11-30.jsonl",
+    "{\"id\": \"r1\", \"kind\": \"note\", \"title\": \"Synthetic shipped thing\", \"at\": \"2026-11-30T08:00:00\"}\n",
+);
 const PAUSED: (&str, &str) = ("day/watch.json", "{\"state\": \"paused\"}");
 
 /// The pinned Python runs from another checkout than the built program.
@@ -134,7 +138,7 @@ fn a_full_page_is_like_python() {
     let h = used(
         "rust29f-used-full",
         &[&["init"]],
-        &[PLAIN, DONE_TODAY, MANY_PROPOSALS],
+        &[PLAIN, DONE_TODAY, DONE_RESULTS, MANY_PROPOSALS],
     );
     let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
     oracle::assert_same(&h, args, true, "used full page");
@@ -155,4 +159,26 @@ fn a_paused_watcher_is_like_python_or_goes_to_it() {
     );
     same(&h, ARGS, false, "used paused");
     assert_refused_unwritten(&h, &["start", "--no-web"], "paused watcher turned on");
+}
+
+#[test]
+fn zz_probe() {
+    strict(NOW);
+    let mut seen = Vec::new();
+    for (id, files) in [
+        ("probe-profile", &[PLAIN, PROFILE, USED_TASKS][..]),
+        ("probe-long", &[PLAIN, LONG_TASK][..]),
+        ("probe-question", &[PLAIN, USED_TASKS, BROKEN_QUESTION][..]),
+        ("probe-both", &[PLAIN, PROFILE, LONG_TASK][..]),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        for args in [ARGS, &["start", "--no-watch", "--no-web", "--no-refresh"]] {
+            restore(&h);
+            let mut cmd = std::process::Command::new(BIN);
+            base(&mut cmd, &h);
+            let out = cmd.args(args).output().unwrap();
+            seen.push(format!("{id} {} {:?}", args.len(), out.status.code()));
+        }
+    }
+    panic!("PROBE {}", seen.join("; "));
 }
