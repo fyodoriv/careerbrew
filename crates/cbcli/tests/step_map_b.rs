@@ -1442,7 +1442,6 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
             Err((_, message)) => message,
         }
     };
-    cli(&["work", "project", "add", "sample"]);
     fs::write(data.join("work/connectors.yaml"), CONNECTORS).unwrap();
     let shown = act(
         "data.show",
@@ -1463,6 +1462,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         shown.contains("\"exit\": 0") && shown.contains("projects.projectzebra: map"),
         "{shown}"
     );
+    fs::remove_file(data.join("work/projects.yaml")).unwrap();
+    cli(&["work", "project", "add", "sample"]);
     let read = json!({"values": {"name": "sample", "json": true}});
     let refused = act(
         "work.project.rules-set",
