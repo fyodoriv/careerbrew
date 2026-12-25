@@ -731,6 +731,8 @@ plugin.add,"A bad plugin name, a path outside the folder or a wrong agent_reads 
 checkup,Project sources that an agent reads itself are labeled and do not fail the step,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,done,#2127
 POST /api/session/open,"No browser can open from the web app, so the answer says to run careerbrew open",crates/web/src/server.rs::session,state,done,#2127
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
-jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
+jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
+jobs.levels,"jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
+jobs.levels,"A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
 work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::env_token,state,refuse,
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,

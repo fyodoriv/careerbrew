@@ -50,38 +50,41 @@ fn server_from(named: Option<String>) -> String {
         .unwrap_or_else(|| ENDPOINT.to_owned())
 }
 
+/// The sentences of the two refusals, as `config/handover-ledger.csv` has them.
+const BANDS_BROKEN: &str = "jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.";
+const CACHE_BROKEN: &str = "A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.";
+
 /// A run that stops before anything is read or sent further.
-fn refused_run(message: String, terms: &[String]) -> Option<Result<(), Outcome>> {
+fn refused_run(message: &str, terms: &[String]) -> Option<Result<(), Outcome>> {
     Some(Err(Outcome {
         stdout: String::new(),
-        stderr: super::say_text(&format!("error: {message}; nothing was sent"), terms),
+        stderr: super::say_text(&format!("error: {message}"), terms),
         code: 2,
         emit_event: false,
     }))
 }
 
+/// A saved JSON file that ends before its value does, which stops Python too.
+/// Other text this client cannot read may be text Python can: that run is
+/// handed over.
+fn cut_short(vault: &Context, path: &std::path::Path) -> bool {
+    matches!(
+        vault.store().read_text(path, None, false),
+        Ok(Some(text)) if serde_json::from_str::<Value>(&text).is_err_and(|error| error.is_eof())
+    )
+}
+
 /// Fetch and save the bands of the named companies. `Some(Err)` is the answer
-/// to print. Every file the answer needs is read and checked before the first
-/// request, and a proxy or file this client cannot use stops the run there.
-/// `None` leaves the command to Python, also only before the first request.
+/// to print. Every file the answer needs is read and checked before the token
+/// is read and before the first request. `None` leaves the command to Python,
+/// also only before the first request.
 pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result<(), Outcome>> {
     let stop = |message: &str| Some(Err(out(super::say_text(message, terms), 1)));
-    // Before the token is read.
+    // As the other network steps: before the token is read.
     if Transport::from_env().requires_proxy_handoff() {
-        let why = "levels.fyi cannot be reached through this proxy setting: set the proxy variables to an http:// address or unset them";
-        return refused_run(why.into(), terms);
+        return None;
     }
     let reference = args.text("token")?;
-    let token = match secret(reference) {
-        Ok(token) => token,
-        Err(error) => {
-            if error.class == "MissingSecretError" {
-                let kind = reference.split(':').next().unwrap_or("");
-                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
-            }
-            return stop(NEEDS_TOKEN);
-        }
-    };
     let location = args.text("location")?;
     let family = args.text("family")?;
     let no_cache = args.flag("no_cache");
@@ -107,12 +110,11 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         .iter()
         .map(|company| Canon::Str(slug_of(company)))
         .collect();
-    let shown = saved_bands(&vault, ctx)
-        .and_then(|saved| super::rust19ops::show_bands(saved, &wanted, json_out, terms));
-    if shown.is_none() {
-        let why = "jobs/pay-bands.json cannot be read: correct it with careerbrew data edit jobs/pay-bands.json";
-        return refused_run(why.into(), terms);
+    if cut_short(&vault, &ctx.root.join("jobs").join("pay-bands.json")) {
+        return refused_run(BANDS_BROKEN, terms);
     }
+    let saved = saved_bands(&vault, ctx)?;
+    super::rust19ops::show_bands(saved, &wanted, json_out, terms)?;
     let cache_key = |batch: &[&str]| {
         [
             Canon::Str("levels".into()),
@@ -124,21 +126,15 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     if !no_cache {
         for batch in slugs.chunks(BATCH) {
             let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
-            let readable = |entry: Canon| {
-                field(&entry, "value").is_some()
-                    && matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
-            };
-            if path.exists()
-                && !vault
-                    .store()
-                    .read_json(&path, Canon::Null, true)
-                    .is_ok_and(readable)
-            {
-                let name = path.file_name()?.to_str()?;
-                let why = format!(
-                    "the saved reply cache/{name} cannot be read: delete it, or run again with --no-cache"
-                );
-                return refused_run(why, terms);
+            if path.exists() {
+                if cut_short(&vault, &path) {
+                    let name = path.file_name()?.to_str()?;
+                    return refused_run(&format!("{CACHE_BROKEN}\nfile: cache/{name}"), terms);
+                }
+                let entry = vault.store().read_json(&path, Canon::Null, true).ok()?;
+                field(&entry, "value")?;
+                matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
+                    .then_some(())?;
             }
         }
     }
@@ -147,17 +143,23 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     let name = format!(".write-probe-{}.json", std::process::id());
     for folder in ["jobs", "cache"] {
         let probe = ctx.root.join(folder).join(&name);
-        let wrote = std::fs::create_dir_all(probe.parent()?).is_ok()
-            && vault.store().write_text(&probe, "{}").is_ok()
-            && match std::fs::remove_file(&probe) {
-                Err(error) => error.kind() == std::io::ErrorKind::NotFound,
-                Ok(()) => true,
-            };
-        if !wrote {
-            let why = format!("cannot write to the {folder} folder in your data folder");
-            return refused_run(why, terms);
+        std::fs::create_dir_all(probe.parent()?).ok()?;
+        vault.store().write_text(&probe, "{}").ok()?;
+        match std::fs::remove_file(&probe) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return None,
+            _ => {}
         }
     }
+    let token = match secret(reference) {
+        Ok(token) => token,
+        Err(error) => {
+            if error.class == "MissingSecretError" {
+                let kind = reference.split(':').next().unwrap_or("");
+                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
+            }
+            return stop(NEEDS_TOKEN);
+        }
+    };
     // From here on every outcome is answered natively.
     let mut called = false;
     for batch in slugs.chunks(BATCH) {
