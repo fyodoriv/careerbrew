@@ -1277,6 +1277,79 @@ fn only_a_native_cli_dispatch_can_be_short() {
 }
 
 #[test]
+fn only_an_e2e_dispatch_can_name_stories() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["linux"];
+    let story = "us-62-notifications";
+    for (part, named, expected) in [
+        (Some("e2e"), story, story),
+        (Some("e2e"), "", ""),
+        (Some("e2e"), "all", ""),
+        (Some("all"), story, ""),
+        (Some("native-cli"), story, ""),
+        (None, story, ""),
+    ] {
+        let mut inputs = json!({"suites": named});
+        if let Some(part) = part {
+            inputs["part"] = json!(part);
+        }
+        let got = expr(text(&job["with"]["stories"]), &json!({"inputs": inputs}));
+        assert_eq!(got.as_str(), Some(expected), "{part:?} {named}");
+    }
+    assert!(ci["jobs"]["linux-rust"]["with"]["stories"].is_badvalue());
+}
+
+#[test]
+fn a_short_e2e_run_starts_one_job() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["linux"];
+    let started = |suites: &str| -> Vec<String> {
+        list(&job["strategy"]["matrix"]["part"])
+            .iter()
+            .filter(|part| {
+                let context = json!({
+                    "inputs": {"part": "e2e", "suites": suites},
+                    "matrix": {"part": to_json(part)},
+                });
+                truthy(&expr(text(&job["with"]["selected"]), &context))
+            })
+            .map(part_name)
+            .collect()
+    };
+    assert_eq!(started("us-62-notifications"), ["e2e-1"]);
+    for whole in ["", "all"] {
+        assert_eq!(started(whole), ["e2e-1", "e2e-2"], "{whole}");
+    }
+}
+
+#[test]
+fn the_story_names_are_checked_before_setup_and_never_pasted_into_a_script() {
+    let part = workflow("gate-part.yml");
+    let steps = list(&part["jobs"]["part"]["steps"]);
+    let at = |name: &str| {
+        steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(name))
+            .unwrap()
+    };
+    let check = &steps[at("Check the story names")];
+    assert!(at("Check the story names") < at("Setup (scripts/setup.sh)"));
+    assert_eq!(text(&check["run"]), "scripts/e2e.sh check \"$STORIES\"");
+    assert_eq!(text(&check["env"]["STORIES"]), "${{ inputs.stories }}");
+    for flow in [workflow(CI), part] {
+        for job in values(&flow["jobs"]) {
+            for step in job["steps"].as_vec().into_iter().flatten() {
+                let script = step["run"].as_str().unwrap_or_default();
+                assert!(
+                    !script.contains("inputs.suites") && !script.contains("inputs.stories"),
+                    "{script}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_short_native_cli_run_starts_one_job() {
     let ci = workflow(CI);
     let job = &ci["jobs"]["linux-rust"];
@@ -1887,6 +1960,60 @@ fn a_shard_run_does_not_write_the_whole_suite_results() {
     let repo = e2e_repo(&STORIES);
     assert!(e2e(repo.path(), "1/2").status.success());
     assert!(!repo.path().join(".metrics/e2e-results.json").exists());
+}
+
+fn e2e_named(repo: &Path, names: &str) -> Output {
+    Command::new("bash")
+        .arg("scripts/e2e.sh")
+        .current_dir(repo)
+        .env("E2E_JOBS", "2")
+        .env("E2E_SHARD", "1/2")
+        .env("E2E_STORIES", names)
+        .env("RAN", repo.join("ran-named"))
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn named_stories_are_the_only_ones_that_run() {
+    let repo = e2e_repo(&STORIES);
+    // A share is ignored, a repeated name runs once, a new line splits names.
+    let out = e2e_named(repo.path(), "us-04-c\nus-02-a us-04-c");
+    assert!(out.status.success(), "{out:?}");
+    let mut ran = lines(&repo.path().join("ran-named"));
+    ran.sort();
+    assert_eq!(ran, ["us-02-a.sh", "us-04-c.sh"]);
+    assert!(!repo.path().join(".metrics/e2e-results.json").exists());
+}
+
+#[test]
+fn a_wrong_story_name_stops_before_any_story() {
+    let repo = e2e_repo(&STORIES);
+    for bad in [
+        "us-99-none",
+        "us-02-a us-99-none",
+        "us-02-a.sh",
+        "../e2e/us-02-a",
+        "us-*",
+        "$(touch owned)",
+        "   ",
+    ] {
+        let checked = Command::new("bash")
+            .args(["scripts/e2e.sh", "check", bad])
+            .current_dir(repo.path())
+            .output()
+            .unwrap();
+        for out in [e2e_named(repo.path(), bad), checked] {
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(2), "{bad}: {err}");
+            assert!(
+                err.contains("unknown story") || err.contains("no story name"),
+                "{err}"
+            );
+        }
+        assert!(!repo.path().join("ran-named").exists(), "{bad}");
+        assert!(!repo.path().join("owned").exists(), "{bad}");
+    }
 }
 
 #[test]
