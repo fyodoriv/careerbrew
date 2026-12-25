@@ -165,6 +165,14 @@ impl Fx {
     fn stale(&self, id: &str) {
         assert_eq!(accept(&self.root, id).unwrap_err().message, STALE);
     }
+    /// The day plan's own step before it shows a day: it records the sent update.
+    fn reconcile(&self) {
+        let sent = pm_learn::pm_sent_text(&self.root, DAY).unwrap().unwrap();
+        let revision = pm_learn::outcome_revision(&self.root, DAY).unwrap();
+        ProsePromises
+            .record(&self.root, DAY, &sent, &revision)
+            .unwrap();
+    }
     fn break_binding(&self) {
         let path = pm_learn::outcome_relative(DAY);
         careerbrew_feed::write_json_if_changed(&self.root, &path, &json!({"revision": "invalid"}))
@@ -397,4 +405,113 @@ fn a_sent_update_gives_one_outcome_and_only_done_is_actionable() {
         assert_eq!(rows[0]["id"] != "", case == "O01");
         assert!(fx.records()[&original]["promise"].get("closed").is_none());
     }
+}
+
+/// The plan's one row is a review of `original`, with nothing to record.
+fn assert_in_review(plan: &Value, original: &str) {
+    let items = plan["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{plan}");
+    assert_eq!(items[0]["status"], "decision-needs-review", "{plan}");
+    assert_eq!(items[0]["review_ids"], json!([original]), "{plan}");
+}
+
+#[test]
+fn a_corrected_done_makes_no_second_promise_in_the_day_plan() {
+    let (fx, original, _) = seed();
+    fx.reconcile();
+    let every = fx.records();
+    let identity = &every[&original]["promise"]["identity_digest"];
+    let same: Vec<&String> = every
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, row)| row["promise"]["identity_digest"] == *identity)
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(same, [&original]);
+    let plan = fx.plan();
+    assert_in_review(&plan, &original);
+    assert_eq!(plan["items"][0]["session_project"], "", "{plan}");
+    assert_eq!(plan["needs_recording"], false, "{plan}");
+}
+
+#[test]
+fn a_same_day_promise_stays_open_during_the_review() {
+    let (fx, original, _) = seed();
+    let (name, row) = fx.separate(&original);
+    assert_ne!(name, original);
+    fx.change(|every| every[&name] = row);
+    fx.reconcile();
+    let every = fx.records();
+    assert!(every[&name].is_object() && every[&name].get("archived_at").is_none());
+    assert_in_review(&fx.plan(), &original);
+}
+
+#[test]
+fn a_broken_receipt_binding_keeps_a_redacted_review() {
+    let (fx, original, _) = seed();
+    fx.break_binding();
+    let plan = view::public(fx.plan());
+    assert_in_review(&plan, &original);
+    let item = &plan["items"][0];
+    assert!(item.get("title").is_none() && item.get("session_project").is_none());
+}
+
+#[test]
+fn keep_keeps_the_day_the_work_was_seen_done() {
+    let (fx, original) = setup();
+    fx.next("O01");
+    let proposal = fx.id(&original);
+    std::env::set_var("CAREERBREW_NOW", "2026-11-03T12:00:00-04:00");
+    accept(&fx.root, &proposal).unwrap();
+    assert_eq!(fx.stats()["kept_on_time"], 1);
+    std::env::set_var("CAREERBREW_NOW", "2026-11-04T12:00:00-04:00");
+    fx.next("O02");
+    let keep = fx.option(&original, "keep");
+    accept(&fx.root, text(&keep["id"])).unwrap();
+    assert_eq!(fx.stats()["kept_on_time"], 1);
+    assert_eq!(fx.stats()["kept_late"], 0);
+}
+
+#[test]
+fn keep_applies_the_done_decision_again_after_a_manual_change() {
+    for (manual, current) in [("reopen", "open"), ("drop", "dropped")] {
+        let (fx, original, _) = seed();
+        if manual == "reopen" {
+            projects::archive(&fx.root, &original, false, false).unwrap();
+        } else {
+            promises::close(&fx.root, &original, "dropped").unwrap();
+        }
+        let warning = fx.row(&original);
+        assert_eq!(warning["prior_state"], "done", "{manual}");
+        assert_eq!(warning["current_state"], current, "{manual}");
+        let keep = fx.option(&original, "keep");
+        accept(&fx.root, text(&keep["id"])).unwrap();
+        let row = &fx.records()[&original];
+        assert!(row.get("archived_at").is_some(), "{manual}");
+        assert_eq!(row["promise"]["closed"], "done", "{manual}");
+        assert_eq!(fx.stats()["kept_on_time"], 1, "{manual}");
+    }
+}
+
+#[test]
+fn keep_applies_a_moved_due_date_again_after_a_manual_drop() {
+    let (fx, original) = setup();
+    fx.next("O02");
+    accept(&fx.root, &fx.id(&original)).unwrap();
+    fx.next("O01");
+    promises::close(&fx.root, &original, "dropped").unwrap();
+    fx.change(|every| every[&original]["promise"]["due"] = json!("2026-11-05"));
+    let warning = fx.row(&original);
+    assert_eq!(warning["prior_state"], "moved");
+    assert_eq!(warning["current_state"], "dropped");
+    assert_eq!(warning["prior_due"], "2026-11-03");
+    assert_eq!(warning["current_due"], "2026-11-05");
+    let keep = fx.option(&original, "keep");
+    assert_eq!(keep["due"], "2026-11-03");
+    accept(&fx.root, text(&keep["id"])).unwrap();
+    let row = &fx.records()[&original];
+    assert!(row.get("archived_at").is_none() && row["promise"].get("closed").is_none());
+    assert_eq!(row["promise"]["due"], "2026-11-03");
+    assert_eq!(fx.stats()["moved"], 1);
 }
