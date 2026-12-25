@@ -1,0 +1,5 @@
+crates/web/tests/wrong_answers.rs,keep-native,rust-00,Bad planner input over HTTP and one shared Dashboard build (#1812)
+crates/tutor/tests/wrong_answers.rs,keep-native,rust-00,Drill ratings and schedule order and mastery and refusals (#1812)
+crates/voice/tests/wrong_answers.rs,keep-native,rust-00,A missing or failing speech engine names the fix (#1812)
+crates/exercises/tests/wrong_answers.rs,keep-native,rust-00,Child run diagnostics and shipped course checks (#1812)
+crates/cbcli/tests/wrong_answers.rs,keep-native,rust-00,Refused input and promotion gaps and the shared sessions block (#1812)

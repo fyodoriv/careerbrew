@@ -216,6 +216,24 @@ fn a_first_day_end_is_native_and_matches_python() {
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
+/// `python -m careerbrew` with `args`, in the native command's home and clock.
+fn in_python<'a>(native: &Command, args: impl IntoIterator<Item = &'a std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(common::repo().join(".venv/bin/python"));
+    command
+        .env_clear()
+        .envs(
+            native
+                .get_envs()
+                .filter_map(|(key, value)| Some((key, value?))),
+        )
+        .current_dir(native.get_current_dir().unwrap())
+        .env("CAREERBREW_NATIVE", "off")
+        .env("PYTHONPATH", common::model_guard())
+        .args(["-m", "careerbrew"])
+        .args(args);
+    command
+}
+
 #[test]
 fn a_first_day_end_handles_an_empty_loop_store() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
@@ -233,20 +251,7 @@ fn a_first_day_end_handles_an_empty_loop_store() {
         std::fs::write(root.join("day/loops.json"), "{}\n").unwrap();
         let native = native(&root, &base, case);
         let mut command = if python {
-            let mut command = Command::new(common::repo().join(".venv/bin/python"));
-            command
-                .env_clear()
-                .envs(
-                    native
-                        .get_envs()
-                        .filter_map(|(key, value)| Some((key, value?))),
-                )
-                .current_dir(native.get_current_dir().unwrap())
-                .env("CAREERBREW_NATIVE", "off")
-                .env("PYTHONPATH", common::model_guard())
-                .args(["-m", "careerbrew"])
-                .args(native.get_args());
-            command
+            in_python(&native, native.get_args())
         } else {
             native
         };
@@ -261,6 +266,52 @@ fn a_first_day_end_handles_an_empty_loop_store() {
     let python = observe(true);
     assert_eq!(python["code"], 0);
     assert_eq!(observe(false), python);
+}
+
+/// `day plan` saves `day/plan-<date>.json`; the day's first end stays native.
+#[test]
+fn a_first_day_end_after_day_plan_matches_python() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let task = "tasks:\n  - {id: T1, title: Write the synthetic note, estimate_hours: 1}\n";
+    for (name, tasks) in [("new", None), ("busy", None), ("busy", Some(task))] {
+        let case = record["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == name)
+            .unwrap();
+        let day = &str_of(&case["now"])[..10];
+        let observe = |python| {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            let root = home_of(case, &base);
+            if let Some(tasks) = tasks {
+                std::fs::create_dir_all(root.join("work")).unwrap();
+                std::fs::write(root.join("work/tasks.yaml"), tasks).unwrap();
+            }
+            let native = native(&root, &base, case);
+            let planned = in_python(&native, ["day".as_ref(), "plan".as_ref()])
+                .output()
+                .unwrap();
+            assert!(planned.status.success(), "{planned:?}");
+            assert!(root.join(format!("day/plan-{day}.json")).is_file());
+            let mut command = if python {
+                in_python(&native, native.get_args())
+            } else {
+                native
+            };
+            let output = command.output().unwrap();
+            json!({
+                "code": output.status.code(),
+                "stdout": masked(&String::from_utf8(output.stdout).unwrap(), &base),
+                "written": written(&root, &base, day),
+                "events": events(&root),
+            })
+        };
+        let python = observe(true);
+        assert_eq!(python["code"], 0, "{name}");
+        assert_eq!(observe(false), python, "{name}");
+    }
 }
 
 /// Every file under `root` with data: no folder and no empty lock file.

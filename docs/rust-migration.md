@@ -12893,6 +12893,8 @@ Groups, links and agent tasks are served, piped and on a terminal with no plugin
 `--group <id>` shows one group.
 Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
 
+`day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
+
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
@@ -13338,6 +13340,7 @@ This is true for every native project write, not only for sync (#2006).
 A goal, task or growth day record that cannot be read stops it before the first write.
 With a grow goal, a first end, a repeated end and an end by clock save the day's counts to `growth/days.jsonl`, with the events Python writes.
 A repeated end stays native after the first end saved the day's plan file (`day/plan-<date>.json`): it reads none of them.
+A first end also stays native after `day plan` saved that file: the day log reads it as Python does.
 
 - Hypothesis: the native day end can save the growth counts as Python does.
 - Measurement: `cargo test --locked -p careerbrew-cli --test step_rust16 growth_goal` on hosted CI.

@@ -1532,6 +1532,11 @@ fn live_cycle_republishes_saved_standup_rows_like_python() {
     );
     assert!(home.data.join("out/standup.html").exists());
     assert!(!home.data.join("work/standup-notes.json").exists());
+    let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+    assert!(
+        state.contains("standup_at"),
+        "a publish records its time: {state}"
+    );
 }
 
 #[test]
