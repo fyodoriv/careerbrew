@@ -11,6 +11,8 @@ use careerbrew_vault::transfer::Context;
 use collector::collector;
 use common::{base, prepare_setup, python, repo, restore, strict, Home, Setup, BIN};
 use std::process::Command;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::Duration;
 
 /// `POST /api/config`, the settings page action, as the Python web app runs it.
 const POST: &str = "from careerbrew import server
@@ -85,6 +87,42 @@ fn settings_page(home: &Home, native: bool) {
     }
 }
 
+/// A receiver that holds its first answer until the test lets it go. It
+/// acknowledges as both PostHog and a company collector do.
+fn held() -> (String, Receiver<String>, Sender<()>) {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (sent, received) = channel();
+    let (release, wait) = channel::<()>();
+    std::thread::spawn(move || {
+        for (index, stream) in listener.incoming().enumerate() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            sent.send(String::from_utf8(body).unwrap()).unwrap();
+            if index == 0 {
+                let _ = wait.recv_timeout(Duration::from_secs(8));
+            }
+            let answer =
+                b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{\"code\":0}";
+            let _ = reader.get_mut().write_all(answer);
+        }
+    });
+    (url, received, release)
+}
+
 /// One test: the native settings page reads the process environment.
 #[test]
 fn a_yes_sends_nothing_from_the_time_without_consent() {
@@ -102,7 +140,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         ],
     });
     let (url, received) = collector();
-    let call = |native: bool, args: &[&str]| {
+    let command = |native: bool, url: &str, args: &[&str]| {
         let mut cmd = if native {
             let mut cmd = Command::new(BIN);
             base(&mut cmd, &h);
@@ -117,16 +155,16 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         cmd.env("CB_TEST_HEC_TOKEN", "synthetic-token")
             .env("DO_NOT_TRACK", "0")
             .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
-            .env("CAREERBREW_TELEMETRY_URL", &url)
-            .output()
-            .unwrap()
+            .env("CAREERBREW_TELEMETRY_URL", url);
+        cmd
     };
+    let call = |native: bool, args: &[&str]| command(native, &url, args).output().unwrap();
     let run = |native: bool, args: &[&str]| {
         let out = call(native, args);
         assert!(out.status.success(), "native {native} {args:?}: {out:?}");
     };
     // Judge the requests made since the last check.
-    let check = |case: &str, wrong: &mut Vec<String>| {
+    let judge = |received: &Receiver<String>, case: &str, wrong: &mut Vec<String>| {
         let sent = received.try_iter().collect::<String>().replace(' ', "");
         let has = |command: &str| sent.contains(&format!("\"command\":\"{command}\""));
         if has("review") {
@@ -136,6 +174,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
             wrong.push(format!("{case}: did not send the row after the yes"));
         }
     };
+    let check = |case: &str, wrong: &mut Vec<String>| judge(&received, case, wrong);
     let cases = [
         (Off::Command, Yes::TelemetryOn),
         (Off::Command, Yes::ConfigSet),
@@ -179,7 +218,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
     // The company sink keeps its own cursor and sends natively. Its collector
     // here never acknowledges, so only the request body counts.
     let plugin = h.home.join("sink-plugin");
-    let add_sink = || {
+    let add_sink = |url: &str| {
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(
             plugin.join("careerbrew-plugin.yaml"),
@@ -200,7 +239,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
     ] {
         let case = format!("company sink, native {native}, on by {yes:?}");
         restore(&h);
-        add_sink();
+        add_sink(&url);
         run(true, &["telemetry", "on"]);
         run(true, &["telemetry", "off"]);
         log_row(&h, "review");
@@ -216,10 +255,10 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
     // A first try fails on a damaged state file; the person repairs the file
     // and tries again. The old time and cursor must not survive that.
     let yes = ["config", "set", "telemetry_consent", "yes"];
-    let fail_then_retry = |native: bool, name: &str| {
+    let fail_then_retry = |native: bool, name: &str, bad: &str| {
         let path = h.data.join(name);
         let good = std::fs::read(&path).unwrap();
-        std::fs::write(&path, "{").unwrap();
+        std::fs::write(&path, bad).unwrap();
         assert!(!call(native, &yes).status.success(), "{name}: no failure");
         std::fs::write(&path, good).unwrap();
         run(native, &yes);
@@ -229,21 +268,90 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         restore(&h);
         save_by_hand(&h, "no");
         log_row(&h, "review");
-        fail_then_retry(native, "telemetry.json");
+        fail_then_retry(native, "telemetry.json", "{");
         run(native, &["telemetry", "send"]);
         check(
             &format!("retry, native {native}, telemetry.json"),
             &mut wrong,
         );
 
+        // "[1]" is valid JSON and not a map.
+        for bad in ["{", "[1]"] {
+            restore(&h);
+            add_sink(&url);
+            run(true, &["telemetry", "on"]);
+            run(true, &["telemetry", "off"]);
+            log_row(&h, "review");
+            fail_then_retry(native, "telemetry-hec.json", bad);
+            call(true, &["telemetry", "send"]);
+            check(&format!("retry, native {native}, sink {bad}"), &mut wrong);
+        }
+        // A damaged state file never keeps a no from being saved.
+        for no in [
+            &["telemetry", "off"][..],
+            &["config", "set", "telemetry_consent", "no"],
+        ] {
+            restore(&h);
+            save_by_hand(&h, "yes");
+            std::fs::write(h.data.join("telemetry.json"), "{").unwrap();
+            let out = call(native, no);
+            let settings = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+            if !settings.contains("telemetry_consent: 'no'") {
+                wrong.push(format!("native {native} {no:?}: no not saved: {out:?}"));
+            }
+        }
+        // A repeated yes keeps its time.
+        for yes in [
+            &["telemetry", "on"][..],
+            &["config", "set", "telemetry_consent", "yes"],
+        ] {
+            restore(&h);
+            save_by_hand(&h, "yes");
+            run(native, yes);
+            let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+            if !state.contains("2026-01-01T00:00:00Z") {
+                wrong.push(format!("native {native} {yes:?}: new time: {state}"));
+            }
+        }
+    }
+    // A send that still runs while the answer goes to no and back to yes must
+    // not write its old cursor over the new one.
+    let no = ["config", "set", "telemetry_consent", "no"];
+    for (native, company) in [(false, false), (true, false), (false, true), (true, true)] {
+        let case = format!("running send, native {native}, company sink {company}");
         restore(&h);
-        add_sink();
-        run(true, &["telemetry", "on"]);
-        run(true, &["telemetry", "off"]);
+        let (slow, bodies, release) = held();
+        if company {
+            add_sink(&slow);
+            run(true, &["telemetry", "on"]);
+        } else {
+            save_by_hand(&h, "yes");
+        }
+        log_row(&h, "changes");
+        // The company sink sends natively only.
+        let sender = native || company;
+        let mut first = command(sender, &slow, &["telemetry", "send"])
+            .spawn()
+            .unwrap();
+        if bodies.recv_timeout(Duration::from_secs(8)).is_err() {
+            let _ = first.wait();
+            wrong.push(format!("{case}: the first send made no request"));
+            continue;
+        }
+        let during = |args: &[&str]| {
+            let out = command(native, &slow, args).output().unwrap();
+            assert!(out.status.success(), "{case} {args:?}: {out:?}");
+        };
+        during(&no);
         log_row(&h, "review");
-        fail_then_retry(native, "telemetry-hec.json");
-        call(true, &["telemetry", "send"]);
-        check(&format!("retry, native {native}, company sink"), &mut wrong);
+        during(&yes);
+        let _ = release.send(());
+        first.wait().unwrap();
+        log_row(&h, "changes");
+        command(sender, &slow, &["telemetry", "send"])
+            .output()
+            .unwrap();
+        judge(&bodies, &case, &mut wrong);
     }
     // A machine record with two roles permits nothing: the settings page
     // starts no consent time.
