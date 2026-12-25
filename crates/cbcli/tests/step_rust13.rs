@@ -907,11 +907,64 @@ fn day_inbox_matches_python() {
     assert_same(&staff, &["day", "inbox"], true, "day.inbox staff");
 }
 
+/// A home in daily use (#1835): more settings, a git source, projects with
+/// no notes file, a saved goal, an unread notification and a decided item.
+const USED_INBOX: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "settings.yaml",
+        "ladder: generic-swe\ntarget_level: senior\nwork_start: '09:00'\nwork_end: '17:30'\npm_send_via: email\npm_email: pm@example.invalid\nrun_pages: false\nwork_steps: [/sample-step]\nfeed_tool_sources: ['mcp__chat__*=chat']\ntelemetry_consent: 'no'\n",
+    ),
+    (
+        "work/sources.yaml",
+        "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+    ),
+    (
+        "work/projects.yaml",
+        "projects:\n  zeta: {memory: '', sources: []}\n  child: {memory: '', parent: zeta, sources: []}\n  alpha: {memory: '', sources: [], proposed: []}\n  kept: {memory: /synthetic/notes.md, sources: []}\n  vow: {memory: '', kind: promise, sources: []}\n  old: {memory: '', archived_at: '2026-01-05', sources: []}\n",
+    ),
+    (
+        "goals.yaml",
+        "queue:\n- {id: loop, kind: interview, title: Synthetic loop, date: null}\n",
+    ),
+    (
+        "day/notifications.json",
+        r#"{"items": [{"id": "n-1", "key": "feed:ev-1", "kind": "ask", "status": "new"}], "popups": []}"#,
+    ),
+    (
+        "day/inbox.json",
+        r#"{"items": [{"id": "agent-task-91bd8eea", "type": "proposal", "kind": "agent-task", "status": "accepted", "data": {"source": "agent", "task": "t001"}, "created_at": "2026-11-18T09:00:00+00:00", "decided_at": "2026-11-18T10:00:00+00:00"}]}"#,
+    ),
+];
+
+#[test]
+fn day_inbox_in_a_used_home_matches_python() {
+    strict(NOW);
+    let used = prepare_setup(&Setup {
+        id: "inbox-used",
+        cli: &[],
+        files: USED_INBOX,
+    });
+    assert_same(&used, &["day", "inbox"], true, "day.inbox used");
+    let passed = prepare_setup(&Setup {
+        id: "inbox-passed-goal",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "queue:\n- {id: old, title: Synthetic goal, date: '2026-01-05'}\n",
+            ),
+        ],
+    });
+    assert_same(&passed, &["day", "inbox"], true, "day.inbox passed goal");
+}
+
 #[test]
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -923,8 +976,41 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
                 ),
             ],
         ),
-        // A saved goal: `goals.load` stays Python.
-        ("inbox-goals", vec![PLAIN, ("goals.yaml", "queue: []\n")]),
+        // A passed YAML date: Python cannot compare it with today's text.
+        (
+            "inbox-goals",
+            vec![
+                PLAIN,
+                ("goals.yaml", "queue:\n- {id: g, date: 2026-01-05}\n"),
+            ],
+        ),
+        // A home Jira source gives assigned tickets.
+        (
+            "inbox-jira",
+            vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
+        ),
+        // A dismissed feed ask can propose a feed rule.
+        (
+            "inbox-dismissed-ask",
+            vec![
+                PLAIN,
+                (
+                    "day/notifications.json",
+                    r#"{"items": [{"key": "feed:ev-1", "status": "dismissed"}]}"#,
+                ),
+            ],
+        ),
+        // Python words a project's proposed source.
+        (
+            "inbox-proposed-source",
+            vec![
+                PLAIN,
+                (
+                    "work/projects.yaml",
+                    "projects:\n  synth:\n    proposed: [{kind: url, ref: synthetic}]\n",
+                ),
+            ],
+        ),
         // A setting `config.get` reads.
         (
             "inbox-config",
