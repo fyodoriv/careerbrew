@@ -573,7 +573,9 @@ fn save<T>(
         .collect::<Option<BTreeSet<_>>>()?;
     let of = projects::task_projects(root).ok()?;
     // Python drops the advice when the focus page fails on a task's links.
-    let advice = if tasks.iter().all(links_read) {
+    // It fails after the plan row and before the Today row.
+    let focus_page = tasks.iter().all(links_read);
+    let advice = if focus_page {
         parts.advice()
     } else {
         Vec::new()
@@ -648,7 +650,8 @@ fn save<T>(
     // calendar each day, then the focus build, then the log.
     let calendar = &focus_planner.inputs.calendar;
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
-    let written = focus_writes(ctx, &store, &today, calendar, &parts, lock.is_some())
+    let locked = lock.is_some();
+    let written = focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
         .and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
     if written.is_none() {
         return Some(None);

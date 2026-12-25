@@ -2400,6 +2400,7 @@ fn focus_writes(
     calendar: &meetings::Calendar,
     parts: &focus::Build,
     day_locked: bool,
+    today_row: bool,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2427,8 +2428,10 @@ fn focus_writes(
         calendar_errors_on(ctx, calendar, [day]);
         plan_event(ctx, meetings, *n);
     }
-    calendar_errors_on(ctx, calendar, [day]);
-    plan_event(ctx, meetings, parts.today_n);
+    if today_row {
+        calendar_errors_on(ctx, calendar, [day]);
+        plan_event(ctx, meetings, parts.today_n);
+    }
     Some(())
 }
 
@@ -2540,6 +2543,7 @@ fn focus_tasks(
         &planner.inputs.calendar,
         &parts,
         false,
+        true,
     )
     .is_none()
     {
@@ -3043,6 +3047,7 @@ fn save_core(
         &meetings::Calendar::default(),
         parts,
         false,
+        true,
     )?;
     store
         .write_text_if_changed(
