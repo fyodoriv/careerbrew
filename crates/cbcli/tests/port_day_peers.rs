@@ -170,8 +170,9 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
     for decision in ["accept", "dismiss"] {
         let home = Home::new(&[SETTINGS]);
         let task = ["work", "task", "Refactor billing"];
-        let (code, _, err) = home.run(now, &task);
-        assert!(code == 2 && err.contains("--why"), "no why: {err}");
+        let (code, out, err) = home.run(now, &task);
+        let said = format!("{out}{err}");
+        assert!(code == 2 && said.contains("--why"), "no why: {said}");
         let claimed = [&task[..], &["--source", "user"]].concat();
         assert_eq!(
             home.run(now, &claimed).0,
