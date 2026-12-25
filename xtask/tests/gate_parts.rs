@@ -1329,6 +1329,17 @@ fn the_cli_test_shares_name_every_share_once() {
         .map(|p| text(&p["shard"]).to_owned())
         .collect();
     assert_eq!(shares, ["1/2", "2/2"]);
+    // Each job must get its own share. A fixed value would leave half of the tests unrun.
+    let flow = workflow("gate-part.yml");
+    let gate = named_step(
+        &flow["jobs"]["part"],
+        "name",
+        "Gate part (scripts/check.sh)",
+    );
+    assert_eq!(
+        text(&gate["env"]["NATIVE_SHARD"]),
+        "${{ inputs.rust_group == 'cli-nextest' && inputs.shard || '' }}"
+    );
 }
 
 #[test]
@@ -1383,6 +1394,8 @@ fn a_short_run_tests_only_the_named_programs() {
             .env("CHECK_EVALS", "0")
             .env("RUST_TEST_GROUP", "cli-nextest")
             .env("NATIVE_SUITES", named)
+            // A real short run also has a share: it must still test every named suite.
+            .env("NATIVE_SHARD", "1/2")
             .status()
             .unwrap();
         assert_eq!(status.success(), passes, "{named}");
