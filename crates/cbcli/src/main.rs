@@ -16,7 +16,7 @@ fn main() {
             if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
                 eprintln!(
                     "{}native: unsupported argv",
-                    careerbrew_web::refusal::lines("argv", "argv")
+                    careerbrew_web::refusal::lines("argv", "argv", None)
                 );
             }
             std::process::exit(careerbrew_cli::UNSUPPORTED);

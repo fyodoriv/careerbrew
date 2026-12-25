@@ -55,6 +55,7 @@ use super::rust14::{
 use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_vault::canon::Canon;
@@ -2584,9 +2585,11 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .iter()
         .flatten()
         .any(|text| odd_space(text))
-        || !handled.iter().all(|item| handled_ok(item))
     {
         return None;
+    }
+    if !handled.iter().all(|item| handled_ok(item)) {
+        return blame("--handled value is not");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());

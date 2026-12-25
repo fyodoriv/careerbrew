@@ -40,6 +40,7 @@ mod suggest;
 mod watch_dispatch;
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_day::inbox;
 use std::io::ErrorKind;
@@ -4139,7 +4140,10 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
     let requested = match args.text("date") {
-        Some(date) if !date.is_empty() => Some(iso_date(date)?),
+        Some(date) if !date.is_empty() => match iso_date(date) {
+            Some(day) => Some(day),
+            None => return blame("requested day is not a valid date"),
+        },
         _ => None,
     };
     if has_planner_inputs(ctx) {

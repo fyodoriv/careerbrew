@@ -5,6 +5,7 @@ use super::rust16::out;
 use super::rust18::{peek_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
+use crate::handover::blame;
 use crate::{args::Parsed, Outcome};
 use careerbrew_career::search;
 use careerbrew_setup::value::{from_canon, to_canon, yaml_read};
@@ -870,7 +871,9 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
     };
-    let home = if let Some(h) = path("CAREERBREW_CAREER_OPS_DIR") {
+    let given = path("CAREERBREW_CAREER_OPS_DIR");
+    let set = given.is_some();
+    let home = if let Some(h) = given {
         h
     } else {
         let base = path("XDG_DATA_HOME").or_else(|| Some(path("HOME")?.join(".local/share")))?;
@@ -878,12 +881,16 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
             .join(format!("{tag}-{short}"))
     };
     let text = home.to_str()?;
-    (home.is_absolute()
+    let plain = home.is_absolute()
         && !text.contains("//")
         && !text.contains("/./")
         && !text.ends_with('/')
-        && !text.ends_with("/."))
-    .then_some(home)
+        && !text.ends_with("/.");
+    match plain {
+        true => Some(home),
+        false if set => blame("is not a plain absolute path"),
+        false => None,
+    }
 }
 
 fn git_head(home: &Path) -> Option<String> {

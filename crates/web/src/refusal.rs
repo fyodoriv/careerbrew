@@ -24,6 +24,7 @@ fn rows() -> &'static [Row] {
 pub const GENERAL: &[(&str, &str)] = &[
     ("home", "data folder is unavailable"),
     ("home", "doubled or trailing slash"),
+    ("home", "has a `.` step"),
     ("registry", "command list is incomplete"),
     ("policy", "plugin policy cannot be read"),
     ("policy", "machine file holds an unknown role"),
@@ -79,10 +80,24 @@ pub fn sentences(name: &str, reason: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// The sentence of the row of `name` that holds `part`: the refusal site
+/// named its own row. None when `name` has no such row.
+pub fn named(name: &str, part: &str) -> Option<&'static str> {
+    rows()
+        .iter()
+        .filter(|(commands, _)| commands.split(';').any(|pattern| names(pattern, name)))
+        .map(|(_, sentence)| sentence.as_str())
+        .find(|sentence| sentence.contains(part))
+}
+
 /// The standard-error lines before the machine-read line. Empty when the
-/// ledger has no sentence. The causes are only possible ones: a command can
-/// also refuse an input that no row names.
-pub fn lines(name: &str, reason: &str) -> String {
+/// ledger has no sentence. A refusal site that names its row (`row`) gets
+/// that sentence alone. Else the causes are only possible ones: a command
+/// can also refuse an input that no row names.
+pub fn lines(name: &str, reason: &str, row: Option<&str>) -> String {
+    if let Some(sentence) = row.and_then(|part| named(name, part)) {
+        return format!("refused: this input is not supported.\nrefused: - {sentence}\n");
+    }
     let sentences = sentences(name, reason);
     if sentences.is_empty() {
         return String::new();

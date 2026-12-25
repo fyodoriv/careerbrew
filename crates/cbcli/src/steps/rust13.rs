@@ -43,6 +43,7 @@
 //! after it builds its lines. Python renders a grant to read business text.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::{events, Outcome};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -3633,10 +3634,10 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let hours: f64 = hours.parse().ok()?;
     if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
-        return None;
+        return blame("hours are outside 0.05 to 200");
     }
     if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
-        return None;
+        return blame("due date is not a real date");
     }
     let given = args.list("link");
     let mut links = Vec::new();

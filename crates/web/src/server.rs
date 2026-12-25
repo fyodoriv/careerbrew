@@ -50,6 +50,9 @@ pub const POST_MAX_BYTES: i64 = 64_000;
 /// The 502 of a view only Python builds, where there is no interpreter.
 pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
 
+/// The 502 of a write that this server did not run and cannot hand over.
+pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew doctor` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
+
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
 
@@ -1449,7 +1452,7 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                 }
                 Err(_) => {
                     let message = if state.on_demand.get().is_none() {
-                        no_python(&req.method, req.path())
+                        no_python(&req.method, req.path(), port != 0)
                     } else {
                         format!(
                             "the Python handler behind the native web server did not answer ({SIGN_IN})"
@@ -1469,8 +1472,12 @@ pub fn serve_one(state: &State, stream: TcpStream) {
 
 /// The error for a request that only Python could answer, with no Python. A
 /// read also names why this server may have refused the data (#2148). A
-/// write gets no cause: some rows say what an action did, and none ran.
-fn no_python(method: &str, path: &str) -> String {
+/// write gets its own sentence and no cause: some rows say what an action
+/// did, and none ran. A write that was sent to a handler may have run.
+fn no_python(method: &str, path: &str, sent: bool) -> String {
+    if method != "GET" && !sent {
+        return WRITE_REFUSED.to_owned();
+    }
     let causes = match method {
         "GET" => crate::refusal::sentences(&format!("GET {path}"), "webroute"),
         _ => Vec::new(),
@@ -1614,6 +1621,16 @@ mod tests {
                 "{pattern}"
             );
         }
+    }
+
+    #[test]
+    fn a_refused_write_has_its_own_sentence() {
+        assert_eq!(no_python("POST", "/api/config", false), WRITE_REFUSED);
+        assert_eq!(no_python("PUT", "/api/goals", false), WRITE_REFUSED);
+        // A write that reached a handler may have run, so it does not say
+        // that nothing was saved.
+        assert_eq!(no_python("POST", "/api/config", true), NO_PYTHON);
+        assert!(no_python("GET", "/api/week", false).starts_with(NO_PYTHON));
     }
 
     #[test]

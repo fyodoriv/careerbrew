@@ -12653,11 +12653,15 @@ machine.
   lists those sentences. A direct refusal prints them on standard error
   as `refused:` lines before `native: unsupported <command>` (#2148),
   under "possible causes; it may be none of these". A read request that no
-  Python can answer adds them to its error; a write adds none. The
-  hand-over paths and exit code 64 are unchanged.
-  `crates/web/src/refusal.rs` picks the sentences. A hand-over reason that
-  a `*` row names prints those rows alone. Otherwise every row of the
-  command prints, because a refusal does not yet say which one it met.
+  Python can answer adds them to its error. A write request that was never
+  sent to Python adds none: it has its own sentence, which says that
+  nothing was saved. The hand-over paths and exit code 64 are unchanged.
+  `crates/web/src/refusal.rs` picks the sentences. A refusal site can name
+  its row with `blame` (`crates/cbcli/src/handover.rs`), and that sentence
+  prints alone. Use it only where no caller recovers from the `None`, and
+  give a part of the sentence that no other row holds. Else a hand-over
+  reason that a `*` row names prints those rows alone, and any other
+  refusal prints every row of the command.
 - For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
   pass. Change its decision to `done` and replace its work package number
