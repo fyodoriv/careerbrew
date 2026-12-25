@@ -1325,8 +1325,10 @@ fn open_with(entry: &str, url: &str) -> bool {
     use std::os::unix::process::CommandExt;
     let templated = entry.contains("%s");
     let mut words = if templated {
-        match shlex::split(entry) {
-            Some(words) => words,
+        // This crate starts a comment at `#`; Python's `shlex.split` keeps
+        // it. An environment value holds no NUL, so NUL stands in for it.
+        match shlex::split(&entry.replace('#', "\0")) {
+            Some(words) => words.iter().map(|word| word.replace('\0', "#")).collect(),
             None => return false,
         }
     } else {
