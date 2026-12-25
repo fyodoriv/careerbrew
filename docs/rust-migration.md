@@ -4145,6 +4145,8 @@ Any turn:
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
 - any file the native day log or `day next` does not serve;
+- a goal with an unquoted date, passed or not, because `day next` does not
+  serve it (#1995);
 - a company data change that this turn notes, or a `pivot` row already in
   today's results (#1835).
 
@@ -4152,7 +4154,6 @@ Only the turn that builds today's log (the log is missing):
 
 - a proposed task that no agent added, or whose id is not `t` and digits, or
   with no text title or `why`;
-- a passed goal with an unquoted date;
 - a recorded impact that is not a mapping, which Python cannot read;
 - a recorded impact with a result, when its `evidence` is not a list of text or
   its task has no text title;
