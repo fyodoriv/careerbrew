@@ -4102,6 +4102,10 @@ the day log, the day's plan and the next step. `tests/oracles/day_watch_loop.py`
 records Python's answers for tasks, a goal, results, tasks with a matching
 result, and an empty goal.
 
+A results file of an earlier day (`day/<date>.jsonl`) does not stop a native
+turn (#1835). No turn reads it. The oracle records such a home with and without
+tasks.
+
 One Python process still runs the whole turn, before the first write, in these
 cases.
 
@@ -4117,11 +4121,18 @@ Any turn:
 
 Only the turn that builds today's log (the log is missing):
 
-- a proposed task, or a task with a recorded impact;
-- a goal list with only passed dates;
+- a proposed task that no agent added;
+- a recorded impact that is not a mapping, which Python cannot read;
 - an accepted, dismissed or answered inbox item while the turn has a question
   to ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
+
+A task an agent added gets its plan proposal, a recorded impact answers the
+impact question of the row it names, and a goal list with only passed dates
+gets a new goal proposal (#1835).
+`jobs_scan_daily: true` still runs in Python, because the scan reads job
+boards. The ledger's older row for these four cases stays open for that one
+only.
 
 One difference from Python remains. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
@@ -13349,6 +13360,19 @@ A first end also stays native after `day plan` saved that file: the day log read
 - Success: 0 differences in output, events and files over the 3 ways to end a day.
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
+
+## Company data changes in the start's refresh (#1835)
+
+An update of careerbrew can change the shipped company data.
+The next `careerbrew start` or watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A ladder or plugin change needs a re-plan, so that start still runs in Python.
+The two ledger rows for it stay `port` until the re-plan is native.
+
+- Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: 0 differences from Python in output, files and events over 3 synthetic homes.
+- Pivot: 1 difference after 2 fix rounds; then that start stays in Python.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 ## Terminal start after a telemetry yes (#1835)
 

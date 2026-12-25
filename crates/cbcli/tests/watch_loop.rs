@@ -267,12 +267,24 @@ fn two_quiet_turns_leave_what_python_leaves() {
 }
 
 /// Twenty turns in a home with planned tasks, a goal, results of today, both
-/// tasks and results, and an empty goal (#1665): no Python starts, and the
+/// tasks and results, and an empty goal (#1665), and with a results file of
+/// an earlier day, with and without tasks (#1835): no Python starts, and the
 /// first two turns leave what Python's two turns leave.
 #[test]
 fn twenty_turns_with_work_need_no_python() {
     let record = record();
-    for name in ["tasks", "goals", "results", "shipped", "empty_goal"] {
+    for name in [
+        "tasks",
+        "goals",
+        "results",
+        "shipped",
+        "empty_goal",
+        "earlier_results",
+        "proposed",
+        "recorded",
+        "passed_goal",
+        "earlier_shipped",
+    ] {
         let want = &record["work_turns"][name];
         let home = Home::new();
         let text = |value: &Value| value.as_str().unwrap().to_owned();
@@ -333,23 +345,21 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
     let homes = [
         (
-            "proposed task",
-            vec![("work/tasks.yaml", tasks("  status: proposed\n"))],
-        ),
-        (
-            "recorded impact",
+            "impact saved as text",
             vec![(
                 "work/tasks.yaml",
                 tasks("  status: done\n  measured_impact: saved 2 hours\n"),
             )],
         ),
         (
-            "passed goals",
-            vec![(
-                "goals.yaml",
-                "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: '2026-01-05'\n"
-                    .to_owned(),
-            )],
+            "company change today",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "day/2026-12-03.jsonl",
+                    "{\"id\": \"pivot:companie:zz:1\", \"kind\": \"pivot\"}\n".to_owned(),
+                ),
+            ],
         ),
         (
             "daily job scan",

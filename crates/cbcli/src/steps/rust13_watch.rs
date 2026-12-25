@@ -1,7 +1,8 @@
 //! `inbox.regenerate` for a watcher turn in a home with planned tasks,
 //! goals or results (#1665). It adds what `day inbox` leaves to Python in
 //! such a home: the task-done proposals and impact questions of today's
-//! results, and the goal rule of a saved goal list.
+//! results, the plan proposals of tasks an agent added, and the goal rule of
+//! a saved goal list.
 //!
 //! `plan` reads and merges before any write; `write` merges again under the
 //! lock, as `_merge` does.
@@ -14,6 +15,7 @@ use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// `inbox.SHIPPED`.
@@ -23,6 +25,62 @@ pub(in crate::steps) struct Inbox {
     lock: PathBuf,
     path: PathBuf,
     fresh: Vec<(String, Pairs)>,
+    agent_tasks: bool,
+}
+
+/// The impacts tasks already hold (#214): a shipped row one of them names
+/// gets no impact question.
+#[derive(Default)]
+struct Recorded {
+    links: BTreeSet<String>,
+    titles: Vec<String>,
+}
+
+impl Recorded {
+    /// None refuses a record Python cannot read.
+    fn add(&mut self, task: &Canon) -> Option<()> {
+        let record = match super::super::rust14::get(task, "measured_impact") {
+            None => return Some(()),
+            Some(record) if !inbox::truthy(record) => return Some(()),
+            Some(record @ Canon::Map(_)) => record,
+            Some(_) => return None,
+        };
+        if !super::super::rust14::get(record, "result").is_some_and(inbox::truthy) {
+            return Some(());
+        }
+        self.titles.push(cstr(task, "title")?.to_owned());
+        match super::super::rust14::get(record, "evidence") {
+            None => {}
+            Some(Canon::List(links)) => {
+                for link in links {
+                    let Canon::Str(link) = link else {
+                        return None;
+                    };
+                    self.links.insert(link.clone());
+                }
+            }
+            Some(_) => return None,
+        }
+        Some(())
+    }
+
+    /// `from_record` of `inbox.candidates`, for one result row.
+    fn answers(&self, row: &Value, title: &str) -> Option<bool> {
+        let mut link = "";
+        for field in ["url", "ref"] {
+            match &row[field] {
+                Value::Null => {}
+                Value::String(text) if text.is_empty() => {}
+                Value::String(text) => {
+                    link = text;
+                    break;
+                }
+                _ => return None,
+            }
+        }
+        let head: String = title.chars().take(40).collect();
+        Some(self.links.contains(link) || self.titles.join(" ").contains(&head))
+    }
 }
 
 /// `inbox._full`.
@@ -68,15 +126,15 @@ fn item(id: String, kind: (&str, &str), text: String, why: Option<String>, data:
     pairs
 }
 
-/// Whether the saved goals ask for a new goal: Some(true) with no goal
-/// saved, Some(false) while one is current. None refuses a passed goal
-/// list, whose proposal Python words.
-fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<bool> {
+/// Whether the saved goals ask for a new goal: Some(Some(false)) with no
+/// goal saved, Some(Some(true)) when every saved date has passed, and
+/// Some(None) while one is current.
+fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<Option<bool>> {
     let data = store
         .read_yaml(&ctx.root.join("goals.yaml"), Canon::Null, false)
         .ok()?;
     let top = match &data {
-        Canon::Null => return Some(true),
+        Canon::Null => return Some(Some(false)),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
@@ -93,20 +151,21 @@ fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<bool> {
         _ => return None,
     };
     if queue.is_empty() {
-        return Some(true);
+        return Some(Some(false));
     }
     for goal in &queue {
         match super::super::rust14::get(goal, "date") {
-            None | Some(Canon::Null) => return Some(false),
-            Some(Canon::Date(date)) if date.to_string().as_str() >= today => return Some(false),
+            None | Some(Canon::Null) => return Some(None),
+            Some(Canon::Date(date)) if date.to_string().as_str() >= today => return Some(None),
             Some(Canon::Str(date)) if date.is_empty() || date.as_str() >= today => {
-                return Some(false)
+                return Some(None)
             }
-            Some(Canon::Date(_) | Canon::Str(_)) => {}
+            Some(Canon::Str(_)) => {}
+            // Python cannot compare a passed YAML date with today's text.
             _ => return None,
         }
     }
-    None
+    Some(Some(true))
 }
 
 /// `inbox.candidates` in this home, merged once to refuse before any write.
@@ -127,7 +186,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         let title = row["title"].as_str().unwrap_or("");
         match &row["id"] {
             Value::String(id) if !id.is_empty() && !title.trim().is_empty() => {
-                results.push((id.as_str(), row["kind"].as_str().unwrap_or(""), title));
+                results.push((id.as_str(), row["kind"].as_str().unwrap_or(""), title, row));
             }
             // Python skips a row with no id or title.
             Value::Null | Value::String(_) => {}
@@ -135,6 +194,8 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     let mut fresh: Vec<(String, Pairs)> = Vec::new();
+    let mut proposed = Vec::new();
+    let mut recorded = Recorded::default();
     let mut unmapped = Vec::new();
     for task in task_list(store, &root.join("work/tasks.yaml"), true)? {
         let task = Canon::Map(task);
@@ -142,9 +203,20 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             None => "open",
             Some(_) => cstr(&task, "status")?,
         };
-        // A proposed task, or a recorded impact, changes what Python asks.
-        if status == "proposed" || super::super::rust14::get(&task, "measured_impact").is_some() {
-            return None;
+        recorded.add(&task)?;
+        if status == "proposed" {
+            let tid = cstr(&task, "id")?;
+            // As `day inbox`: an agent's task with the id careerbrew gave it.
+            if cstr(&task, "source")? != "agent"
+                || !tid
+                    .strip_prefix('t')
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return None;
+            }
+            let title = cstr(&task, "title")?;
+            let why = cstr(&task, "why")?;
+            proposed.push(inbox::agent_task_item(tid, title, why).ok()?);
         }
         if status != "open" {
             continue;
@@ -154,14 +226,14 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         let wanted = words(title);
         let shipped = results
             .iter()
-            .filter(|(_, kind, _)| SHIPPED.contains(kind) || *kind == "note")
-            .find(|(_, _, row)| {
+            .filter(|(_, kind, ..)| SHIPPED.contains(kind) || *kind == "note")
+            .find(|(_, _, row, _)| {
                 row.contains(tid)
                     || (!wanted.is_empty()
                         && wanted.intersection(&words(row)).count() as f64 / wanted.len() as f64
                             >= 0.6)
             });
-        if let Some((_, _, row)) = shipped {
+        if let Some((_, _, row, _)) = shipped {
             let id = item_id("task-done", tid)?;
             let text = format!(
                 "Mark {tid} done: matching work shipped today ({})",
@@ -189,19 +261,26 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             unmapped.push((tid.to_owned(), title.to_owned(), source.to_owned()));
         }
     }
-    if wants_goal(store, ctx, &today)? {
+    // `inbox.candidates` asks to plan these after the task-done rows.
+    let agent_tasks = !proposed.is_empty();
+    fresh.extend(proposed);
+    if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
             let mut when = day;
             for _ in 0..90 {
                 when = when.succ_opt()?;
             }
-            let (id, text, why, data) = goal_item(gap, when.to_string())?;
+            let (id, text, mut why, data) = goal_item(gap, when.to_string())?;
+            if passed {
+                let gap = why.strip_suffix("you have no upcoming goal")?;
+                why = format!("{gap}your last goal's date has passed");
+            }
             let kind = ("proposal", "goal");
             fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
         }
     }
-    for (row, kind, title) in &results {
-        if !["pr", "github", "jira"].contains(kind) {
+    for (row, kind, title, source) in &results {
+        if !["pr", "github", "jira"].contains(kind) || recorded.answers(source, title)? {
             continue;
         }
         let id = item_id("impact", row)?;
@@ -220,7 +299,12 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         fresh.push((id, item));
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
-    let inbox = Inbox { lock, path, fresh };
+    let inbox = Inbox {
+        lock,
+        path,
+        fresh,
+        agent_tasks,
+    };
     inbox.merged(ctx, store)?;
     Some(inbox)
 }
@@ -230,7 +314,7 @@ impl Inbox {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        merge_fresh(stored, &self.fresh, false, &created, at.to_utc())
+        merge_fresh(stored, &self.fresh, self.agent_tasks, &created, at.to_utc())
     }
 
     /// The open (proposals, questions) after the write.

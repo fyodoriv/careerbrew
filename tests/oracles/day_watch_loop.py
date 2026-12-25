@@ -2,7 +2,8 @@
 
 Run: `uv run python tests/oracles/day_watch_loop.py`. It writes synthetic data only: the work-hours answers
 (`watch._in_work_hours`), the waits of `watch.loop` for a series of turns, two turns in a fresh home, and two turns
-in a home with planned tasks, a goal, results of today, both tasks and results, and an empty goal (#1665).
+in a home with planned tasks, a goal, results of today, both tasks and results, an empty goal (#1665), a proposed task, a recorded
+impact and a passed goal (#1835).
 """
 
 from __future__ import annotations
@@ -90,8 +91,30 @@ RESULTS = (
     "{'id': 'pr:example/app#7', 'at': '2026-12-03T09:10:00', 'kind': 'pr', 'title': 'Ship the parser cleanup', 'source': 'evidence', 'origin': 'user'}, "
     "{'id': 'commit:abc123', 'at': '2026-12-03T09:20:00', 'kind': 'commit', 'title': 'Tidy the build script', 'source': 'evidence', 'origin': 'user'}])"
 )
+# Results of the day before, which no turn of today reads.
+EARLIER = RESULTS.replace("2026-12-03T", "2026-12-02T").replace("])", "], __import__('datetime').date(2026, 12, 2))")
+# The append that wrote the input also left its lock. No turn makes it.
+EARLIER += "; from careerbrew import paths; paths.sub('day', '.2026-12-02.jsonl.lock').unlink()"
 # A file from before the goal queue, whose `upcoming` goal is empty: Python reads no goal.
 EMPTY_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'upcoming': {}})"
+# A task an agent proposed: the turn asks the owner to plan it.
+PROPOSED = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('work', 'tasks.yaml'), {'tasks': ["
+    "{'id': 't1', 'title': 'Ship the parser cleanup', 'status': 'open', 'impact': 4, 'est': 2, 'source': 'user'}, "
+    "{'id': 't3', 'title': 'Trace the slow start', 'status': 'proposed', 'source': 'agent', 'why': 'seen twice in the logs'}]})"
+)
+# A done task whose impact is recorded: its merged pull request is not asked about again.
+RECORDED = (
+    "from careerbrew import store, paths; store.write_yaml(paths.sub('work', 'tasks.yaml'), {'tasks': ["
+    "{'id': 't1', 'title': 'Ship the parser cleanup', 'status': 'done', 'source': 'user', "
+    "'measured_impact': {'result': 'two hours saved a week', 'evidence': ['https://github.com/example/app/pull/8']}}]}); "
+    "from careerbrew.day import results; results.append(["
+    "{'id': 'pr:example/app#7', 'at': '2026-12-03T09:10:00', 'kind': 'pr', 'title': 'Ship the parser cleanup', 'source': 'evidence', 'origin': 'user'}, "
+    "{'id': 'pr:example/app#8', 'at': '2026-12-03T09:20:00', 'kind': 'pr', 'title': 'Cache the build', 'url': 'https://github.com/example/app/pull/8', 'source': 'evidence', 'origin': 'user'}, "
+    "{'id': 'pr:example/app#9', 'at': '2026-12-03T09:30:00', 'kind': 'pr', 'title': 'Trim the image', 'source': 'evidence', 'origin': 'user'}])"
+)
+# Every saved goal date has passed: the turn proposes a new goal.
+PASSED_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'queue': [{'id': 'graphs', 'kind': 'learn', 'title': 'Learn graph search', 'date': '2026-01-05'}], 'history': []})"
 WORK = {
     "tasks": (("work/tasks.yaml",), TASKS),
     "goals": (("goals.yaml",), GOALS),
@@ -99,6 +122,11 @@ WORK = {
     # Planned tasks and a result that matches one: Python proposes it as done.
     "shipped": (("work/tasks.yaml", "day/2026-12-03.jsonl"), f"{TASKS}; {RESULTS}"),
     "empty_goal": (("goals.yaml",), EMPTY_GOAL),
+    "proposed": (("work/tasks.yaml",), PROPOSED),
+    "recorded": (("work/tasks.yaml", "day/2026-12-03.jsonl"), RECORDED),
+    "passed_goal": (("goals.yaml",), PASSED_GOAL),
+    "earlier_results": (("day/2026-12-02.jsonl",), EARLIER),
+    "earlier_shipped": (("work/tasks.yaml", "day/2026-12-02.jsonl"), f"{TASKS}; {EARLIER}"),
 }
 # The files a turn writes whose content the Rust turn must repeat.
 SAVED = ("day/inbox.json", "day/log-2026-12-03.md", "day/plan-2026-12-03.json", "day/suggestions.jsonl")
