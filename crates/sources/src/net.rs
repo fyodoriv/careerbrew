@@ -68,3 +68,39 @@ pub(crate) fn request(
         _ => Got::Other,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::net::TcpListener;
+
+    /// A redirect can name a host the plugin policy does not allow (#2133),
+    /// so this client follows none and no header reaches the target.
+    #[test]
+    fn a_redirect_is_not_followed() {
+        let target = TcpListener::bind("127.0.0.1:0").unwrap();
+        target.set_nonblocking(true).unwrap();
+        let source = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", source.local_addr().unwrap());
+        let location = format!("http://{}/", target.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = source.accept().unwrap();
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+        });
+        let headers = [("Authorization", "Bearer synthetic".to_owned())];
+        let got = get(&url, &headers, Duration::from_secs(10));
+        server.join().unwrap();
+        assert!(matches!(got, Got::Other), "{got:?}");
+        assert_eq!(
+            target.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+}

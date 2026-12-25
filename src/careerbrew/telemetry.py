@@ -304,18 +304,23 @@ def _check_destination(url: str) -> None:
         raise connectors.ConnectorError(why)
 
 
+def saved_no(saved: dict[str, Any]) -> bool:
+    """A saved no: `no` in any case, YAML false (a bare `no` or `off` typed by hand), or `telemetry: false` with no yes."""
+    answer = saved.get("telemetry_consent")
+    return answer is False or str(answer).lower() == "no" or (answer != "yes" and saved.get("telemetry") is False)
+
+
 def consent() -> str:
     """The answer that counts: the saved setting; else an old `telemetry: false` is no; else a corporate machine is no;
     else unset. Any state from before the question is unset too (as in agentbrew): the next terminal run asks.
     A read (`status`, `blocked`) never writes an answer."""
     saved = config._file()
-    answer = saved.get("telemetry_consent")
-    if answer in ("yes", "no"):
-        if answer == "yes" and not _destination_block(endpoint()) and not _state().get("telemetry_consent_time"):
-            _accept()  # a yes saved with `config set`: it still covers only what happens after it
-        return str(answer)
-    if saved.get("telemetry") is False:
+    if saved_no(saved):
         return "no"
+    if saved.get("telemetry_consent") == "yes":
+        if not _destination_block(endpoint()) and not _state().get("telemetry_consent_time"):
+            _accept()  # a yes saved with `config set`: it still covers only what happens after it
+        return "yes"
     if _role() != "personal":
         return "no"  # until a company plugin sets its own sink (task telemetry-plugin-sink)
     return "unset"
@@ -357,18 +362,17 @@ def consent_saving(was: object, answer: object) -> bool:
         return True  # a no is always saved: no state file is read before it
     name = "telemetry.json"
     try:
-        state = _state()
-        if was == answer == "yes" and state.get("telemetry_consent_time"):
+        if was == answer == "yes" and _state().get("telemetry_consent_time"):
             return False
         if was == "no":
             name = "telemetry-hec.json"
             if not isinstance(sink := store.read_json(paths.sub(name), {}), dict | None):
                 raise ValueError(name)  # not a map, as the native step
-            if sink and "destination" in sink:
+            if sink and "destination" in sink and sink.get("offset") != _log_end():  # else nothing to move
                 sink.update(since=_now_ts(), offset=_log_end())
                 store.write_json_if_changed(paths.sub(name), sink)
             name = "telemetry.json"
-        if state.pop("telemetry_consent_time", None) is not None:
+        if (state := _state()).pop("telemetry_consent_time", None) is not None:
             _save(state)
     except ValueError as e:
         raise ValueError(f"could not save the answer; check {name}, then retry") from e
@@ -804,6 +808,10 @@ def maybe_send() -> dict[str, Any] | None:
     """After an ordinary command and in the watcher: at most one try a day (a dead network costs one try), only after
     a yes and with a key, AUTO_TIMEOUT_S in all. Never raises."""
     try:
+        if saved_no(config._file()):  # typed by hand, it ran no save step (#2115)
+            with config._settings_lock(wait=False):  # busy: the next command does it
+                if saved_no(config._file()):
+                    consent_saving("no", None)
         today = calendar.now().date().isoformat()
         if _state().get("last_attempt_day") == today or blocked():
             return None

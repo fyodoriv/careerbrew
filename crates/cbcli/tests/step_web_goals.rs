@@ -53,6 +53,8 @@ const FILLED: &[(&str, &str)] = &[
 const UNKNOWN_COMPANY: &str =
     r#"{"upcoming": {"kind": "interview", "title": "x", "company": "Zorblatt"}}"#;
 const UP_LEARN: &str = r#"{"upcoming": {"kind": "learn", "title": "  Quibblefrost   evals ", "date": "2026-12-04", "topics": ["AI Engineering", " ", "Zorblatt"], "minutes_per_day": 120}}"#;
+const UP_PROMOTION: &str =
+    r#"{"upcoming": {"kind": "promotion", "title": "Promotion case", "topics": []}}"#;
 const UP_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "Zorblatt"}}"#;
 const UP_KNOWN_COMPANY: &str = r#"{"upcoming": {"kind": "interview", "title": "Loop", "date": "2026-12-20", "company": "gitlab"}}"#;
 const UP_SEARCH: &str = r#"{"upcoming": {"kind": "job-search", "title": "Zörblatt — new job", "date": "", "company": " ", "extra": 1}}"#;
@@ -368,6 +370,8 @@ fn goal_saves_match_the_python_handler() {
     );
     // A company interview goal reads that company's loop for its study blocks.
     same(&filled, "UTC", false, &[UP_COMPANY, UP_KNOWN_COMPANY]);
+    // A changed goal replans at once and keeps the old one in history.
+    same(&empty, "UTC", false, &[UP_LEARN, UP_PROMOTION]);
     // A plugin's sources are inputs of the day plan.
     let plugin = home(
         "web-goals-plugin",

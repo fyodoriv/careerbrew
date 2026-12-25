@@ -1118,7 +1118,8 @@ fn web_not_built() -> bool {
 
 /// The built web app: `CAREERBREW_WEB_DIST`, else `web/dist` in the checkout.
 fn web_dist() -> Option<PathBuf> {
-    match std::env::var_os("CAREERBREW_WEB_DIST") {
+    // An empty value is no value, as for `CAREERBREW_WEB_BIN`.
+    match std::env::var_os("CAREERBREW_WEB_DIST").filter(|named| !named.is_empty()) {
         Some(named) => Some(PathBuf::from(named)),
         None => Some(checkout_root()?.join("web/dist")),
     }

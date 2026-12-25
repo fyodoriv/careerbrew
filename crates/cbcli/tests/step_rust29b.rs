@@ -669,3 +669,139 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
     let h = net_home("rust29b-net-text", github_at(&format!("{base}/text")));
     assert_same(&h, &COLLECT, false, "network non-json");
 }
+
+const LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+);
+const PLUGIN: &str = "plugins/demo/careerbrew-plugin.yaml";
+const JIRA_ENV: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: synth@example.test\n  token: env:SYNTH_GH_TOKEN\n",
+);
+const JIRA_KEYCHAIN: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n- kind: jira\n  base_url: https://jira.example.com\n  email: synth@example.test\n  token: keychain:synth-jira\n",
+);
+
+/// A home with one installed plugin whose policy is `policy`.
+fn policed(id: &'static str, policy: &str, connectors: (&'static str, &'static str)) -> Home {
+    let manifest = format!("name: demo\nversion: \"1\"\npolicy:\n{policy}");
+    let files: &'static [(&str, &str)] = Box::leak(Box::new([
+        LINES,
+        PLAIN,
+        LOCK,
+        (PLUGIN, &*manifest.leak()),
+        connectors,
+    ]));
+    let mut h = home(id, files);
+    github_fixtures(&mut h);
+    with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
+    h
+}
+
+/// #2133: the plugin policy `secret_backends` stops the token read and
+/// `allowed_hosts` stops the request; each is a source error, as in Python.
+#[test]
+fn plugin_policy_limits_stop_the_token_read_and_the_request() {
+    strict(NOW);
+    for (id, policy, connectors) in [
+        (
+            "policy-env-refused",
+            "  secret_backends: [keychain, op]\n",
+            JIRA_ENV,
+        ),
+        (
+            "policy-keychain-refused",
+            "  secret_backends: [env]\n",
+            JIRA_KEYCHAIN,
+        ),
+        (
+            "policy-github-host",
+            "  allowed_hosts: [jira.example.com]\n",
+            GITHUB,
+        ),
+        (
+            "policy-jira-host",
+            "  allowed_hosts: [api.github.com]\n",
+            JIRA_ENV,
+        ),
+        (
+            "policy-allowed",
+            "  allowed_hosts: [github.com]\n  secret_backends: [env]\n",
+            GITHUB,
+        ),
+    ] {
+        let h = policed(id, policy, connectors);
+        assert_same(&h, &COLLECT, true, id);
+    }
+}
+
+/// #2133: the project source report reads its token through the same
+/// `secret_backends` check and prints Python's sentence for a refused one.
+#[test]
+fn a_project_read_checks_the_secret_backend() {
+    strict(NOW);
+    const PROJECT: (&str, &str) = (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    sources:\n    - {kind: tracker, ref: ABC-1, checked_at: '2026-11-18T12:00:00+00:00'}\n",
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "policy-project-read",
+        cli: &[],
+        files: &[
+            LINES,
+            PLAIN,
+            LOCK,
+            (
+                PLUGIN,
+                "name: demo\nversion: \"1\"\npolicy:\n  agent_may_read_business: true\n  secret_backends: [keychain]\n",
+            ),
+            PROJECT,
+            JIRA_ENV,
+        ],
+    });
+    // With the issue answer a reader that skips the check prints a result.
+    fixtures(
+        &mut h,
+        &[(
+            "jira.example.com/rest_api_3_issue_ABC-1.json",
+            r#"{"key": "ABC-1", "fields": {"summary": "Synthetic issue", "status": {"name": "Done"}, "updated": "2026-11-19T10:00:00.000+0000"}}"#,
+        )],
+    );
+    with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
+    assert_same(
+        &h,
+        &["work", "project", "check", "alpha", "ABC-1", "--since"],
+        true,
+        "a refused backend",
+    );
+}
+
+/// #2133: with no recorded answers, the host check still comes before the
+/// request. A check that only guards the recorded answers would try the
+/// network here and hand the run to Python.
+#[test]
+fn a_refused_host_is_never_requested() {
+    strict(NOW);
+    const JIRA_INVALID: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: jira\n  base_url: https://jira.invalid\n  email: synth@example.test\n  token: env:SYNTH_GH_TOKEN\n",
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "policy-no-recorded-answers",
+        cli: &[],
+        files: &[
+            LINES,
+            PLAIN,
+            LOCK,
+            (
+                PLUGIN,
+                "name: demo\nversion: \"1\"\npolicy:\n  allowed_hosts: [api.github.com]\n",
+            ),
+            JIRA_INVALID,
+        ],
+    });
+    with_env(&mut h, "SYNTH_GH_TOKEN", "synthetic-token");
+    assert_same(&h, &COLLECT, true, "refused before the request");
+}
