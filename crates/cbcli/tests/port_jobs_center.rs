@@ -71,7 +71,7 @@ fn the_command_center_cases() {
     tracker_only_pipeline();
     follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
-    python_only_views();
+    broken_switch_views();
 }
 
 fn empty_and_timeline() {
@@ -530,7 +530,7 @@ fn stale_strategy_and_closed_postings() {
     );
     home.write(
         "career-ops/data/liveness-checks.tsv",
-        "url\tchecked_at\tresult\nhttps://jobs.example.com/1\t2026-11-01\tactive\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\tactive\nhttps://jobs.example.com/2\t2026-12-01\tactive\nhttps://jobs.example.com/3\tnot-a-date\texpired\nhttps://jobs.example.com/3\t2026-12-05\tuncertain\nhttps://jobs.example.com/3?id=9\t2026-12-03\texpired\nlocal:jds/e\t2026-12-01\texpired\nhttps://jobs.example.com/f\n",
+        "url\tchecked_at\tresult\nhttps://jobs.example.com/1\t2026-11-01\tactive\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\tactive\nhttps://jobs.example.com/2\t2026-12-01\tactive\nhttps://jobs.example.com/3\tnot-a-date\texpired\nhttps://jobs.example.com/3\t2026-12-05\tuncertain\nhttps://jobs.example.com/3?id=9\t2026-12-03\texpired\nhttps://jobs.example.com/1\t2026-12-09\tuncertain\nlocal:jds/e\t2026-12-01\texpired\nhttps://jobs.example.com/f\n",
     );
     let saved = files(&home);
     let plan = jobs(&home);
@@ -580,7 +580,7 @@ fn stale_strategy_and_closed_postings() {
     assert_eq!(jobs(&home)["phase"], "saved-marker", "read as saved");
 }
 
-fn python_only_views() {
+fn broken_switch_views() {
     let home = Home::new(&[]);
     let bad = |key: &str, value: Value| {
         let mut one = row("Fine", fit(1, 1, 1, 1));
@@ -609,18 +609,19 @@ fn python_only_views() {
         json!({"version": 1, "loop_coverage": {"behavioral": ["1"]}}),
     ] {
         home.write(SWITCH, &file.to_string());
-        assert_eq!(home.get(NOW, PATH), None, "{file}");
+        assert!(home.get(NOW, PATH).is_some(), "{file}");
     }
     home.write(SWITCH, "{not json CANARY");
-    assert_eq!(home.get(NOW, PATH), None);
-    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: 2\n")]);
-    assert!(home.get(NOW, PATH).is_some(), "a number is served");
-    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: soon\n")]);
-    assert_eq!(
-        home.get(NOW, PATH),
-        None,
-        "a text value in the target settings"
-    );
+    assert!(home.get(NOW, PATH).is_some(), "a broken file is served");
+    let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    home.write(SWITCH, &format!("{{\"version\": 1, \"deep\": {deep}}}"));
+    assert_eq!(home.get(NOW, PATH), None, "nested too deep");
+    for target in ["loop_weeks: 2\n", "loop_weeks: soon\n"] {
+        let home = Home::new(&[("jobs/target.yaml", target)]);
+        assert!(home.get(NOW, PATH).is_some(), "{target}");
+    }
+    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: \"\u{662}\"\n")]);
+    assert_eq!(home.get(NOW, PATH), None, "digits outside ASCII");
 }
 
 // #2136 review: a link with no host handed the whole strategy to Python.
