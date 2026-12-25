@@ -89,7 +89,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "jobs"
             };
             let why = careerbrew_setup::machine::guard_decision(group, "corporate")?;
-            return ctx.python_error(name, "roleerror", &why);
+            // Python names both `career gain` actions by their parent command.
+            let command = if name.starts_with("career.gain.") {
+                "career.gain"
+            } else {
+                name
+            };
+            return ctx.python_error(command, "roleerror", &why);
         }
         None => return stopped(BAD_ROLE_FILE),
     }

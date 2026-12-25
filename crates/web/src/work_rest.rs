@@ -230,6 +230,14 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
 
 /// `GET /api/indie`: the board with no refresh.
 fn indie(ctx: &Context) -> Option<Answer> {
+    if !clock_ok(ctx) {
+        return None;
+    }
+    // Only the server takes this lock: it keeps two page loads apart, and the
+    // command line leaves no lock file, as in Python.
+    make_dirs(ctx, &["indie"])?;
+    let board_lock = ctx.root.join("indie/.dashboard.lock");
+    let _board_lock = careerbrew_vault::lock::acquire_exact(&board_lock).ok()?;
     let board = indie_dashboard(ctx, false)?;
     Some(board.map(|board| board.body))
 }
@@ -256,8 +264,6 @@ pub fn indie_dashboard(ctx: &Context, refresh: bool) -> Option<Result<IndieBoard
     let at = crate::token::local_now(ctx);
     let goal = indie_goal(ctx, at, &income)?;
     let facts_path = ctx.root.join("indie/facts.jsonl");
-    let board_lock = ctx.root.join("indie/.dashboard.lock");
-    let _board_lock = careerbrew_vault::lock::acquire_exact(&board_lock).ok()?;
     let board = indie::board(
         ctx,
         at,

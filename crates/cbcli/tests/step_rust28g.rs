@@ -198,10 +198,14 @@ fn users_allowed(answers: &std::path::Path, recorded: &std::path::Path) {
     assert_eq!(seen.lock().unwrap().len(), 0, "a corporate machine sent");
 }
 
-/// Rust ends the command itself: exit 1, no count, and one sentence.
 fn users_stopped(home: &Home, needle: &str, label: &str) {
+    rust_stops(home, &["telemetry", "users"], needle, label);
+}
+
+/// Rust ends the command itself: exit 1, no output, and one sentence.
+fn rust_stops(home: &Home, args: &[&str], needle: &str, label: &str) {
     let mut direct = std::process::Command::new(BIN);
-    direct.args(["telemetry", "users"]);
+    direct.args(args);
     base(&mut direct, home);
     let done = direct.output().unwrap();
     let error = String::from_utf8_lossy(&done.stderr);
@@ -481,7 +485,12 @@ fn indie_dashboard_matches_python() {
         "rust28g-indie-damaged",
         &[ZONE, PLAIN, ("indie/bets.yaml", "bets: [1]\n")],
     );
-    assert_refused(&damaged, &["indie", "dashboard"], "dashboard damaged bets");
+    rust_stops(
+        &damaged,
+        &["indie", "dashboard"],
+        "a saved Indie record",
+        "dashboard damaged bets",
+    );
 }
 
 /// A checkout that is there: both sides read `git` and `TASKS.md`. Only the
@@ -581,7 +590,12 @@ fn career_gains_match_python() {
         "rust28g-gains-damaged",
         &[ZONE, PLAIN, ("career/gains.jsonl", "{\"id\": 1}\n")],
     );
-    assert_refused(&damaged, &["career", "gains"], "gains damaged");
+    rust_stops(
+        &damaged,
+        &["career", "gains"],
+        "career/gains.jsonl holds a row",
+        "gains damaged",
+    );
 }
 
 /// Records one reply for the local judge route.
