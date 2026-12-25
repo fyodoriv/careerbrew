@@ -329,11 +329,16 @@ fn machine_role(root: &Path) -> Option<O> {
 }
 
 /// Python stops on a goals file it cannot walk. One line says so, before the
-/// first write.
-pub(crate) fn goals_stop(root: &Path) -> Option<Outcome> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+/// first write. `Some(None)` goes on, and `None` hands over: Python may read a
+/// file with a stray byte-order mark.
+pub(crate) fn goals_stop(root: &Path) -> Option<Option<Outcome>> {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return Some(None);
+    };
     let path = root.join("goals.yaml");
-    std::fs::symlink_metadata(&path).ok()?;
+    if std::fs::symlink_metadata(&path).is_err() {
+        return Some(None);
+    }
     let goals = vault
         .store()
         .read_text(&path, None, false)
@@ -341,12 +346,15 @@ pub(crate) fn goals_stop(root: &Path) -> Option<Outcome> {
         .flatten()
         .and_then(|text| careerbrew_vault::json_yaml::yaml_read(&text).ok());
     if goals.is_some_and(|goals| crate::steps::rust28c::goals_queue_reads(&goals)) {
+        return Some(None);
+    }
+    if crate::steps::rust28c::stray_mark(&vault.store(), root, "goals.yaml") {
         return None;
     }
-    Some(crate::steps::rust16::fail(
+    Some(Some(crate::steps::rust16::fail(
         "cannot read goals.yaml; fix it with `careerbrew data edit goals.yaml` or restore it from a good backup",
         "US-94",
-    ))
+    )))
 }
 
 /// `mode.job_search_active`: a job-search or interview goal ahead or
@@ -733,7 +741,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     let json = args.flag("json");
     let root = ctx.root.as_path();
-    if let Some(stop) = goals_stop(root) {
+    if let Some(stop) = goals_stop(root)? {
         return Some(stop);
     }
     let plan = plan_with(
