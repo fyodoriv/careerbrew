@@ -1,4 +1,3 @@
-path,category,phase,reason
 crates/cbcli/tests/gains_connect_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
 crates/cbcli/tests/refresh_cache_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
 crates/cbcli/tests/release_proofs.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)

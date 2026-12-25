@@ -19,16 +19,20 @@ fn repo() -> PathBuf {
         .to_path_buf()
 }
 
-struct Home(tempfile::TempDir);
+/// A temporary folder with the data root in `data` and the key outside it.
+struct Home(tempfile::TempDir, PathBuf);
 
 impl Home {
     /// A promotion goal, no new cards a day, and the Notion bundle to import.
     fn new(plain: bool) -> Self {
-        let home = Self(tempfile::tempdir().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("data");
+        fs::create_dir_all(&root).unwrap();
+        let home = Self(dir, root);
         if plain {
             home.write(".plaintext", "");
         } else {
-            let key = home.root().join("backup.key");
+            let key = home.key();
             careerbrew_vault::synthetic::key_for_data(home.root(), &key, true).unwrap();
         }
         home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
@@ -49,7 +53,11 @@ impl Home {
     }
 
     fn root(&self) -> &Path {
-        self.0.path()
+        &self.1
+    }
+
+    fn key(&self) -> PathBuf {
+        self.0.path().join("key/backup.key")
     }
 
     fn write(&self, name: &str, text: &str) {
@@ -66,7 +74,7 @@ impl Home {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.root())
             .env("CAREERBREW_HOME", self.root())
-            .env("CAREERBREW_KEY_FILE", self.root().join("backup.key"))
+            .env("CAREERBREW_KEY_FILE", self.key())
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", NOW)
             .env("DO_NOT_TRACK", "1")
