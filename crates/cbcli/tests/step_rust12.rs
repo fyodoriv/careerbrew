@@ -137,8 +137,13 @@ fn learn_list_matches_python() {
     });
     assert_same(&staged, &["learn", "list"], true, "learn.list staged");
 
-    let studied = studied();
+    let mut studied = studied();
     assert_same(&studied, &["learn", "list"], true, "learn.list studied");
+
+    // A pin with no zone is in the machine's zone, as Python reads it (#1995).
+    with_env(&mut studied, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    with_env(&mut studied, "TZ", "America/New_York");
+    assert_same(&studied, &["learn", "list"], true, "learn.list naive pin");
 }
 
 #[test]

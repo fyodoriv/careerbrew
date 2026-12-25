@@ -1532,6 +1532,11 @@ fn live_cycle_republishes_saved_standup_rows_like_python() {
     );
     assert!(home.data.join("out/standup.html").exists());
     assert!(!home.data.join("work/standup-notes.json").exists());
+    let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+    assert!(
+        state.contains("standup_at"),
+        "a publish records its time: {state}"
+    );
 }
 
 #[test]
@@ -1720,6 +1725,32 @@ fn work_live_status_without_sources_matches_python() {
         ] {
             assert_same(&home, argv, true, &format!("{LIVE_STATUS} {id}"));
         }
+    }
+}
+
+/// A mapped feed tool is a required source that no cycle has read (#1995).
+#[test]
+fn work_live_status_with_a_feed_tool_matches_python() {
+    strict("2026-11-20T09:00:00");
+    const TOOLS: (&str, &str) = ("settings.yaml", "feed_tool_sources:\n- mcp__chat__*=chat\n");
+    for (id, files) in [
+        ("status-tool", &[TOOLS][..]),
+        (
+            "status-tool-started",
+            &[TOOLS, ("work/live/state.json", STARTED_NO_SOURCES)][..],
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(
+            &home,
+            &["work", "live", "status"],
+            true,
+            &format!("{LIVE_STATUS} {id}"),
+        );
     }
 }
 

@@ -212,6 +212,8 @@ The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. `serve`, `open`
 and `notify.open` have open ledger rows under #1952, and the other 31 under
 #1995.
+`learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
+does: in the `timezone` setting, or else in the machine's zone.
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
@@ -4111,7 +4113,9 @@ Any turn:
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
-- any file the native day log or `day next` does not serve.
+- any file the native day log or `day next` does not serve;
+- a company data change that this turn notes, or a `pivot` row already in
+  today's results (#1835).
 
 Only the turn that builds today's log (the log is missing):
 
@@ -12194,11 +12198,11 @@ It keeps Python's two counts. The message includes the requested entry,
 even if it was blank. The event counts only the saved entries.
 An invalid date or malformed list goes to Python before any write.
 
-## The Rust web server inside the CLI (#1470)
+## The Rust web server inside the CLI (#1470, #1952)
 
-With `web_server: native`, `careerbrew-native` is the web server for `serve`,
-`open`, `notify open` and the web part of `start`. An unset `web_server` stays
-Python. Issue #1499 covers the switch of the default and its gate.
+`careerbrew-native` is the only web server for `serve`, `open`, `notify open`
+and the web part of `start` (#1952).
+The `web_server` setting takes `native` alone, and a saved `python` value is ignored.
 
 - Rust answers `GET /api/ping`.
 - The Python handler starts on the first request that Rust does not answer.
@@ -12206,18 +12210,18 @@ Python. Issue #1499 covers the switch of the default and its gate.
   port after 60 s is stopped, and a handler that fails is not started again for
   10 s.
 - With no interpreter such a request answers 502 and says how to install it.
-- Python still serves when team defaults exist, when the web app is not built,
-  or when the port is taken (Python prints that error).
-- `start` still needs Python: the watcher loop is Python.
+- A home with team settings needs no handler for a ported route (#1979). The
+  views read the plugin and team defaults under the saved settings
+  (`team_settings::under_saved` for a reader of the raw file), and
+  `tests/unit/test_rust25_component.py` compares each ported GET route with
+  Python in one synthetic team home.
+- With no built web app, or with a taken port, `serve` says so and ends.
 
-When the setting says `native` and team settings keep Python serving, `config
-show` and the settings page say so next to `web_server` (#1499).
-
-Every background start picks the server the setting names (#1499).
-`day/web.json` keeps `kind` for a server that Python started and for a Rust one, and a tracked server of the other kind is replaced.
-With team defaults or no built web app, the wanted kind is Python.
-Python cannot start `careerbrew-native serve`, so the native `open` and `start` stop a tracked Python server and start the Rust one themselves.
-They do so only after the new server answered on a spare port.
+`day/web.json` keeps `kind`.
+A tracked server of another kind than `native`, or of none, was started by an older version.
+The next start names it on stderr, stops it and starts the Rust one, only after the new server answered on a spare port.
+Python's `server.start_background` launches the same binary.
+It starts Python's own server only in a checkout with no built binary or web app.
 
 - **Hypothesis**: a home with `web_server: native` runs `serve`, `open` and
   `notify open` with no Python.
@@ -12903,6 +12907,8 @@ Groups, links and agent tasks are served, piped and on a terminal with no plugin
 `--group <id>` shows one group.
 Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
 
+`day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
+
 ## The work feed with stored events (#1730)
 
 `work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
@@ -13348,12 +13354,27 @@ This is true for every native project write, not only for sync (#2006).
 A goal, task or growth day record that cannot be read stops it before the first write.
 With a grow goal, a first end, a repeated end and an end by clock save the day's counts to `growth/days.jsonl`, with the events Python writes.
 A repeated end stays native after the first end saved the day's plan file (`day/plan-<date>.json`): it reads none of them.
+A first end also stays native after `day plan` saved that file: the day log reads it as Python does.
 
 - Hypothesis: the native day end can save the growth counts as Python does.
 - Measurement: `cargo test --locked -p careerbrew-cli --test step_rust16 growth_goal` on hosted CI.
 - Success: 0 differences in output, events and files over the 3 ways to end a day.
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
+
+## Company data changes in the start's refresh (#1835)
+
+An update of careerbrew can change the shipped company data.
+The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
+A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
+A ladder or plugin change needs a re-plan, so that start still runs in Python.
+The two ledger rows for it stay `port` until the re-plan is native.
+
+- Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: 0 differences from Python in output, files and events over 3 synthetic homes.
+- Pivot: 1 difference after 2 fix rounds; then that start stays in Python.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 ## Terminal start after a telemetry yes (#1835)
 

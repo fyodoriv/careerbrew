@@ -521,6 +521,19 @@ mod tests {
         );
     }
 
+    /// Script flags pass through `ops.run`, and one string splits (#698).
+    #[test]
+    fn ops_run_passes_script_flags_through() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let rows = registry["rows"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["name"] == "ops.run").unwrap();
+        let values =
+            serde_json::from_str(r#"{"script": "scan", "args": ["--dry-run", "--limit 5"]}"#)
+                .unwrap();
+        let argv = argv_for(row, "ops.run", &values).unwrap_or_else(|_| panic!("refused"));
+        assert_eq!(argv.positional, ["scan", "--dry-run", "--limit", "5"]);
+    }
+
     #[test]
     fn number_texts_follow_python() {
         for ok in ["1", "+2", "-30"] {

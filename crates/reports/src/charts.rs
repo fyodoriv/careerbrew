@@ -280,3 +280,23 @@ impl Report {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_is_self_contained_and_has_tables() {
+        let mut report = Report::new("t", "");
+        report.bars("b", &[("x".into(), 0.5)], 1.0, Fmt::Percent0);
+        let points = [("d1".into(), 0.1), ("d2".into(), 0.9)];
+        report.line("l", &points, 1.0, Fmt::Percent0);
+        let html = report.html();
+        for wanted in ["<svg", "Table view", "prefers-color-scheme:dark"] {
+            assert!(html.contains(wanted), "{wanted}");
+        }
+        for refused in ["http://", "https://", "<script"] {
+            assert!(!html.contains(refused), "{refused}");
+        }
+    }
+}

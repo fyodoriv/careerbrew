@@ -3457,6 +3457,16 @@ fn signals_matches_python() {
         &["signals", "reset", "plugin", "plugin:none"],
         "signals reset of an unknown key",
     );
+    // The pin has no zone, and no setting names one: it is in the machine's
+    // zone, as Python reads it (#1995).
+    let mut zoneless = prepare_setup(&Setup {
+        id: "signals-unpinned",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    plant(&zoneless, "day/inbox.json", &signal_inbox());
+    common::with_env(&mut zoneless, "TZ", "America/New_York");
+    same(&zoneless, &["signals"], "signals with no zone setting");
     let pm = signals_home("signals-pm", true, true);
     same(&pm, &["signals"], "signals with PM lessons");
     same(
@@ -3516,13 +3526,6 @@ fn signals_refuses_what_it_cannot_prove() {
         &["signals"],
         "signals with a stamp outside the subset",
     );
-    let unpinned = prepare_setup(&Setup {
-        id: "signals-unpinned",
-        cli: &[],
-        files: &[PLAIN],
-    });
-    plant(&unpinned, "day/inbox.json", &signal_inbox());
-    refused(&unpinned, &["signals"], "signals with no pinned zone");
 }
 
 #[test]

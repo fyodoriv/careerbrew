@@ -321,6 +321,7 @@ __pycache__/
 !/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs
+!/crates/cbcli/tests/day_plan_phase.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
 !/crates/cbcli/tests/argparse_parity.rs
@@ -754,8 +755,23 @@ __pycache__/
 !/crates/cbcli/tests/step_day_send.rs
 !/crates/cbcli/tests/fixtures/day_send.json
 !/crates/cbcli/tests/web_build.rs
+!/crates/cbcli/tests/wrong_answers_1812c.rs
 !/xtask/src/mutate_exercises.rs
 !/xtask/tests/mutate_exercises.rs
 !/xtask/src/import_research.rs
 !/xtask/tests/import_research.rs
 !/xtask/src/check_unit_test_map.rs
+# Wrong-answer tests, batch 6 (#1812)
+!/crates/exercises/
+/crates/exercises/*
+!/crates/exercises/tests/
+/crates/exercises/tests/*
+!/crates/exercises/tests/wrong_answers.rs
+!/crates/tutor/tests/wrong_answers.rs
+!/crates/voice/tests/wrong_answers.rs
+!/crates/cbcli/tests/wrong_answers.rs
+!/crates/cbcli/tests/teach_flow.rs
+!/crates/cbcli/tests/pinned_outputs.rs
+!/crates/cbcli/tests/port_*.rs
+!/crates/cbcli/tests/port_home/
+!/crates/cbcli/tests/port_home/mod.rs

@@ -1,0 +1,533 @@
+//! What commands and views write under a pinned clock, on bad numbers, and
+//! with the free Pro data sample. Synthetic homes only (#1812).
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+struct Home {
+    dir: tempfile::TempDir,
+    data: PathBuf,
+    now: String,
+}
+
+impl Home {
+    fn new(now: &str, zone: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let home = Self {
+            dir,
+            data,
+            now: now.to_owned(),
+        };
+        home.write(".plaintext", "");
+        home.write("settings.yaml", &format!("timezone: {zone}\n"));
+        // The owner of this temporary home, for owner-only commands.
+        fs::write(home.dir.path().join(".data.careerbrew-test-owner"), "").unwrap();
+        home
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let path = self.data.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.data.join(name)).unwrap_or_default()
+    }
+
+    /// The exit code, then stdout and stderr together.
+    fn run_in(&self, zone: &str, args: &[&str]) -> (i32, String) {
+        let out = Command::new(BIN)
+            .args(args)
+            .current_dir(repo())
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", self.dir.path())
+            .env("CAREERBREW_HOME", &self.data)
+            .env("CAREERBREW_KEY_FILE", self.dir.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", &self.now)
+            .env("CAREERBREW_TEST_OWNER", "1")
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", zone)
+            .output()
+            .unwrap();
+        let text = [out.stdout, out.stderr].concat();
+        (
+            out.status.code().unwrap(),
+            String::from_utf8_lossy(&text).into_owned(),
+        )
+    }
+
+    fn run(&self, args: &[&str]) -> (i32, String) {
+        self.run_in("UTC", args)
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        let (code, text) = self.run(args);
+        assert_eq!(code, 0, "{args:?}: {text}");
+        text
+    }
+}
+
+/// Every file below `dir`, as text.
+fn texts(dir: &Path) -> String {
+    let mut out = String::new();
+    for entry in fs::read_dir(dir).into_iter().flatten() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.push_str(&texts(&path));
+        } else {
+            out.push_str(&String::from_utf8_lossy(&fs::read(path).unwrap()));
+        }
+    }
+    out
+}
+
+/// 09:00 at UTC-4 is 13:00 in the stamps stored in UTC.
+#[test]
+fn saved_records_and_reports_carry_the_pinned_time() {
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    let cases: [(&[&str], &str, &str); 7] = [
+        (
+            &["work", "task", "Fix the synthetic test"],
+            "work/tasks.yaml",
+            "2026-01-05T09:00",
+        ),
+        (
+            &["work", "done", "t001", "0.5"],
+            "metrics.jsonl",
+            "2026-01-05T09:00",
+        ),
+        (
+            &["work", "note", "shipped the synthetic export"],
+            "work/evidence.jsonl",
+            "2026-01-05T09:00",
+        ),
+        (
+            &["approvals", "request", "Send the synthetic update"],
+            "approvals.json",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["jobs", "log", "Northwind", "practice", "applied"],
+            "jobs/applications.jsonl",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["prep", "check", "Amazon"],
+            "prep/amazon.json",
+            "2026-01-05T13:00",
+        ),
+        (
+            &[
+                "prep",
+                "story",
+                "Led the review",
+                "--competencies",
+                "leadership",
+            ],
+            "prep",
+            "2026-01-05",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (args, file, stamp) in cases {
+        let (code, out) = home.run(args);
+        let saved = if file == "prep" {
+            texts(&home.data.join(file))
+        } else {
+            home.read(file)
+        };
+        if code != 0 || !saved.contains(stamp) {
+            wrong.push(format!("{args:?}: {code} {out} {saved}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // A review of this home with records, and its HTML page.
+    home.ok(&["review", "--html"]);
+    let saved = home.read("review.jsonl");
+    assert!(saved.contains("2026-01-05T09:00"), "{saved}");
+    let page = home.read("out/dashboard.html");
+    assert!(page.contains("Generated 2026-01-05T13:00"), "{page}");
+
+    // With no `timezone` setting a goal edit takes the machine's zone.
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.write("settings.yaml", "");
+    let (code, out) = home.run_in("Etc/GMT+4", &["goals", "set", "Learn hashing"]);
+    assert_eq!(code, 0, "{out}");
+    let saved = home.read("goals.yaml");
+    assert!(saved.contains("2026-01-05T13:00"), "{saved}");
+}
+
+/// At 20:00 at UTC-4 the UTC date is already the next day.
+#[test]
+fn a_late_step_counts_today_in_any_machine_zone() {
+    let home = Home::new("2026-01-05T20:00", "Etc/GMT+4");
+    home.write(
+        "goals.yaml",
+        "queue:\n- {id: g, kind: custom, title: Practice, minutes_per_day: 2}\n",
+    );
+    home.write(
+        "teach/steps.jsonl",
+        "{\"at\": \"2026-01-06T00:00:00+00:00\", \"kind\": \"card\", \"outcome\": \"good\", \"seconds\": 120, \"ref\": \"c1\", \"rules\": \"\"}\n",
+    );
+    for zone in [
+        "Etc/GMT+4",
+        "Europe/Berlin",
+        "Australia/Sydney",
+        "Pacific/Kiritimati",
+    ] {
+        let (code, out) = home.run_in(zone, &["teach", "next", "--json"]);
+        assert_eq!(code, 0, "{zone}: {out}");
+        let step: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(step["kind"], "done", "{zone}: {step}");
+        let today = &step["summary"];
+        assert_eq!(
+            (&today["steps"], &today["minutes"]),
+            (&json!(1), &json!(2)),
+            "{zone}"
+        );
+    }
+}
+
+#[test]
+fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
+    let mut home = Home::new("2026-10-01T09:00:00+00:00", "UTC");
+    home.ok(&["work", "project", "add", "billing", "--stale-after", "1w"]);
+    home.ok(&["work", "project", "source", "billing", "doc", "doc-42"]);
+    home.ok(&["work", "project", "source", "billing", "tracker", "PROJ-1"]);
+    home.ok(&["work", "project", "check", "billing"]);
+    let saved = home.read("work/projects.yaml");
+    assert!(
+        saved.matches("2026-10-01T09:00:00+00:00").count() >= 2,
+        "{saved}"
+    );
+    let line = |home: &Home, name: &str| {
+        let list = home.ok(&["work", "project", "list"]);
+        let found = list.lines().find(|line| line.starts_with(name));
+        found.unwrap_or_else(|| panic!("{list}")).to_owned()
+    };
+    for (now, stale) in [
+        ("2026-10-08T08:00:00+00:00", "stale 0"),
+        ("2026-10-08T10:00:00+00:00", "stale 2"),
+    ] {
+        home.now = now.to_owned();
+        assert!(line(&home, "billing").contains(stale), "{now}");
+    }
+    let (code, out) = home.run(&["work", "project", "check", "nope"]);
+    assert_ne!(code, 0);
+    assert!(out.contains("careerbrew work project add nope"), "{out}");
+    for (name, source) in [("aa-fresh", "d1"), ("zz-old", "d2")] {
+        home.ok(&["work", "project", "add", name]);
+        home.ok(&["work", "project", "source", name, "doc", source]);
+    }
+    home.ok(&["work", "project", "check", "aa-fresh"]);
+    let list = home.ok(&["work", "project", "list"]);
+    assert!(
+        list.find("zz-old").unwrap() < list.find("aa-fresh").unwrap(),
+        "{list}"
+    );
+}
+
+#[test]
+fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
+    for bad in ["nan", "inf", "-inf"] {
+        let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
+        assert_eq!(code, 2, "{bad}: {out}");
+        assert!(out.contains("use 0 or a larger number"), "{bad}: {out}");
+    }
+    for bad in ["1e-9", "1e6"] {
+        // Handed to Python, which words the refusal.
+        let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
+        assert_eq!(code, 64, "{bad}: {out}");
+    }
+    assert_eq!(home.read("work/tasks.yaml"), "");
+    home.ok(&["work", "task", "ok", "--hours", "1"]);
+    for bad in ["nan", "inf", "1e-9", "1e6"] {
+        // Refused here, or handed to Python to refuse.
+        let (code, out) = home.run(&["work", "done", "t001", bad]);
+        assert!(
+            code == 64 || (code != 0 && out.contains("hours")),
+            "{bad}: {code} {out}"
+        );
+    }
+    assert_eq!(home.read("metrics.jsonl"), "");
+    let (code, out) = home.run(&["work", "done", "t999", "1"]);
+    assert_ne!(code, 0);
+    assert!(
+        out.contains("unknown task t999") && out.contains("work plan"),
+        "{out}"
+    );
+    assert!(!out.contains("work tasks"), "{out}");
+
+    // Saved estimates and ratios from before the check.
+    let tasks: String = [".nan", ".inf", "-1", "abc", "null"]
+        .iter()
+        .enumerate()
+        .map(|(n, hours)| format!("- {{id: t00{n}, title: legacy {n}, impact: 3, urgency: 3, estimate_h: {hours}, competencies: [], status: open}}\n"))
+        .collect();
+    home.write("work/tasks.yaml", &format!("tasks:\n{tasks}"));
+    home.write(
+        "metrics.jsonl",
+        "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
+    );
+    // Planning from these records is Python's: nothing is written here.
+    let (code, out) = home.run(&["day", "plan"]);
+    assert_eq!(code, 64, "{out}");
+    assert_eq!(home.read("day/plan-2026-10-19.json"), "");
+}
+
+/// Views answer in process, so this is the one test that sets the environment.
+#[test]
+fn views_send_valid_json_and_label_tasks_by_title_and_project() {
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
+    let mut tasks = "tasks:\n- {id: t001, title: write the design doc, impact: 4, urgency: 4, estimate_h: 1, competencies: [design], status: open, due: '2026-10-21'}\n".to_owned();
+    for n in 2..=31 {
+        tasks.push_str(&format!("- {{id: t{n:03}, title: big ticket {n}, impact: 2, urgency: 2, estimate_h: 6, competencies: [], status: open}}\n"));
+    }
+    home.write("work/tasks.yaml", &tasks);
+    home.write(
+        "work/projects.yaml",
+        "projects:\n  checkout:\n    sources: []\n    tasks: [t001]\n",
+    );
+    home.write(
+        "metrics.jsonl",
+        "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
+    );
+    std::env::set_var("HOME", home.dir.path());
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.dir.path().join("backup.key"));
+    std::env::set_var("CAREERBREW_NOW", &home.now);
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    std::env::set_var("DO_NOT_TRACK", "1");
+    let state = State::new(
+        Context::from_env().unwrap(),
+        4173,
+        Some("synthetic".into()),
+        home.dir.path().join("dist"),
+    );
+    let send = |method: &str, target: &str, body: &str| {
+        let request = Request {
+            method: method.into(),
+            target: target.into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), "synthetic".into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(reply) = state.handle(&request, body.as_bytes()) else {
+            panic!("{target} handed over");
+        };
+        let text = String::from_utf8(reply.body).unwrap();
+        // `serde_json` refuses a bare NaN or Infinity.
+        let value: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
+        (reply.status, value)
+    };
+    let get = |target: &str| {
+        let (status, value) = send("GET", target, "");
+        assert_eq!(status, 200, "{target}: {value}");
+        value
+    };
+    let raw = regex::Regex::new(r"\bt\d{3}\b").unwrap();
+    let plain = |v: &Value| !raw.is_match(v.as_str().unwrap());
+
+    let focus = get("/api/focus");
+    let horizons = focus["horizons"].as_array().unwrap();
+    let items: Vec<_> = horizons
+        .iter()
+        .flat_map(|h| h["items"].as_array().unwrap())
+        .collect();
+    assert!(items.iter().all(|item| plain(&item["title"])), "{focus}");
+    let mine: Vec<_> = items
+        .iter()
+        .filter(|item| item["ref"] == "t001" && item["title"] != items[0]["title"])
+        .collect();
+    assert!(
+        !mine.is_empty() && mine.iter().all(|item| item["project"] == "checkout"),
+        "{focus}"
+    );
+
+    let today = get("/api/today");
+    let schedule = today["plan"]["schedule"].as_array().unwrap();
+    let row = schedule.iter().find(|row| row["task"] == "t001").unwrap();
+    assert_eq!(row["project"], "checkout");
+    assert!(
+        plain(today["next"].get("plain").unwrap_or(&today["next"]["text"])),
+        "{today}"
+    );
+    let week = get("/api/week?days=3");
+    let last = week["days"].as_array().unwrap().last().unwrap().clone();
+    assert!(!last["unplaced"].as_array().unwrap().is_empty());
+    assert!(
+        last["unplaced_titles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(plain),
+        "{last}"
+    );
+    let work = get("/api/work");
+    let tasks = work["tasks"].as_array().unwrap();
+    let task = tasks.iter().find(|task| task["id"] == "t001").unwrap();
+    assert_eq!(task["project"], "checkout");
+    assert_eq!(
+        task["parts"]["due_days"], 2,
+        "days left from the pinned day"
+    );
+
+    get("/api/review");
+    let (status, answer) = send("POST", "/api/tasks/t999/done", r#"{"hours": 1}"#);
+    assert_eq!(status, 404, "{answer}");
+    assert!(
+        !answer["error"].as_str().unwrap().contains("work tasks"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn time_saved_tells_measured_from_estimated_and_refuses_unknown_actions() {
+    let home = Home::new("2026-10-26T09:00:00", "UTC");
+    home.write(
+        "logs/events.jsonl",
+        "{\"ts\": \"2026-10-20T15:00:00Z\", \"event\": \"cli.run\", \"command\": \"work.standup\", \"saves\": \"standup\", \"status\": \"ok\", \"ms\": 60000}\n",
+    );
+    let saved = || {
+        let value: Value =
+            serde_json::from_str(&home.ok(&["metrics", "time-saved", "--json"])).unwrap();
+        let week = &value["weeks"][0];
+        assert_eq!(week["week"], "2026-W43", "{value}");
+        (
+            value["measured_baselines"].clone(),
+            week["minutes_saved"].clone(),
+        )
+    };
+    assert_eq!(saved(), (json!(0), json!(9.0)));
+    home.ok(&["time", "baseline", "standup", "12"]);
+    assert_eq!(saved(), (json!(1), json!(11.0)));
+    // An unknown action is refused and nothing changes.
+    let before = home.read("settings.yaml");
+    let (code, out) = home.run(&["time", "baseline", "lunch", "5"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("invalid choice: 'lunch'"), "{out}");
+    assert_eq!(home.read("settings.yaml"), before);
+
+    // One baseline setting for each action, under the action's own id.
+    let config = home.ok(&["config", "show"]);
+    let keys: BTreeSet<_> = regex::Regex::new(r"time_baseline_(\w+)")
+        .unwrap()
+        .captures_iter(&config)
+        .map(|c| c[1].to_owned())
+        .collect();
+    let actions = careerbrew_reports::time_saved::ACTIONS;
+    assert_eq!(keys, actions.iter().map(|a| a.0.to_owned()).collect());
+}
+
+#[test]
+fn the_pro_data_sample_loads_and_its_link_shows_only_when_set() {
+    let home = Home::new("2026-10-19T09:00:00", "UTC");
+    let sample = repo().join("knowledge/research/pro-data-sample");
+    home.ok(&["plugin", "add", sample.to_str().unwrap()]);
+    assert!(home.ok(&["plugin", "verify"]).contains("pro-data-sample"));
+    let pages = || {
+        home.ok(&[
+            "work",
+            "promo",
+            "--ladder",
+            "gitlab-backend",
+            "--level",
+            "staff",
+        ]);
+        home.ok(&["interview", "gitlab"]);
+        (
+            home.read("out/promo-gitlab-backend-staff.html"),
+            home.read("out/interview-gitlab.md"),
+        )
+    };
+    let (promo, guide) = pages();
+    assert!(!promo.is_empty() && !guide.is_empty());
+    assert!(!promo.contains("waitlist") && !guide.contains("waitlist"));
+    for bad in [
+        "javascript:alert(1)",
+        "example.com/pro-data",
+        "https://",
+        "https://a b",
+        "https://a\"b",
+        "https://a<b>",
+        "ftp://example.com",
+    ] {
+        let (code, out) = home.run(&["config", "set", "pro_data_url", bad]);
+        assert!(code != 0 && out.contains("http"), "{bad}: {code} {out}");
+    }
+    assert!(!home.read("settings.yaml").contains("pro_data_url"));
+    let link = "https://example.com/pro-data?from=careerbrew&x=1";
+    home.ok(&["config", "set", "pro_data_url", link]);
+    let (promo, guide) = pages();
+    assert_eq!(promo.matches("<a ").count(), 1, "{promo}");
+    assert!(promo.contains("href=\"https://example.com/pro-data?from=careerbrew&amp;x=1\""));
+    assert_eq!(guide.matches(link).count(), 1, "{guide}");
+    home.ok(&["config", "set", "pro_data_url", ""]);
+    assert!(!pages().1.contains(link));
+}
+
+#[test]
+fn the_pro_data_sample_has_dated_changelogs_and_known_sources() {
+    let yaml = |path: PathBuf| -> Value {
+        careerbrew_setup::value::yaml_read(&fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let sample = repo().join("knowledge/research/pro-data-sample");
+    let known = yaml(repo().join("knowledge/sources.yaml"))["sources"].clone();
+    let date = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap();
+    for company in ["datadog", "gitlab", "stripe"] {
+        let file = format!("knowledge/companies/{company}.yaml");
+        let mut data = yaml(sample.join(&file));
+        let log = data.as_object_mut().unwrap().remove("changelog").unwrap();
+        let log = log.as_array().unwrap();
+        assert!(!log.is_empty(), "{company}");
+        for row in log {
+            assert!(
+                date.is_match(row["date"].as_str().unwrap()),
+                "{company}: {row}"
+            );
+            assert!(!row["text"].as_str().unwrap().is_empty(), "{company}");
+        }
+        let steps = data["loop"].as_array().unwrap();
+        assert!(!steps.is_empty(), "{company}");
+        let mut cited = data["sources"].as_array().cloned().unwrap_or_default();
+        for step in steps {
+            let sources = step["sources"].as_array().unwrap();
+            assert!(!sources.is_empty(), "{company}");
+            cited.extend(sources.clone());
+        }
+        for id in cited {
+            assert!(known.get(id.as_str().unwrap()).is_some(), "{company}: {id}");
+        }
+        assert_eq!(
+            data,
+            yaml(repo().join(&file)),
+            "{company}: copy the base loop again"
+        );
+    }
+    let ladder = yaml(sample.join("ladders/gitlab-backend.yaml"));
+    assert!(!ladder["changelog"].as_array().unwrap().is_empty());
+}

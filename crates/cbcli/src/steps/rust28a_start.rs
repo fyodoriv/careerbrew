@@ -352,8 +352,10 @@ fn unedited(
 }
 
 /// The files a served home may hold besides the ones `prepare_save` knows.
-fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
+fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
+        || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
+        || refresh::pivot_results(root, rel)
         || rel == ".settings.yaml.lock"
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
@@ -395,7 +397,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
-    let extra = |rel: &str| served_extra(&examples, rel);
+    let extra = |rel: &str| served_extra(&root, &examples, rel);
     let saved = super::super::rust28c::prepare_save(ctx, &extra)?;
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
@@ -468,13 +470,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         item.evidence = format!("http://127.0.0.1:{port}/ (local only, token-guarded)");
         done.push(item);
     }
-    if cycle.is_some() {
+    if let Some(cycle) = &cycle {
         let mut item = Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
         );
-        item.evidence = "0 new item(s)".into();
+        item.evidence = format!("{} new item(s)", cycle.added());
         done.push(item);
     }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
@@ -1042,26 +1044,18 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
                 // The start renews it, so no ping can prove the server yet:
-                // `running_url` proves it with the new token. Only a switch
-                // to the native server happens here.
+                // `running_url` proves it with the new token.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-                    let kind = get_pair(&pairs, "kind");
-                    if super::other_server(vault, ctx, kind, sport, spid)?
-                        && !super::wanted_native(vault, ctx)?
-                    {
-                        return None;
-                    }
-                    super::background_serve_command(vault, ctx, port16)?;
+                    super::background_serve_command(ctx, port16)?;
                     return Some(false);
                 }
             } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
-                let kind = get_pair(&pairs, "kind");
-                if !super::other_server(vault, ctx, kind, sport, spid)? {
-                    return Some(false);
+                // A server an older version started is replaced, which needs
+                // one that can start.
+                if super::other_server(get_pair(&pairs, "kind"), sport, spid) {
+                    super::background_serve_command(ctx, port16)?;
                 }
-                // Python cannot launch the CLI's own server, so the switch to it
-                // happens here; every other switch is Python's, before any write.
-                return super::wanted_native(vault, ctx)?.then_some(false);
+                return Some(false);
             }
             false
         }
@@ -1072,7 +1066,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             true
         }
     };
-    super::background_serve_command(vault, ctx, port16)?;
+    super::background_serve_command(ctx, port16)?;
     Some(first)
 }
 
