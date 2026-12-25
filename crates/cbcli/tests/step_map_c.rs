@@ -101,10 +101,16 @@ fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     out
 }
 
-/// The age of a saved cycle comes from the file time of its input.
-fn without_floats(text: &str) -> String {
+/// A saved cycle holds the file time of its input and the age from it.
+fn without_file_times(text: &str) -> String {
+    let key = "\"acquired_at\": \"";
+    let mut parts = text.split(key);
+    let mut out = parts.next().unwrap().to_owned();
+    for part in parts {
+        out = out + key + &part[part.find('"').unwrap()..];
+    }
     let float = |word: &str| word.contains('.') && word.parse::<f64>().is_ok();
-    text.split_inclusive([' ', ',', '\n'])
+    out.split_inclusive([' ', ',', '\n'])
         .map(|part| {
             let word = part.trim_end_matches([' ', ',', '\n']);
             if float(word) {
@@ -148,7 +154,7 @@ fn saved(dir: &Path, home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeM
             continue;
         }
         let text = if name.ends_with("cycles.jsonl") {
-            without_floats(&text)
+            without_file_times(&text)
         } else {
             text
         };
@@ -176,11 +182,17 @@ fn project_rows(data: &Path) -> Value {
 }
 
 fn play(flow: &Flow, side: &Side) -> Value {
-    let home = oracle::prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "map-c",
         cli: &[],
         files: &[],
     });
+    // `checkup` reads this machine. Give it the made-up one of the checkup tests.
+    if flow.steps.iter().any(|step| step[0] == "checkup") {
+        synthetic_index(&mut home);
+        fake_tools(&mut home, &[("sysctl", "echo 0")]);
+        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    }
     let data = home.data.to_str().unwrap().to_owned();
     let repo = common::repo().display().to_string();
     fs::create_dir_all(&home.data).unwrap();
