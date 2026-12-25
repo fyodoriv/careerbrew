@@ -220,6 +220,20 @@ Web rows come from the fixed route list, so no web route runs in this home.
 Backups lie outside the data folder, so the home holds none. A command that needs Python only there
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
+
+One rule keeps that (#2168): `day_input` in `crates/cbcli/src/steps/rust15.rs`
+names what a day command may read.
+Every walker ignores any other file.
+A command hands over only for an input that it cannot handle, and for a
+symbolic link.
+`a_file_that_no_command_reads_sends_no_command_to_python` in
+`crates/cbcli/tests/python_need.rs` runs every native command with unread files
+in the home.
+Before you add a read of a new file to a day command, add it to `day_input`.
+
+The native task readers also take a `work/tasks.yaml` that a person wrote, such
+as flow style, when the strict edit parser reads the same value
+(`plain_document` in `crates/vault/src/json_yaml.rs`).
 The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to
@@ -252,8 +266,9 @@ An event field of another wrong type is not checked.
 
 The work-day plan commands (`day check`, `update`, `render`, `history` and
 `question`) share one list of files that `plan.build` never opens
-(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
-file there, not to each command.
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`).
+It names files, not folders.
+A file of a new feature needs no entry unless a day command reads it.
 
 `work focus`, `day pm-grade` and `day send` accept the records whose content
 does not change their answer (`unread_record` in
@@ -268,8 +283,8 @@ Session and day-work files are not in `python_reads`: `session_record` checks
 them.
 Before you add a file there, trace the reads again.
 
-`day next`, `plan`, `log` and `end` accept the records of other features too
-(`used_home_record` in `crates/cbcli/src/steps/rust28c.rs`).
+`day next`, `plan`, `log` and `end` accept the same files and the work day's
+own files (`other_record` and `used_day_file`).
 They serve only the file shapes that the app writes (`day_inputs_ok`).
 Python stops, or answers in another way, on other shapes, so those homes stay
 with it.
@@ -11901,7 +11916,7 @@ The census moves `GET /api/today` to native in the three homes (3 rows).
 An Outlook source in `work/sources.yaml` or `work/connectors.yaml` is a calendar, so the planner hands it over to Python.
 
 `work focus` now answers natively on a home that `init` made.
-The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
+The home guard of the `rust28c` step accepts `work/sources.yaml` for this command, because the focus horizons do not read it; it ignores `mail.yaml`, as every file that the command does not read (#2168).
 The census moves `work.focus` in the `init` home to native (1 row).
 Terminal output is served since #1634 (below).
 
@@ -12025,7 +12040,7 @@ Every check runs before it claims the day, so a refusal leaves no `end` record.
 
 It still hands over to Python for:
 
-- a loop or session store, or a file the day plan does not read;
+- a loop or session store, or a saved input that the day plan cannot handle;
 - the owner's own edit of the PM draft, or a saved PM edit history it cannot read;
 - settings, rows or calendar data that the day log or the day plan refuses;
 - `--json` on a day that already ended.
