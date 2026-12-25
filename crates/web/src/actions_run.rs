@@ -16,7 +16,8 @@
 //!
 //! None means "not this shape": the front forwards the request to Python.
 //! It is returned only before anything was written: for an action Python
-//! runs, and when the binary refuses with exit 64 (it writes nothing then).
+//! runs, for an owner action when no web token is stored (a pinned token),
+//! and when the binary refuses with exit 64 (it writes nothing then).
 
 use crate::json::{self, J};
 use crate::views::Answer;
@@ -413,10 +414,6 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
 pub const NO_PROGRAM: &str =
     "The careerbrew program beside the web server cannot start, so reinstall careerbrew.";
 
-/// The answer when an action needs the owner's view and no token is readable.
-pub const NO_TOKEN: &str =
-    "The web app cannot read its token file, so nothing ran; run `careerbrew web rotate-token --yes`.";
-
 /// The answer when a started action ends by a signal: it may have written.
 pub const STOPPED: &str =
     "The action stopped before it finished, so check what it changed before you run it again.";
@@ -430,8 +427,10 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         .ok()
         .and_then(|vault| crate::token::stored_token(&vault))
         .map(|(token, _)| token);
+    // A pinned web token is not stored, so the binary has no proof of the
+    // owner here; Python runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
-        return Some(Err((500, NO_TOKEN.into())));
+        return None;
     }
     let mut command = Command::new(bin);
     command
