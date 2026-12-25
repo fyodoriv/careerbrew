@@ -108,17 +108,34 @@ fn thread(
 
 fn save_draft(root: &Path, target: &str, text_: &str) -> Result<Option<String>> {
     let result = drafts::replace(root, target, text_, true, "")?;
-    Ok(if truthy(field(&result, "kept")) {
-        None
+    let kept = truthy(field(&result, "kept"));
+    let mut fields = vec![("status", Canon::Str("ok".into()))];
+    if kept {
+        fields = vec![("status", Canon::Str("kept".into()))];
     } else {
-        Some(target.to_owned())
-    })
+        let chars = result["sent_chars"].as_u64().unwrap_or_default();
+        fields.push(("chars", Canon::Int(chars.into())));
+    }
+    emit(root, "draft.replace", fields)?;
+    Ok((!kept).then(|| target.to_owned()))
 }
 
 pub fn draft_reply(root: &Path, row: &Value, thread: &[Value]) -> String {
     let target = reply_target(row);
     let result = (|| -> Result<String> {
         let fitted = drafts::fit(thread, None, None, None)?;
+        emit(
+            root,
+            "draft.fit",
+            vec![
+                ("status", Canon::Str(text(field(&fitted, "kind")))),
+                ("stale", Canon::Bool(truthy(field(&fitted, "stale")))),
+                (
+                    "deploy_started",
+                    Canon::Bool(truthy(field(&fitted, "deploy_started"))),
+                ),
+            ],
+        )?;
         match text(field(&fitted, "kind")).as_str() {
             "none" => Ok("no reply draft: your message is the newest in the thread".into()),
             "emoji" => Ok(format!(
