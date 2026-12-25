@@ -1472,8 +1472,11 @@ pub(crate) mod work {
             .collect::<Vec<_>>()
             .join(" ");
         let (project, url) = (one_line(&project), strip(url));
-        if !name_ok(agent) || !name_ok(&run) {
-            return None;
+        for (label, value) in [("agent", agent), ("run", &run)] {
+            if !name_ok(value) {
+                let shown = value.chars().take(60).collect::<String>();
+                return agent_fail(&format!("bad {label} name {}: use 1 to 60 letters, digits, and _ . : / - (for example review-bot)", careerbrew_policy::approvals::py_repr(&shown)));
+            }
         }
         if title.is_empty() {
             return agent_fail(

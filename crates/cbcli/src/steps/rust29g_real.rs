@@ -102,26 +102,16 @@ fn decided(fields: &[(Canon, Canon)], dismissed: bool) -> Option<Decided> {
 
 /// `signals._resets()`: each `kind|source` key and its reset time.
 fn resets(store: &Store, root: &Path) -> Option<Vec<(String, i64)>> {
-    let path = root.join("day/signal-resets.json");
-    let pairs = match store.read_json(&path, Canon::Null, false).ok()? {
-        Canon::Null => return Some(Vec::new()),
-        Canon::Map(pairs) => pairs,
-        _ => return None,
-    };
     let mut out = Vec::new();
-    match field(&pairs, "resets") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Map(rows)) => {
-            for (k, v) in rows {
-                let Canon::Str(k) = k else {
-                    return None;
-                };
-                if let Some(since) = text(Some(v))? {
-                    out.push((k.clone(), iso_utc(since)?));
-                }
+    if let Some(Canon::Map(rows)) = careerbrew_day::inbox::signal_resets(store, root).ok()? {
+        for (k, v) in &rows {
+            let Canon::Str(k) = k else {
+                return None;
+            };
+            if let Some(since) = text(Some(v))? {
+                out.push((k.clone(), iso_utc(since)?));
             }
         }
-        Some(_) => return None,
     }
     Some(out)
 }

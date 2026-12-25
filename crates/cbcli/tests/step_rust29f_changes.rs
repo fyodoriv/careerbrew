@@ -3,6 +3,9 @@
 mod common;
 // Refresh supplies its own comparison for clock and usage fields.
 #[allow(dead_code)]
+#[path = "common/model.rs"]
+mod model;
+#[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
 #[allow(dead_code)]
@@ -311,6 +314,28 @@ echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
 echo '{"version":"careerops.scan.receipt@1","scanned":3,"found":5,"filtered":2,"duplicates":1,"added":2,"errors":[],"failed_boards":["x"]}'"#;
 
+/// `day watch once` in a home with no work rebuilds beside signal resets.
+#[test]
+fn watch_once_reads_signal_resets_like_python() {
+    strict(NOW);
+    let id = "rust29f-once-resets";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[(
+            "day/signal-resets.json",
+            r#"{"resets": {"goal|careerbrew": "2026-11-20T10:00:00-05:00"}}"#,
+        )],
+    );
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same(&h, &["day", "watch", "once"], false, id);
+}
+
 /// A watcher turn with the daily job scan on runs the scan once a day and
 /// records its counts, or why it has none.
 #[test]
@@ -428,9 +453,176 @@ fn a_work_turn_reads_kept_records_like_python() {
     }
 }
 
+/// Three dismissed goals rank a new goal below the impact question, until a
+/// signal reset forgets them.
+#[test]
+fn a_work_turn_weighs_decisions_after_a_signal_reset_like_python() {
+    strict(NOW);
+    let dismissed: Vec<serde_json::Value> = ["a", "b", "c"]
+        .iter()
+        .map(|id| {
+            serde_json::json!({"id": id, "type": "proposal", "kind": "goal", "status": "dismissed",
+                "data": {}, "decided_at": "2026-11-18T10:00:00-05:00"})
+        })
+        .collect();
+    let decided = serde_json::json!({ "items": dismissed }).to_string();
+    let reset = r#"{"resets": {"goal|careerbrew": "2026-11-20T10:00:00-05:00"}}"#;
+    for (id, resets, goal_first) in [
+        ("rust29f-resets", Some(reset), true),
+        ("rust29f-resets-none", None, false),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let tasks = TASKS.replace("status: open", "status: done");
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", tasks.as_str()),
+                ("day/2026-11-30.jsonl", SHIPPED),
+                ("day/inbox.json", decided.as_str()),
+            ],
+        );
+        if let Some(resets) = resets {
+            plant(&h, &[("day/signal-resets.json", resets)]);
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+        let goal = inbox.find("\"goal-").expect(&inbox);
+        let impact = inbox.find("\"impact-").expect(&inbox);
+        assert_eq!(goal < impact, goal_first, "{id}: {inbox}");
+    }
+}
+
 /// An agent's proposed task, which the inbox offers as a plan proposal.
 fn proposed(title: &str) -> String {
     format!("{TASKS}- id: t2\n  title: {title}\n  status: proposed\n  why: A sample reason\n  source: agent\n")
+}
+
+/// The inbox offers a task for each reviewed ask that is still open, and
+/// drops the one whose ask is gone.
+#[test]
+fn a_work_turn_proposes_feed_tasks_like_python() {
+    strict(NOW);
+    let ask = |id: &str, more: serde_json::Value| {
+        let mut row = serde_json::json!({"id": id, "at": "2026-11-30T08:00:00Z", "kind": "review",
+            "origin": "user", "source": "github", "title": format!("Sample ask {id}"),
+            "url": format!("https://example.invalid/demo/sample/pull/{}", &id[1..]),
+            "agent_analysis": {"needs_user": true, "project": "sample",
+                "summary": format!("Answer sample ask {id}")}});
+        for (key, value) in more.as_object().unwrap() {
+            row[key] = value.clone();
+        }
+        format!("{row}\n")
+    };
+    let reply = "{\"actor\": \"me\", \"at\": \"2026-11-30T09:00:00Z\", \"id\": \"m2\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample reply\", \"url\": \"https://example.invalid/demo/sample/pull/2\"}\n";
+    let events = [
+        ask("e1", serde_json::json!({})),
+        ask("e2", serde_json::json!({})),
+        ask("e3", serde_json::json!({"personal": true})),
+        ask("e4", serde_json::json!({"ask_mark": "done"})),
+        reply.to_owned(),
+    ]
+    .concat();
+    let saved = "{\"items\": [{\"id\": \"feed-task-gone\", \"type\": \"proposal\", \"kind\": \"feed-task\", \"status\": \"open\", \"text\": \"An old ask\", \"data\": {}}]}";
+    let id = "rust29f-feed-task";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let tasks = proposed("A sample follow up");
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", tasks.as_str()),
+            ("work/feed/events.jsonl", events.as_str()),
+            ("day/inbox.json", saved),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"feed-task-").count(), 1, "{inbox}");
+    assert!(inbox.contains("Answer sample ask e1"), "{inbox}");
+}
+
+/// Three marks or dismissed notices from one place make a feed rule
+/// proposal, unless the owner's rule covers the place.
+#[test]
+fn a_work_turn_proposes_feed_rules_like_python() {
+    strict(NOW);
+    let mut events = String::new();
+    let mut add = |id: String, more: serde_json::Value| {
+        let mut row = serde_json::json!({"id": id, "at": "2026-11-30T08:00:00Z", "kind": "message",
+            "origin": "user", "source": "slack", "title": "A sample message"});
+        for (key, value) in more.as_object().unwrap() {
+            row[key] = value.clone();
+        }
+        events.push_str(&format!("{row}\n"));
+    };
+    for n in 1..=3 {
+        let place = serde_json::json!({"channel": "Sample [1]?", "ask_mark": "not-ask"});
+        add(format!("a{n}"), place);
+        add(
+            format!("b{n}"),
+            serde_json::json!({"from": "Sample Person", "marked": true}),
+        );
+        add(
+            format!("c{n}"),
+            serde_json::json!({"channel": "Covered-room", "ask_mark": "not-ask"}),
+        );
+        add(format!("d{n}"), serde_json::json!({"channel": "noticed"}));
+    }
+    let notice = |n: u8, more: serde_json::Value| {
+        let mut row = serde_json::json!({"id": format!("n{n}"), "key": format!("feed:d{n}"),
+            "status": "dismissed"});
+        for (key, value) in more.as_object().unwrap() {
+            row[key] = value.clone();
+        }
+        row
+    };
+    let notices = serde_json::json!({"items": [
+        notice(1, serde_json::json!({"ref": "d1"})),
+        notice(2, serde_json::json!({"refs": ["a1", "d2"]})),
+        notice(3, serde_json::json!({"refs": [], "ref": "d3"})),
+    ]})
+    .to_string();
+    let rules = "rules:\n- when: {source: 'sla*', channel: 'covered-*'}\n  triage: fyi\n";
+    let id = "rust29f-feed-rules";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", events.as_str()),
+            ("work/feed-rules.yaml", rules),
+            ("day/notifications.json", notices.as_str()),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"feed-rule-").count(), 3, "{inbox}");
 }
 
 /// `_merge` hides or marks a proposal that is done elsewhere, and asks no
@@ -615,20 +807,161 @@ fn a_work_turn_writes_the_weekly_numbers_like_python() {
     same_turn(&h, "rust29f-weekly-again");
 }
 
-/// A changed ladder re-plans: that start is still Python's.
+/// The watcher's turn in a home with tasks re-plans after a ladder change,
+/// with the full planner.
 #[test]
-fn a_ladder_change_goes_to_python() {
+fn a_work_turn_replans_after_a_ladder_change_like_python() {
     strict(NOW);
-    let h = started(Setup {
-        id: "rust29f-ladder",
+    let mut h = started(Setup {
+        id: "rust29f-work-ladder",
         cli: &[ARGS],
         files: &[PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
     });
     edit_snapshot(&h, |snapshot| {
         snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
     });
     age_cursors(&h);
-    assert_refused(&h, ARGS, "ladder change");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("work.promo")),
+        "{:?}",
+        turn.events
+    );
+    same_turn(&h, "rust29f-work-ladder");
+}
+
+/// A changed ladder or plugin set re-assesses the promotion case before the
+/// page: the start writes the document, its coverage row and the plan, and
+/// the start after it serves the home with those files.
+#[test]
+fn a_replan_change_is_served_like_python() {
+    type Edit = fn(&mut serde_json::Value);
+    let ladder: Edit = |snapshot| {
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+    };
+    // A plugin of the stored source set that is gone.
+    let plugin: Edit = |snapshot| {
+        snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
+    };
+    let both: Edit = |snapshot| {
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+        snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
+    };
+    strict(NOW);
+    for (id, files, edit) in [
+        ("rust29f-both", &[PLAIN][..], both),
+        ("rust29f-ladder-plain", &[PLAIN][..], ladder),
+        ("rust29f-ladder-sealed", &[][..], ladder),
+        ("rust29f-plugin-gone", &[PLAIN][..], plugin),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_LLM", "off");
+        edit_snapshot(&h, edit);
+        age_cursors(&h);
+        let want = run(&h, ARGS, &Side::Native, false);
+        assert!(
+            want.events.iter().any(|e| e.contains("work.promo")),
+            "{id}: {:?}",
+            want.events
+        );
+        assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
+        same(&h, ARGS, false, id);
+        age_cursors(&h);
+        same(&h, ARGS, false, &format!("{id}-again"));
+    }
+}
+
+fn ladder_changed(snapshot: &mut serde_json::Value) {
+    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+}
+
+/// The local route of `config/models.yaml`. `start` serves only the checkout
+/// it was built from, so the fake model listens where that file points.
+const LOCAL_MODEL: &str = "localhost:11434";
+
+/// A home that may reach the local route.
+fn local_model_home(id: &'static str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, MODEL_SERVERS, LOCAL_MODEL);
+    with_env(&mut h, "NO_PROXY", "*");
+    h
+}
+
+/// A model reply with no choice marks the source and adds no result row: the
+/// start counts 0 and keeps the saved log, and so does the watcher's turn of
+/// a home with tasks. One test, because the route has one port.
+#[test]
+fn a_failed_replan_counts_nothing_like_python() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:11434").unwrap();
+    let (_, asked) = model::serve(listener, "200 OK", serde_json::json!({"choices": []}));
+    strict(NOW);
+    let h = local_model_home("rust29f-model-fails");
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let want = run(&h, ARGS, &Side::Native, false);
+    assert!(
+        want.events.iter().any(|e| e.contains("day.source.error")),
+        "{:?}",
+        want.events
+    );
+    assert!(
+        !h.data.join("day/2026-11-30.jsonl").exists(),
+        "a failed re-plan adds no result"
+    );
+    same(&h, ARGS, false, "rust29f-model-fails");
+
+    let h = local_model_home("rust29f-work-model-fails");
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("day.source.error")),
+        "{:?}",
+        turn.events
+    );
+    same_turn(&h, "rust29f-work-model-fails");
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
+}
+
+/// A re-plan the refresh cannot serve: a folder where the promotion document
+/// goes. The start hands over before any write.
+#[test]
+fn a_replan_beside_a_folder_at_its_document_goes_to_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-blocked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    std::fs::create_dir_all(h.data.join("out/promo-generic-swe-senior.md")).unwrap();
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&h.data, &h.data, &mut rows);
+        rows
+    };
+    let before = tree();
+    assert_refused(&h, ARGS, "a folder at the promotion document");
+    assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 
 /// A stored row with no id stops the results append, so that home is handed

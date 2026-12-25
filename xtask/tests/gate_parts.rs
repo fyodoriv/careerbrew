@@ -1136,6 +1136,7 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
             "leaks",
             "format",
             "lint",
+            "handover-ledger",
             "rust-fmt",
             "rust-inventory"
         ]

@@ -140,6 +140,7 @@ __pycache__/
 /crates/day/src/*
 !/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
+!/crates/day/src/inbox_candidates.rs
 !/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
 !/crates/day/src/log_parts.rs
@@ -318,6 +319,7 @@ __pycache__/
 !/crates/cbcli/tests/handover_review_parity.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
+!/crates/cbcli/tests/checkup_refresh.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
@@ -423,6 +425,7 @@ __pycache__/
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs
+!/crates/cbcli/tests/step_seeded_state.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/

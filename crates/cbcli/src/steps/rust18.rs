@@ -215,7 +215,7 @@ fn strings(value: Option<&Value>) -> Option<Vec<String>> {
 
 /// Every ladder as `promo.ladders()` returns it, when each id and level is
 /// text (Python sorts and joins them; another type could crash there).
-fn ladders() -> Option<std::collections::BTreeMap<String, Value>> {
+pub(super) fn ladders() -> Option<std::collections::BTreeMap<String, Value>> {
     let lads = promo::ladders().ok()?;
     for lad in lads.values() {
         lad.get("id")?.as_str()?;

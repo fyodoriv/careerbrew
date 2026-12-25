@@ -650,8 +650,8 @@ fn config_show_refuses_a_missing_or_invalid_team_file() {
             cli: &[],
             files: files(list),
         });
-        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
-        assert_same(&home, &["config", "show"], false, "config.show");
+        // Both programs name the plugin and stop with exit code 1.
+        assert!(assert_same(&home, &["config", "show"], true, "config.show"));
     }
 }
 
