@@ -157,14 +157,10 @@ fn body_only(text: &str) -> String {
 fn day_shape(text: &str) -> String {
     let data: Value = serde_json::from_str(text).unwrap();
     let keys: Vec<&String> = data.as_object().unwrap().keys().collect();
-    let questions: Vec<Value> = data["questions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|q| json!([q["id"], q["step"], q["text"], q["closed"]]))
-        .collect();
-    let handled = &data["handled"];
-    json!({"keys": keys, "questions": questions, "handled": handled}).to_string()
+    let start = data["start"].as_object();
+    let start: Vec<&String> = start.into_iter().flat_map(|part| part.keys()).collect();
+    let rows = data["rows"].as_array().map(Vec::len);
+    json!([keys, data["questions"], data["handled"], start, rows]).to_string()
 }
 
 fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -955,7 +951,7 @@ fn work_day_questions() {
     let script = format!("config set work_checkouts ''\n{add} 'kept?' --recheck true\n{row} running --handled pr:example/app#1\nday start\nday check\nday question list\n{add} another --recheck true");
     same(ask("ask-writers", &[], &script));
 
-    let script = "config set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\nday question list\nday run --json\nday run\nconfig set work_signin_probe true\nday question recheck --json\nconfig set work_signin_probe false\nday start\nconfig set work_signin_probe true\nday start\nday question list";
+    let script = "config set work_checkouts ''\nplugin add $R/ask-co\nconfig set work_signin_probe false\nday start\nday question list\nday run --json\nday run\nday render\nconfig set work_signin_probe true\nday question recheck --json\nconfig set work_signin_probe false\nday start\nconfig set work_signin_probe true\nday start\nday question list";
     let mut signin = ask("ask-signin", &[], script).pages();
     steps_plugin(
         &mut signin,
@@ -963,7 +959,7 @@ fn work_day_questions() {
         "[{step: /review, uses: ['browser:sso']}]",
     );
     same(signin);
-    let script = format!("@10-28T07:00\n{add} 'Ship {CANARY}?' --option ship --option hold --pick ship --recheck true\n@10-28T09:00\nday run");
+    let script = format!("@10-28T07:00\n{add} 'Ship {CANARY}?' --option ship --option hold --pick ship --recheck true\n@10-28T09:00\nday run\nday render");
     same(ask("ask-page", &[], &script).pages().deny(CANARY));
     same(ask("ask-contract", &[], "day run --json"));
     let skill = fs::read_to_string(repo().join("skills/careerbrew-work-day/SKILL.md")).unwrap();
@@ -1034,7 +1030,7 @@ fn notes_paths_and_connector_defaults() {
         "connector_defaults:\n  jira: {token_page: 'https://sso.example.com/tokens'}\n";
     let script = "connect github --ref env:CB_T --user me --api https://ghe.example.com/api/v3 --no-verify\nconnect github --ref env:CB_T --user me --api https://api.github.com --no-verify\nconnect jira --ref env:CB_T --base-url https://jira.example.com --email me@example.com --no-verify";
     same(online(acme("token-page", override_page, script)));
-    let script = "work project add billing\nwork project source billing chat '#billing-eng'\nwork project show billing\ncheckup --offline";
+    let script = "work project add billing\nwork project source billing chat '#billing-eng'\nwork project show billing\ncheckup --offline\nwork project source billing tracker PROJ-1\nwork project show billing";
     same(acme("agent-reads", "agent_reads: [slack]\n", script));
     same(acme("bad-shape", "agent_reads: slack\n", ""));
 }
