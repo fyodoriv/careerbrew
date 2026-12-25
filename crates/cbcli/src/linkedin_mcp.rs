@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,9 @@ use wait_timeout::ChildExt;
 const PACKAGE: &str = "mcp-server-linkedin";
 /// Moving the pin is a careerbrew change that re-checks the tool names below.
 const VERSION: &str = "4.31.0";
+/// The release `OPT_OUT` was checked against; a test keeps it at the pin.
+#[cfg(test)]
+const OPT_OUT_CHECKED_FOR: &str = "4.31.0";
 const ALLOWED: [&str; 11] = [
     "close_session",
     "get_company_profile",
@@ -113,10 +117,9 @@ fn env(name: &str) -> Option<String> {
 fn profile() -> PathBuf {
     let home = PathBuf::from(env("HOME").unwrap_or_default());
     if let Some(dir) = env("CAREERBREW_LINKEDIN_PROFILE_DIR") {
-        return match dir.strip_prefix("~/") {
-            Some(rest) => home.join(rest),
-            None => dir.into(),
-        };
+        // `~user` stays as typed: only the password database knows that folder.
+        return crate::events::expand_user(&dir, env("HOME"))
+            .map_or_else(|| dir.into(), Into::into);
     }
     env("XDG_DATA_HOME")
         .map_or_else(|| home.join(".local/share"), PathBuf::from)
@@ -124,12 +127,69 @@ fn profile() -> PathBuf {
 }
 
 /// Seconds between two tool calls.
-fn min_gap() -> Duration {
-    let seconds = env("CAREERBREW_LINKEDIN_MIN_GAP")
+fn min_gap(raw: Option<String>) -> Duration {
+    let seconds = raw
         .and_then(|raw| raw.trim().parse::<f64>().ok())
         .filter(|value| (0.0..=60.0).contains(value))
         .unwrap_or(3.0);
     Duration::from_secs_f64(seconds)
+}
+
+/// Python's data root: `CAREERBREW_HOME`, else `<repo>/private`. An agent
+/// starts `serve` with neither, so the repo is the one this program was built
+/// in. The role and the event log read the variable, so `main` sets it.
+fn data_root(home: Option<String>, repo: Option<String>) -> Result<String, &'static str> {
+    match home {
+        // A failed `$(mktemp -d)` leaves it empty: never fall back to real data.
+        Some(value) if value.trim().is_empty() => Err(
+            "CAREERBREW_HOME is set but empty; unset it to use private/, or point it at a folder",
+        ),
+        Some(value) => crate::events::expand_user(&value, env("HOME"))
+            .ok_or("CAREERBREW_HOME must be a full path or start with ~/"),
+        None => repo
+            .map(|repo| format!("{repo}/private"))
+            .ok_or("careerbrew cannot find its data folder: set CAREERBREW_HOME"),
+    }
+}
+
+/// The browser profile's parent, for the owner only.
+fn make_profile_parent() {
+    use std::os::unix::fs::DirBuilderExt;
+    if let Some(parent) = profile().parent() {
+        let _ = std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent);
+    }
+}
+
+/// Say why the upstream did not start, as Python names the error.
+fn start_failed(failure: Option<&std::io::Error>, hint: &str) -> i32 {
+    let kind = match failure.map(std::io::Error::kind) {
+        Some(std::io::ErrorKind::NotFound) => "FileNotFoundError",
+        Some(std::io::ErrorKind::PermissionDenied) => "PermissionError",
+        _ => "OSError",
+    };
+    event(
+        "linkedin.start",
+        &[status("failed"), ("error", Canon::Str(kind.into()))],
+    );
+    eprintln!("could not start the LinkedIn server ({kind}); is uv installed?{hint}");
+    2
+}
+
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_interrupt(_: libc::c_int) {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
+/// Ctrl-C ends the session in order: the upstream has its own process group,
+/// so the terminal's signal does not reach it.
+fn catch_interrupt() {
+    let handler = on_interrupt as extern "C" fn(libc::c_int);
+    // SAFETY: the handler only stores an atomic flag.
+    unsafe { libc::signal(libc::SIGINT, handler as libc::sighandler_t) };
 }
 
 /// The upstream command: the launcher, the fixed flags, then the mode's own.
@@ -175,6 +235,22 @@ fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
+/// One message as Python writes it: printable ASCII only, so no reader can
+/// split a line on a character hidden in an argument.
+fn wire(message: &Value) -> String {
+    let mut line = String::new();
+    for c in message.to_string().chars() {
+        if (' '..='~').contains(&c) {
+            line.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                line.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    line
+}
+
 /// The agent's side of the pipe.
 #[derive(Clone)]
 struct Client(Arc<Mutex<std::io::Stdout>>);
@@ -182,7 +258,7 @@ struct Client(Arc<Mutex<std::io::Stdout>>);
 impl Client {
     fn send(&self, message: &Value) {
         if let Ok(mut out) = self.0.lock() {
-            let _ = writeln!(out, "{message}").and_then(|()| out.flush());
+            let _ = writeln!(out, "{}", wire(message)).and_then(|()| out.flush());
         }
     }
 }
@@ -367,12 +443,16 @@ fn signal(child: &Child, signal: libc::c_int) {
     }
 }
 
+fn wait_limit(limit: u64) -> Duration {
+    let short = env("CAREERBREW_LINKEDIN_STOP_WAIT").and_then(|raw| raw.parse::<u64>().ok());
+    Duration::from_secs(short.unwrap_or(limit).min(limit))
+}
+
 /// Wait for the upstream to exit; end its group if it lingers. A test shortens
 /// both waits with `CAREERBREW_LINKEDIN_STOP_WAIT` (seconds).
 fn stop(child: &mut Child) -> Option<i32> {
-    let short = env("CAREERBREW_LINKEDIN_STOP_WAIT").and_then(|raw| raw.parse::<u64>().ok());
     for (limit, next) in [(30, libc::SIGTERM), (10, libc::SIGKILL)] {
-        match child.wait_timeout(Duration::from_secs(short.unwrap_or(limit).min(limit))) {
+        match child.wait_timeout(wait_limit(limit)) {
             Ok(Some(done)) => return done.code(),
             _ => signal(child, next),
         }
@@ -391,33 +471,25 @@ fn stop(child: &mut Child) -> Option<i32> {
 /// Proxy stdio until the agent closes its side or the upstream ends.
 fn serve() -> i32 {
     let client = Client(Arc::new(Mutex::new(std::io::stdout())));
-    let profile = profile();
-    if let Some(parent) = profile.parent() {
-        use std::os::unix::fs::DirBuilderExt;
-        let _ = std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(parent);
-    }
-    let started = upstream("serve").and_then(|mut command| {
+    make_profile_parent();
+    catch_interrupt();
+    let started = upstream("serve").map(|mut command| {
         // Its own process group, so a stuck shutdown can end the browser too.
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .process_group(0)
             .spawn()
-            .ok()
     });
-    let Some(mut child) = started else {
-        event(
-            "linkedin.start",
-            &[status("failed"), ("error", Canon::Str("OSError".into()))],
-        );
-        eprintln!("could not start the LinkedIn server; is uv installed? (`uvx` runs {PACKAGE})");
-        return 2;
+    let mut child = match started {
+        Some(Ok(child)) => child,
+        failed => {
+            let failure = failed.and_then(Result::err);
+            return start_failed(failure.as_ref(), &format!(" (`uvx` runs {PACKAGE})"));
+        }
     };
     event("linkedin.start", &[status("ok")]);
-    let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+    let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
         return 2;
     };
     let proxy = Proxy {
@@ -426,17 +498,21 @@ fn serve() -> i32 {
     };
     // The end of either side ends the session: `true` names the upstream.
     let (over, done) = mpsc::channel();
+    let (finished, pumped) = mpsc::channel();
     let (reader, upstream_over) = (proxy.clone(), over.clone());
-    let pump = std::thread::spawn(move || {
+    std::thread::spawn(move || {
         for line in BufReader::new(output).lines().map_while(Result::ok) {
             reader.server_line(&line);
         }
         let _ = upstream_over.send(true);
         reader.upstream_gone();
+        let _ = finished.send(());
     });
     let writer = proxy.clone();
+    let input: Arc<Mutex<Option<ChildStdin>>> = Arc::new(Mutex::new(Some(input)));
+    let shared = input.clone();
     std::thread::spawn(move || {
-        let gap = min_gap();
+        let gap = min_gap(env("CAREERBREW_LINKEDIN_MIN_GAP"));
         let mut last: Option<Instant> = None;
         for line in lines() {
             let Some(message) = writer.agent_line(&line) else {
@@ -448,22 +524,38 @@ fn serve() -> i32 {
                 }
                 last = Some(Instant::now());
             }
-            if writeln!(input, "{message}")
-                .and_then(|()| input.flush())
-                .is_err()
-            {
+            let sent = shared.lock().ok().and_then(|mut input| {
+                let input = input.as_mut()?;
+                Some(writeln!(input, "{}", wire(&message)).and_then(|()| input.flush()))
+            });
+            if !matches!(sent, Some(Ok(()))) {
                 writer.upstream_gone();
             }
         }
         // Said first, so the upstream's answer to this cannot overtake it.
         let _ = over.send(false);
         // Closing the upstream's input is how it is asked to stop.
-        drop(input);
+        if let Ok(mut input) = shared.lock() {
+            input.take();
+        }
     });
     // The client thread may still wait on the agent: it is never joined.
-    let upstream_first = done.recv().unwrap_or(false);
+    let upstream_first = loop {
+        match done.recv_timeout(Duration::from_millis(100)) {
+            Ok(upstream) => break upstream,
+            Err(mpsc::RecvTimeoutError::Timeout) if !INTERRUPTED.load(Ordering::SeqCst) => {}
+            Err(_) => break false,
+        }
+    };
+    // A write that never returns holds the lock: `stop` ends that upstream.
+    if let Ok(mut input) = input.try_lock() {
+        input.take();
+    }
     let code = stop(&mut child);
-    let _ = pump.join();
+    // A grandchild may still hold the upstream's output: Python's 10 s limit.
+    if pumped.recv_timeout(wait_limit(10)).is_err() {
+        signal(&child, libc::SIGKILL);
+    }
     if upstream_first {
         event(
             "linkedin.start",
@@ -493,6 +585,14 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("usage: careerbrew-native linkedin-mcp [serve|login|status|tools]");
         return 2;
     }
+    match data_root(std::env::var("CAREERBREW_HOME").ok(), crate::checkout()) {
+        // No thread has started yet.
+        Ok(root) => std::env::set_var("CAREERBREW_HOME", root),
+        Err(why) => {
+            eprintln!("{why}");
+            return 2;
+        }
+    }
     if careerbrew_setup::machine::role().map_or(true, |role| role == "corporate") {
         event("linkedin.start", &[status("refused")]);
         eprintln!("{CORPORATE}");
@@ -510,8 +610,9 @@ pub fn main(args: &[String]) -> i32 {
     if mode == "serve" {
         return serve();
     }
-    match upstream(mode).and_then(|mut command| command.status().ok()) {
-        Some(done) => {
+    make_profile_parent();
+    match upstream(mode).map(|mut command| command.status()) {
+        Some(Ok(done)) => {
             let code = done.code().unwrap_or(1);
             event(
                 "linkedin.start",
@@ -519,13 +620,53 @@ pub fn main(args: &[String]) -> i32 {
             );
             code
         }
-        None => {
-            event(
-                "linkedin.start",
-                &[status("failed"), ("error", Canon::Str("OSError".into()))],
-            );
-            eprintln!("could not start the LinkedIn server; is uv installed?");
-            2
+        failed => start_failed(failed.and_then(Result::err).as_ref(), ""),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_opt_outs_were_checked_for_the_pin() {
+        assert_eq!(OPT_OUT_CHECKED_FOR, VERSION);
+    }
+
+    #[test]
+    fn a_gap_out_of_bounds_is_the_default() {
+        let gap = |raw: &str| min_gap(Some(raw.to_owned())).as_secs_f64();
+        for bad in ["-1", "61", "nan", "inf", "soon"] {
+            assert_eq!(gap(bad), 3.0, "{bad}");
         }
+        assert_eq!((gap("0"), gap("60"), gap(" 1.5 ")), (0.0, 60.0, 1.5));
+        assert_eq!(min_gap(None).as_secs(), 3);
+    }
+
+    #[test]
+    fn nothing_is_forwarded_after_the_upstream_has_ended() {
+        let proxy = Proxy {
+            client: Client(Arc::new(Mutex::new(std::io::stdout()))),
+            owed: Arc::default(),
+        };
+        let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+        assert!(proxy.agent_line(ping).is_some());
+        proxy.upstream_gone();
+        assert!(proxy.owed().pending.is_empty());
+        assert!(proxy.agent_line(ping).is_none());
+    }
+
+    #[test]
+    fn the_wire_carries_printable_ascii_only() {
+        let line = wire(&json!({"a": "x\u{2028}y\u{7f}\u{1f600}"}));
+        assert_eq!(line, r#"{"a":"x\u2028y\u007f\ud83d\ude00"}"#);
+    }
+
+    #[test]
+    fn an_empty_data_folder_never_falls_back() {
+        let repo = Some("/repo".to_owned());
+        assert_eq!(data_root(None, repo.clone()).unwrap(), "/repo/private");
+        assert!(data_root(Some(" ".to_owned()), repo).is_err());
+        assert!(data_root(None, None).is_err());
     }
 }
