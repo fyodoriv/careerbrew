@@ -520,7 +520,8 @@ fn start_refuses_a_second_web_token() {
             ),
         ],
     });
-    stub_front(&mut h);
+    // `start` serves only the checkout it was built from.
+    server::named_front_here(&mut h);
     says(&h, &["start", "--no-watch"], "The saved web server");
     assert!(!h.data.join("profile.yaml").exists());
 }
