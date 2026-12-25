@@ -3449,11 +3449,7 @@ fn signals_refuses_what_it_cannot_prove() {
             )
         ),
     );
-    refused(
-        &odd,
-        &["signals"],
-        "signals with a stamp outside the subset",
-    );
+    same(&odd, &["signals"], "signals with a stamp without seconds");
 }
 
 #[test]

@@ -4922,7 +4922,10 @@ fn proven_item(row: &Canon) -> bool {
             Some(Canon::Str(at)) => {
                 let at = at.trim();
                 let year = at.len() >= 4 && at.bytes().take(4).all(|byte| byte.is_ascii_digit());
-                !year || careerbrew_vault::clock::parse(at).is_ok()
+                // Python cuts the day out of this text, so only a date
+                // written `YYYY-MM-DD` is proven here.
+                let dashed = at.get(4..5) == Some("-") && at.get(7..8) == Some("-");
+                !year || (dashed && careerbrew_vault::clock::parse(at).is_ok())
             }
             _ => true,
         }
