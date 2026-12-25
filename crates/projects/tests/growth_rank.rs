@@ -19,6 +19,7 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
         "tasks:
 - {id: t001, title: Fix the login redirect, status: open, estimate_h: 2.56, due: '2026-11-03', competencies: [ai-evals]}
 - {id: t002, title: Add vector search to the docs, status: open, estimate_h: 1.0}
+- {id: t003, title: Rename a table, status: open, estimate_h: 1.0}
 ",
     )
     .unwrap();
@@ -36,7 +37,8 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
         .iter()
         .map(|row| (row["id"].as_str().unwrap(), row["score"].as_f64().unwrap()))
         .collect::<Vec<_>>();
-    assert_eq!(seen, [("t001", 7.5), ("t002", 7.49)]);
+    assert_eq!(seen, [("t001", 7.5), ("t002", 7.49), ("t003", 6.0)]);
+    let plain = ranked[2]["parts"].clone();
 
     // The reason names every part of the score, the lowered growth bonus too.
     let positions = [("t002".to_string(), 2)].into_iter().collect();
@@ -67,6 +69,9 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
         (&ranked[0]["score"], &ranked[1]["score"]),
         (&7.5.into(), &6.0.into())
     );
+    // The goal changed nothing of the task with no AI in it.
+    assert_eq!(ranked[2]["id"], "t003");
+    assert_eq!(ranked[2]["parts"], plain);
     assert!(ranked
         .iter()
         .all(|row| row["parts"].get("growth_area").is_none()));

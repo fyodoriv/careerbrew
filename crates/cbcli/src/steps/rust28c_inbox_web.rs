@@ -247,9 +247,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Ok(())
     };
     let validate = |plan: &inbox::Plan<'_>, goals: Option<Vec<Value>>| -> Option<()> {
-        let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
-            .ok()?
-            .with_timezone(&chrono::Utc);
+        let utc =
+            careerbrew_vault::clock::aware_at(plan.decision_stamp())?.with_timezone(&chrono::Utc);
         let preview = plan.preview(utc).ok()?;
         careerbrew_web::views::canon_to_j(&preview)?;
         super::real::questions_in(&store, root, plan.items(), true)?;

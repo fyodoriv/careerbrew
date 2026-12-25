@@ -2132,6 +2132,9 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let settings = ctx.root.join("settings.yaml");
+    if let Some(broken) = super::rust05::broken_plugin(ctx, "settings", &vault) {
+        return Some(broken);
+    }
     let installed = checked_plugins(ctx, &vault)?;
     let team = Canon::Str(name.into());
     let store = vault.store();

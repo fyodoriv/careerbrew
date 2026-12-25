@@ -377,10 +377,18 @@ fn commands() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
 /// change its answer: there it must match Python. Every other pair hands over,
 /// so a pair that starts or stops being served fails the test.
 fn never_reads(args: &[&str], row: usize) -> bool {
+    // No day command reads the mail accounts (#2168).
+    if row == 1 {
+        return true;
+    }
+    // These open no sealed file of this home, so its key (9, 10) is not needed.
+    if matches!(row, 9 | 10) {
+        return args[1] == "history" || args.contains(&"--recheck");
+    }
     match args[1] {
-        // Calendars (0), mail (1), a source that holds no tickets (2), the
-        // level (4), the backup folders (5), the zone (6), the day file (8).
-        "inbox" => matches!(row, 0 | 1 | 2 | 4 | 5 | 6 | 8),
+        // Calendars (0), a source that holds no tickets (2), the level (4),
+        // the backup folders (5), the zone (6), the day file (8).
+        "inbox" => matches!(row, 0 | 2 | 4 | 5 | 6 | 8),
         // The ticket source, the level, the backup folders and the zone.
         "pm-grade" | "send" => matches!(row, 2 | 4 | 5 | 6),
         // Only the day plan reads calendars and ticket sources, so `day next`
@@ -457,12 +465,15 @@ fn unsupported_homes_are_left_alone() {
             }
             if never_reads(args, n) {
                 common::native_checkout(&mut h);
-                if matches!(changes, [Change::Cut(_)]) {
+                if matches!(changes, [Change::Cut(_) | Change::NoKey | Change::WrongKey]) {
                     // The bytes of a cut file are new in each run, so they
                     // cannot sign the case. Without the alias the comparison
-                    // never opens the file.
+                    // never opens a file that the key does not open.
                     h.aliases.pop();
-                    let key = format!("cut-{n}-{}", args[1]);
+                    let key = match changes {
+                        [Change::Cut(_)] => format!("cut-{n}-{}", args[1]),
+                        _ => format!("key-{n}-{c}"),
+                    };
                     let want = oracle::answer(&key, serde_json::json!([NOW, args, file]), || {
                         oracle::result(&common::observe(&h, args, &Side::Python))
                     });

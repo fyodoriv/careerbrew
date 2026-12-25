@@ -2,6 +2,8 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "python_need/seeded.rs"]
+mod seeded;
 #[path = "python_need/used.rs"]
 mod used;
 #[path = "python_need/writers.rs"]
@@ -231,10 +233,12 @@ fn turn_off(h: &common::Home) {
 
 fn measure(cases: &Cases) -> String {
     let mut table = HEADER.to_owned();
-    for kind in ["init", "plugin", "tty", "used"] {
-        let h = home::snapshot(kind == "plugin");
-        if kind == "used" {
-            used::fill(&h);
+    for kind in ["init", "plugin", "tty", "used", "seeded"] {
+        let mut h = home::snapshot(kind == "plugin");
+        match kind {
+            "used" => used::fill(&h),
+            "seeded" => seeded::fill(&mut h),
+            _ => {}
         }
         let mut cli = 0;
         let mut usage = Vec::new();
@@ -251,7 +255,11 @@ fn measure(cases: &Cases) -> String {
                 "native-error" => errors.push(name.as_str()),
                 _ => {}
             }
-            cli += row(&mut table, name, kind, reason);
+            let needs = row(&mut table, name, kind, reason);
+            if needs == 1 {
+                println!("{kind} needs Python: {name} {words:?}");
+            }
+            cli += needs;
         }
         let mut web = 0;
         for route in ROUTES {
@@ -454,6 +462,140 @@ fn refresh(path: &std::path::Path, current: &str) -> Result<(), String> {
     fs::write(path, current).map_err(|e| e.to_string())
 }
 
+/// The home of the #2168 census: `init` and one task in hand-written YAML.
+/// `unknown` adds a file that no command reads to each folder. `real` adds
+/// the files that other features write in daily use.
+fn unread_home(extra: &str) -> common::Home {
+    let h = home::snapshot(false);
+    let put = |rel: &str, text: &str| {
+        let path = h.data.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    put(
+        "work/tasks.yaml",
+        "tasks:\n  - {id: t1, title: Synthetic, project: alpha, effort_hours: 1, impact: 4, urgency: 3}\n",
+    );
+    if extra == "unknown" {
+        for folder in [
+            "",
+            "day/",
+            "work/",
+            "logs/",
+            "jobs/",
+            "out/",
+            "out/reports/",
+            "prep/",
+            "tutor/",
+            "teach/",
+            "career/",
+            "changes/",
+        ] {
+            put(&format!("{folder}zz-unknown.txt"), "x\n");
+        }
+    }
+    if extra == "real" {
+        for words in [
+            &["cards", "add", "q", "a"][..],
+            &["approvals", "request", "Synthetic"],
+            &["prep", "story", "Synthetic"],
+            &["jobs", "log", "Acme", "target", "applied"],
+            &["jobs", "search-start"],
+            &["jobs", "hours", "2"],
+            &["teach", "feedback", "Synthetic"],
+            &["work", "standup"],
+            &["metrics", "weekly"],
+            &["metrics", "time-saved"],
+        ] {
+            let name = words[..2].join(".");
+            home::run(&h, Command::new(common::BIN).args(words), &name, "init");
+        }
+        put("out/standup.html", "<p>synthetic</p>\n");
+        // A writer that fails must not leave its file untested.
+        for rel in [
+            "tutor/decks/mine.yaml",
+            "approvals.json",
+            "prep/stories.yaml",
+            "jobs/applications.jsonl",
+            "jobs/search.json",
+            "jobs/search-hours.jsonl",
+            "teach/feedback.jsonl",
+            "review.jsonl",
+            "metrics-share.json",
+            "out/time-saved.json",
+        ] {
+            assert!(h.data.join(rel).is_file(), "no writer made {rel}");
+        }
+    }
+    common::keep(&h);
+    h
+}
+
+/// A file that a command does not read never sends it to Python (#2168).
+#[test]
+fn a_file_that_no_command_reads_sends_no_command_to_python() {
+    let cases = commands();
+    // These start a web app or take minutes. None of them walks the folder.
+    let skipped = ["checkup", "exercises.check", "notify.open", "open", "serve"];
+    let needs_python = |extra: &str| -> Vec<String> {
+        let h = unread_home(extra);
+        cases
+            .iter()
+            .filter(|(name, _)| !skipped.contains(&name.as_str()))
+            .filter(|(name, words)| {
+                writers::restore(&h);
+                let reason = home::run(&h, Command::new(common::BIN).args(*words), name, "init");
+                matches!(reason, "exit-64" | "python-exec")
+            })
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
+    let (plain, unknown, real) = std::thread::scope(|scope| {
+        let plain = scope.spawn(|| needs_python(""));
+        let unknown = scope.spawn(|| needs_python("unknown"));
+        let real = scope.spawn(|| needs_python("real"));
+        (
+            plain.join().unwrap(),
+            unknown.join().unwrap(),
+            real.join().unwrap(),
+        )
+    });
+    // The comparison below cannot see a command that already needs Python
+    // with one task, so name the ones that it leaves out.
+    eprintln!("left out: {skipped:?} and, with one task, {plain:?}");
+    // One task in hand-written YAML, next to the `mail.yaml` of `init`.
+    for name in [
+        "checklist",
+        "day.next",
+        "day.plan",
+        "day.pm-grade",
+        "work.done",
+        "work.impact",
+        "work.priority.set",
+        "work.priority.show",
+        "work.task",
+        "work.task-set",
+    ] {
+        assert!(
+            !plain.iter().any(|n| n == name),
+            "{name} needs Python with one task"
+        );
+    }
+    // `start` reads an active job search (`jobs/search.json`), and a home with
+    // one is still Python's: the `start` row "a home in daily use" (#1995).
+    for (label, list, open) in [
+        ("unknown", unknown, &[][..]),
+        ("real", real, &["start"][..]),
+    ] {
+        let new: Vec<&str> = list
+            .iter()
+            .filter(|n| !plain.contains(n))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(new, open, "{label} files send these to Python");
+    }
+}
+
 /// A detached child keeps writing into a home after its command returned
 /// (#1946). `restore` must stop it first.
 #[cfg(target_os = "linux")]
@@ -488,7 +630,7 @@ fn census() {
     let cases = commands();
     let current = measure(&cases);
     println!(
-        "{} commands in four homes in {:.1}s",
+        "{} commands in five homes in {:.1}s",
         cases.len(),
         start.elapsed().as_secs_f64()
     );

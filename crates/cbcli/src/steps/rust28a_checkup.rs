@@ -567,7 +567,7 @@ fn projects_step(
                 None | Some(Canon::Null) => None,
                 Some(Canon::Str(stamp)) if stamp.is_empty() => None,
                 Some(Canon::Str(stamp)) => {
-                    let age = now - chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
+                    let age = now - careerbrew_vault::clock::aware_at(stamp)?;
                     if age <= limit {
                         continue;
                     }
@@ -838,6 +838,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `research.refresh` is Python's first write. With a collect it runs
     // once the collect can no longer hand over.
     let mut marked = None;
+    // The error `coverage_step` would raise on a row this run collected.
+    let mut raised = None;
     let mut mark = || {
         if !unread.is_empty() && marked.is_none() {
             marked = Some(super::super::rust24::mark_unread(ctx, &unread));
@@ -861,11 +863,15 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     },
                 ));
                 // The new evidence counts in this run's coverage.
-                if let Some(after) = rust18::coverage_assessment(args, ctx) {
-                    if let Some(found) = change(after.overall) {
-                        (pct, delta) = found;
-                        asm = after;
-                    }
+                match rust18::coverage_after_collect(args, ctx) {
+                    Ok(after) => match change(after.overall) {
+                        Some(found) => {
+                            (pct, delta) = found;
+                            asm = after;
+                        }
+                        None => raised = Some("ValueError"),
+                    },
+                    Err(error) => raised = Some(error),
                 }
             }
             None => rows.push(row("collect", false, "OSError")),
@@ -899,22 +905,27 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(not_finished(ctx, "could not save the source states"));
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
-    match store.write_json(
-        &state,
-        &Canon::Map(vec![
-            (Canon::Str("at".into()), Canon::Str(asm.at.clone())),
-            (Canon::Str("coverage".into()), Canon::Float(asm.overall)),
-        ]),
-    ) {
-        Ok(()) => rows.push(row(
-            &format!("promo coverage {pct:.0}% ({delta})"),
-            true,
-            "",
-        )),
-        Err(careerbrew_vault::atomic::StoreError::Io(error)) => {
-            rows.push(row("coverage", false, os_error_name(&error)))
+    // A step that raised saves nothing: the old coverage stays.
+    if let Some(error) = raised {
+        rows.push(row("coverage", false, error));
+    } else {
+        match store.write_json(
+            &state,
+            &Canon::Map(vec![
+                (Canon::Str("at".into()), Canon::Str(asm.at.clone())),
+                (Canon::Str("coverage".into()), Canon::Float(asm.overall)),
+            ]),
+        ) {
+            Ok(()) => rows.push(row(
+                &format!("promo coverage {pct:.0}% ({delta})"),
+                true,
+                "",
+            )),
+            Err(careerbrew_vault::atomic::StoreError::Io(error)) => {
+                rows.push(row("coverage", false, os_error_name(&error)))
+            }
+            Err(_) => return Some(not_finished(ctx, "could not save checkup coverage")),
         }
-        Err(_) => return Some(not_finished(ctx, "could not save checkup coverage")),
     }
     // `checkup.plugin_steps` runs after the other steps, as in Python. From
     // the first command on, a failure is answered here (see `StepFail`).

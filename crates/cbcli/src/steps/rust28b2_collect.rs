@@ -316,16 +316,23 @@ fn collect_command(src: &CommandSource, changed: &mut bool) -> Result<Vec<Canon>
         };
         let title = match get(&row, "title") {
             Some(Canon::Str(title)) => title.as_str(),
-            _ => "",
+            None => "",
+            // Python's `tags_for` raises on it: no such row may be stored.
+            Some(_) => return Err("plugin command row title must be text".into()),
         };
         let mut tags: std::collections::BTreeSet<String> = tags_for(title).into_iter().collect();
-        if let Some(Canon::List(values)) = get(&row, "tags") {
-            for value in values {
-                let Canon::Str(tag) = value else {
-                    return Err("plugin command tags must be text".into());
-                };
-                tags.insert(tag.clone());
+        match get(&row, "tags") {
+            None => {}
+            Some(Canon::List(values)) => {
+                for value in values {
+                    let Canon::Str(tag) = value else {
+                        return Err("plugin command tags must be text".into());
+                    };
+                    tags.insert(tag.clone());
+                }
             }
+            // Python's `set()` raises on a number: no such row may be stored.
+            Some(_) => return Err("plugin command row tags must be a list".into()),
         }
         let Canon::Map(fields) = &mut row else {
             return Err("plugin command row is not an object".into());
@@ -815,53 +822,6 @@ fn jsonl_rows(
     Some(rows)
 }
 
-/// A version field the vault store's `!=` and Python's `!=` could judge
-/// differently: a number (Python reads 1, 1.0 and True as equal) or a list
-/// or map (Python's dict `==` ignores key order).
-fn loose(value: Option<&Canon>) -> bool {
-    matches!(
-        value,
-        Some(Canon::Int(_) | Canon::Float(_) | Canon::List(_) | Canon::Map(_))
-    )
-}
-
-/// True when `store.upsert_jsonl` would compare or rewrite these rows in a
-/// way this port does not spell as Python does: a version field compared
-/// loosely, or a float it writes. None for a row with no text `id`.
-fn upsert_odd(have: &[(String, Canon)], found: &[Canon], seal: bool) -> Option<bool> {
-    let mut last: Vec<(&str, &Canon)> = Vec::new();
-    for row in found {
-        let Some(Canon::Str(id)) = get(row, "id") else {
-            return None;
-        };
-        match last.iter_mut().find(|(known, _)| *known == id) {
-            Some(slot) => slot.1 = row,
-            None => last.push((id, row)),
-        }
-    }
-    let mut rewrite = have
-        .iter()
-        .enumerate()
-        .any(|(n, (id, _))| have[..n].iter().any(|(other, _)| other == id));
-    for (id, row) in &last {
-        let Some((_, old)) = have.iter().rev().find(|(known, _)| known == id) else {
-            rewrite |= seal;
-            continue;
-        };
-        for field in VERSION_FIELDS {
-            let (a, b) = (get(old, field), get(row, field));
-            if loose(a) || loose(b) {
-                return Some(true);
-            }
-            if a.unwrap_or(&Canon::Null) != b.unwrap_or(&Canon::Null) {
-                rewrite = true;
-            }
-        }
-    }
-    // New rows are always written; stored ones only when the file is.
-    Some(found.iter().any(has_float) || (rewrite && have.iter().any(|(_, row)| has_float(row))))
-}
-
 /// `feed.evidence_items`: the feed's rows a rule marked evidence that are
 /// not personal, as `feed.as_evidence` turns them into evidence. None for a
 /// row Python would raise on or store another way.
@@ -995,9 +955,7 @@ fn when_of(at: Option<&Canon>) -> Option<Option<chrono::DateTime<chrono::FixedOf
     if zone != b"Z" && !offset {
         return None;
     }
-    chrono::DateTime::parse_from_rfc3339(&text.replace('Z', "+00:00"))
-        .ok()
-        .map(Some)
+    careerbrew_vault::clock::aware_at(text).map(Some)
 }
 
 /// One `memory_sync.candidates` item from an evidence row: the fields
@@ -1362,12 +1320,31 @@ fn collect(
     if feed_judged && feed.iter().any(|(_, row)| get(row, "marked").is_some()) {
         return None;
     }
+    // Python reads `personal` as truth, the note writer as `true` alone. A
+    // stored row they read two ways hands over before any source runs; a
+    // new row with such a value never becomes evidence.
+    let two_ways = |row: &Canon| {
+        let personal = get(row, "personal");
+        canon_truthy(personal) && !matches!(personal, Some(Canon::Bool(true)))
+    };
+    // `sync_out` builds its plan only when business text may show.
+    if memory_sync && allowed && have.iter().any(|(_, row)| two_ways(row)) {
+        return None;
+    }
+    // Read before any source runs, so a damaged feed row hands over whole.
+    let from_feed = feed_evidence(&feed)?;
     let mut found: Vec<Canon> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();
     let mut cache_dir = false;
-    for want in &wanted {
-        let (kind, result) = match want {
+    // Plugin commands run last: a source that refuses does so before any of
+    // them wrote (#2162). The rows keep the order of the sources.
+    let mut order: Vec<usize> = (0..wanted.len()).collect();
+    order.sort_by_key(|&n| matches!(wanted[n], Want::Command(_)));
+    let mut ran = Vec::new();
+    for n in order {
+        let mut events = Vec::new();
+        let (kind, result) = match &wanted[n] {
             Want::Gh(src) => ("gh", collect_gh(src)?),
             Want::Git(src) => (
                 "git",
@@ -1377,7 +1354,7 @@ fn collect(
             Want::Connector(kind, cfg) => {
                 let conn = conn.as_mut()?;
                 let result = conn.run(cfg, kind, refreshed);
-                source_events.append(&mut conn.events);
+                events.append(&mut conn.events);
                 (
                     kind.as_str(),
                     match result {
@@ -1387,6 +1364,11 @@ fn collect(
                 )
             }
         };
+        ran.push((n, kind, result, events));
+    }
+    ran.sort_by_key(|(n, ..)| *n);
+    for (_, kind, result, mut events) in ran {
+        source_events.append(&mut events);
         match result {
             // Personal events never become evidence (issue #72).
             Ok(rows) => found.extend(
@@ -1403,7 +1385,7 @@ fn collect(
             }
         }
     }
-    found.extend(feed_evidence(&feed)?);
+    found.extend(from_feed);
     let at = careerbrew_feed::now_utc()
         .format("%Y-%m-%dT%H:%M:%S+00:00")
         .to_string();
@@ -1415,26 +1397,7 @@ fn collect(
             ));
         }
     }
-    // A sealed evidence file is rewritten for every new row.
-    if upsert_odd(&have, &found, store.encryption_enabled())? {
-        return None;
-    }
-    // `sync_out` builds its plan only when business text may show.
     if memory_sync && allowed {
-        // `candidates` reads `personal` as Python truth, the port as `true`.
-        let odd = have
-            .iter()
-            .map(|(_, row)| row)
-            .chain(found.iter())
-            .any(|row| {
-                !matches!(
-                    get(row, "personal"),
-                    None | Some(Canon::Null | Canon::Bool(_))
-                )
-            });
-        if odd {
-            return None;
-        }
         let rows: Vec<&Canon> = have
             .iter()
             .map(|(_, row)| row)

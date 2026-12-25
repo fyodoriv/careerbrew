@@ -5,7 +5,7 @@ use crate::{
     stamp_at, text, truthy, write_json, write_jsonl, write_text, write_yaml, Result, TutorError,
 };
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{SecondsFormat, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -136,19 +136,15 @@ fn iso(value: &Value) -> String {
     if raw.is_empty() {
         return String::new();
     }
-    let normalized = raw.replace('Z', "+00:00");
-    let parsed = DateTime::parse_from_rfc3339(&normalized)
+    // A naive time is UTC.
+    let parsed = careerbrew_vault::clock::parse(&raw.replace('Z', "+00:00"))
         .ok()
-        .map(|at| at.with_timezone(&Utc))
-        .or_else(|| {
-            NaiveDateTime::parse_from_str(&normalized, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()
-                .map(|naive| naive.and_utc())
-        })
-        .or_else(|| {
-            NaiveDate::parse_from_str(&normalized, "%Y-%m-%d")
-                .ok()
-                .map(|date| date.and_hms_opt(0, 0, 0).expect("midnight").and_utc())
+        .and_then(|(naive, offset)| match offset {
+            None => Some(naive.and_utc()),
+            Some(offset) => {
+                let at = naive.and_local_timezone(offset).single()?;
+                Some(at.with_timezone(&Utc))
+            }
         });
     parsed
         .map(|at| at.to_rfc3339_opts(SecondsFormat::Secs, false))

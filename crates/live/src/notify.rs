@@ -2869,10 +2869,6 @@ impl PlanBlock {
     }
 }
 
-fn plan_time(value: &str) -> Option<DateTime<FixedOffset>> {
-    parse_time(value).or_else(|| DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M%:z").ok())
-}
-
 fn plan_at(day: &str, clock: &str) -> Result<DateTime<FixedOffset>> {
     let date = NaiveDate::parse_from_str(day, "%Y-%m-%d")
         .map_err(|_| crate::error("ValueError", "invalid goal schedule day"))?;
@@ -2971,9 +2967,9 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
         .flatten()
         .map(|meeting| {
             Ok(PlanBlock {
-                start: plan_time(&text(field(meeting, "start")))
+                start: parse_time(&text(field(meeting, "start")))
                     .ok_or_else(|| crate::error("ValueError", "invalid meeting start"))?,
-                end: plan_time(&text(field(meeting, "end")))
+                end: parse_time(&text(field(meeting, "end")))
                     .ok_or_else(|| crate::error("ValueError", "invalid meeting end"))?,
             })
         })
@@ -2985,9 +2981,9 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
     let mut schedule = Vec::new();
     let mut unplaced = Vec::new();
     for goal in goal_plan_blocks(&day) {
-        let minutes = (plan_time(&text(field(&goal, "end")))
+        let minutes = (parse_time(&text(field(&goal, "end")))
             .ok_or_else(|| crate::error("ValueError", "invalid goal block end"))?
-            - plan_time(&text(field(&goal, "start")))
+            - parse_time(&text(field(&goal, "start")))
                 .ok_or_else(|| crate::error("ValueError", "invalid goal block start"))?)
         .num_minutes();
         let placed = if minutes <= budget {

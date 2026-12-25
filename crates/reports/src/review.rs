@@ -145,84 +145,16 @@ pub enum Iso {
     Naive(NaiveDateTime),
 }
 
-/// Python 3.12 `datetime.fromisoformat` for the plain forms served:
-/// `YYYY-MM-DD`, then `T` or a space, `HH:MM[:SS[.fff|.ffffff]]`, then no
-/// offset, `Z` or `+HH:MM`. Ok(None) where Python raises (empty text);
-/// Err for any other text (refused: Python may read it another way).
+/// `datetime.fromisoformat`. Ok(None) for empty text, where Python raises;
+/// Err for any other text Python refuses.
 pub fn iso(text: &str) -> Result<Option<Iso>, ()> {
     if text.is_empty() {
         return Ok(None);
     }
-    if !text.is_ascii() || text.len() < 10 {
-        return Err(());
-    }
-    let (date, rest) = text.split_at(10);
-    let b = date.as_bytes();
-    if !(b[4] == b'-'
-        && b[7] == b'-'
-        && date
-            .bytes()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()))
-    {
-        return Err(());
-    }
-    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| ())?;
-    if rest.is_empty() {
-        return Ok(Some(Iso::Naive(day.and_hms_opt(0, 0, 0).ok_or(())?)));
-    }
-    let rest = rest
-        .strip_prefix('T')
-        .or_else(|| rest.strip_prefix(' '))
-        .ok_or(())?;
-    let (clock, offset) = if let Some(clock) = rest.strip_suffix('Z') {
-        (clock, Some(0))
-    } else if rest.len() > 6 && matches!(rest.as_bytes()[rest.len() - 6], b'+' | b'-') {
-        let (clock, tail) = rest.split_at(rest.len() - 6);
-        let t = tail.as_bytes();
-        if !(t[3] == b':' && [1, 2, 4, 5].iter().all(|&i| t[i].is_ascii_digit())) {
-            return Err(());
-        }
-        let hours: i32 = tail[1..3].parse().map_err(|_| ())?;
-        let minutes: i32 = tail[4..6].parse().map_err(|_| ())?;
-        if hours > 23 || minutes > 59 {
-            return Err(());
-        }
-        let secs = hours * 3600 + minutes * 60;
-        (clock, Some(if t[0] == b'-' { -secs } else { secs }))
-    } else {
-        (rest, None)
-    };
-    let digits = |part: &str, n: usize| part.len() == n && part.bytes().all(|c| c.is_ascii_digit());
-    let (main, frac) = match clock.split_once('.') {
-        Some((main, frac)) if digits(frac, 3) || digits(frac, 6) => (main, frac),
-        Some(_) => return Err(()),
-        None => (clock, ""),
-    };
-    let parts: Vec<&str> = main.split(':').collect();
-    if !(parts.len() == 2 || parts.len() == 3) || !parts.iter().all(|p| digits(p, 2)) {
-        return Err(());
-    }
-    if parts.len() == 2 && !frac.is_empty() {
-        return Err(());
-    }
-    let hour: u32 = parts[0].parse().map_err(|_| ())?;
-    let minute: u32 = parts[1].parse().map_err(|_| ())?;
-    let second: u32 = parts.get(2).map_or(Ok(0), |p| p.parse()).map_err(|_| ())?;
-    let micro: u32 = if frac.is_empty() {
-        0
-    } else {
-        format!("{frac:0<6}").parse().map_err(|_| ())?
-    };
-    let naive = day
-        .and_hms_micro_opt(hour, minute, second, micro)
-        .ok_or(())?;
+    let (naive, offset) = careerbrew_vault::clock::parse(text).map_err(|_| ())?;
     Ok(Some(match offset {
         None => Iso::Naive(naive),
-        Some(secs) => {
-            let zone = FixedOffset::east_opt(secs).ok_or(())?;
-            Iso::Aware(zone.from_local_datetime(&naive).single().ok_or(())?)
-        }
+        Some(zone) => Iso::Aware(zone.from_local_datetime(&naive).single().ok_or(())?),
     }))
 }
 

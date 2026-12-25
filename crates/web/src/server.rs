@@ -1449,7 +1449,7 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                 }
                 Err(_) => {
                     let message = if state.on_demand.get().is_none() {
-                        NO_PYTHON.to_owned()
+                        no_python(&req.method, req.path())
                     } else {
                         format!(
                             "the Python handler behind the native web server did not answer ({SIGN_IN})"
@@ -1465,6 +1465,23 @@ pub fn serve_one(state: &State, stream: TcpStream) {
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+/// The error for a request that only Python could answer, with no Python. A
+/// read also names why this server may have refused the data (#2148). A
+/// write gets no cause: some rows say what an action did, and none ran.
+fn no_python(method: &str, path: &str) -> String {
+    let causes = match method {
+        "GET" => crate::refusal::sentences(&format!("GET {path}"), "webroute"),
+        _ => Vec::new(),
+    };
+    if causes.is_empty() {
+        return NO_PYTHON.to_owned();
+    }
+    format!(
+        "{NO_PYTHON}. Possible causes; it may be none of these: {}",
+        causes.join(" ")
+    )
 }
 
 /// Write one answer; an HTTP/0.9 request gets the body alone, as from Python.
@@ -1580,6 +1597,24 @@ fn handovers_get() -> J {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A ledger row for a route that no longer exists prints for nobody.
+    #[test]
+    fn every_api_row_of_the_ledger_names_a_route() {
+        for pattern in crate::refusal::api_patterns() {
+            let (method, path) = pattern.split_once(' ').unwrap();
+            let start = path.trim_end_matches('*');
+            assert!(
+                ROUTES.iter().any(|route| route.method == method
+                    && if start == path {
+                        route.path == path || (route.prefix && path.starts_with(route.path))
+                    } else {
+                        route.path.starts_with(start)
+                    }),
+                "{pattern}"
+            );
+        }
+    }
 
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {

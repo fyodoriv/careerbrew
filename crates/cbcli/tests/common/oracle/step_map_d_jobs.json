@@ -1,0 +1,783 @@
+{
+  "cases": {
+    "a_chosen_dream_company_after_a_rejection#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-dream-resume",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/001-s.md 100 e6cb4897de26d2bc",
+          "jobs/applications.jsonl 219 642ddc51aa8410eb",
+          "jobs/chosen.json 13 aacfdcce5c7265bf",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1831 62f3f2e9f036d6c5",
+          "out/strategy.md 1340 26bffbc4c33163d7"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [\n      {\n        \"company\": \"Example Shop\",\n        \"posting_id\": \"1\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 92.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/1\",\n        \"expired\": false,\n        \"chosen\": true,\n        \"p_offer\": 0.075,\n        \"ev\": 6.9\n      }\n    ],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Example Shop\",\n        \"posting_id\": \"1\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 92.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/1\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.9\n      }\n    ],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 1,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "61e0cfc67bff85e00d3df281afc4568e7848846f67001b1170fa7155d6718e38"
+    },
+    "a_chosen_dream_company_after_a_rejection#1": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-dream-loop",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/001-s.md 100 e6cb4897de26d2bc",
+          "jobs/applications.jsonl 437 8e8abd187f18627a",
+          "jobs/chosen.json 13 aacfdcce5c7265bf",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1434 374b3a62d8c7160b",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Example Shop\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "e9265ba5a66d45e907bed0c32ab6fb215f3cb4515e7167b40227ebac3c216b99"
+    },
+    "a_rejection_after_an_old_loop#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-old-loop",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 91 29227c874a571372",
+          "career-ops/reports/102-s.md 91 bfe358d859ec57d8",
+          "career-ops/reports/103-s.md 91 c946f16854d0175a",
+          "career-ops/reports/104-s.md 91 736c84d72658dfb4",
+          "jobs/applications.jsonl 2063 38b99c1412187b08",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 2237 b61bfd0da52cf8d6",
+          "out/strategy.md 1560 2ebee8fa231e34c5"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 4,\n      \"pass_rate\": 1.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Aco\",\n        \"posting_id\": \"101\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/0\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      }\n    ],\n    \"target\": [\n      {\n        \"company\": \"Bco\",\n        \"posting_id\": \"102\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/1\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      }\n    ],\n    \"practice\": [\n      {\n        \"company\": \"Cco\",\n        \"posting_id\": \"103\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/2\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 14.0\n      }\n    ]\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Dco\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "e64e213cd1305ee0df08cfdd507ae709772d42718fe924413eeca4dc48b726fa"
+    },
+    "a_rejection_alone_from_each_source#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-notion",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 95 639db31de98f2fbf",
+          "career-ops/reports/102-s.md 94 f2ea3efce8f570a2",
+          "career-ops/reports/103-s.md 95 23c2c8c0f9fc9478",
+          "jobs/applications.jsonl 300 57f74354b35a2f32",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1977 ccb16eff1785b9ec",
+          "out/strategy.md 1516 aedb580b0c52bf10"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Zzbeta\",\n        \"posting_id\": \"102\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/1\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      }\n    ],\n    \"target\": [\n      {\n        \"company\": \"Zzgamma\",\n        \"posting_id\": \"103\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/2\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      }\n    ],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Zzalpha\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "c940d490f86cc38e801d5f07e5ded4223fbabed616bc5bbd50b05607f05155e9"
+    },
+    "a_rejection_or_withdrawal_after_a_screen#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-after",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "career-ops/reports/102-s.md 95 09c5348aabbda7df",
+          "jobs/applications.jsonl 640 af5d26c15adb672b",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1446 c3dcb9a4ca4a2296",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Contoso\",\n    \"Northwind\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "0162d7e69dfc5177c1eb054c6fdce95eec0fed67f7f2889b8d87114151ed76da"
+    },
+    "a_rejection_or_withdrawal_after_a_screen#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d835-after",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 2;event\": \"search.week\";hours\": 0;lines\": 1;offers\": 0;onsite\": 0;screen\": 2;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "career-ops/reports/102-s.md 95 09c5348aabbda7df",
+          "jobs/applications.jsonl 640 af5d26c15adb672b",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 2,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 0,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 2,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 2,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 2\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": true\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"watch\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 1.0,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 0.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 3\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 4\n  },\n  {\n   \"applied\": 2,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 2,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "7370e1577a4b2e2d3922301fb7654b8db6361ea1853e053d61cd31a5f81c7b41"
+    },
+    "a_rejection_or_withdrawal_before_any_interview#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-before",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "career-ops/reports/102-s.md 95 09c5348aabbda7df",
+          "jobs/applications.jsonl 429 52793b94ab0eb8b1",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1963 87bba3470d637cdf",
+          "out/strategy.md 1519 383cf21eb2d4a79f"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Northwind\",\n        \"posting_id\": \"101\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/0\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      }\n    ],\n    \"target\": [\n      {\n        \"company\": \"Contoso\",\n        \"posting_id\": \"102\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/1\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      }\n    ],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "9bd4d28c285ee6f8874c10989c79c170f77d590bc34cd9289e2de7e9ed108e7d"
+    },
+    "a_rejection_or_withdrawal_before_any_interview#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d835-before",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 2;event\": \"search.week\";hours\": 0;lines\": 0;offers\": 0;onsite\": 0;screen\": 0;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "career-ops/reports/102-s.md 95 09c5348aabbda7df",
+          "jobs/applications.jsonl 429 52793b94ab0eb8b1",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 2,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 0,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 0,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 2,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"on-track\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.0,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 0.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 3\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 4\n  },\n  {\n   \"applied\": 2,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "995c18f4ab4427f618a3881c06d8454a27e2dead917e059dc07d5598fa4e7727"
+    },
+    "a_report_row_takes_the_report_company_and_tier#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-report-row",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 189 3b222d66c8da7403",
+          "career-ops/reports/001-x.md 97 212e41a4d6d99ee1",
+          "jobs/chosen.json 16 0cd90710175e302f",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1431 a98701dffdd0bf68",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Northwind\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "e28bbbc5f1a9701b390eeb3a66f804857da172c3ff9aca00a922c6fd5cdec019"
+    },
+    "a_report_row_takes_the_report_company_and_tier#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d715-report-row",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 1;event\": \"search.week\";hours\": 0;lines\": 1;offers\": 0;onsite\": 0;screen\": 1;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 189 3b222d66c8da7403",
+          "career-ops/reports/001-x.md 97 212e41a4d6d99ee1",
+          "jobs/chosen.json 16 0cd90710175e302f",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 1,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 0,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 1,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 1\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": true\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"watch\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 1.0,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 0.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 1,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 1,\n   \"week\": 3\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 4\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "82d7a9773b9177d430f7cef80a8109a11061bba2b70a948026a9932167b9420a"
+    },
+    "a_row_without_a_ledger_and_a_later_hand_edit#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-no-ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 240 717d75eb68a3b933",
+          "career-ops/data/status-log.tsv 43 693b214bd1a47f58",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1412 0c13401193f84c04",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "f104f81d4847bca24c17e7a857f84c21f9648600ea2df160297fc4ad2e4262a0"
+    },
+    "a_row_without_a_ledger_and_a_later_hand_edit#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d715-no-ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 2;event\": \"search.week\";hours\": 0;lines\": 1;offers\": 0;onsite\": 1;screen\": 1;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 240 717d75eb68a3b933",
+          "career-ops/data/status-log.tsv 43 693b214bd1a47f58",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 2,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 2,\n  \"offer\": 0,\n  \"onsite\": 1,\n  \"screen\": 1\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": true\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"watch\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.5,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 1.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 1,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 3\n  },\n  {\n   \"applied\": 1,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 1,\n   \"screen\": 1,\n   \"week\": 4\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "809d1245cffc3de4fc779fe13d9054fbc601c7ead5fc859265604fff79272e1e"
+    },
+    "a_tracker_company_spends_its_loop_under_any_spelling#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-spelling",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 194 34b3f97fe3b08b4a",
+          "career-ops/reports/001-x.md 97 212e41a4d6d99ee1",
+          "career-ops/reports/002-x.md 95 6a4054cc72484ca7",
+          "jobs/applications.jsonl 109 de08ab6a8a8688f6",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1446 6f410d2f8a9d96c3",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Contoso\",\n    \"Northwind\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "b7f9811aa7c4f5429ea0bdd7ebb491d2cc33ad67d4666151a76e4aeab1f3e473"
+    },
+    "a_tracker_rejection_needs_an_interview_in_the_ledger#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 316 94bd0ebbcc1c296c",
+          "career-ops/data/status-log.tsv 258 e21ee86a781d7689",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "career-ops/reports/102-s.md 95 09c5348aabbda7df",
+          "career-ops/reports/103-s.md 96 d7bf48fb5169e5ae",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1981 e12ddbe152973f62",
+          "out/strategy.md 1520 ef3298a4ed33ea42"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Northwind\",\n        \"posting_id\": \"101\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/0\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      }\n    ],\n    \"target\": [\n      {\n        \"company\": \"Fabrikam\",\n        \"posting_id\": \"103\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/2\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      }\n    ],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Contoso\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "1ba919b6794cf109b7fd341b1266253642d4cc3a558f4560988d06f31b31b832"
+    },
+    "a_tracker_rejection_needs_an_interview_in_the_ledger#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d835-ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 3;event\": \"search.week\";hours\": 0;lines\": 1;offers\": 0;onsite\": 0;screen\": 1;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 316 94bd0ebbcc1c296c",
+          "career-ops/data/status-log.tsv 258 e21ee86a781d7689",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "career-ops/reports/102-s.md 95 09c5348aabbda7df",
+          "career-ops/reports/103-s.md 96 d7bf48fb5169e5ae",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 3,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 0,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 3,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 1\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": true\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"watch\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.333,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 0.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 3\n  },\n  {\n   \"applied\": 3,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 1,\n   \"week\": 4\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "4144f8628aea98ad66b7e477357a8dbbd1183d2ab4b86690526bdce819a7f5ef"
+    },
+    "closed_postings_and_link_keys#0": {
+      "args": [
+        "jobs",
+        "strategy"
+      ],
+      "label": "d721-closed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/liveness-checks.tsv 331 ccb9f140f6677873",
+          "career-ops/reports/001-a.md 119 0b7b7f529fb0f7c0",
+          "career-ops/reports/002-b.md 98 2b89a54472dc317d",
+          "career-ops/reports/003-c.md 93 5b762616dba6e2b4",
+          "career-ops/reports/004-d.md 70 1b9d980855f7df28",
+          "career-ops/reports/005-e.md 91 b82143b7a37a7cc4",
+          "jobs/chosen.json 14 ba623d6bfbbc3763",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 2632 bee38485195a85fd",
+          "out/strategy.md 1494 eb7832e50164a579"
+        ],
+        "stdout": "phase: learn  readiness: 0%\n- NOW → Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\n- Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\n- Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\n- Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\ntiers: dream=0, target=1, practice=0\nsuggestions (choose with `careerbrew jobs choose <report number> <tier>`):\n  dream: 2 (Want 90.0)\n  target: 3 (Want 90.0), 4 (Want 90.0)\n  practice: 5 (Want 90.0)\nfull plan: <root>/live/data/out/strategy.md\n"
+      },
+      "served": true,
+      "start": "e6bd7c0c52213699e40e2e1211d9358c6e3d0d3f62ccd7aab435272ef70c8dc7"
+    },
+    "closed_postings_and_link_keys#1": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d721-closed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/liveness-checks.tsv 331 ccb9f140f6677873",
+          "career-ops/reports/001-a.md 119 0b7b7f529fb0f7c0",
+          "career-ops/reports/002-b.md 98 2b89a54472dc317d",
+          "career-ops/reports/003-c.md 93 5b762616dba6e2b4",
+          "career-ops/reports/004-d.md 70 1b9d980855f7df28",
+          "career-ops/reports/005-e.md 91 b82143b7a37a7cc4",
+          "jobs/chosen.json 14 ba623d6bfbbc3763",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 2632 bee38485195a85fd",
+          "out/strategy.md 1494 eb7832e50164a579"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [\n      {\n        \"company\": \"001-a\",\n        \"posting_id\": \"1\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 90.0,\n        \"skills\": [],\n        \"url\": \"HTTP://Jobs.Example.com./x/?utm_source=a&b=2&a=1#top\",\n        \"expired\": true,\n        \"chosen\": true,\n        \"p_offer\": 0.125,\n        \"ev\": 11.2\n      }\n    ],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"002-b\",\n        \"posting_id\": \"2\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 90.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/x?id=1\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.8\n      }\n    ],\n    \"target\": [\n      {\n        \"company\": \"003-c\",\n        \"posting_id\": \"3\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 90.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/y\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 11.2\n      },\n      {\n        \"company\": \"004-d\",\n        \"posting_id\": \"4\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 90.0,\n        \"skills\": [],\n        \"url\": \"N/A\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 11.2\n      }\n    ],\n    \"practice\": [\n      {\n        \"company\": \"005-e\",\n        \"posting_id\": \"5\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 90.0,\n        \"skills\": [],\n        \"url\": \"ftp://jobs.example.com/z\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 15.7\n      }\n    ]\n  },\n  \"chosen\": 1,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "a5b6c4ed6111279bd4a92f1a899ff1fe8a082630297bdbb563b529412477b1a9"
+    },
+    "every_career_ops_state#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-states",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 1337 2c73af6d8fe7ebe4",
+          "career-ops/reports/101-s.md 90 1404fd52616606b0",
+          "career-ops/reports/102-s.md 90 6efbd36961e9fa5c",
+          "career-ops/reports/103-s.md 90 3e631e5da2eb030c",
+          "career-ops/reports/104-s.md 90 bdd07aeace3389d8",
+          "career-ops/reports/105-s.md 90 0456f704c6ca0168",
+          "career-ops/reports/106-s.md 90 2c7eb212bab676fc",
+          "career-ops/reports/107-s.md 90 aa194e81ccb9eefc",
+          "career-ops/reports/108-s.md 90 c84332df91def760",
+          "career-ops/reports/109-s.md 90 be6e5bab7461ecb0",
+          "career-ops/reports/110-s.md 90 dbc75db16bc60ffc",
+          "career-ops/reports/111-s.md 92 ab2990083b04c47c",
+          "career-ops/reports/112-s.md 92 5bb16607da92291a",
+          "career-ops/reports/113-s.md 92 10bcf02a42ff6c84",
+          "career-ops/reports/114-s.md 92 45e7af0c733ccdc6",
+          "career-ops/reports/115-s.md 92 f7436d1e7a8e23ec",
+          "career-ops/reports/116-s.md 92 e7f7ffe0e6a2beda",
+          "career-ops/reports/117-s.md 92 ad170e5341a68a74",
+          "career-ops/reports/118-s.md 92 e1af3aff92eb2aee",
+          "career-ops/reports/119-s.md 92 865ab37958e8092c",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 4702 e7283eb3741b7727",
+          "out/strategy.md 2003 18f01e0ea4291dfd"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"C0\",\n        \"posting_id\": \"101\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/0\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      },\n      {\n        \"company\": \"C6\",\n        \"posting_id\": \"107\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/6\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      }\n    ],\n    \"target\": [\n      {\n        \"company\": \"C7\",\n        \"posting_id\": \"108\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/7\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      },\n      {\n        \"company\": \"C8\",\n        \"posting_id\": \"109\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/8\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      },\n      {\n        \"company\": \"C9\",\n        \"posting_id\": \"110\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/9\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      },\n      {\n        \"company\": \"C10\",\n        \"posting_id\": \"111\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/10\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      },\n      {\n        \"company\": \"C11\",\n        \"posting_id\": \"112\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/11\",\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"ev\": 10.0\n      }\n    ],\n    \"practice\": [\n      {\n        \"company\": \"C12\",\n        \"posting_id\": \"113\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/12\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 14.0\n      },\n      {\n        \"company\": \"C13\",\n        \"posting_id\": \"114\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/13\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 14.0\n      },\n      {\n        \"company\": \"C14\",\n        \"posting_id\": \"115\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/14\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 14.0\n      },\n      {\n        \"company\": \"C15\",\n        \"posting_id\": \"116\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/15\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 14.0\n      },\n      {\n        \"company\": \"C16\",\n        \"posting_id\": \"117\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/16\",\n        \"expired\": false,\n        \"p_offer\": 0.175,\n        \"ev\": 14.0\n      }\n    ]\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"C1\",\n    \"C17\",\n    \"C18\",\n    \"C2\",\n    \"C3\",\n    \"C4\",\n    \"C5\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "cfe2cd661ceba92adf3264c8a4259584ac1a131ede628975e1865a922afa03c1"
+    },
+    "every_career_ops_state#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d715-states",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 13;event\": \"search.week\";hours\": 0;lines\": 0;offers\": 2;onsite\": 4;screen\": 7;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 1337 2c73af6d8fe7ebe4",
+          "career-ops/reports/101-s.md 90 1404fd52616606b0",
+          "career-ops/reports/102-s.md 90 6efbd36961e9fa5c",
+          "career-ops/reports/103-s.md 90 3e631e5da2eb030c",
+          "career-ops/reports/104-s.md 90 bdd07aeace3389d8",
+          "career-ops/reports/105-s.md 90 0456f704c6ca0168",
+          "career-ops/reports/106-s.md 90 2c7eb212bab676fc",
+          "career-ops/reports/107-s.md 90 aa194e81ccb9eefc",
+          "career-ops/reports/108-s.md 90 c84332df91def760",
+          "career-ops/reports/109-s.md 90 be6e5bab7461ecb0",
+          "career-ops/reports/110-s.md 90 dbc75db16bc60ffc",
+          "career-ops/reports/111-s.md 92 ab2990083b04c47c",
+          "career-ops/reports/112-s.md 92 5bb16607da92291a",
+          "career-ops/reports/113-s.md 92 10bcf02a42ff6c84",
+          "career-ops/reports/114-s.md 92 45e7af0c733ccdc6",
+          "career-ops/reports/115-s.md 92 f7436d1e7a8e23ec",
+          "career-ops/reports/116-s.md 92 e7f7ffe0e6a2beda",
+          "career-ops/reports/117-s.md 92 ad170e5341a68a74",
+          "career-ops/reports/118-s.md 92 e1af3aff92eb2aee",
+          "career-ops/reports/119-s.md 92 865ab37958e8092c",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": -100.0,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": -91.6\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 13,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 4,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 7,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 13,\n  \"offer\": 2,\n  \"onsite\": 4,\n  \"screen\": 7\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 2,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"offer\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.538,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0.0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.5,\n  \"screen-to-onsite\": 0.571,\n  \"weeks-to-offer\": 3.29\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 6,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 1,\n   \"screen\": 4,\n   \"week\": 3\n  },\n  {\n   \"applied\": 7,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 2,\n   \"onsite\": 3,\n   \"screen\": 3,\n   \"week\": 4\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "7b66e25b689b430755bc99485d9d8b3a6088d50913c67cbd04d9c326bd8e2dbd"
+    },
+    "spellings_of_one_company#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-keys",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 92 3a73c9dc20d1dbbd",
+          "career-ops/reports/102-s.md 92 bcff12d24d79f687",
+          "career-ops/reports/103-s.md 92 8702c7aca7aaf92b",
+          "career-ops/reports/104-s.md 89 3c3792a81bf0c450",
+          "career-ops/reports/105-s.md 91 b54febde62a9e1af",
+          "career-ops/reports/106-s.md 91 31738d5a74471ddc",
+          "career-ops/reports/107-s.md 100 a7cbb3b3c594662f",
+          "jobs/applications.jsonl 754 e810247bdfa6c269",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1501 2235bcb6b3d8601a",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 7,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Acme\",\n    \"B\",\n    \"Bco\",\n    \"Demo\",\n    \"Example Shop\",\n    \"Inc\",\n    \"Zeta\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "7475e72d711663e753408c764d7a7789aab73cad2a98143cb39f8d2dcdcd6dab"
+    },
+    "the_cooldown_runs_from_the_rejection#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-cooldown",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "jobs/applications.jsonl 327 5a145b38a97e53d5",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1431 a98701dffdd0bf68",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [\n    \"Northwind\"\n  ],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "3425984bfddd33fe0f50757da3acb61ef7701192f6bff8379fe6929c66ffd4d3"
+    },
+    "the_cooldown_runs_from_the_rejection#1": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-cooldown-over",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/101-s.md 97 8ba487a71e260ec6",
+          "jobs/applications.jsonl 327 5a145b38a97e53d5",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1688 017ec22e8ebbc1f2",
+          "out/strategy.md 1466 eff520f667cdbc9f"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2027-01-11T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 1,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"Northwind\",\n        \"posting_id\": \"101\",\n        \"title\": \"Staff Engineer\",\n        \"want\": 80.0,\n        \"skills\": [],\n        \"url\": \"https://jobs.example.com/0\",\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"ev\": 6.0\n      }\n    ],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "c03aaf251df108236879768bbf219c15b7aa279e9eb4c9bd6d4bace7f9308f8e"
+    },
+    "the_status_ledger_dates_each_stage#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 397 2769761e04991ab7",
+          "career-ops/data/status-log.tsv 220 f37e33f32965fe96",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1412 0c13401193f84c04",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "16efefd06c726f8fbbc598b653b39839df8f5c48b11d3c6538de00077589f062"
+    },
+    "the_status_ledger_dates_each_stage#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d715-ledger",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 2;event\": \"search.week\";hours\": 0;lines\": 1;offers\": 0;onsite\": 1;screen\": 1;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 397 2769761e04991ab7",
+          "career-ops/data/status-log.tsv 220 f37e33f32965fe96",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 2,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 2,\n  \"offer\": 0,\n  \"onsite\": 1,\n  \"screen\": 1\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": true\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"watch\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.5,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 1.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 3\n  },\n  {\n   \"applied\": 2,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 4\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 1,\n   \"screen\": 1,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "43cc43122d2522223655ae88a12d53ea550fefabd8471da2d062233fc809aedb"
+    },
+    "three_resume_rejections_leave_the_pass_rate#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d835-three",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/applications.jsonl 1210 4f0c4b3f5b3d8c5c",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1414 1ccb836ab8ca8bf0",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 3,\n      \"pass_rate\": 0.667\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "f08d6cda24ffac37fa2bd69a18968b28dfb25c5f47e8b711fcd689af3d8bbe31"
+    },
+    "three_resume_rejections_leave_the_pass_rate#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d835-three",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 6;event\": \"search.week\";hours\": 0;lines\": 0;offers\": 1;onsite\": 2;screen\": 3;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/applications.jsonl 1210 4f0c4b3f5b3d8c5c",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": -100.0,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": -87.9\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 6,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 2,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 3,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 6,\n  \"offer\": 1,\n  \"onsite\": 2,\n  \"screen\": 3\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 1,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"offer\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.5,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0.0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.5,\n  \"screen-to-onsite\": 0.667,\n  \"weeks-to-offer\": 4.71\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 3\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 4\n  },\n  {\n   \"applied\": 6,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 1,\n   \"onsite\": 2,\n   \"screen\": 3,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "69ea44ea77893ccc483591b849465858b0fdd2d89ae3c55277f11b91145e79da"
+    },
+    "three_tracker_rows_reach_the_funnel#0": {
+      "args": [
+        "jobs",
+        "strategy",
+        "--json"
+      ],
+      "label": "d715-three",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 336 98085113828692f1",
+          "jobs/search.json 25 8f03e470738632ae",
+          "jobs/strategy.json 1412 0c13401193f84c04",
+          "out/strategy.md 1412 3ef4d8d43d4b1cfa"
+        ],
+        "stdout": "{\n  \"generated_at\": \"2026-12-07T10:00:00+00:00\",\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"gates\": {\n    \"practice\": 0.5,\n    \"target\": 0.7,\n    \"dream\": 0.8,\n    \"pass_rate\": 0.5,\n    \"min_practice_loops\": 3\n  },\n  \"pass_rates\": {\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"suggested\": {\n    \"dream\": [],\n    \"target\": [],\n    \"practice\": []\n  },\n  \"chosen\": 0,\n  \"stale\": 0,\n  \"skill_gaps\": [],\n  \"used_this_season\": [],\n  \"steps\": [\n    \"First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\",\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "3375882e78b0c677eb3bb1614ef6862688aedf4eb22e347c39dd432f6ea2ddef"
+    },
+    "three_tracker_rows_reach_the_funnel#1": {
+      "args": [
+        "jobs",
+        "week",
+        "--json"
+      ],
+      "label": "d715-three",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"show\";applied\": 3;event\": \"search.week\";hours\": 0;lines\": 1;offers\": 0;onsite\": 1;screen\": 1;v\": \"0.1.0\";weeks\": 6;",
+          "command\": \"jobs.week\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 336 98085113828692f1",
+          "jobs/search.json 25 8f03e470738632ae"
+        ],
+        "stdout": "{\n \"baseline\": {\n  \"hours\": 234.0,\n  \"pivot_hours\": 117.0,\n  \"pivot_weeks\": 19.5,\n  \"target_hours\": 78.0,\n  \"target_source\": \"factor\",\n  \"target_weeks\": 13.0,\n  \"weeks\": 39.0\n },\n \"baseline_funnel\": {\n  \"applied\": 0,\n  \"offer\": 0,\n  \"onsite\": 0,\n  \"screen\": 0\n },\n \"change_pct\": {\n  \"hours-per-offer\": null,\n  \"hours-week\": -100.0,\n  \"weeks-to-offer\": null\n },\n \"comparisons\": {\n  \"applied-to-screen\": {\n   \"baseline\": null,\n   \"line\": \"few-screens\",\n   \"pivot\": 0.2,\n   \"samples\": 3,\n   \"target\": 0.25\n  },\n  \"card-retention\": {\n   \"baseline\": null,\n   \"line\": \"low-card-retention\",\n   \"pivot\": 0.6,\n   \"samples\": 0,\n   \"target\": 0.8\n  },\n  \"drill-score\": {\n   \"baseline\": null,\n   \"line\": \"low-drill-score\",\n   \"pivot\": 0.3,\n   \"samples\": 0,\n   \"target\": 0.7\n  },\n  \"hours-per-offer\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-total\": {\n   \"baseline\": 234.0,\n   \"line\": \"past-pivot-hours\",\n   \"pivot\": 117.0,\n   \"target\": 78.0\n  },\n  \"hours-week\": {\n   \"baseline\": 6.0,\n   \"line\": \"over-cap\",\n   \"pivot\": 8.0,\n   \"target\": 6.0\n  },\n  \"onsite-to-offer\": {\n   \"baseline\": null,\n   \"line\": \"low-onsite-to-offer\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"screen-to-onsite\": {\n   \"baseline\": null,\n   \"line\": \"low-screen-to-onsite\",\n   \"pivot\": 0.25,\n   \"samples\": 1,\n   \"target\": 0.5\n  },\n  \"weeks-to-offer\": {\n   \"baseline\": 39.0,\n   \"line\": \"past-pivot\",\n   \"pivot\": 19.5,\n   \"target\": 13.0\n  }\n },\n \"funnel\": {\n  \"applied\": 3,\n  \"offer\": 0,\n  \"onsite\": 1,\n  \"screen\": 1\n },\n \"lines\": [\n  {\n   \"from_week\": 1,\n   \"id\": \"over-cap\",\n   \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"few-screens\",\n   \"rule\": \"by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 10,\n   \"id\": \"no-onsite\",\n   \"rule\": \"by week 10, no onsite: change the target list or the loop prep\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 14,\n   \"id\": \"past-target\",\n   \"rule\": \"past week 13 with no offer: the 3x target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 20,\n   \"id\": \"past-pivot\",\n   \"rule\": \"past week 19.5 with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-target-hours\",\n   \"rule\": \"over 78 h with no offer: the 3x hours target is missed\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 1,\n   \"id\": \"past-pivot-hours\",\n   \"rule\": \"over 117 h with no offer: under 2x better, pivot the approach\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-screen-to-onsite\",\n   \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-onsite-to-offer\",\n   \"rule\": \"from week 6, onsite-to-offer below 0.25 with observations\",\n   \"tripped\": true\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-drill-score\",\n   \"rule\": \"from week 6, drill-score below 0.3 with observations\",\n   \"tripped\": false\n  },\n  {\n   \"from_week\": 6,\n   \"id\": \"low-card-retention\",\n   \"rule\": \"from week 6, card-retention below 0.6 with observations\",\n   \"tripped\": false\n  }\n ],\n \"offers\": 0,\n \"pace\": {\n  \"cap\": 8.0,\n  \"plan\": 6.0\n },\n \"set\": true,\n \"sources\": {\n  \"cards\": 0,\n  \"drills\": 0,\n  \"exercises\": 0,\n  \"lessons\": 0,\n  \"log\": 0\n },\n \"started\": \"2026-11-02\",\n \"status\": \"watch\",\n \"today\": \"2026-12-07\",\n \"used_pct\": {\n  \"hours\": 0.0,\n  \"weeks\": 13.2\n },\n \"values\": {\n  \"applied-to-screen\": 0.333,\n  \"card-retention\": 0.0,\n  \"drill-score\": 0.0,\n  \"hours-per-offer\": 0,\n  \"hours-total\": 0,\n  \"hours-week\": 0,\n  \"onsite-to-offer\": 0.0,\n  \"screen-to-onsite\": 1.0,\n  \"weeks-to-offer\": 5.14\n },\n \"weeks\": [\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-02\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 1\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-09\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 2\n  },\n  {\n   \"applied\": 3,\n   \"from\": \"2026-11-16\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 1,\n   \"screen\": 1,\n   \"week\": 3\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-23\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 4\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-11-30\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 5\n  },\n  {\n   \"applied\": 0,\n   \"from\": \"2026-12-07\",\n   \"hours\": 0,\n   \"offer\": 0,\n   \"onsite\": 0,\n   \"screen\": 0,\n   \"week\": 6\n  }\n ],\n \"weeks_elapsed\": 5.14\n}\n"
+      },
+      "served": true,
+      "start": "c8bdda78b61ca160ff422ae5233167fba93dca5af611df1b66527c4f7662402d"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

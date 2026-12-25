@@ -269,21 +269,14 @@ pub fn after(stamp: &str, since: Option<&str>) -> bool {
     let Some(since) = since.filter(|value| !value.is_empty()) else {
         return true;
     };
+    // A naive time is UTC.
     let parse = |value: &str| {
-        let normalized = normalize_timestamp(value);
-        DateTime::parse_from_rfc3339(&normalized)
-            .map(|value| value.with_timezone(&Utc))
-            .or_else(|_| {
-                DateTime::parse_from_str(&normalized, "%Y-%m-%dT%H:%M:%S%.f%:z")
-                    .map(|value| value.with_timezone(&Utc))
-            })
-            .or_else(|_| {
-                chrono::NaiveDateTime::parse_from_str(&normalized, "%Y-%m-%dT%H:%M:%S%.f")
-                    .map(|value| value.and_utc())
-            })
+        let (naive, offset) = careerbrew_vault::clock::parse(&normalize_timestamp(value)).ok()?;
+        let ahead = offset.map_or(0, |zone| zone.local_minus_utc());
+        Some(naive.and_utc() - chrono::Duration::seconds(ahead.into()))
     };
     match (parse(stamp), parse(since)) {
-        (Ok(left), Ok(right)) => left > right,
+        (Some(left), Some(right)) => left > right,
         _ => true,
     }
 }

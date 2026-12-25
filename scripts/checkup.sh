@@ -16,7 +16,20 @@ cd "$(dirname "$0")/.."
 py=(.venv/bin/python)
 [ -x .venv/bin/python ] || py=(uv run --quiet python)
 pages=1
-"${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1 || pages=0
+native=target/release/careerbrew-native
+enabled=64
+if [ -x "$native" ]; then
+  "$native" __report-html enabled >/dev/null 2>&1
+  enabled=$?
+  # Only 0 and 1 are its answer; a broken or older one asks Python, and says so.
+  [ "$enabled" = 0 ] || [ "$enabled" = 1 ] ||
+    echo "checkup: $native did not answer (exit $enabled): asking Python. An old binary: scripts/build-native.sh. Exit 64 also means that HOME or the data folder is unknown." >&2
+fi
+if [ "$enabled" != 0 ] && [ "$enabled" != 1 ]; then
+  "${py[@]}" -m careerbrew.report enabled >/dev/null 2>&1
+  enabled=$?
+fi
+[ "$enabled" = 0 ] || pages=0
 
 rc=0
 exec 3>&2

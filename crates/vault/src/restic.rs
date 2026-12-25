@@ -154,8 +154,8 @@ impl Repository {
                 valid_id(&snapshot.id).then_some((snapshot.time, snapshot.id, vault))
             })
             .map(|(time, id, vault)| {
-                let time = chrono::DateTime::parse_from_rfc3339(&time)
-                    .map_err(|_| io::Error::other("invalid snapshot time"))?;
+                let time = crate::clock::aware_at(&time)
+                    .ok_or_else(|| io::Error::other("invalid snapshot time"))?;
                 Ok(VerifiedSnapshot { time, id, vault })
             })
             .collect()

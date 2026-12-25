@@ -43,8 +43,8 @@
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
-    canon_int, clean_text, emit_fields, html_esc, json_int, printable, review_clock_ok, shown_root,
-    summaries, PAGE_CSS,
+    canon_int, clean_summary, emit_fields, html_esc, json_int, printable, review_clock_ok,
+    shown_root, summaries, PAGE_CSS,
 };
 use crate::steps::Ctx;
 use crate::Outcome;
@@ -192,6 +192,8 @@ struct Run {
     done: Vec<Item>,
     blockers: Vec<Item>,
     next: Vec<Item>,
+    /// What the JSON summary redacts. The page keeps the raw text.
+    terms: Vec<String>,
 }
 
 impl Run {
@@ -269,15 +271,16 @@ fn page(run: &Run, when: &str) -> String {
 }
 
 /// `{f: _clean(item.f) for f in fields}` with the keys sorted.
-fn item_json(it: &Item, kind: &str) -> Json {
-    let mut pairs = vec![("command".to_owned(), clean_text(&it.command))];
+fn item_json(it: &Item, kind: &str, terms: &[String]) -> Json {
+    let clean = |text: &str| clean_summary(text, terms);
+    let mut pairs = vec![("command".to_owned(), clean(&it.command))];
     if kind == "done" {
-        pairs.push(("evidence".to_owned(), clean_text(&it.evidence)));
+        pairs.push(("evidence".to_owned(), clean(&it.evidence)));
     }
-    pairs.push(("id".to_owned(), clean_text(&it.id)));
-    pairs.push(("label".to_owned(), clean_text(&it.label)));
+    pairs.push(("id".to_owned(), clean(&it.id)));
+    pairs.push(("label".to_owned(), clean(&it.label)));
     if kind == "blockers" {
-        pairs.push(("why".to_owned(), clean_text(&it.why)));
+        pairs.push(("why".to_owned(), clean(&it.why)));
     }
     Json::Object(pairs)
 }
@@ -291,18 +294,23 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
         .collect();
     counts.sort_by(|a, b| a.0.cmp(&b.0));
     let list = |items: &[Item], kind: &str| {
-        Json::Array(items.iter().map(|it| item_json(it, kind)).collect())
+        Json::Array(
+            items
+                .iter()
+                .map(|it| item_json(it, kind, &run.terms))
+                .collect(),
+        )
     };
     crate::render::py_dumps(&Json::Object(vec![
         ("at".into(), Json::Str(run.at.clone())),
         ("blockers".into(), list(&run.blockers, "blockers")),
         (
             "commands".into(),
-            Json::Array(vec![clean_text("careerbrew")]),
+            Json::Array(vec![clean_summary("careerbrew", &run.terms)]),
         ),
         ("counts".into(), Json::Object(counts)),
         ("done".into(), list(&run.done, "done")),
-        ("headline".into(), clean_text(&run.headline)),
+        ("headline".into(), clean_summary(&run.headline, &run.terms)),
         ("id".into(), Json::Str(run.id.clone())),
         ("next".into(), list(&run.next, "next")),
         ("page".into(), Json::Str(page.into())),
@@ -310,7 +318,7 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
         ("run".into(), Json::Str(RUN.into())),
         ("seq".into(), Json::Number(seq.to_string())),
         ("status".into(), Json::Str(run.status().into())),
-        ("title".into(), clean_text(TITLE)),
+        ("title".into(), clean_summary(TITLE, &run.terms)),
     ]))
 }
 
@@ -321,6 +329,7 @@ fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
+    settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
     let mut own_profile = false;
@@ -340,7 +349,7 @@ fn unedited(
             continue;
         }
         let equivalent = match rel.as_str() {
-            "settings.yaml" => start_settings(store, text)?,
+            "settings.yaml" => settings(text)?,
             "work/sources.yaml" | "day/calendars.yaml" | "mail.yaml" => {
                 careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?
                     == careerbrew_vault::json_yaml::yaml_read(text).ok()?
@@ -359,12 +368,16 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
         || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
         || refresh::pivot_results(root, rel)
+        || refresh::replan_file(rel)
         || rel == ".settings.yaml.lock"
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
 }
+
+#[path = "rust28a_used.rs"]
+mod used;
 
 const NO_WEB_PAGES: &str = "web app: not started, because it is not built (fix: cd web && npm ci && npm run build, then careerbrew start)\n";
 
@@ -388,7 +401,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_profile) = unedited(&store, &root, &examples)?;
+    let (missing, own_profile) = unedited(&store, &root, &examples, |text| {
+        start_settings(&store, text)
+    })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -403,7 +418,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let saved = super::super::rust28c::prepare_save(ctx, &extra)?;
+    // None for a home in daily use: `used::start` then serves it.
+    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
     let root_text = shown_root(ctx)?;
@@ -438,17 +454,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         None
     };
-    let mut cycle = if args.flag("no_refresh") {
-        None
-    } else {
-        Some(refresh::plan(ctx, &store, &vault, watch_plan.is_some())?)
-    };
-    let goal = match cycle.as_mut() {
-        Some(plan) => plan.goal.take(),
-        None => refresh::stored_goal(&store, &root)?,
-    };
-    let proposals = usize::from(goal.is_some());
-
     // On a terminal: what `say` redacts in the link, and Python's telemetry
     // question.
     let (link_terms, asks) = if ctx.terminal() {
@@ -465,40 +470,56 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             super::super::rust24::StartQuestion::Skip { missing: false },
         )
     };
+    let ready = Ready {
+        root: root.clone(),
+        init,
+        missing,
+        watch_plan,
+        web: new_token.is_some(),
+        no_web_pages,
+        port,
+        link_terms,
+        asks,
+        reports,
+        kept,
+        root_text,
+    };
+    let no_refresh = args.flag("no_refresh");
+    let plain = saved.and_then(|saved| {
+        let mut cycle = if no_refresh {
+            None
+        } else {
+            // The watcher checks the kept work records before its turn; this
+            // start does not, so a configured source would be skipped.
+            if refresh::keeps_work_records(&root) {
+                return None;
+            }
+            let watching = ready.watch_plan.is_some();
+            Some(refresh::plan(ctx, &store, &vault, watching)?)
+        };
+        let goal = match cycle.as_mut() {
+            Some(plan) => plan.goal.take(),
+            None => refresh::stored_goal(&store, &root)?,
+        };
+        Some((saved, cycle, goal))
+    });
+    let Some((saved, cycle, goal)) = plain else {
+        return used::start(ctx, &vault, &ready, &examples, no_refresh);
+    };
+    let proposals = usize::from(goal.is_some());
 
     // `runs.start`.
     let tomorrow = saved.tomorrow().to_owned();
     let planned = saved.planned();
     let overdue = saved.overdue();
-    let mut done = Vec::new();
-    if init {
+    let (mut done, watch_at) = opening_steps(&ready);
+    if cycle.is_some() {
+        // The count is known after the cycle's writes.
         done.push(Item::new(
-            "init",
-            "Created the data folder from the examples",
-            "careerbrew init",
-        ));
-    }
-    // `watch.start()` then `server.start_background()`, as `cmd_start` adds
-    // their steps; the watcher's state is read back after the write.
-    let watch_at = done.len();
-    if watch_plan.is_some() {
-        let mut item = Item::new("watch", "Day watcher on", "careerbrew day watch status");
-        item.evidence = "state on".into();
-        done.push(item);
-    }
-    if new_token.is_some() {
-        let mut item = Item::new("web", "Web app running", "careerbrew open");
-        item.evidence = format!("http://127.0.0.1:{port}/ (local only, token-guarded)");
-        done.push(item);
-    }
-    if let Some(cycle) = &cycle {
-        let mut item = Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
-        );
-        item.evidence = format!("{} new item(s)", cycle.added());
-        done.push(item);
+        ));
     }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
     log_item.evidence = format!(
@@ -532,30 +553,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         words(&tomorrow)?
     );
 
-    // `report.write`: the id, the write number and the page path.
-    let now = careerbrew_feed::now();
-    let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let digits: String = at.get(..19)?.chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return None;
-    }
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
-    let prefix = format!("{base}-");
-    let same = kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix))
-    });
-    let id = if same || reports.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    };
-    let page_path = format!("{root_text}/out/reports/{id}.html");
+    let stamp = stamp(&ready)?;
     let mut run = Run {
-        at,
-        id,
+        at: stamp.at.clone(),
+        id: stamp.id.clone(),
         headline,
         headline_words,
         counts: vec![
@@ -569,16 +570,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
+        // A start whose redaction changes a text was handed over above.
+        terms: Vec::new(),
     };
-    let stdout = printable(format!(
-        "page: {page_path}\n{RUN}: {}: {}; {} done, {} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
-        run.status(),
-        run.headline,
-        run.done.len(),
-        run.blockers.len(),
-        run.next.len(),
-        run.next[0].command
-    ))?;
+    let stdout = stdout_line(&run, &stamp.page_path)?;
     // Python redacts each of these texts with the profile's terms. A start
     // whose texts it would change stays with Python.
     if own_profile {
@@ -594,62 +589,25 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    let when = format!(
-        "{} {}, {}",
-        now.format("%a %b"),
-        now.format("%-d"),
-        now.format("%H:%M")
-    );
 
     // The writes, in Python's order: `cmd_init`, `watch.start()`,
     // `server.start_background()`, `daylog.save()`, the page. `cmd_init`
     // runs only when `profile.yaml` is missing. From here on a failure never
     // returns None: a hand-over would run the start a second time on a
     // half-changed home, so it ends the run as Python's crash does.
-    if init {
-        for (rel, text) in &missing {
-            if store.write_text(&root.join(rel), text).is_err() {
-                return crash(ctx, "init");
-            }
-        }
-    }
-    let _ = std::fs::create_dir_all(&root);
-    let _ = std::fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700));
-    if let Some(running) = watch_plan {
-        let Some(state) = watch_start(&store, &root, running) else {
-            return crash(ctx, "watch");
-        };
-        run.done[watch_at].evidence = format!("state {state}");
-    }
-    let mut link = String::new();
-    if no_web_pages {
-        link.push_str(NO_WEB_PAGES);
-        if let Some(why) = super::broken_web_file(&vault, &root) {
-            link.push_str(&format!("web app: {why}\n"));
-        }
-    }
-    // The first token is written under `day/web.lock`, by the start itself.
-    if new_token.is_some() {
-        match super::start_url(ctx) {
-            Ok((_, url)) => {
-                if let Some(terms) = &link_terms {
-                    let line = format!("web app: {url}");
-                    link = careerbrew_policy::outputs::redact(&line, terms) + "\n";
-                }
-            }
-            // Python's RuntimeError: the server it started did not answer,
-            // or another program holds the port.
-            Err(Some(why)) => return cli_error(ctx, &why),
-            Err(None) => return crash(ctx, "web"),
-        }
-    }
+    let link = match begin(ctx, &vault, &store, &ready, &mut run, watch_at) {
+        Ok(link) => link,
+        Err(ended) => return ended,
+    };
     if let Some(plan) = &cycle {
-        if let Err(step) = plan.run(ctx, &store, &extra) {
-            return crash(ctx, step);
+        let stats = match plan.run(ctx, &store, &extra) {
+            Ok(stats) => stats,
+            Err(step) => return crash(ctx, step),
+        };
+        for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
+            item.evidence = format!("{} new item(s)", stats.added);
         }
     }
-    let html = page(&run, &when);
-    let data = summary(&run, &page_path, seq);
     // After a refresh the log is saved again from the home as it is now
     // (the plan the rebuild kept, its events).
     let wrote = match &cycle {
@@ -661,30 +619,202 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if wrote.is_none() {
         return crash(ctx, "day-log");
     }
+    publish(ctx, &ready, &run, &stamp, link, stdout)
+}
+
+/// What a start found before it writes: both paths share it.
+struct Ready {
+    root: PathBuf,
+    init: bool,
+    missing: Vec<(String, String)>,
+    /// The watcher to start, and whether one runs.
+    watch_plan: Option<bool>,
+    web: bool,
+    no_web_pages: bool,
+    port: i64,
+    link_terms: Option<Vec<String>>,
+    asks: super::super::rust24::StartQuestion,
+    reports: PathBuf,
+    kept: Vec<crate::steps::unowned::Summary>,
+    root_text: String,
+}
+
+/// The run page's name, write number and times (`report.write`).
+struct Stamp {
+    at: String,
+    id: String,
+    seq: i64,
+    page_path: String,
+    when: String,
+}
+
+fn stamp(ready: &Ready) -> Option<Stamp> {
+    let now = careerbrew_feed::now();
+    let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
+    let digits: String = at.get(..19)?.chars().filter(char::is_ascii_digit).collect();
+    if digits.len() != 14 {
+        return None;
+    }
+    let seq = 1 + ready.kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
+    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
+    let prefix = format!("{base}-");
+    let same = ready.kept.iter().any(|s| {
+        s.get("id")
+            .and_then(Json::as_str)
+            .is_some_and(|id| id == base || id.starts_with(&prefix))
+    });
+    let id = if same || ready.reports.join(format!("{base}.html")).exists() {
+        format!("{base}-{seq}")
+    } else {
+        base
+    };
+    let page_path = format!("{}/out/reports/{id}.html", ready.root_text);
+    let when = format!(
+        "{} {}, {}",
+        now.format("%a %b"),
+        now.format("%-d"),
+        now.format("%H:%M")
+    );
+    Some(Stamp {
+        at,
+        id,
+        seq,
+        page_path,
+        when,
+    })
+}
+
+/// `cmd_start`'s first steps, and where the watcher's step sits.
+fn opening_steps(ready: &Ready) -> (Vec<Item>, usize) {
+    let mut done = Vec::new();
+    if ready.init {
+        done.push(Item::new(
+            "init",
+            "Created the data folder from the examples",
+            "careerbrew init",
+        ));
+    }
+    // `watch.start()` then `server.start_background()`, as `cmd_start` adds
+    // their steps; the watcher's state is read back after the write.
+    let watch_at = done.len();
+    if ready.watch_plan.is_some() {
+        let mut item = Item::new("watch", "Day watcher on", "careerbrew day watch status");
+        item.evidence = "state on".into();
+        done.push(item);
+    }
+    if ready.web {
+        let mut item = Item::new("web", "Web app running", "careerbrew open");
+        item.evidence = format!(
+            "http://127.0.0.1:{}/ (local only, token-guarded)",
+            ready.port
+        );
+        done.push(item);
+    }
+    (done, watch_at)
+}
+
+fn stdout_line(run: &Run, page_path: &str) -> Option<String> {
+    printable(format!(
+        "page: {page_path}\n{RUN}: {}: {}; {} done, {} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
+        run.status(),
+        run.headline,
+        run.done.len(),
+        run.blockers.len(),
+        run.next.len(),
+        run.next.first()?.command
+    ))
+}
+
+/// `cmd_init`, `watch.start()` and `server.start_background()`: the line
+/// that goes above the answer, or how the run ended.
+fn begin(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    store: &Store<'_>,
+    ready: &Ready,
+    run: &mut Run,
+    watch_at: usize,
+) -> Result<String, Option<Outcome>> {
+    let root = ready.root.as_path();
+    if ready.init {
+        for (rel, text) in &ready.missing {
+            if store.write_text(&root.join(rel), text).is_err() {
+                return Err(crash(ctx, "init"));
+            }
+        }
+    }
+    let _ = std::fs::create_dir_all(root);
+    let _ = std::fs::set_permissions(root, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    if let Some(running) = ready.watch_plan {
+        let Some(state) = watch_start(store, root, running) else {
+            return Err(crash(ctx, "watch"));
+        };
+        run.done[watch_at].evidence = format!("state {state}");
+    }
+    let mut link = String::new();
+    if ready.no_web_pages {
+        link.push_str(NO_WEB_PAGES);
+        if let Some(why) = super::broken_web_file(vault, root) {
+            link.push_str(&format!("web app: {why}\n"));
+        }
+    }
+    // The first token is written under `day/web.lock`, by the start itself.
+    if ready.web {
+        match super::start_url(ctx) {
+            Ok((_, url)) => {
+                if let Some(terms) = &ready.link_terms {
+                    let line = format!("web app: {url}");
+                    link = careerbrew_policy::outputs::redact(&line, terms) + "\n";
+                }
+            }
+            // Python's RuntimeError: the server it started did not answer,
+            // or another program holds the port.
+            Err(Some(why)) => return Err(cli_error(ctx, &why)),
+            Err(None) => return Err(crash(ctx, "web")),
+        }
+    }
+    Ok(link)
+}
+
+/// The run page, the telemetry question and the answer.
+fn publish(
+    ctx: &Ctx,
+    ready: &Ready,
+    run: &Run,
+    stamp: &Stamp,
+    link: String,
+    stdout: String,
+) -> Option<Outcome> {
+    // Python's `say` redacts every line it prints.
+    let mut link = crate::say_lines(&link, &run.terms);
+    let stdout = crate::say_lines(&stdout, &run.terms);
+    let html = page(run, &stamp.when);
+    let data = summary(run, &stamp.page_path, stamp.seq);
     let pages = [
         (format!("{}.html", run.id), &html),
         (format!("{}.json", run.id), &data),
         ("latest.html".to_owned(), &html),
         ("latest.json".to_owned(), &data),
     ];
-    if std::fs::create_dir_all(&reports).is_err()
+    if std::fs::create_dir_all(&ready.reports).is_err()
         || pages
             .iter()
-            .any(|(name, text)| std::fs::write(reports.join(name), text).is_err())
+            .any(|(name, text)| std::fs::write(ready.reports.join(name), text).is_err())
     {
         return crash(ctx, "report");
     }
-    for old in kept
+    for old in ready
+        .kept
         .iter()
         .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
         .skip(KEEP_PER_RUN - 1)
     {
         if let Some(old_id) = old.get("id").and_then(Json::as_str) {
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.json")));
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
+            let _ = std::fs::remove_file(ready.reports.join(format!("{old_id}.json")));
+            let _ = std::fs::remove_file(ready.reports.join(format!("{old_id}.html")));
         }
     }
-    match asks {
+    match ready.asks {
         // Python's `key()` reports the Keychain secret it did not find.
         super::super::rust24::StartQuestion::Skip { missing: true } => {
             super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
@@ -700,7 +830,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         super::super::rust24::StartQuestion::Stamp => super::super::rust24::stamp_on_start(ctx),
     }
     emit_fields(
-        &root,
+        &ready.root,
         "report.write",
         &[
             ("command", Canon::Str(RUN.into())),
@@ -939,6 +1069,12 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     Some(running)
+}
+
+/// True for a watcher the user paused.
+fn paused(store: &Store<'_>, root: &Path) -> Option<bool> {
+    let state = read_state(store, root)?;
+    Some(get_pair(&state, "state") == Some(&key("paused")))
 }
 
 /// `watch.update_state`: under `day/watch.state.lock`, merge `fields`

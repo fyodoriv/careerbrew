@@ -304,18 +304,23 @@ def _check_destination(url: str) -> None:
         raise connectors.ConnectorError(why)
 
 
+def saved_no(saved: dict[str, Any]) -> bool:
+    """A saved no: `no` in any case, YAML false (a bare `no` or `off` typed by hand), or `telemetry: false` with no yes."""
+    answer = saved.get("telemetry_consent")
+    return answer is False or str(answer).lower() == "no" or (answer != "yes" and saved.get("telemetry") is False)
+
+
 def consent() -> str:
     """The answer that counts: the saved setting; else an old `telemetry: false` is no; else a corporate machine is no;
     else unset. Any state from before the question is unset too (as in agentbrew): the next terminal run asks.
     A read (`status`, `blocked`) never writes an answer."""
     saved = config._file()
-    answer = saved.get("telemetry_consent")
-    if answer in ("yes", "no"):
-        if answer == "yes" and not _destination_block(endpoint()) and not _state().get("telemetry_consent_time"):
-            _accept()  # a yes saved with `config set`: it still covers only what happens after it
-        return str(answer)
-    if saved.get("telemetry") is False:
+    if saved_no(saved):
         return "no"
+    if saved.get("telemetry_consent") == "yes":
+        if not _destination_block(endpoint()) and not _state().get("telemetry_consent_time"):
+            _accept()  # a yes saved with `config set`: it still covers only what happens after it
+        return "yes"
     if _role() != "personal":
         return "no"  # until a company plugin sets its own sink (task telemetry-plugin-sink)
     return "unset"
@@ -357,20 +362,19 @@ def consent_saving(was: object, answer: object) -> bool:
         return True  # a no is always saved: no state file is read before it
     name = "telemetry.json"
     try:
-        state = _state()
-        if was == answer == "yes" and state.get("telemetry_consent_time"):
+        if was == answer == "yes" and _state().get("telemetry_consent_time"):
             return False
         if was == "no":
             name = "telemetry-hec.json"
             if not isinstance(sink := store.read_json(paths.sub(name), {}), dict | None):
                 raise ValueError(name)  # not a map, as the native step
-            if sink and "destination" in sink:
+            if sink and "destination" in sink and sink.get("offset") != _log_end():  # else nothing to move
                 sink.update(since=_now_ts(), offset=_log_end())
                 store.write_json_if_changed(paths.sub(name), sink)
             name = "telemetry.json"
-        if state.pop("telemetry_consent_time", None) is not None:
+        if (state := _state()).pop("telemetry_consent_time", None) is not None:
             _save(state)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise ValueError(f"could not save the answer; check {name}, then retry") from e
     return True
 
@@ -382,7 +386,7 @@ def consent_saved(answer: object) -> None:
             _accept()
         elif answer == "no" and (state := _state()).pop("telemetry_consent_time", None) is not None:
             _save(state)
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         raise ValueError("saved the answer, but not the consent time; check telemetry.json, then retry") from e
 
 
@@ -804,6 +808,10 @@ def maybe_send() -> dict[str, Any] | None:
     """After an ordinary command and in the watcher: at most one try a day (a dead network costs one try), only after
     a yes and with a key, AUTO_TIMEOUT_S in all. Never raises."""
     try:
+        if saved_no(config._file()):  # typed by hand, it ran no save step (#2115)
+            with config._settings_lock(wait=False):  # busy: the next command does it
+                if saved_no(config._file()):
+                    consent_saving("no", None)
         today = calendar.now().date().isoformat()
         if _state().get("last_attempt_day") == today or blocked():
             return None
@@ -866,6 +874,15 @@ def _ask_lock():
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
+def _save_asked(answer: str, write) -> str | None:
+    """`set_consent` for the question. The question fails no command, but a failed save names the file (#2159)."""
+    try:
+        return set_consent(answer)
+    except Exception as exc:  # noqa: BLE001 (only our own ValueError text is short and holds no path)
+        write(f"error: {exc if type(exc) is ValueError else 'could not save settings.yaml; check the settings file and local data key, then retry'}\n")
+        raise
+
+
 def _ask_locked(read, write) -> str | None:
     """The question itself, under the ask lock: the answer and the day are read again here."""
     if consent() != "unset":
@@ -882,13 +899,13 @@ def _ask_locked(read, write) -> str | None:
         write(QUESTION)
         answer = (read() or "").strip().lower()
         if answer in ("y", "yes"):
-            if why := set_consent("yes"):
+            if why := _save_asked("yes", write):
                 write(f"{why}\n")
                 return None
             write("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off\n")
             return "yes"
         if answer in ("n", "no"):
-            set_consent("no")
+            _save_asked("no", write)
             write("Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on\n")
             return "no"
         if not answer:

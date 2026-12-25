@@ -1545,6 +1545,41 @@
       },
       "start": "4fdbfbd87bc76b851d2b30a183ac8ca3bb3c2be1d51c7c9731e47f5d7d2d2612"
     },
+    "terminal/work_collect_keeps_a_command_row_with_personal_zero#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "collect"
+          ],
+          "terminal, personal is 0"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.memory.out\";notes\": 1;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "notes/synth.md 99 0b52adb1c1bbdd6e",
+            "plugins.lock.json 109 5d6de79838b204f3",
+            "plugins/synth/careerbrew-plugin.yaml 95 342fdea236df698e",
+            "plugins/synth/evidence.yaml 52 06d726eb930f0fe4",
+            "plugins/synth/rows.jsonl 120 edcc63416574a950",
+            "settings.yaml 35 b9d1fc057ec69422",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 254 00b37b9ec6be6b65",
+            "work/memory-sync.json 338 9054754a3e70e9df",
+            "work/projects.yaml 98 069bf5646e8e70e8"
+          ],
+          "stdout": "evidence: 1 new, 1 total, 0 source error(s)\nproject memory: 1 note(s) written to 1 project(s)\n"
+        }
+      },
+      "start": "e09181525b8f7756934292b6a5f4e1c46f65c28392d6fd99bef7000251472107"
+    },
     "terminal/work_collect_on_a_terminal_with_projects#0": {
       "answer": {
         "inputs": [
@@ -2849,5 +2884,5 @@
       "start": "af4d7e48dc7f38dc6f04f3b5414528da73c65f4582d00a5d4b613eed46f5d661"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
 }

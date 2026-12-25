@@ -220,16 +220,58 @@ Web rows come from the fixed route list, so no web route runs in this home.
 Backups lie outside the data folder, so the home holds none. A command that needs Python only there
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
+
+One rule keeps that (#2168): `day_input` in `crates/cbcli/src/steps/rust15.rs`
+names what a day command may read.
+Every walker ignores any other file.
+A command hands over only for an input that it cannot handle, and for a
+symbolic link.
+`a_file_that_no_command_reads_sends_no_command_to_python` in
+`crates/cbcli/tests/python_need.rs` runs every native command with unread files
+in the home.
+Before you add a read of a new file to a day command, add it to `day_input`.
+
+The native task readers also take a `work/tasks.yaml` that a person wrote, such
+as flow style, when the strict edit parser reads the same value
+(`plain_document` in `crates/vault/src/json_yaml.rs`).
 The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to
 #1995.
+
+**The seeded home (#2144).** The fifth home, `seeded`, is the one the browser
+tests use. The census runs `tests/e2e/web_seed.py` to build it
+(`crates/cbcli/tests/python_need/seeded.rs`), then runs each command with most
+of the settings of the browser server and its clock pinned to the minute
+(`CAREERBREW_NOW=2026-10-19T09:00`). It does not set
+`CAREERBREW_CAREER_OPS_DIR` with its `package.json`, or put the fake `npm` on
+`PATH`, and the pair key and backup folders lie elsewhere.
+The pin itself sent `work feed add` to Python: Rust now reads a pin without
+seconds as `:00`.
+The first count on 25 December 2026 was 23 commands. That is above the limit
+of 15 in #2144, so they are split by area: `day` (#2165), `notify`, live status
+and focus (#2166), and `start` with the watcher (#2167).
+`notify check`, `notify list` and `work live status` now run in Rust there: a
+stamp may end in `Z`, and a saved standup dates the row review. `work focus`
+stays open in #2166.
+
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`learn list` hands over a card deck that Python cannot count. `work feed
+transcript` hands over a damaged team roster or feed lock before it stores
+anything (#2086).
+It reads each transcript line, each reply of a mapped tool and each saved-output
+file it names by one rule, and hands over on: a text Python reads and serde does
+not (`NaN`, `Infinity`, `1e400`, a lone surrogate), a `type` that is a list or a
+map, a number past `9.2e18`, a line break only Python splits on, and, on a
+line, a tool call part that is not a map.
+An event field of another wrong type is not checked.
+
 The work-day plan commands (`day check`, `update`, `render`, `history` and
 `question`) share one list of files that `plan.build` never opens
-(`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
-file there, not to each command.
+(`other_record` in `crates/cbcli/src/steps/rust15.rs`).
+It names files, not folders.
+A file of a new feature needs no entry unless a day command reads it.
 
 `work focus`, `day pm-grade` and `day send` accept the records whose content
 does not change their answer (`unread_record` in
@@ -244,8 +286,8 @@ Session and day-work files are not in `python_reads`: `session_record` checks
 them.
 Before you add a file there, trace the reads again.
 
-`day next`, `plan`, `log` and `end` accept the records of other features too
-(`used_home_record` in `crates/cbcli/src/steps/rust28c.rs`).
+`day next`, `plan`, `log` and `end` accept the same files and the work day's
+own files (`other_record` and `used_day_file`).
 They serve only the file shapes that the app writes (`day_inputs_ok`).
 Python stops, or answers in another way, on other shapes, so those homes stay
 with it.
@@ -291,6 +333,15 @@ a new command that needs Python. Exit 2 stays in the native count.
 The census lists these commands by home so a reviewer can check the
 arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
+
+## Damaged records of the focus family (#2121)
+
+`work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
+The records are goals, calendars, projects, task links, evidence notes and a folder where a file belongs.
+Only `work focus` checks today's saved plan and a level the ladder does not have.
+These stay native: `links: null`, `promise: false`, a calendar `me: false` and an archived project with no `sources` key.
+The check is `crates/cbcli/src/steps/rust28c_inputs.rs`, and its cases are in `crates/cbcli/tests/step_rust28c.rs`.
+When Python leaves the repository, each hand-over becomes a refusal that names the file.
 
 ## Ports resumed (2026-12-14)
 
@@ -1171,6 +1222,10 @@ shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
 `crates/tutor/src/fsrs.rs` instead (#1073). The crate stays in this vector set
 and in `crates/learn/src/cards.rs` (project decks), which only the
 `learn-component` harness reaches.
+
+A review time with a date or a time that does not exist (second 60, month 13)
+is damaged: `cards next`, `cards grade` and `cards review` hand over to Python
+and write nothing (#2118).
 
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
@@ -4172,13 +4227,14 @@ cases.
 
 Any turn:
 
-- stored evidence, work feed events or rules, connectors, projects,
-  notification records or signal resets;
+- a project file (`work/projects.yaml`), or a configured connector;
 - a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
 - a plugin that does more than add redaction terms;
-- a setting or example file the cycle does not serve, such as
-  `jobs_scan_daily: true`;
+- a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
+- in a home with no tasks, goals or results: stored evidence, feed events or
+  rules, connectors, notification records or signal resets, whether or not
+  today's log exists;
 - a goal with an unquoted date, passed or not, because `day next` does not
   serve it (#1995).
 
@@ -4198,13 +4254,62 @@ impact question of the row it names, and a goal list with only passed, quoted
 dates gets a new goal proposal (#1835).
 Accepted, dismissed and answered inbox items stay as they are beside all of
 these, so a turn after one accepted proposal is still native (#1835).
-`jobs_scan_daily: true` still runs in Python, because the scan reads job
-boards. The ledger keeps one open row, for the daily job scan.
+#### Daily job scan, kept records and weekly numbers (#1835)
 
-One difference from Python remains. When the inbox or the day log write fails,
+With `jobs_scan_daily: true` the native turn runs the career-ops scan once a
+day, records its counts in `jobs/daily-scan.json` and says how many postings
+are new, as `career_ops.daily_scan` does. A damaged record hands over.
+
+A work turn also serves the records a home in daily use keeps:
+`work/evidence.jsonl`, `work/feed/events.jsonl` and its originals,
+`work/feed-rules.yaml`, an empty `work/connectors.yaml`,
+and `day/notifications.json`. It checks each one
+before its first write and hands over for another shape:
+
+- an evidence row with no text `id` or `title`, or no `at` with a zone;
+- an evidence row of today that today's results do not hold yet (Python's
+  evidence source adds it, so this is one hand-over for a new row);
+- two evidence rows with one `id` (Python keeps the last);
+- a feed event with no text `id`, or an `agent_analysis` that is not a review;
+- a feed event marked as evidence that `work/evidence.jsonl` does not hold in
+  the form Python writes: a new one, a changed title or source, or an older row
+  without `feed_source` (Python's evidence source writes it);
+- an event the inbox could propose from, which the native turn does not: a
+  review with `needs_user: true` on an ask not marked done or not-ask, or
+  three not-ask marks (dismissed `feed:` notices count) or three personal
+  marks from one channel or sender. The turn also hands over in two cases
+  where Python proposes nothing: you already have the rule, or the ask is
+  personal or answered;
+- an open `feed-task` or `feed-rule` in the saved inbox;
+- a feed rule Python does not take;
+- a notification list of another shape;
+- for the done-elsewhere check, an evidence row with no `kind`, or a `pr` or
+  `jira` row whose `id` has another form;
+- a note in the evidence whose `impact` is not text.
+
+The inbox merge of a turn hides or marks a plan proposal that is done
+elsewhere, as `day inbox` does, and asks no impact question that a note
+answers.
+
+The inbox merge of a turn reads `day/signal-resets.json`, so a reset signal
+weighs as in Python. A file of another shape hands over.
+
+With `metrics_share: true` a turn that rebuilds the day log writes the week's
+numbers file once, with the same builder as `metrics weekly`.
+
+Rare differences from Python remain. A scan receipt with `NaN` reads as no
+receipt, an `added` past 64 bits gives no notice, output that is not UTF-8 and
+an unwritable numbers folder record another error name, and old scan rows with
+an odd `day` are kept. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
 no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).
+
+An edited `settings.yaml` is normal use. A missing setting reads as its
+default, as `config get` does, so `{}` or one `timezone` line is served. The
+turn also serves the settings no turn reads (web server, tutor and indie day).
+It hands over for another key, for `work_start` or `work_end` that is not
+`HH:MM`, and for a switch or number of another type.
 
 `day watch once` still runs only the quiet cycle.
 
@@ -4238,9 +4343,8 @@ the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
 unread notifications, decided items and `work/projects.yaml`. It asks where
 the notes of each project tree go, as Python does.
 
-It still hands over with results of today, feed rules, connectors, signal
-resets, a home Jira source, a dismissed feed ask, a proposed project source,
-or three skipped questions when it has a question to ask.
+It still hands over with feed rules, connectors or signal resets. The
+`day.inbox` rows of `config/handover-ledger.csv` name the other cases.
 
 It also hands over, before any write, each saved shape Python stops on (#1835):
 
@@ -5855,17 +5959,16 @@ To roll back the attention case, restore the `same_section` check for
   [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
-With `CAREERBREW_LLM=off`, the native `changes` command can rebuild the
-promotion document and today's plan after a ladder change. It uses the
+The native `changes` command rebuilds the
+promotion document and today's plan after a ladder or plugin change. It uses the
 selected built-in or user ladder and existing evidence. It saves the document
 and one `promo_coverage` row per ladder change. It emits `work.promo` and
 `day.plan` in the same order as Python. It writes the plan only when the plan
 bytes change. A repeat with no ladder changes writes no plan or metrics.
 
-This route covers homes without tasks, calendar feeds, goals, redaction
-inputs or estimate calibration. Plaintext homes are covered here and sealed
-homes in the next section. Other inputs, including model routes and installed
-plugins, return to Python before the snapshot is written.
+Plaintext homes are covered here and sealed homes in the next section.
+Tasks, goals, plugins and model routes are covered by the
+[next port](#plugin-changes-page-fetches-and-full-replans-in-changes-1835).
 The rust-24 component resource batch measures its registered reports and
 metrics workload separately. To roll back this capability, return `None`
 from the assessable arm in `ladder_pivot`.
@@ -5906,6 +6009,31 @@ home also refuses the inputs the plaintext route refuses: tasks, goals,
 redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
+
+#### Plugin changes and full replans in `changes` (#1835)
+
+- **Hypothesis**: At 3dfebeb06 the native `changes` command hands 2 input
+  kinds to Python: a changed plugin, and a replan with tasks, goals, plugins
+  or a model. Rust can serve both.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_replan`.
+  Each case runs Python and Rust on made-up homes and compares exit code,
+  output, saved files and, with a fake model server, the model request.
+- **Success**: 2/2 input kinds served and 0 differences from Python.
+- **Pivot**: Keep a kind on Python after 1 difference, or when it needs more
+  than 600 changed lines of source.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py) at `3dfebeb06`.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+Some parts still return to Python before the first write: a plugin home with
+source pages, a home the native planner cannot read, and damaged saved files.
+Each has a row in `config/handover-ledger.csv`.
+
+Beside the files of the promotion case, a re-plan takes the shared rule of the
+day commands (`shared_home_file` in `rust15.rs`, which holds `other_record`).
+So an `init` home, the census's used home and a home with a local calendar
+re-plan in Rust. A file the shared rule does not name still hands over; the
+wider measurement is #2168. A run with `--fetch` builds the plan once, before
+the first request.
 
 #### Project rules under the writer lock (#1582, #303)
 
@@ -7074,7 +7202,8 @@ They also check the existing plugin path and the two shell warnings.
 The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
-index has exactly one row and each row names an indexed file. Untracked
+index has exactly one row and each row names an indexed file. Each name in
+the `rust_test` column must be `path.rs::function`, a runnable Rust test. Untracked
 scratch files do not affect the check. The hosted `checks` part runs it.
 
 The [proof lines](plans/unit-test-proofs.csv) have the columns
@@ -11802,7 +11931,7 @@ The census moves `GET /api/today` to native in the three homes (3 rows).
 An Outlook source in `work/sources.yaml` or `work/connectors.yaml` is a calendar, so the planner hands it over to Python.
 
 `work focus` now answers natively on a home that `init` made.
-The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
+The home guard of the `rust28c` step accepts `work/sources.yaml` for this command, because the focus horizons do not read it; it ignores `mail.yaml`, as every file that the command does not read (#2168).
 The census moves `work.focus` in the `init` home to native (1 row).
 Terminal output is served since #1634 (below).
 
@@ -11926,7 +12055,7 @@ Every check runs before it claims the day, so a refusal leaves no `end` record.
 
 It still hands over to Python for:
 
-- a loop or session store, or a file the day plan does not read;
+- a loop or session store, or a saved input that the day plan cannot handle;
 - the owner's own edit of the PM draft, or a saved PM edit history it cannot read;
 - settings, rows or calendar data that the day log or the day plan refuses;
 - `--json` on a day that already ended.
@@ -12516,8 +12645,14 @@ machine.
   lost. Use `refuse` for rare inputs and states that can stop safely.
 - For each refusal, `input` holds one sentence that states the problem and
   tells the person what to do. `cargo xtask handover-ledger --refusals`
-  lists those sentences. They are migration notes. The current CLI and web
-  continue to follow their existing handover paths.
+  lists those sentences. A direct refusal prints them on standard error
+  as `refused:` lines before `native: unsupported <command>` (#2148),
+  under "possible causes; it may be none of these". A read request that no
+  Python can answer adds them to its error; a write adds none. The
+  hand-over paths and exit code 64 are unchanged.
+  `crates/web/src/refusal.rs` picks the sentences. A hand-over reason that
+  a `*` row names prints those rows alone. Otherwise every row of the
+  command prints, because a refusal does not yet say which one it met.
 - For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
   pass. Change its decision to `done` and replace its work package number
@@ -12527,7 +12662,9 @@ machine.
 - Run `git fetch origin main` then `cargo xtask handover-ledger` to count
   the remaining rows. It reports rows added since `origin/main`, including
   new ports. The check rejects an empty ledger, a missing baseline row
-  or a `done` row that becomes `port` again.
+  or a `done` row that becomes `port` again. It also rejects a `refuse`
+  row that names no CLI command. A `careerbrew-web` test rejects a row
+  that names no API route.
 
 The ledger starts with 225 rows. Of those, 162 are open ports, 62 are
 refusals and 1 is done.
@@ -13574,9 +13711,15 @@ without `events::emit_command` calls `events::ran()` beside it. Tests:
 
 An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
-A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
-A ladder or plugin change needs a re-plan, so that start still runs in Python.
-The two ledger rows for it stay `port` until the re-plan is native.
+A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
+It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
+A changed plugin set is served only when every installed plugin is terms-only; a removed plugin is the tested case.
+A later start serves the home with those files while the plan is empty.
+A model reply that gives no summary marks the `changes` source failed in `day/cursors.json`, and the start goes on.
+As in Python, that cycle adds no result row, counts 0 new items and keeps a saved log.
+The page is made before the model call, so a start whose rebuilt goal differs from the stored one hands over.
+The suite runs a ladder change, a removed plugin and both together with `CAREERBREW_LLM=off`, and a watcher turn with tasks after a ladder change.
+It runs a start and a watcher turn with a model that fails, and a folder at the promotion document, which hands the start over.
 
 The watcher's turn in a home with tasks, goals or results is native on such a day too.
 A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
@@ -13592,7 +13735,7 @@ The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
 One difference: the native run reads the stored snapshot before the fetch, Python after it.
-Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a ladder change that needs a re-plan go to Python at that point.
+Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a re-plan the native planner cannot read go to Python at that point.
 
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
@@ -13627,6 +13770,21 @@ A half-made or partly deleted data folder is served as before.
 - Pivot: 1 home where Python is still needed; then that state keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## A start in a home in daily use (#1835)
+
+A start in a home with planned tasks, goals or results handed over, because the first start of a day rebuilds the log.
+The native start now runs the watcher's work turn as its refresh, saves the log as `day log` does, and lists the overdue tasks, open questions and open proposals on the run page, at most 12 next actions.
+The page keeps each text as it is stored. Only the JSON summary, which an agent reads, is redacted and cut to 300 characters, as Python's `report` does.
+A start with a refresh still uses Python when a task title is very long or holds a profile term.
+A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
+This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
+
+- Hypothesis: the first start of a day in a home with tasks needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.
+- Success: the answer, events and files equal Python's in 9 synthetic used homes.
+- Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ## Four saved inputs (#1835, #1995)
 
 Four inputs no longer hand over to Python.
@@ -13634,7 +13792,12 @@ Four inputs no longer hand over to Python.
 `config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
 `work live status` shows a saved direct cycle.
 Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.
-They are: job-switch dates as a number or in a compact or week form, a very deep or huge job-switch file, week settings with digits outside ASCII, and, next to a direct cycle, saved cycle rows, other time forms and a relative, missing or linked inbox.
+They are, next to a direct cycle: saved cycle rows, other time forms and a relative, missing or linked inbox.
+
+`GET /api/jobs/search` answers more job-switch and target files itself.
+It reads every date form of `date.fromisoformat` in Python 3.12 and a surrogate pair.
+It names these on the page and does not read them: a job-switch file past its limits or with the text `$serde_json`, a second byte-order mark, a week setting with digits outside ASCII and a week or hours integer past 64 bits.
+These still hand over: a `target.yaml` that is not valid YAML or has duplicate or non-text keys, a study week that starts after 1 December 9999 and a job-switch file that cannot be read.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
@@ -13647,9 +13810,35 @@ An older writer left such dates, and both commands handed them to Python.
 Neither command writes the ledger.
 A native `teach` read makes no `teach` folder, as in Python (#2152).
 
+### Damaged files and the piped Outlook sign-in (#2116, #2128, #2150)
+
+`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
+A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
+`connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
+The damaged inputs of `learn list` and `work feed transcript` are not ported; their ledger rows stay `port`.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
 - A proxy the native client cannot use: the command is handed to Python before the token is read.
 - A company name with vowel signs in a non-Latin script may get a different slug.
+
+## Plugin command rows the native collect refuses (#2162)
+
+A plugin command row whose `title` is not text, or whose `tags` are not a list, rejects the whole command source.
+The native collect stores no row of that source, keeps the other sources and counts one source error.
+`careerbrew work collect` prints the reason.
+Python differs: it stops the whole collect on a title that is not text and on tags that are a number, true, false or null, and it reads tags given as text or a map.
+
+## The first-run telemetry question is native (#1835)
+
+The native start already asked the question. `ported_inputs.rs` compared a "no" and an empty line with Python; a yes and an unclear answer had no test.
+`crates/cbcli/tests/step_start_question.rs` now compares the screen, the saved consent and the events for a yes, a no, an empty line and an unclear answer.
+A yes is saved before any count is sent, and the test points the send at a closed local port.
+
+- Hypothesis: the question and its four answers need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_start_question`.
+- Success: 0 differences from Python over 4 answers in a synthetic fresh home.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

@@ -20,6 +20,14 @@ static MERGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(merge|land|
 
 type Refs = BTreeSet<String>;
 
+/// `_sig` keeps a link only when it is a web address.
+fn link(url: String) -> String {
+    match crate::inbox::web(&url) {
+        Ok(true) => url,
+        _ => String::new(),
+    }
+}
+
 fn url_refs(raw: &str, found: &mut Refs) -> Option<()> {
     if raw.is_empty() {
         return Some(());
@@ -142,7 +150,7 @@ impl Signals {
                 verb,
                 what,
                 at,
-                url,
+                url: link(url),
                 refs: keys,
             });
         }
@@ -204,7 +212,7 @@ impl Signals {
                         verb: "ci",
                         what: format!("CI green ({src})"),
                         at,
-                        url,
+                        url: link(url),
                         refs: keys,
                     },
                 ));
@@ -216,7 +224,7 @@ impl Signals {
                 verb,
                 what,
                 at,
-                url,
+                url: link(url),
                 refs: keys,
             });
         }
@@ -286,8 +294,8 @@ impl Signals {
                 if signal.verb == verb
                     && own.contains(key)
                     && (matches!(verb, "merge" | "ticket")
-                        || chrono::DateTime::parse_from_rfc3339(&signal.at).ok()?
-                            >= chrono::DateTime::parse_from_rfc3339(created).ok()?)
+                        || careerbrew_vault::clock::aware_at(&signal.at)?
+                            >= careerbrew_vault::clock::aware_at(created)?)
                 {
                     return Some(json!({"expired":{"what":signal.what,"url":signal.url,"at":now}}));
                 }

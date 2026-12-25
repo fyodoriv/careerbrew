@@ -1409,14 +1409,6 @@ pub(super) fn review_clock_ok() -> bool {
     }
 }
 
-/// `review` also reads a pin to the minute with no zone, as every clock it
-/// uses does (the eval story pins one).
-fn review_pin_ok() -> bool {
-    review_clock_ok()
-        || careerbrew_vault::clock::read()
-            .is_ok_and(|value| value.len() == 16 && full_clock(&format!("{value}:00")))
-}
-
 fn full_clock(value: &str) -> bool {
     let b = value.as_bytes();
     if b.len() < 19 || !b.is_ascii() {
@@ -1464,10 +1456,6 @@ fn full_clock(value: &str) -> bool {
 }
 
 /// `report._clean` for careerbrew's own ASCII words (no redaction input).
-pub(super) fn clean_text(text: &str) -> Json {
-    clean_summary(text, &[])
-}
-
 /// Python report._clean redacts after joining words and before truncation.
 pub(super) fn clean_summary(text: &str, terms: &[String]) -> Json {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1554,7 +1542,7 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use super::run_page::{Count, Item, Run};
     use careerbrew_reports::review::{get, Clock, Reader};
 
-    if !review_pin_ok() {
+    if !review_clock_ok() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;

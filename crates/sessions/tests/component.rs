@@ -309,6 +309,39 @@ fn existing_resource_expiry_and_release() {
     assert!(sessions::release(&root, "browser:sso", "sess-b").unwrap());
 }
 
+/// #2095: the shared reader takes an `until` that is too short for a byte
+/// slice, or that a byte slice would cut inside a character. Each message
+/// shows it as Python's `until[11:16]` does.
+#[test]
+fn an_odd_but_valid_claim_end_is_shown_and_never_panics() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for (until, shown) in [("2026-12-31T23", "23"), ("2026-12-31\u{e9}23:00", "23:00")] {
+        let scratch = tempfile::tempdir().unwrap();
+        let (root, _restore) = sealed_home(scratch.path());
+        std::env::set_var("CAREERBREW_ENCRYPT", "off");
+        opened(&root);
+        sessions::take(&root, "slack-draft:C1/busy.1", "sess-a", None).unwrap();
+        let store = sessions::path(&root);
+        let mut state: Value = serde_json::from_slice(&std::fs::read(&store).unwrap()).unwrap();
+        state["claims"][0]["until"] = json!(until);
+        std::fs::write(&store, serde_json::to_vec(&state).unwrap()).unwrap();
+
+        let (code, out) = cli::work_claim(&root, "take", "slack-draft:C1/busy.1", "sess-b");
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains(&format!("until {shown}: skip it")), "{out}");
+        let (code, out) = cli::work_claim_list(&root, false);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains(&format!("until {shown}\n")), "{out}");
+        let error = drafts::replace(&root, "C1/busy.1", "text", false, "").unwrap_err();
+        assert_eq!(error.class, "DraftClaimed");
+        assert!(
+            error.message.contains(&format!("until {shown}: skip it")),
+            "{}",
+            error.message
+        );
+    }
+}
+
 const TARGET: &str = "C9/1700000002.000100";
 
 /// A draft store that keeps the old draft when asked to clear it.
@@ -600,6 +633,11 @@ fn parallel_replaces_of_one_target_never_interleave() {
     let started = std::time::Instant::now();
     let busy = write("C1/held.1", "second", wait).unwrap_err();
     assert_eq!(busy.class, "DraftBusy");
+    assert!(
+        busy.message.contains("uses: slack-draft:C1/held.1"),
+        "{}",
+        busy.message
+    );
     assert!(started.elapsed() >= wait);
     assert_eq!(
         write("C1/free.1", "other", Duration::ZERO).unwrap()["same"],

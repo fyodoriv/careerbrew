@@ -68,7 +68,7 @@ can follow.
 
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
-| Push to a **draft** pull request | `readiness` and `draft quick` (`docs`, `leaks`, `format`, `lint`, `rust-fmt`, `rust-inventory`) | No |
+| Push to a **draft** pull request | `readiness` and `draft quick` (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`) | No |
 | Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
@@ -471,6 +471,9 @@ and rejects a completed row that becomes a port again. The check reports
 the number of newly recorded rows and accepts new ports. Mark closed rows
 `done` with the closing PR number. The check runs even when the working tree is unchanged
 because the remote baseline can move.
+The same command checks that each row of `config/python-need.csv` has a command,
+a home, `native` or `python`, and a reason. The draft quick job runs it too, so
+a broken row fails before the census, which takes about 20 minutes (#2204).
 macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
@@ -511,7 +514,7 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 A test over its limit is stopped and reported as `TIMEOUT` with its name.
 The other tests go on, and the part fails.
 The default limit is 5 minutes.
-Known slow tests have a longer limit, from 10 to 51 minutes.
+Known slow tests have a longer limit, from 10 to 57 minutes.
 Each limit is at least 3 times the slowest green time in 5 `native-cli` and 5 `xtask` runs of 25 December 2026 (UTC).
 If the limit stops a healthy test, raise it for that test only.
 After 3 such changes, use a job limit of 45 minutes in place of this.

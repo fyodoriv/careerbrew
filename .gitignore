@@ -15,6 +15,7 @@
 !/AGENTS.md
 !/CLAUDE.md
 !/CHANGELOG.md
+!/clippy.toml
 !/CONTRIBUTING.md
 !/INSTALL.md
 !/LICENSE
@@ -221,6 +222,11 @@ __pycache__/
 !/crates/vault/src/synthetic_transfer.rs
 !/crates/vault/src/write_mark.rs
 !/crates/vault/src/bin/
+!/crates/vault/tests/
+/crates/vault/tests/*
+!/crates/vault/tests/map_component.rs
+!/crates/vault/tests/saved_time.rs
+!/crates/vault/tests/saved_time.json
 !/crates/depvec/
 /crates/depvec/*
 !/crates/depvec/Cargo.toml
@@ -305,6 +311,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
@@ -378,6 +385,7 @@ __pycache__/
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
 !/crates/cbcli/tests/python_need/home.rs
+!/crates/cbcli/tests/python_need/seeded.rs
 !/crates/cbcli/tests/python_need/writers.rs
 !/crates/cbcli/tests/python_need/used-files.txt
 !/crates/cbcli/tests/python_need/used.json
@@ -416,6 +424,7 @@ __pycache__/
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs
+!/crates/cbcli/tests/step_seeded_state.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/
@@ -817,7 +826,4 @@ __pycache__/
 !/crates/cbcli/tests/port_home/mod.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
-!/crates/vault/tests/
-/crates/vault/tests/*
-!/crates/vault/tests/map_component.rs
 !/crates/cbcli/tests/bare_promise_due.rs

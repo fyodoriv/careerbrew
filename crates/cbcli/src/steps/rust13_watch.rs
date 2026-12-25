@@ -7,8 +7,8 @@
 //! `plan` reads and merges before any write; `write` merges again under the
 //! lock, as `_merge` does.
 use super::{
-    competency_questions, goal_item, inbox_items, merge_fresh, plain_or_absent, task_list, top_gap,
-    unmapped_task, Field,
+    competency_questions, complete_proposals, goal_item, inbox_items, merge_fresh, plain_or_absent,
+    signal_resets, task_list, top_gap, unmapped_task, Field,
 };
 use crate::steps::Ctx;
 use careerbrew_day::inbox::{self, cstr, ctext, Pairs};
@@ -25,6 +25,52 @@ pub(in crate::steps) struct Inbox {
     lock: PathBuf,
     path: PathBuf,
     fresh: Vec<(String, Pairs)>,
+    /// The tasks behind the plan proposals: (item id, task).
+    proposed: Vec<(String, Canon)>,
+}
+
+/// The inbox after `_merge`, with what its done-elsewhere check changed.
+struct Merged {
+    items: Vec<Canon>,
+    expired: usize,
+    maybe: usize,
+}
+
+/// `done_elsewhere.signals`: from the kept evidence and the work feed.
+fn signals(ctx: &Ctx, store: &Store<'_>) -> Option<careerbrew_day::done_elsewhere::Signals> {
+    let root = ctx.root.as_path();
+    let rows = |path: PathBuf| {
+        let rows = store.read_jsonl(&path, false).ok()?;
+        let rows = rows.iter().map(careerbrew_setup::value::from_canon);
+        Some(rows.collect::<Vec<_>>())
+    };
+    careerbrew_day::done_elsewhere::Signals::load(
+        &rows(root.join("work/evidence.jsonl"))?,
+        &rows(careerbrew_feed::feed::events_path(root))?,
+    )
+}
+
+/// The titles and impacts of the noted results: `inbox.candidates` asks no
+/// impact question that one of them answers.
+fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
+    let rows = store
+        .read_jsonl(&ctx.root.join("work/evidence.jsonl"), false)
+        .ok()?;
+    let mut notes = Vec::new();
+    for row in &rows {
+        if cstr(row, "kind") != Some("note") {
+            continue;
+        }
+        // `str(None)` is "None"; a number or a list is Python's to print.
+        let impact = match super::super::rust14::get(row, "impact") {
+            None => "",
+            Some(Canon::Null) => "None",
+            Some(Canon::Str(impact)) => impact,
+            Some(_) => return None,
+        };
+        notes.push(format!("{} {impact}", cstr(row, "title")?));
+    }
+    Some(notes.join(" "))
 }
 
 /// The impacts tasks already hold (#214): a shipped row one of them names
@@ -218,6 +264,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     let mut fresh: Vec<(String, Pairs)> = Vec::new();
+    let mut planned = Vec::new();
     let mut proposed = Vec::new();
     let mut recorded = Recorded::default();
     let mut unmapped = Vec::new();
@@ -240,7 +287,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             }
             let title = cstr(&task, "title")?;
             let why = cstr(&task, "why")?;
-            proposed.push(inbox::agent_task_item(tid, title, why).ok()?);
+            let (id, fields) = inbox::agent_task_item(tid, title, why).ok()?;
+            proposed.push((id.clone(), task.clone()));
+            planned.push((id, fields));
         }
         if status != "open" {
             continue;
@@ -286,7 +335,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     // `inbox.candidates` asks to plan these after the task-done rows.
-    fresh.extend(proposed);
+    fresh.extend(planned);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
             let mut when = day;
@@ -301,8 +350,12 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
             fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
         }
     }
+    let noted = noted(ctx, store)?;
     for (row, kind, title, source) in &results {
-        if !["pr", "github", "jira"].contains(kind) || recorded.answers(source, title)? {
+        if !["pr", "github", "jira"].contains(kind)
+            || noted.contains(&title.chars().take(40).collect::<String>())
+            || recorded.answers(source, title)?
+        {
             continue;
         }
         let id = item_id("impact", row)?;
@@ -321,26 +374,50 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         fresh.push((id, item));
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
-    let inbox = Inbox { lock, path, fresh };
+    let inbox = Inbox {
+        lock,
+        path,
+        fresh,
+        proposed,
+    };
     inbox.merged(ctx, store)?;
     Some(inbox)
 }
 
 impl Inbox {
-    fn merged(&self, ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Canon>> {
+    /// `inbox._merge`, with its done-elsewhere check.
+    fn merged(&self, ctx: &Ctx, store: &Store<'_>) -> Option<Merged> {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
         let created = careerbrew_career::when::iso_seconds(&at);
-        merge_fresh(stored, &self.fresh, &created, at.to_utc())
+        let resets = signal_resets(store, ctx.root.as_path())?;
+        let resets = resets.as_ref();
+        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc())?;
+        // Only a plan proposal is an ask here, so no other item is checked.
+        let (expired, maybe) = if self.proposed.is_empty() {
+            (0, 0)
+        } else {
+            let signals = signals(ctx, store)?;
+            complete_proposals(&signals, &mut items, &self.proposed, &created)?
+        };
+        Some(Merged {
+            items,
+            expired,
+            maybe,
+        })
     }
 
     /// The open (proposals, questions) after the write.
     pub(in crate::steps) fn write(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
-        let items = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
-            let items = self.merged(ctx, store)?;
-            let body = inbox::inbox_json(&items).ok()?;
+        let Merged {
+            items,
+            expired,
+            maybe,
+        } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
+            let merged = self.merged(ctx, store)?;
+            let body = inbox::inbox_json(&merged.items).ok()?;
             store.write_text(&self.path, &body).ok()?;
-            Some(items)
+            Some(merged)
         })
         .ok()
         .flatten()?;
@@ -359,6 +436,18 @@ impl Inbox {
                 ("status", Field::Id("ok")),
             ],
         );
+        if expired + maybe > 0 {
+            super::emit(
+                ctx,
+                "day.inbox.expire",
+                &[
+                    ("expired", Field::Int(expired)),
+                    ("maybe", Field::Int(maybe)),
+                    ("status", Field::Id("ok")),
+                    ("story", Field::Id("us-74")),
+                ],
+            );
+        }
         Some((proposals, questions))
     }
 }

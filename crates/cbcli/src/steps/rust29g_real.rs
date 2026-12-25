@@ -68,68 +68,11 @@ fn key(fields: &[(Canon, Canon)]) -> Option<(String, String)> {
 }
 
 /// `datetime.fromisoformat(value)` in UTC microseconds (a naive value is
-/// UTC, as `signals._when` reads it), for the forms this port serves:
-/// `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM[:SS[.ffffff]]` with no offset, `Z`
-/// or `+HH:MM`. None refuses any other form.
+/// UTC, as `signals._when` reads it).
 fn iso_utc(value: &str) -> Option<i64> {
-    let b = value.as_bytes();
-    let num = |from: usize, to: usize| -> Option<u32> {
-        if to > b.len() {
-            return None;
-        }
-        let mut n = 0u32;
-        for &d in &b[from..to] {
-            if !d.is_ascii_digit() {
-                return None;
-            }
-            n = n * 10 + u32::from(d - b'0');
-        }
-        Some(n)
-    };
-    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    let date =
-        chrono::NaiveDate::from_ymd_opt(i32::try_from(num(0, 4)?).ok()?, num(5, 7)?, num(8, 10)?)?;
-    let (mut hour, mut minute, mut second, mut micro, mut offset) = (0, 0, 0, 0, 0i64);
-    let mut i = 10;
-    if b.len() > 10 {
-        if b[10] != b'T' || b.get(13) != Some(&b':') {
-            return None;
-        }
-        hour = num(11, 13)?;
-        minute = num(14, 16)?;
-        i = 16;
-        if b.get(i) == Some(&b':') {
-            second = num(i + 1, i + 3)?;
-            i += 3;
-            if b.get(i) == Some(&b'.') {
-                micro = num(i + 1, i + 7)?;
-                i += 7;
-            }
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => i += 1,
-            Some(&sign @ (b'+' | b'-')) if i + 6 == b.len() && b[i + 3] == b':' => {
-                let (oh, om) = (num(i + 1, i + 3)?, num(i + 4, i + 6)?);
-                if oh > 23 || om > 59 {
-                    return None;
-                }
-                offset = i64::from(oh * 3600 + om * 60);
-                if sign == b'-' {
-                    offset = -offset;
-                }
-                i += 6;
-            }
-            _ => return None,
-        }
-    }
-    if i != b.len() {
-        return None;
-    }
-    let at = date.and_hms_micro_opt(hour, minute, second, micro)?;
-    Some(at.and_utc().timestamp_micros() - offset * 1_000_000)
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    let ahead = offset.map_or(0, |zone| zone.local_minus_utc());
+    Some(naive.and_utc().timestamp_micros() - i64::from(ahead) * 1_000_000)
 }
 
 /// One decided inbox item, as `signals._decided` reads it.
@@ -369,6 +312,6 @@ mod tests {
         assert_eq!(iso_utc("1970-01-01T00:01:00Z"), Some(60_000_000));
         assert_eq!(iso_utc("1970-01-01T01:00:00+01:00"), Some(0));
         assert_eq!(iso_utc("1970-01-01T00:00:00.000001"), Some(1));
-        assert_eq!(iso_utc("1970-01-01 00:00:00"), None);
+        assert_eq!(iso_utc("1970-01-01 00:00:00"), Some(0));
     }
 }

@@ -18,7 +18,7 @@ pub mod watch;
 pub use careerbrew_projects::{ProjectError, Result};
 pub use careerbrew_workday::{field, read_json, text, typed, write_json};
 
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, Timelike};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -79,67 +79,6 @@ fn digits(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn parse_offset(value: &str) -> Option<FixedOffset> {
-    if value == "Z" {
-        return FixedOffset::east_opt(0);
-    }
-    let sign = match value.as_bytes().first()? {
-        b'+' => 1,
-        b'-' => -1,
-        _ => return None,
-    };
-    let rest = &value[1..];
-    let parts: Vec<&str> = if rest.contains(':') {
-        rest.split(':').collect()
-    } else if rest.len() == 2 || rest.len() == 4 || rest.len() == 6 {
-        rest.as_bytes()
-            .chunks(2)
-            .map(|c| std::str::from_utf8(c).unwrap_or(""))
-            .collect()
-    } else {
-        return None;
-    };
-    if parts.is_empty() || parts.len() > 3 || parts.iter().any(|p| p.len() != 2 || !digits(p)) {
-        return None;
-    }
-    let hours: i32 = parts[0].parse().ok()?;
-    let minutes: i32 = parts.get(1).map_or(Some(0), |p| p.parse().ok())?;
-    let seconds: i32 = parts.get(2).map_or(Some(0), |p| p.parse().ok())?;
-    if hours > 23 || minutes > 59 || seconds > 59 {
-        return None;
-    }
-    FixedOffset::east_opt(sign * (hours * 3600 + minutes * 60 + seconds))
-}
-
-fn parse_time(value: &str) -> Option<NaiveTime> {
-    let (clock, fraction) = match value.split_once(['.', ',']) {
-        Some((clock, fraction)) => (clock, Some(fraction)),
-        None => (value, None),
-    };
-    let parts: Vec<&str> = clock.split(':').collect();
-    if parts.is_empty() || parts.len() > 3 || parts.iter().any(|p| p.len() != 2 || !digits(p)) {
-        return None;
-    }
-    if fraction.is_some() && parts.len() != 3 {
-        return None;
-    }
-    let hour: u32 = parts[0].parse().ok()?;
-    let minute: u32 = parts.get(1).map_or(Some(0), |p| p.parse().ok())?;
-    let second: u32 = parts.get(2).map_or(Some(0), |p| p.parse().ok())?;
-    let micro = match fraction {
-        None => 0,
-        Some(f) if digits(f) => {
-            let mut f = f.chars().take(6).collect::<String>();
-            while f.len() < 6 {
-                f.push('0');
-            }
-            f.parse().ok()?
-        }
-        Some(_) => return None,
-    };
-    NaiveTime::from_hms_micro_opt(hour, minute, second, micro)
-}
-
 /// Python's `date.fromisoformat` for the extended `YYYY-MM-DD` form.
 pub fn parse_date(value: &str) -> Option<NaiveDate> {
     let bytes = value.as_bytes();
@@ -156,24 +95,13 @@ pub fn parse_date(value: &str) -> Option<NaiveDate> {
     )
 }
 
-/// Python's `datetime.fromisoformat` for the extended forms careerbrew writes.
+/// Python's `datetime.fromisoformat`.
 pub fn parse_iso(value: &str) -> Option<Stamp> {
-    if !value.is_ascii() || value.len() < 10 {
-        return None;
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    match offset {
+        None => Some(Stamp::Naive(naive)),
+        Some(offset) => naive.and_local_timezone(offset).single().map(Stamp::Aware),
     }
-    let day = parse_date(&value[..10])?;
-    if value.len() == 10 {
-        return Some(Stamp::Naive(day.and_hms_opt(0, 0, 0)?));
-    }
-    let rest = &value[11..];
-    let split = rest.find(['+', '-', 'Z']).unwrap_or(rest.len());
-    let time = parse_time(&rest[..split])?;
-    let naive = day.and_time(time);
-    if split == rest.len() {
-        return Some(Stamp::Naive(naive));
-    }
-    let offset = parse_offset(&rest[split..])?;
-    naive.and_local_timezone(offset).single().map(Stamp::Aware)
 }
 
 /// A setting from `settings.yaml`, or its default.

@@ -1861,7 +1861,7 @@ fn indie_end(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !bets.iter().any(|id| id == project) || field("day") != today {
             continue;
         }
-        let parse = |text: &str| chrono::DateTime::parse_from_rfc3339(text).ok();
+        let parse = careerbrew_vault::clock::aware_at;
         let stop = match field("ended") {
             "" => now,
             ended => parse(ended)?,
@@ -2788,7 +2788,20 @@ fn ladder_hashes(files: &Files, plugins: &[Installed]) -> Option<Ladders> {
 struct PromotionReplan {
     assessment: careerbrew_career::promo::Assessment,
     path: PathBuf,
-    plan: String,
+    plan: DayRecord,
+}
+
+/// What `planner.build` saves after a replan.
+enum DayRecord {
+    /// A home with nothing to plan.
+    Empty(String),
+    /// The full plan, as `day plan` builds it.
+    Full {
+        record: Canon,
+        meetings: usize,
+        tasks: usize,
+        notes: Vec<String>,
+    },
 }
 
 struct LadderPivot {
@@ -2798,9 +2811,14 @@ struct LadderPivot {
 
 /// Resolve the ladder error or prepare both promotion writes before saving
 /// the new snapshot. None hands the whole invocation to Python.
-fn ladder_pivot(ctx: &Ctx, files: &Files, ladders: &Ladders) -> Option<LadderPivot> {
-    // `config.workflow_settings()`: `read_yaml(settings, {}) or {}`. No
-    // plugin is installed here, so no team layer adds a value.
+fn ladder_pivot(
+    ctx: &Ctx,
+    files: &Files,
+    ladders: &Ladders,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<LadderPivot> {
+    // `config.workflow_settings()`: `read_yaml(settings, {}) or {}` over
+    // the team layers.
     let settings = files.yaml("settings.yaml")?;
     let settings = if falsy(&settings) {
         Canon::Map(Vec::new())
@@ -2817,7 +2835,14 @@ fn ladder_pivot(ctx: &Ctx, files: &Files, ladders: &Ladders) -> Option<LadderPiv
     ) {
         return None;
     }
-    let pick = |key: &str, default: &'static str| match get(&settings, key) {
+    let team = if ctx.plugins_present() {
+        ctx.team_layers()?
+    } else {
+        Default::default()
+    };
+    let pick = |key: &str, default: &'static str| match get(&settings, key)
+        .or_else(|| team.get(key).map(|(value, _)| value))
+    {
         None => Some(default),
         Some(Canon::Str(text)) => Some(text.as_str()),
         Some(_) => None,
@@ -2837,7 +2862,7 @@ fn ladder_pivot(ctx: &Ctx, files: &Files, ladders: &Ladders) -> Option<LadderPiv
             careerbrew_career::py::list_repr(&ids)
         ),
         Some(record) if record.levels.iter().any(|have| have == level) => {
-            return prepare_replan(ctx, files, ladder, level, record);
+            return prepare_replan(ctx, files, ladder, level, record, also);
         }
         Some(record) if record.levels.iter().all(|have| printable(have)) => {
             format!(
@@ -2926,22 +2951,25 @@ fn prepare_replan(
     ladder: &str,
     level: &str,
     record: &Ladder,
+    also: &dyn Fn(&str) -> bool,
 ) -> Option<LadderPivot> {
     use careerbrew_career::promo;
 
-    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off")
-        || ![ladder, level].iter().all(|id| {
-            !id.is_empty()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        })
-    {
+    if ![ladder, level].iter().all(|id| {
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    }) {
         return None;
     }
     let document = format!("out/promo-{ladder}-{level}.md");
     let related = |rel: &str| {
-        rel == document
+        also(rel)
+            // `work promo` writes a document and a chart page for each level.
+            || (rel.starts_with("out/promo-") && (rel.ends_with(".md") || rel.ends_with(".html")))
+            || rel.starts_with("research/pages/")
+            || matches!(rel, "jobs/strategy.json" | "prep/stale.json")
             || (rel.starts_with("ladders/") && rel.ends_with(".yaml"))
             || matches!(
                 rel,
@@ -2954,7 +2982,6 @@ fn prepare_replan(
                     | ".metrics.jsonl.lock"
             )
     };
-    let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
     if ![
         ("out", true),
         (&document, false),
@@ -2966,20 +2993,41 @@ fn prepare_replan(
     ]
     .iter()
     .all(|(path, directory)| ordinary_output(&files.root.join(path), *directory))
-        || files.root.join("goals.yaml").exists()
     {
         return None;
     }
-    // The rows this pivot appends measure coverage, so they do not affect
-    // the planner's estimate calibration.
-    if files
-        .jsonl("metrics.jsonl")?
-        .iter()
-        .any(|row| !plain_map(row) || text(row, "metric") == Some("estimate_ratio"))
-    {
-        return None;
+    let words = goal_words(files)?;
+    let assessment = assessed(ctx, files, ladder, level, record, &words)?;
+    // Everything the model call needs, checked while the run can still hand
+    // over. In a plugin home, a business route to another machine without a
+    // grant goes to Python, which refuses it.
+    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off") {
+        if ctx.plugins_present() && promo_route_stop()?.is_some() {
+            return None;
+        }
+        promo::summary_prompt(&assessment)?;
+        careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
+        careerbrew_voice::models::allowed_routes("business").ok()?;
     }
-    let assessment = assessed(ctx, files, ladder, level, record, &Default::default())?;
+    // Last: the full planner reads the calendar and Outlook, which a
+    // hand-over after it would make Python read again.
+    let (path, plan) = if let Some(plan) = full_plan(ctx, &related) {
+        plan
+    } else if super::rust16::has_planner_inputs(ctx) {
+        return None;
+    } else {
+        // The rows this pivot appends measure coverage, so they do not
+        // affect the empty plan's estimate calibration.
+        if files
+            .jsonl("metrics.jsonl")?
+            .iter()
+            .any(|row| !plain_map(row) || text(row, "metric") == Some("estimate_ratio"))
+        {
+            return None;
+        }
+        let (path, plan) = super::rust16::prepare_promotion_plan(ctx, &related)?;
+        (path, DayRecord::Empty(plan))
+    };
     let gaps = promo::gaps(&assessment);
     let top = gaps.first().map_or("none", |gap| &gap.id);
     Some(LadderPivot {
@@ -2990,6 +3038,84 @@ fn prepare_replan(
             plan,
         }),
     })
+}
+
+/// `planner.build` for a home with tasks, goals, meetings or a calendar.
+fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayRecord)> {
+    // Beside the files of the promotion case, the shared rule of the day
+    // commands decides which files may be there (#1835).
+    let also = |rel: &str| related(rel) || super::rust15::shared_home_file(&ctx.root, rel);
+    // As `day plan`: a saved file with a shape the app does not write goes to Python.
+    let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
+    super::rust28c::day_inputs_ok(&ctx.root, &today)?;
+    let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
+    let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
+    let data = careerbrew_setup::value::from_canon(&record);
+    let meetings = data["meetings"].as_array()?.len();
+    let tasks = data["schedule"].as_array()?.len();
+    let notes = data["calendar_errors"]
+        .as_array()?
+        .iter()
+        .filter_map(|note| note.as_str().map(str::to_owned))
+        .collect();
+    let path = ctx.root.join(format!("day/plan-{}.json", plan.day));
+    ordinary_output(&path, false).then_some((
+        path,
+        DayRecord::Full {
+            record,
+            meetings,
+            tasks,
+            notes,
+        },
+    ))
+}
+
+/// `models.complete` and `promo.write_doc`, then `planner.build`'s save. Err
+/// holds the class of the exception Python raises on the model's reply.
+fn replan_once(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+    replan: &PromotionReplan,
+) -> std::result::Result<(), Option<String>> {
+    use super::rust28c::{calendar_note_events, emit, plan_event, F};
+    use careerbrew_career::promo;
+    let a = &replan.assessment;
+    let (summary, route) = match promo_summary(a) {
+        Some(Ok(summary)) => summary,
+        Some(Err(class)) => return Err(Some(class)),
+        None => return Err(None),
+    };
+    let out = ctx.root.join("out");
+    let document = out.join(format!("promo-{}-{}.md", a.ladder, a.level));
+    std::fs::create_dir_all(&out).map_err(|_| None)?;
+    std::fs::write(document, promo::render_doc_with(a, &summary, &route)).map_err(|_| None)?;
+    promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
+    emit(
+        ctx,
+        "work.promo",
+        &[("coverage", F::Float(a.overall)), ("status", F::S("ok"))],
+    );
+    match &replan.plan {
+        DayRecord::Empty(text) => {
+            store
+                .write_text_if_changed(&replan.path, text)
+                .map_err(|_| None)?;
+            plan_event(ctx, 0, 0);
+        }
+        DayRecord::Full {
+            record,
+            meetings,
+            tasks,
+            notes,
+        } => {
+            super::rust16::replace_plan(store, &replan.path, record)
+                .and_then(std::result::Result::ok)
+                .ok_or(None)?;
+            calendar_note_events(ctx, notes.iter().map(String::as_str));
+            plan_event(ctx, *meetings, *tasks);
+        }
+    }
+    Ok(())
 }
 
 /// `promo.assess` over evidence and a ladder whose shapes Python reads the
@@ -3155,6 +3281,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         Ok(summary) => summary,
         // Python crashes here: a traceback, exit 1 and a `cli.error` row.
         Err(class) => {
+            let class = class.to_ascii_lowercase();
             promo_error_event(ctx, &class);
             return Some(Outcome {
                 stdout: String::new(),
@@ -3268,7 +3395,6 @@ chart: {}",
 /// `cli.main`'s run row, with `saves` (time_saved.COMMAND_ACTION).
 fn promo_run_event(ctx: &Ctx, started: std::time::Instant, code: i32) {
     use super::rust28c::F;
-    crate::events::ran();
     super::rust28c::emit(
         ctx,
         "cli.run",
@@ -3389,12 +3515,10 @@ fn promo_summary(
         // `summary.strip()` on a reply that is not text.
         // No privacy refusal can follow a failed route here: business uses
         // private routes only, and `assert_clean` runs on the others.
-        Ok(_) => Some(Err("attributeerror".into())),
+        Ok(_) => Some(Err("AttributeError".into())),
         Err(_) if !transport.asked => None,
-        Err(_) => Some(Err(transport
-            .failed
-            .unwrap_or("OSError")
-            .to_ascii_lowercase())),
+        // Python's case: the source cursor keeps it, and events lowercase it.
+        Err(_) => Some(Err(transport.failed.unwrap_or("OSError").to_owned())),
     }
 }
 
@@ -3538,18 +3662,20 @@ const COMPANY: &str = "companie";
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
 
-/// Sections follow `changes.check`: ladders, companies, then pages. In each,
+/// Sections follow `changes.check`: ladders, plugins, companies, then pages. In each,
 /// new and changed entries follow knowledge order, then removals follow
 /// snapshot order.
 fn pivots<'a>(
     prev: &'a Canon,
     ladders: &'a Ladders,
     companies: &'a Companies,
+    trees: &'a [(String, String)],
     pages: &'a [(String, String)],
 ) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
-    let sections: [Section<'a>; 3] = [
+    let sections: [Section<'a>; 4] = [
         ("ladders", "ladder", &ladders.hashes),
+        ("plugins", "plugin", trees),
         ("companies", COMPANY, &companies.hashes),
         // Without `--fetch` no page is read now.
         ("pages", "page", pages),
@@ -3594,6 +3720,11 @@ fn pivots<'a>(
                         continue;
                     }
                 }
+                "plugin" => {
+                    if trees.iter().any(|(name, _)| name == id) {
+                        continue;
+                    }
+                }
                 COMPANY => {
                     if companies.records.contains_key(id) {
                         continue;
@@ -3635,36 +3766,70 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
-/// No handover after a write. Resolve all dependencies before updating the
-/// snapshot, then follow Python's mark order and append one batch of rows.
-fn apply_pivots(
+/// Why a pivot's writes stopped.
+enum Stop {
+    /// A failed write, or the class of the exception a model reply raises.
+    Model(Option<String>),
+    Save,
+}
+
+impl From<careerbrew_vault::atomic::StoreError> for Stop {
+    fn from(_: careerbrew_vault::atomic::StoreError) -> Self {
+        Self::Save
+    }
+}
+
+/// `changes.pivot` re-assesses the promotion case for these two kinds.
+fn replans(kind: &str) -> bool {
+    matches!(kind, "ladder" | "plugin")
+}
+
+/// One change `changes.check` found, with the action its pivot reports.
+struct Found {
+    kind: &'static str,
+    id: String,
+    change: &'static str,
+    action: String,
+    /// The companies whose prep the change marks stale.
+    names: Vec<String>,
+}
+
+/// The pivots of one check: every dependency is resolved and nothing is
+/// written yet.
+pub(crate) struct Prepared {
+    found: Vec<Found>,
+    at: String,
+    stdout: String,
+    marks: Canon,
+    ladder: Option<LadderPivot>,
+    strategy: Option<SaveStrategy>,
+}
+
+type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
+
+/// `also`: the files the caller serves besides the re-plan's own.
+fn prepare_pivots(
     ctx: &Ctx,
     files: &Files,
-    snapshot: &str,
     changes: Vec<Pivot<'_>>,
     ladders: &Ladders,
+    prepared: Option<LadderPivot>,
     terms: &[String],
-) -> Option<Outcome> {
-    use careerbrew_setup::value::to_canon;
-    use serde_json::json;
-
+    also: &dyn Fn(&str) -> bool,
+) -> Option<Prepared> {
     let strategy = if changes.iter().any(|c| c.kind == "page") {
-        super::rust19::prepare_page_strategy(ctx, files.vault)?
+        super::rust19::prepare_page_strategy(ctx, files.vault)?.map(|plan| {
+            Box::new(
+                move |ctx: &Ctx, vault: &careerbrew_vault::transfer::Context| {
+                    plan.save(ctx, vault)?;
+                    Ok(())
+                },
+            ) as SaveStrategy
+        })
     } else {
         None
     };
     clock_ok(files)?;
-    let ladder = if changes.iter().any(|c| c.kind == "ladder") {
-        // A sealed replan reads settings with the key: a lost key refuses
-        // here, before any read can create one.
-        if files.vault.store().encryption_enabled() {
-            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
-                .ok()?;
-        }
-        Some(ladder_pivot(ctx, files, ladders)?)
-    } else {
-        None
-    };
     let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
     let store = files.vault.store();
     let stale = files.root.join("prep/stale.json");
@@ -3698,16 +3863,32 @@ fn apply_pivots(
             marks = old;
         }
     }
+    let ladder = if changes.iter().any(|c| replans(c.kind)) {
+        // A sealed replan reads settings with the key: a lost key refuses
+        // here, before any read can create one.
+        if files.vault.store().encryption_enabled() {
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
+                .ok()?;
+        }
+        // A run with pages built the plan before its first request: Python
+        // reads the calendar once.
+        match prepared {
+            Some(pivot) => Some(pivot),
+            None => Some(ladder_pivot(ctx, files, ladders, also)?),
+        }
+    } else {
+        None
+    };
     let mut stdout = String::new();
-    let mut rows = Vec::new();
+    let mut found = Vec::new();
     for Pivot {
         kind,
         id,
         change,
         names,
-    } in &changes
+    } in changes
     {
-        let action = match *kind {
+        let action = match kind {
             "page" => {
                 let affected = if names.is_empty() {
                     "no company".to_owned()
@@ -3716,47 +3897,65 @@ fn apply_pivots(
                 };
                 format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources")
             }
-            "ladder" => ladder.as_ref()?.action.clone(),
+            kind if replans(kind) => ladder.as_ref()?.action.clone(),
             _ => "noted".to_owned(),
         };
         stdout.push_str(&super::say_text(
             &format!("{change}: {kind} {id} -> {action}"),
             terms,
         ));
-        rows.push(to_canon(
-            &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
-        ));
-    }
-    let write = || -> Result<(), careerbrew_vault::atomic::StoreError> {
-        store.write_text(&files.root.join("changes/snapshot.json"), snapshot)?;
-        for Pivot {
+        found.push(Found {
             kind,
+            id: id.to_owned(),
             change,
+            action,
+            names: names.into_iter().map(str::to_owned).collect(),
+        });
+    }
+    Some(Prepared {
+        found,
+        at,
+        stdout,
+        marks,
+        ladder,
+        strategy,
+    })
+}
+
+impl Prepared {
+    /// Python's writes: the snapshot, each pivot's mark, then one batch of
+    /// event rows.
+    fn write(
+        &self,
+        ctx: &Ctx,
+        vault: &careerbrew_vault::transfer::Context,
+        snapshot: &str,
+    ) -> Result<(), Stop> {
+        use careerbrew_setup::value::to_canon;
+        use serde_json::json;
+
+        let store = vault.store();
+        let stale = ctx.root.join("prep/stale.json");
+        let at = &self.at;
+        let mut marks = self.marks.clone();
+        let mut rows = Vec::new();
+        store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
+        for Found {
+            kind,
+            id,
+            change,
+            action,
             names,
-            ..
-        } in changes
+        } in &self.found
         {
-            if kind == "ladder" {
-                if let Some(replan) = ladder.as_ref().and_then(|pivot| pivot.replan.as_ref()) {
-                    careerbrew_career::promo::write_doc(&replan.assessment).map_err(|_| {
-                        careerbrew_vault::atomic::StoreError::Codec("promotion document")
-                    })?;
-                    use super::rust28c::{emit, plan_event, F};
-                    emit(
-                        ctx,
-                        "work.promo",
-                        &[
-                            ("coverage", F::Float(replan.assessment.overall)),
-                            ("status", F::S("ok")),
-                        ],
-                    );
-                    store.write_text_if_changed(&replan.path, &replan.plan)?;
-                    plan_event(ctx, 0, 0);
+            if replans(kind) {
+                if let Some(replan) = self.ladder.as_ref().and_then(|p| p.replan.as_ref()) {
+                    replan_once(ctx, &store, replan).map_err(Stop::Model)?;
                 }
             }
             // Python saves once per page, even when no company cites it.
-            if let ("page", Some(plan)) = (kind, &strategy) {
-                plan.save(ctx, files.vault)?;
+            if let (&"page", Some(save)) = (kind, &self.strategy) {
+                save(ctx, vault)?;
             }
             for name in names {
                 let mark = to_canon(
@@ -3771,35 +3970,111 @@ fn apply_pivots(
                 }
                 store.write_json(&stale, &marks)?;
             }
+            rows.push(to_canon(
+                &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
+            ));
         }
-        store.append_jsonl(&log, &rows)?;
+        store.append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)?;
+        emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
         Ok(())
-    };
-    if write().is_err() {
-        return ok("error: could not save changes and prep marks\n".into(), 2);
     }
-    emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
-    ok(stdout, 0)
+
+    /// The writes ask a model for the re-plan's summary, which can fail.
+    pub(crate) fn calls_model(&self) -> bool {
+        self.ladder.is_some()
+    }
+
+    /// How many changes there are.
+    pub(crate) fn len(&self) -> usize {
+        self.found.len()
+    }
+
+    /// `watch._src_changes`: the day's result rows.
+    pub(crate) fn results(&self, at: &str) -> Option<Vec<serde_json::Value>> {
+        let text = |value: &str| Canon::Str(value.to_owned());
+        self.found
+            .iter()
+            .map(|found| {
+                let Found {
+                    kind,
+                    id,
+                    change,
+                    action,
+                    ..
+                } = found;
+                let row = Canon::Map(
+                    [
+                        ("action", action.as_str()),
+                        ("change", change),
+                        ("id", id),
+                        ("kind", kind),
+                    ]
+                    .map(|(k, v)| (text(k), text(v)))
+                    .into(),
+                );
+                let digest = careerbrew_vault::helpers::digest(&[row]).ok()?;
+                Some(serde_json::json!({
+                    "id": format!("pivot:{kind}:{id}:{}", digest.get(..8)?),
+                    "at": at,
+                    "kind": "pivot",
+                    "title": format!("{change} {kind} {id}: {action}"),
+                    "source": "changes",
+                    "origin": "user",
+                }))
+            })
+            .collect()
+    }
+
+    /// The refresh's writes. Err holds the class Python records for the
+    /// source when the model gives no usable summary.
+    pub(crate) fn apply(
+        &self,
+        ctx: &Ctx,
+        vault: &careerbrew_vault::transfer::Context,
+        snapshot: &str,
+    ) -> Result<(), Option<String>> {
+        self.write(ctx, vault, snapshot).map_err(|stop| match stop {
+            Stop::Model(class) => class,
+            Stop::Save => None,
+        })
+    }
 }
 
-/// True when the stored snapshot section `old` equals `items` (no change).
-fn same_section(old: Option<&Canon>, items: &[(String, String)]) -> Option<bool> {
-    let old = match old {
-        None => return Some(items.is_empty()),
-        Some(old) if plain_map(old) => old,
-        Some(_) => return None,
-    };
-    let Canon::Map(pairs) = old else {
-        return None;
-    };
-    if pairs.len() != items.len() {
-        return Some(false);
+/// No handover after a write.
+fn apply_pivots(
+    ctx: &Ctx,
+    files: &Files,
+    snapshot: &str,
+    changes: Vec<Pivot<'_>>,
+    ladders: &Ladders,
+    prepared: Option<LadderPivot>,
+    terms: &[String],
+) -> Option<Outcome> {
+    let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
+    match prepared.write(ctx, files.vault, snapshot) {
+        Ok(()) => {}
+        // Python crashes on this reply: a traceback, exit 1 and `cli.error`.
+        Err(Stop::Model(Some(class))) => {
+            let class = class.to_ascii_lowercase();
+            super::rust28c::emit(
+                ctx,
+                "cli.error",
+                &[
+                    ("command", super::rust28c::F::S("changes")),
+                    ("error", super::rust28c::F::S(&class)),
+                    ("via", super::rust28c::F::S(ctx.env.caps.via)),
+                ],
+            );
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("error: the model gave no usable summary ({class})\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+        Err(_) => return ok("error: could not save changes and prep marks\n".into(), 2),
     }
-    Some(
-        items
-            .iter()
-            .all(|(key, value)| matches!(get(old, key), Some(Canon::Str(have)) if have == value)),
-    )
+    ok(prepared.stdout, 0)
 }
 
 fn section(items: &[(String, String)]) -> Canon {
@@ -3940,7 +4215,8 @@ fn ready_to_fetch(
     ladders: &Ladders,
     companies: &Companies,
     targets: &[(String, String)],
-) -> Option<()> {
+) -> Option<Option<LadderPivot>> {
+    let mut prepared = None;
     for (path, directory) in [
         ("research", true),
         ("research/pages", true),
@@ -3975,8 +4251,9 @@ fn ready_to_fetch(
             .iter()
             .map(|(id, _)| (id.clone(), String::new()))
             .collect();
-        let mut may = pivots(prev, ladders, companies, &other)?;
-        may.extend(pivots(prev, ladders, companies, &[])?);
+        // The plugin trees are empty: a plugin home with pages went to Python.
+        let mut may = pivots(prev, ladders, companies, &[], &other)?;
+        may.extend(pivots(prev, ladders, companies, &[], &[])?);
         if may.iter().any(|c| c.kind == "page") {
             super::rust19::prepare_page_strategy(ctx, files.vault)?;
         }
@@ -3986,17 +4263,6 @@ fn ready_to_fetch(
                 .read_text(&files.root.join("changes/events.jsonl"), None, false)
                 .ok()?;
         }
-        if may.iter().any(|c| c.kind == "ladder") {
-            if store.encryption_enabled() {
-                careerbrew_vault::synthetic::key_for_data(
-                    &files.root,
-                    &files.vault.key_file,
-                    false,
-                )
-                .ok()?;
-            }
-            ladder_pivot(ctx, files, ladders)?;
-        }
         if may.iter().any(|c| !c.names.is_empty()) {
             let marks = store
                 .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
@@ -4005,12 +4271,23 @@ fn ready_to_fetch(
                 return None;
             }
         }
+        if may.iter().any(|c| replans(c.kind)) {
+            if store.encryption_enabled() {
+                careerbrew_vault::synthetic::key_for_data(
+                    &files.root,
+                    &files.vault.key_file,
+                    false,
+                )
+                .ok()?;
+            }
+            prepared = Some(ladder_pivot(ctx, files, ladders, &|_| false)?);
+        }
     }
     // Last: this creates the key, as Python's first sealed write does.
     if store.encryption_enabled() {
         careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true).ok()?;
     }
-    Some(())
+    Some(prepared)
 }
 
 /// Fetches each page as `research.page` does: the hash of each one that
@@ -4067,13 +4344,15 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
     };
-    if prev != Canon::Null && (!plain_map(&prev) || !same_section(get(&prev, "plugins"), &trees)?) {
+    if prev != Canon::Null && !plain_map(&prev) {
         return None;
     }
     // Last, so every check of the saved files comes before the fetches.
-    if !targets.is_empty() {
-        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?;
-    }
+    let prepared = if targets.is_empty() {
+        None
+    } else {
+        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?
+    };
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),
@@ -4084,10 +4363,10 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        pivots(&prev, &ladders, &companies, &pages)?
+        pivots(&prev, &ladders, &companies, &trees, &pages)?
     };
-    // A pivot with a plugin re-plans from plugin files: Python runs it.
-    if !plugins.is_empty() && !changes.is_empty() {
+    // A page pivot rebuilds the job strategy, which reads plugin files.
+    if !plugins.is_empty() && changes.iter().any(|c| c.kind == "page") {
         return None;
     }
     let snapshot = Canon::Map(
@@ -4098,7 +4377,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
-            return apply_pivots(ctx, files, &text, changes, &ladders, terms);
+            return apply_pivots(ctx, files, &text, changes, &ladders, prepared, terms);
         }
         // The first sealed write creates the key in Python; load (or create)
         // it first so a key error refuses before the snapshot is written.
@@ -4126,78 +4405,22 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
 }
 
 /// One `changes.check` as the refresh needs it: the stored snapshot text,
-/// the text to store (written only when they differ), and the company
-/// changes to record.
+/// the text to store (written only when they differ), and the pivots of the
+/// changes.
 pub(crate) struct Checked {
     pub(crate) old: Option<String>,
     pub(crate) text: String,
-    pub(crate) noted: Vec<Noted>,
+    pub(crate) pivots: Option<Prepared>,
 }
 
-/// A company change. `changes.pivot` only notes it: it cuts "companies"
-/// to "companie", a kind no branch re-plans.
-pub(crate) struct Noted {
-    id: String,
-    change: &'static str,
-}
-
-impl Noted {
-    /// The `changes/events.jsonl` row.
-    fn event(&self, at: &str) -> Canon {
-        careerbrew_setup::value::to_canon(&serde_json::json!({
-            "kind": COMPANY, "id": self.id, "change": self.change,
-            "action": "noted", "at": at,
-        }))
-    }
-
-    /// `watch._src_changes`: the day's result row.
-    pub(crate) fn result(&self, at: &str) -> Option<serde_json::Value> {
-        let text = |value: &str| Canon::Str(value.to_owned());
-        let change = Canon::Map(
-            [
-                ("action", "noted"),
-                ("change", self.change),
-                ("id", &self.id),
-                ("kind", COMPANY),
-            ]
-            .map(|(k, v)| (text(k), text(v)))
-            .into(),
-        );
-        let digest = careerbrew_vault::helpers::digest(&[change]).ok()?;
-        let id = &self.id;
-        Some(serde_json::json!({
-            "id": format!("pivot:{COMPANY}:{id}:{}", digest.get(..8)?),
-            "at": at,
-            "kind": "pivot",
-            "title": format!("{} {COMPANY} {id}: noted", self.change),
-            "source": "changes",
-            "origin": "user",
-        }))
-    }
-}
-
-/// Appends the noted changes as `changes.check` does, after the snapshot
-/// is written.
-pub(crate) fn record_noted(
-    ctx: &Ctx,
-    store: &careerbrew_vault::store::Store<'_>,
-    noted: &[Noted],
-) -> Option<()> {
-    let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
-    let rows: Vec<Canon> = noted.iter().map(|change| change.event(&at)).collect();
-    store
-        .append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)
-        .ok()?;
-    emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
-    Some(())
-}
-
-/// `changes.check(fetch=False)` planned for the refresh. None for a change
-/// that re-plans or rebuilds, or a snapshot Python would read another way.
+/// `changes.check(fetch=False)` planned for the refresh, with the re-plan
+/// of a changed plugin or ladder. The refresh's caller checks the home's
+/// files itself. None for a snapshot Python would read another way.
 pub(crate) fn snapshot_check(
-    root: &std::path::Path,
+    ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Checked> {
+    let root = ctx.root.as_path();
     let files = &Files {
         root: root.to_path_buf(),
         vault,
@@ -4220,31 +4443,38 @@ pub(crate) fn snapshot_check(
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
     };
-    let mut noted = Vec::new();
-    if prev != Canon::Null {
-        if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &trees)? {
+    let changes = if prev == Canon::Null {
+        Vec::new()
+    } else {
+        if !plain_map(&prev) {
             return None;
         }
-        for pivot in pivots(&prev, &ladders, &companies, &[])? {
-            if pivot.kind != COMPANY {
-                return None;
-            }
-            noted.push(Noted {
-                id: pivot.id.to_owned(),
-                change: pivot.change,
-            });
-        }
-    }
+        pivots(&prev, &ladders, &companies, &trees, &[])?
+    };
     let snapshot = Canon::Map(
         now.iter()
             .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
             .collect(),
     );
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
+    let pivots = if changes.is_empty() {
+        None
+    } else {
+        let terms = ctx.say_terms()?;
+        Some(prepare_pivots(
+            ctx,
+            files,
+            changes,
+            &ladders,
+            None,
+            &terms,
+            &|_| true,
+        )?)
+    };
     Some(Checked {
         old: old_text,
         text,
-        noted,
+        pivots,
     })
 }
 

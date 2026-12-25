@@ -249,17 +249,9 @@ struct Report {
     samples: Vec<(String, Vec<Row>)>,
 }
 
-/// `at` as `datetime.fromisoformat` reads it: chrono also takes a leap second,
-/// a lowercase `z`, year 0 and a Unicode minus, which Python refuses.
+/// `at` as `datetime.fromisoformat` reads it, with an offset.
 fn instant(at: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-    let refused = !at.is_ascii()
-        || at.ends_with('z')
-        || at.starts_with("0000")
-        || at.get(17..19) == Some("60");
-    if refused {
-        return None;
-    }
-    chrono::DateTime::parse_from_rfc3339(at).ok()
+    careerbrew_vault::clock::aware_at(at)
 }
 
 fn report(value: Canon) -> Option<Report> {

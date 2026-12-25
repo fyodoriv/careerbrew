@@ -215,7 +215,7 @@ fn strings(value: Option<&Value>) -> Option<Vec<String>> {
 
 /// Every ladder as `promo.ladders()` returns it, when each id and level is
 /// text (Python sorts and joins them; another type could crash there).
-fn ladders() -> Option<std::collections::BTreeMap<String, Value>> {
+pub(super) fn ladders() -> Option<std::collections::BTreeMap<String, Value>> {
     let lads = promo::ladders().ok()?;
     for lad in lads.values() {
         lad.get("id")?.as_str()?;
@@ -486,6 +486,62 @@ pub(super) fn coverage_assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Ass
     }
     let at = py_now(ctx)?;
     promo::assess(&ladder, &level, &at).ok()
+}
+
+/// `coverage_step` after a collect that wrote its rows: the assessment, or the
+/// error Python raises on a new row. Nothing hands over here (#2162).
+pub(super) fn coverage_after_collect(
+    args: &Parsed,
+    ctx: &Ctx,
+) -> Result<promo::Assessment, &'static str> {
+    const UNREAD: &str = "OSError";
+    let (ladder, level) = target(ctx).ok_or(UNREAD)?;
+    let ladder = given(args, "ladder").map_or(ladder, str::to_owned);
+    let level = given(args, "level").map_or(level, str::to_owned);
+    let lads = ladders().ok_or(UNREAD)?;
+    let lad = lads.get(&ladder).ok_or(UNREAD)?;
+    let items = evidence::load().map_err(|_| UNREAD)?;
+    if let Some(raised) = python_raises(&items, lad) {
+        return Err(raised);
+    }
+    let at = py_now(ctx).ok_or(UNREAD)?;
+    promo::assess(&ladder, &level, &at).map_err(|_| UNREAD)
+}
+
+/// The error Python's `promo.assess` raises on these rows, in its order: for
+/// each competency every match first, then each match's time (`at - when`).
+/// Titles are text: stored rows are checked before the collect, and the
+/// collect stores no other.
+fn python_raises(items: &[Value], lad: &Value) -> Option<&'static str> {
+    let texts = |value: Option<&Value>| -> Vec<String> {
+        let list = value.and_then(Value::as_array).into_iter().flatten();
+        list.filter_map(|v| v.as_str().map(str::to_owned)).collect()
+    };
+    for comp in lad.get("competencies")?.as_array()? {
+        let dim = format!("dim:{}", comp.get("id")?.as_str()?);
+        let wanted = texts(comp.get("signals").and_then(|s| s.get("tags")));
+        let mut matched = Vec::new();
+        for item in items {
+            let tags = texts(item.get("tags"));
+            let tagged = tags.contains(&dim) || tags.iter().any(|t| wanted.contains(t));
+            if !tagged && !promo::matches(item, comp) {
+                continue;
+            }
+            matched.push(item);
+        }
+        for item in matched {
+            match item.get("at") {
+                None => {}
+                Some(Value::String(text)) => {
+                    if let Ok((_, None)) = when::parse(&text.replace('Z', "+00:00")) {
+                        return Some("TypeError");
+                    }
+                }
+                Some(_) => return Some("AttributeError"),
+            }
+        }
+    }
+    None
 }
 
 // ---------- ladder import ----------

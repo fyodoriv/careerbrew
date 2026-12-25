@@ -4,7 +4,7 @@ use crate::{
     emit, field, one_line, read_json, stamp, text, value_error, write_json, write_json_if_changed,
     Result,
 };
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -155,12 +155,11 @@ fn next_action(step: &str, status: &str, error_class: &str) -> String {
     }
 }
 
+/// A naive time is in the zone of now.
 fn parse_datetime(value: &str) -> Option<DateTime<FixedOffset>> {
-    if let Ok(value) = DateTime::parse_from_rfc3339(value) {
-        return Some(value);
-    }
-    let naive = NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S").ok()?;
-    naive.and_local_timezone(*crate::now().offset()).single()
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    let offset = offset.unwrap_or_else(|| *crate::now().offset());
+    naive.and_local_timezone(offset).single()
 }
 
 fn seconds(started: &str, ended: &str) -> Option<i64> {
