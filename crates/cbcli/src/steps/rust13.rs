@@ -2792,9 +2792,6 @@ fn merge_inbox(
         None => (0, 0),
     };
     let (open, groups) = view(&items)?;
-    if open.len() > 100 {
-        return None;
-    }
     let expired = items
         .iter()
         .filter(|i| cstr(i, "status") == Some("expired"))
@@ -2896,6 +2893,9 @@ fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
 }
 
+/// `_say_inbox` shows this many groups, and this many other items.
+const INBOX_LIMIT: usize = 100;
+
 /// `_say_inbox`: one line for each group, then each other item. A terminal
 /// with no plugin also gets the texts, the links and what each answer does.
 fn inbox_lines(
@@ -2912,7 +2912,8 @@ fn inbox_lines(
             .map(str::to_owned)
     };
     let mut out = String::new();
-    let items: Vec<&Canon> = match group {
+    let mut more = None;
+    let mut items: Vec<&Canon> = match group {
         Some(group) => {
             let items: Vec<&Canon> = open
                 .iter()
@@ -2927,7 +2928,7 @@ fn inbox_lines(
             items
         }
         None => {
-            for row in groups {
+            for row in groups.iter().take(INBOX_LIMIT) {
                 let id = cstr(row, "id")?;
                 let count = int(get(row, "count"))?;
                 let label = if show {
@@ -2953,6 +2954,11 @@ fn inbox_lines(
             open.iter().filter(|i| member(i).is_none()).collect()
         }
     };
+    // One group is listed whole.
+    if group.is_none() && items.len() > INBOX_LIMIT {
+        more = Some((items.len() - INBOX_LIMIT, items.len()));
+        items.truncate(INBOX_LIMIT);
+    }
     for item in items {
         let id = cstr(item, "id")?;
         let kind = cstr(item, "type")?;
@@ -3013,6 +3019,12 @@ fn inbox_lines(
         let dismiss = one_text(item, "dismiss")?;
         out.push_str(&say_text(
             &format!("         accept: {accept}\n         dismiss: {dismiss}"),
+            terms,
+        ));
+    }
+    if let Some((rest, total)) = more {
+        out.push_str(&say_text(
+            &format!("... {rest} more of {total} open (careerbrew day inbox)"),
             terms,
         ));
     }
