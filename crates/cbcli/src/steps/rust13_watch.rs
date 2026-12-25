@@ -83,9 +83,12 @@ fn wants_goal(store: &Store<'_>, ctx: &Ctx, today: &str) -> Option<bool> {
     let queue = match super::super::rust14::get(&data, "queue") {
         Some(Canon::List(queue)) => queue.clone(),
         None | Some(Canon::Null) => match top.iter().find(|(k, _)| *k == ctext("upcoming")) {
-            Some((_, goal @ Canon::Map(_))) => vec![goal.clone()],
-            None | Some((_, Canon::Null)) => Vec::new(),
-            _ => return None,
+            // `goals.load`: every empty value means no goal.
+            Some((_, goal)) if careerbrew_day::inbox::truthy(goal) => match goal {
+                Canon::Map(_) => vec![goal.clone()],
+                _ => return None,
+            },
+            _ => Vec::new(),
         },
         _ => return None,
     };

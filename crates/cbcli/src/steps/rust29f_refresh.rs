@@ -379,6 +379,11 @@ pub(super) fn plan_work(
     let day = &cycle.day;
     if absent(&ctx.root.join(format!("day/log-{day}.md"))) {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
+        // The log is written for the plan's day; midnight between refuses.
+        let logged = chrono::DateTime::from_timestamp_micros(wall)?;
+        if logged.date_naive().to_string() != cycle.day {
+            return None;
+        }
         if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, also, false)? {
             return None;
         }
@@ -599,6 +604,11 @@ pub(super) struct CycleStats {
 impl Refresh {
     /// The cycle's writes, in Python's order. `extra`: the files the
     /// start's `daylog.save` accepts. Err names the step that failed.
+    /// The day the plan was made for.
+    pub(super) fn day(&self) -> &str {
+        &self.day
+    }
+
     pub(super) fn run(
         &self,
         ctx: &Ctx,

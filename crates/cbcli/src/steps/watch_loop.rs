@@ -210,7 +210,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         || root.join("goals.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
-        return work_turn(ctx, &vault, &examples, &today);
+        return work_turn(ctx, &vault, &examples);
     }
     // `_maybe_plan` reads the plan the day log saves. With a log but no
     // plan, Python builds one.
@@ -238,7 +238,6 @@ fn work_turn(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
-    today: &str,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
         return None;
@@ -249,11 +248,13 @@ fn work_turn(
     let extra = |rel: &str| watch_extra(examples, rel);
     let terms = ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
+    // One day for the whole turn, so midnight cannot split it.
+    let today = cycle.day();
     // Every refusal of the plan and the next step comes before the first
     // write.
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     if !planned {
-        crate::steps::rust28c::task_plan_with(ctx, None, &extra)?;
+        crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
     }
     crate::steps::rust28c::next_step(ctx, &extra, false)?;
     if let Err(step) = cycle.run(ctx, &store, &extra) {
@@ -280,7 +281,7 @@ fn plan_work(
     extra: &dyn Fn(&str) -> bool,
 ) -> Option<()> {
     let root = ctx.root.as_path();
-    let built = crate::steps::rust28c::task_plan_with(ctx, None, extra)?;
+    let built = crate::steps::rust28c::task_plan_with(ctx, Some(today), extra)?;
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {

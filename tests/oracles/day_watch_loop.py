@@ -2,7 +2,7 @@
 
 Run: `uv run python tests/oracles/day_watch_loop.py`. It writes synthetic data only: the work-hours answers
 (`watch._in_work_hours`), the waits of `watch.loop` for a series of turns, two turns in a fresh home, and two turns
-in a home with planned tasks, with a goal, and with results of today (#1665).
+in a home with planned tasks, a goal, results of today, both tasks and results, and an empty goal (#1665).
 """
 
 from __future__ import annotations
@@ -90,12 +90,21 @@ RESULTS = (
     "{'id': 'pr:example/app#7', 'at': '2026-12-03T09:10:00', 'kind': 'pr', 'title': 'Ship the parser cleanup', 'source': 'evidence', 'origin': 'user'}, "
     "{'id': 'commit:abc123', 'at': '2026-12-03T09:20:00', 'kind': 'commit', 'title': 'Tidy the build script', 'source': 'evidence', 'origin': 'user'}])"
 )
-WORK = {"tasks": ("work/tasks.yaml", TASKS), "goals": ("goals.yaml", GOALS), "results": ("day/2026-12-03.jsonl", RESULTS)}
+# A file from before the goal queue, whose `upcoming` goal is empty: Python reads no goal.
+EMPTY_GOAL = "from careerbrew import store, paths; store.write_yaml(paths.sub('goals.yaml'), {'long_term': [], 'upcoming': {}})"
+WORK = {
+    "tasks": (("work/tasks.yaml",), TASKS),
+    "goals": (("goals.yaml",), GOALS),
+    "results": (("day/2026-12-03.jsonl",), RESULTS),
+    # Planned tasks and a result that matches one: Python proposes it as done.
+    "shipped": (("work/tasks.yaml", "day/2026-12-03.jsonl"), f"{TASKS}; {RESULTS}"),
+    "empty_goal": (("goals.yaml",), EMPTY_GOAL),
+}
 # The files a turn writes whose content the Rust turn must repeat.
 SAVED = ("day/inbox.json", "day/log-2026-12-03.md", "day/plan-2026-12-03.json", "day/suggestions.jsonl")
 
 
-def scripted_turns(rel: str = "", setup: str = "") -> dict[str, object]:
+def scripted_turns(rels: tuple[str, ...] = (), setup: str = "") -> dict[str, object]:
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "data"
         data.mkdir()
@@ -108,7 +117,7 @@ def scripted_turns(rel: str = "", setup: str = "") -> dict[str, object]:
         py("-m", "careerbrew", "init")
         if setup:
             py("-c", setup)
-        given = (data / rel).read_text() if rel else ""
+        given = [{"path": rel, "text": (data / rel).read_text()} for rel in rels]
         (data / "day" / "watch.lock").touch()
         py("-c", "from careerbrew.day import watch; watch.write_state(state='on')")
         log = data / "logs" / "events.jsonl"
@@ -123,16 +132,16 @@ def scripted_turns(rel: str = "", setup: str = "") -> dict[str, object]:
             "state": {"last_plan_day": state.get("last_plan_day"), "last_inbox": state.get("last_inbox"), "added": state["last_cycle"]["added"]},
             "files": files,
         }
-        if rel:
+        if rels:
             out["state"] = {**out["state"], "last_suggestion": state.get("last_suggestion")}  # type: ignore[dict-item]
-            out["input"] = {"path": rel, "text": given}
+            out["inputs"] = given
             out["saved"] = {name: (data / name).read_text() for name in SAVED if (data / name).exists()}
         return out
 
 
 def main() -> None:
     turns = scripted_turns()
-    work = {name: scripted_turns(rel, setup) for name, (rel, setup) in WORK.items()}
+    work = {name: scripted_turns(rels, setup) for name, (rels, setup) in WORK.items()}
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.update({"CAREERBREW_HOME": tmp, "CAREERBREW_NOTIFY": "off", "TZ": ZONE, "CAREERBREW_EVENTS": "off"})
         sys.path.insert(0, str(ROOT / "src"))
