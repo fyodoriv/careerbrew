@@ -13652,6 +13652,11 @@ An older writer left such dates, and both commands handed them to Python.
 Neither command writes the ledger.
 A native `teach` read makes no `teach` folder, as in Python (#2152).
 
+### A task with a text `impact`
+
+`work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
+A list or a mapping, and a text with `_` or a digit of another script, are still handed over.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.

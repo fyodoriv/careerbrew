@@ -11,8 +11,8 @@
 //! datetimes that share one `tzinfo`.
 //!
 //! `load` refuses (None) any task this port could read differently from
-//! Python: a non-string id or title, a duplicate id, a non-integer impact,
-//! a non-number urgency or estimate, a due that is not `YYYY-MM-DD`, a
+//! Python: a non-string id or title, a duplicate id, an impact that is not an
+//! integer, a text or null, a non-number urgency or estimate, a due that is not `YYYY-MM-DD`, a
 //! `competencies` value that is not a list of strings, and a `source` or
 //! `why` that is not a string.
 //!
@@ -495,6 +495,26 @@ pub fn load(root: &Path) -> Option<Vec<Task>> {
     tasks_from_rows(&careerbrew_projects::priorities::load(root).ok()?)
 }
 
+/// `impact` as Python prints it and as it scores it: `float(value)`, or 3
+/// for what `float` refuses. None for a value this port could read otherwise.
+fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
+    match value {
+        None => Some(("3".to_string(), 3.0)),
+        Some(Value::Number(n)) => n.as_i64().map(|n| (n.to_string(), n as f64)),
+        Some(Value::Null) => Some(("None".to_string(), 3.0)),
+        // `float` also reads underscores and the digits of other scripts.
+        Some(Value::String(text))
+            if !text.contains(|c: char| {
+                c == '_' || c.is_control() || (c.is_numeric() && !c.is_ascii())
+            }) =>
+        {
+            let number = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+            Some((text.clone(), number.unwrap_or(3.0)))
+        }
+        Some(_) => None,
+    }
+}
+
 /// Validate prospective task rows with the same rules as saved rows.
 pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
     let mut seen = BTreeSet::new();
@@ -514,12 +534,7 @@ pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
             Some(Value::String(s)) => s == "open",
             Some(_) => return None,
         };
-        let impact = match obj.get("impact") {
-            None => "3".to_string(),
-            Some(Value::Number(n)) if n.as_i64().is_some() => n.as_i64()?.to_string(),
-            Some(_) => return None,
-        };
-        let impact_n = impact.parse::<f64>().ok()?;
+        let (impact, impact_n) = impact_of(obj.get("impact"))?;
         let urgency = number(obj.get("urgency"), 3.0)?;
         let est = match obj.get("estimate_h") {
             None | Some(Value::Null) => 1.0,

@@ -46,6 +46,29 @@ const TASKS: (&str, &str) = (
   estimate_h: 4
 ",
 );
+/// An impact that is not a number, or a number in a text (`float` reads it).
+const TEXT_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: fewer paging alerts
+  estimate_h: 3
+  due: '2026-12-02'
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: ' 5 '
+  estimate_h: 2
+- id: t003
+  title: Review the synthetic change
+  impact:
+  estimate_h: 2
+- id: t004
+  title: Migrate the synthetic queue
+  impact: ''
+  estimate_h: 5
+",
+);
 const RATIOS: (&str, &str) = (
     "metrics.jsonl",
     "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
@@ -121,6 +144,7 @@ fn serve(id: &'static str, files: &'static [(&'static str, &'static str)], forms
 #[test]
 fn the_focus_build_matches_python() {
     strict("2026-11-30T10:00:00");
+    serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
     serve("focus-tasks", &[PLAIN, SETTINGS, TASKS], ALL);
     serve("focus-ratios", &[PLAIN, SETTINGS, TASKS, RATIOS], ALL);
     serve("focus-carry", &[PLAIN, SETTINGS, TASKS, YESTERDAY], ALL);
