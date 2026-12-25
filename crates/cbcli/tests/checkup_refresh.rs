@@ -358,3 +358,48 @@ fn a_stale_local_file_with_a_space_stays_in_the_row() {
     assert!(out.contains(&row), "{out}");
     assert!(!out.contains("the agent reads itself"), "{out}");
 }
+
+/// A hand-over after the refresh would make Python send the requests again,
+/// so every refusal comes before the first one.
+#[test]
+fn a_run_that_hands_over_has_sent_no_request() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = format!("https://{}", server.local_addr().unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&count);
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            seen.fetch_add(1, Ordering::SeqCst);
+            drop(link);
+        }
+    });
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    github(&home, &api);
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    let source = [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "repo",
+        "acme/billing",
+    ];
+    home.ok(NOW, &source);
+    // The run page names the data folder, and only an ASCII path is native.
+    let odd = home.base.join("dat\u{e9}");
+    std::fs::rename(&home.data, &odd).unwrap();
+    let env = [
+        ("SYNTH_TOKEN", "synthetic"),
+        ("CAREERBREW_HOME", odd.to_str().unwrap()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(count.load(Ordering::SeqCst), 0, "{out}{err}");
+    // The control: the same source is read once the folder is ASCII again.
+    std::fs::rename(&odd, &home.data).unwrap();
+    checkup(&home, &["checkup"]);
+    assert!(count.load(Ordering::SeqCst) > 0);
+}
