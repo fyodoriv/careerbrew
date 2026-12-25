@@ -521,6 +521,9 @@ fn start_refuses_a_second_web_token() {
     });
     // `start` serves only the checkout it was built from.
     server::named_front_here(&mut h);
+    // A checkout with no Python still needs a program that could serve.
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     says(&h, &["start", "--no-watch"], "The saved web server");
     assert!(!h.data.join("profile.yaml").exists());
 }
