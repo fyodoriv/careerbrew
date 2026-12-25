@@ -280,6 +280,9 @@ fn twenty_turns_with_work_need_no_python() {
         "shipped",
         "empty_goal",
         "earlier_results",
+        "proposed",
+        "recorded",
+        "passed_goal",
         "earlier_shipped",
     ] {
         let want = &record["work_turns"][name];
@@ -342,22 +345,10 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
     let homes = [
         (
-            "proposed task",
-            vec![("work/tasks.yaml", tasks("  status: proposed\n"))],
-        ),
-        (
-            "recorded impact",
+            "impact saved as text",
             vec![(
                 "work/tasks.yaml",
                 tasks("  status: done\n  measured_impact: saved 2 hours\n"),
-            )],
-        ),
-        (
-            "passed goals",
-            vec![(
-                "goals.yaml",
-                "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: '2026-01-05'\n"
-                    .to_owned(),
             )],
         ),
         (
