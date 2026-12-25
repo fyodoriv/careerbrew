@@ -208,6 +208,12 @@ Web rows come from the fixed route list, so no web route runs in this home.
 Backups lie outside the data folder, so the home holds none. A command that needs Python only there
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
+The first count on 24 December 2026 was 26 commands. `serve` belongs to
+#1952, and `career.gain.judge` and `indie.dashboard` have open rows under
+#1838. The other 23 have open rows under #1995.
+`work collect` ends in an error there, because the home has no repository at
+its git source. `checkup` fails its health checks there. Both answers come
+from Rust.
 
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
