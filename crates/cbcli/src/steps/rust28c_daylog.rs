@@ -110,7 +110,7 @@ struct StaleSource {
 }
 
 /// Projects keep their file order for tied ages. Reference sources are not stale.
-/// `open_urls`: no plugin is installed, so no policy limits the hosts a `url`
+/// `open_hosts`: no plugin is installed, so no policy limits the hosts a `url`
 /// source may name.
 fn stale_sources(
     file: &Canon,

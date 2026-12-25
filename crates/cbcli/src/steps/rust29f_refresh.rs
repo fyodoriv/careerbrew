@@ -405,6 +405,21 @@ fn regenerate(
 /// Python.
 const WORK_ABSENT: [&str; 2] = ["work/projects.yaml", "day/signal-resets.json"];
 
+/// The kept work records a watcher turn serves: each one absent, or in the
+/// shape Python writes. `watch_loop::records_read` checks them; a caller of
+/// `plan_work` without that check hands over with `keeps_work_records`.
+pub(super) const WORK_RECORDS: [&str; 5] = [
+    "work/evidence.jsonl",
+    "work/feed/events.jsonl",
+    "work/feed-rules.yaml",
+    "work/connectors.yaml",
+    "day/notifications.json",
+];
+
+pub(super) fn keeps_work_records(root: &Path) -> bool {
+    WORK_RECORDS.iter().any(|rel| !absent(&root.join(rel)))
+}
+
 /// The work turn's plan. `also`: the files the caller checks itself.
 pub(super) fn plan_work(
     ctx: &Ctx,

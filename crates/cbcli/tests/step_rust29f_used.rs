@@ -97,6 +97,56 @@ fn a_start_in_a_used_home_is_like_python() {
     same(&again, ARGS, false, "used again");
 }
 
+/// Only the watcher checks the kept work records. A start with a refresh
+/// goes to Python with any of them, so no configured source is skipped.
+#[test]
+fn a_start_with_a_kept_work_record_goes_to_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-used-connector",
+            &[
+                PLAIN,
+                USED_TASKS,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-used-evidence",
+            &[
+                PLAIN,
+                USED_TASKS,
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"e1\", \"kind\": \"note\", \"title\": \"Synthetic note\", \"at\": \"2026-11-20T09:00:00+00:00\"}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-used-events",
+            &[
+                PLAIN,
+                USED_TASKS,
+                ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n"),
+            ][..],
+        ),
+        (
+            "rust29f-used-rules",
+            &[PLAIN, USED_TASKS, ("work/feed-rules.yaml", "rules: []\n")][..],
+        ),
+        (
+            "rust29f-used-notices",
+            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        assert_refused_unwritten(&h, ARGS, id);
+    }
+}
+
 /// Without the refresh the page lists the same items, with no Python.
 #[test]
 fn a_start_in_a_used_home_with_no_refresh_is_like_python() {

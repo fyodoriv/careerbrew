@@ -451,7 +451,7 @@ fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
         let Some(Canon::Str(at)) = field(row, "at") else {
             return None;
         };
-        let at = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+        let at = careerbrew_vault::clock::aware_at(at)?;
         let at = at.with_timezone(now.offset());
         // An hour each way covers a clock change between the two times.
         let near = [-1, 1]
@@ -478,16 +478,8 @@ fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
     Some(())
 }
 
-/// The kept work records a turn serves: each one absent, or in the shape
-/// Python writes. A broken one hands the turn over before its first write.
-const WORK_RECORDS: [&str; 5] = [
-    "work/evidence.jsonl",
-    "work/feed/events.jsonl",
-    "work/feed-rules.yaml",
-    "work/connectors.yaml",
-    "day/notifications.json",
-];
-
+/// Checks `refresh::WORK_RECORDS`. A broken one hands the turn over before
+/// its first write.
 fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
@@ -501,7 +493,7 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
-        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if chrono::DateTime::parse_from_rfc3339(at).is_ok());
+        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_vault::clock::aware_at(at).is_some());
         rows.iter()
             .all(|row| {
                 text(field(row, "id"))
@@ -677,7 +669,7 @@ fn work_turn(
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
         watch_extra(root, examples, rel)
-            || WORK_RECORDS.contains(&rel)
+            || refresh::WORK_RECORDS.contains(&rel)
             || rel == "work/feed/originals.jsonl"
     };
     let terms = ctx.say_terms()?;
