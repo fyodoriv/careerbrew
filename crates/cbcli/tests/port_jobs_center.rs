@@ -37,7 +37,6 @@ fn fit(pay: u8, ai: u8, dev: u8, world: u8) -> Value {
     json!({"pay": pay, "ai": ai, "dev": dev, "world": world, "remote": 2})
 }
 
-/// A company that can work from Canada, with its proof page.
 fn row(company: &str, fit: Value) -> Value {
     json!({"company": company, "fit": fit, "canada": "yes", "canada_url": "https://jobs.example.com/c"})
 }
@@ -126,7 +125,6 @@ fn openings_and_follow_ups() {
     assert_eq!(first["where"], "Halifax, NS");
     assert_eq!(first["advertised_comp"], "80-90k CAD/year");
     assert_eq!(open["rows"][1]["spent"], true);
-    // A quiet application gets a follow-up; a screen or an onsite gets prep first.
     home.write(
         "jobs/applications.jsonl",
         &stage("Northwind", "applied", "2026-11-28"),
@@ -163,7 +161,6 @@ fn openings_and_follow_ups() {
 }
 
 fn scans() {
-    // A scan with postings in its inbox asks to evaluate them; an old empty one asks to scan.
     let inbox = "## Pending\n- [ ] https://jobs.example.com/101 | Northwind\n- [ ] https://jobs.example.com/102 | Contoso\n- [ ] ~~https://jobs.example.com/103~~\n\n## Processed\n- [x] #001 | https://jobs.example.com/100\n";
     let empty = "## Pending\n\n## Processed\n";
     for (at, inbox, pending, days_old) in [
@@ -337,7 +334,6 @@ fn job_switch_checks() {
         let got = switch(&home, &file);
         assert_eq!(got["plan_problems"], json!(want), "{command}");
     }
-    // A week over the saved pace is named; the default limit is 6 h.
     for (pace, hours, over) in [
         (None, vec![6.0, 7.0], vec![2]),
         (Some(5), vec![4.0, 5.0, 6.0, 7.5], vec![3, 4]),
@@ -368,7 +364,6 @@ fn job_switch_checks() {
         let got = switch(&home, &file);
         assert_eq!(got["plan_problems"], json!(want), "pace {pace:?}");
     }
-    // The used share is a share of the target beside it (issues 826 and 829).
     for (weeks, logged, total, used) in [
         (json!([]), [13, 13, 13], 78.0, 50.0),
         (
@@ -391,8 +386,6 @@ fn job_switch_checks() {
     }
 }
 
-/// Issue 715: the career-ops tracker alone fills the funnel and the pipeline;
-/// a row with no ledger counts on its own date; a logged spelling spends it.
 fn tracker_only_pipeline() {
     let home = Home::new(&[STARTED]);
     report(&home, 1, "Northwind", "4.0/5");
@@ -403,9 +396,10 @@ fn tracker_only_pipeline() {
     );
     let got = center(&home, NOW);
     let funnel = &got["pipeline"]["funnel"];
-    assert_eq!(funnel["applied"], 3);
-    assert_eq!(funnel["screen"], 1);
-    assert_eq!(funnel["onsite"], 1);
+    assert_eq!(
+        funnel,
+        &json!({"applied": 3, "screen": 1, "onsite": 1, "offer": 0})
+    );
     let live = &got["pipeline"]["live"];
     assert_eq!(column(live, "company"), ["Contoso", "Northwind"]);
     assert_eq!(column(live, "stage"), ["onsite", "applied"]);
@@ -422,11 +416,12 @@ fn tracker_only_pipeline() {
     );
     let got = center(&home, NOW);
     let rows = got["openings"]["rows"].as_array().unwrap();
-    assert!(rows.iter().all(|row| row["spent"] == true), "{rows:?}");
+    assert!(
+        rows.len() == 2 && rows.iter().all(|row| row["spent"] == true),
+        "{rows:?}"
+    );
 }
 
-/// Issue 721: a report newer than the saved strategy counts at once, a closed
-/// posting is marked, and a read writes nothing.
 fn stale_strategy_and_closed_postings() {
     let home = Home::new(&[(
         "profile.yaml",
@@ -461,7 +456,7 @@ fn stale_strategy_and_closed_postings() {
     );
     home.write(
         "career-ops/data/liveness-checks.tsv",
-        "url\tchecked_at\tresult\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\tactive\n",
+        "url\tchecked_at\tresult\nhttps://jobs.example.com/1\t2026-11-01\tactive\nhttp://JOBS.example.com/1/?utm_source=x#apply\t2026-12-01T10:00:00+00:00\texpired\nhttps://jobs.example.com/2\t2026-12-02T10:00:00+00:00\texpired\nhttps://jobs.example.com/3\t2026-12-02T10:00:00+00:00\tactive\nhttps://jobs.example.com/2\t2026-12-01\tactive\nhttps://jobs.example.com/3\tnot-a-date\texpired\nhttps://jobs.example.com/3\t2026-12-05\tuncertain\nhttps://jobs.example.com/3?id=9\t2026-12-03\texpired\nlocal:jds/e\t2026-12-01\texpired\nhttps://jobs.example.com/f\n",
     );
     let saved = home.read("jobs/strategy.json");
     let plan = jobs(&home);
@@ -494,9 +489,12 @@ fn stale_strategy_and_closed_postings() {
     home.write("jobs/chosen.json", "{}");
     let ranked = center(&home, NOW)["companies"].clone();
     assert!(column(&ranked, "company").contains(&"Northwind Example"));
+    home.write("jobs/chosen.json", r#"{"2":"target"}"#);
+    home.ok(NOW, &["jobs", "strategy"]);
+    let page = home.read("out/strategy.md");
+    assert!(page.contains("Synthetic Labs (posting closed)"), "{page}");
 }
 
-/// These shapes need `careerbrew web` to hand the Command center to Python.
 fn python_only_views() {
     let home = Home::new(&[]);
     let bad = |key: &str, value: Value| {

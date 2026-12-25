@@ -53,7 +53,6 @@ fn next(home: &Home, now: &str) -> Value {
     body["next"].clone()
 }
 
-/// Issues 811 and 812 on the Today view.
 #[test]
 fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
     let goals = "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, date: '2026-11-06', topics: [graphs, sql], minutes_per_day: 90}\n";
@@ -78,7 +77,6 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         .unwrap()
         .contains("careerbrew teach next"));
     assert!(got["plain"].as_str().unwrap().contains("Teach me"));
-    // `day next` follows the saved plan: mark its blocks to tell them apart.
     let mut marked = plan.clone();
     for (i, s) in marked["schedule"]
         .as_array_mut()
@@ -103,8 +101,6 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         !got.contains("Study now"),
         "the goal went after the plan: {got}"
     );
-
-    // A task due today, added after the plan was saved, takes over and the plan stays.
     let tasks = "tasks:\n- {id: t001, title: Refactor a synthetic module, impact: 3, urgency: 3, estimate_h: 2, status: open}\n- {id: t002, title: Send a synthetic thank-you, impact: 5, urgency: 5, estimate_h: 0.5, due: '2026-10-19', status: open, source: user}\n";
     let saved = r#"{"calendar_connected": false, "calendar_errors": [], "calibration": 1.0, "day": "2026-10-19", "focus_minutes": 408, "free_minutes": 510, "meetings": [], "schedule": [{"carry_over": false, "end": "2026-10-19T11:00+00:00", "reason": "impact 3", "start": "2026-10-19T09:00+00:00", "task": "t001", "title": "Refactor a synthetic module"}], "unplaced": []}"#;
     let home = Home::new(&[
@@ -117,7 +113,6 @@ fn today_names_the_study_block_of_the_hour_and_an_urgent_task() {
         "{got}"
     );
     assert_eq!(home.read("day/plan-2026-10-19.json"), saved);
-    // The Today view builds a live plan and saves it.
     let got = next(&home, "2026-10-19T12:00:00");
     assert_eq!(got["task"], "t002", "{got}");
     assert!(
@@ -196,7 +191,6 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
     }
 }
 
-/// Work history: one run of the step `build` a day; the first `failed` fail.
 fn history(days: &[(u32, u32)]) -> String {
     let mut out = serde_json::Map::new();
     for &(from, failed) in days {
@@ -309,4 +303,50 @@ fn bad_peer_input_names_the_story_and_status_runs_on_a_corporate_machine() {
     home.write("machine.yaml", "role: corporate\n");
     let (code, said) = peer(&home, STARTED_AT, &["status", "--for", "work"]);
     assert!(code == 0 && said.contains("the operator"), "{said}");
+}
+
+#[test]
+fn peer_status_counts_only_commits_in_the_peer_sources() {
+    let home = Home::new(&[]);
+    let root = home.base.join("repo");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["-c", "user.name=Sam", "-c", "user.email=sam@example.com"])
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    let commit = |file: &str, text: &str| {
+        std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        std::fs::write(root.join(file), text).unwrap();
+        git(&["add", file]);
+        git(&["commit", "-qm", "chore: synthetic"]);
+    };
+    std::fs::create_dir_all(&root).unwrap();
+    git(&["init", "-q"]);
+    commit("README.md", "one\n");
+    let mark = git(&["rev-parse", "HEAD"]);
+    commit("README.md", "two\n");
+    commit("skills/careerbrew-work-day/SKILL.md", "work only\n");
+    std::fs::create_dir_all(root.join("skills/careerbrew-indie")).unwrap();
+    let mine = format!("Peer source reviewed at: {mark}\n");
+    std::fs::write(root.join("skills/careerbrew-indie/LESSONS.md"), mine).unwrap();
+    std::fs::write(root.join(LESSONS), "# Lessons\n").unwrap();
+    let envs = [("CAREERBREW_PEER_ROOT", root.to_str().unwrap())];
+    let args = ["peer", "status", "--for", "indie", "--json"];
+    let (code, out, err) = home.run_with(STARTED_AT, &envs, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    let got: Value = serde_json::from_str(&out).unwrap();
+    let commits = got["sides"][0]["peer_commits"].as_array().unwrap();
+    assert_eq!(commits.len(), 1, "the README commit does not count: {out}");
 }

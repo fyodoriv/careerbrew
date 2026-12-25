@@ -9,14 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
-
 pub struct Home {
     _dir: tempfile::TempDir,
     pub base: PathBuf,
     pub data: PathBuf,
 }
 
-/// The exit code, stdout and stderr.
 pub type Ran = (i32, String, String);
 
 impl Home {
@@ -34,17 +32,14 @@ impl Home {
         }
         home
     }
-
     pub fn write(&self, name: &str, text: &str) {
         let path = self.data.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-
     pub fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.data.join(name)).unwrap()
     }
-
     pub fn run_with(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Ran {
         let out = Command::new(BIN)
             .args(args)
@@ -66,24 +61,17 @@ impl Home {
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
     }
-
     pub fn run(&self, now: &str, args: &[&str]) -> Ran {
         self.run_with(now, &[], args)
     }
-
-    /// Stdout of a command that must succeed.
     pub fn ok(&self, now: &str, args: &[&str]) -> String {
         let (code, out, err) = self.run(now, args);
         assert_eq!(code, 0, "{args:?}: {out}{err}");
         out
     }
-
     pub fn json(&self, now: &str, args: &[&str]) -> Value {
         serde_json::from_str(&self.ok(now, args)).unwrap()
     }
-
-    /// The web front over this home. The variables are process-wide: a test
-    /// binary that calls this has one test.
     pub fn front(&self, now: &str) -> State {
         let key = self.base.join("backup.key");
         for (name, value) in [
@@ -104,8 +92,6 @@ impl Home {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
         )
     }
-
-    /// The status and body of a GET; None when the front hands it to Python.
     pub fn get(&self, now: &str, path: &str) -> Option<(u16, Value)> {
         let request = Request {
             method: "GET".into(),
@@ -126,7 +112,6 @@ impl Home {
     }
 }
 
-/// The values of `key` in each row.
 pub fn column<'a>(rows: &'a Value, key: &str) -> Vec<&'a str> {
     let rows = rows.as_array().expect("a list");
     rows.iter().map(|row| row[key].as_str().unwrap()).collect()

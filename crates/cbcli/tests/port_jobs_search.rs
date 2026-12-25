@@ -11,13 +11,11 @@ fn at(day: &str) -> String {
     format!("{day}T12:00:00+00:00")
 }
 
-/// `jobs <args> --json` on a day.
 fn jobs(home: &Home, day: &str, args: &[&str]) -> Value {
     let args: Vec<&str> = [&["jobs"], args, &["--json"]].concat();
     home.json(&at(day), &args)
 }
 
-/// The command fails on every listed word and is not handed to Python.
 fn refused(home: &Home, day: &str, args: &[&str], why: &[&str]) {
     let (code, out, err) = home.run(&at(day), args);
     let said = format!("{out}{err}").to_lowercase();
@@ -27,7 +25,6 @@ fn refused(home: &Home, day: &str, args: &[&str], why: &[&str]) {
     }
 }
 
-/// Rows of `jobs/applications.jsonl`: company, stage and day.
 fn apps(home: &Home, rows: &[(&str, &str, &str)]) {
     let text: String = rows
         .iter()
@@ -48,7 +45,6 @@ fn hours(home: &Home, rows: &[(&str, f64)]) {
     home.write("jobs/search-hours.jsonl", &text);
 }
 
-/// A saved job-switch strategy: `weeks` weeks from `from`, `each` hours a week.
 fn switch_plan(home: &Home, saved: &str, from: &str, weeks: u32, each: Value) {
     let from: chrono::NaiveDate = from.parse().unwrap();
     let rows: Vec<Value> = (0..weeks)
@@ -64,7 +60,6 @@ fn switch_plan(home: &Home, saved: &str, from: &str, weeks: u32, each: Value) {
     );
 }
 
-/// The tripped state of each line.
 fn tripped<'a>(got: &'a Value, id: &str) -> &'a Value {
     let lines = got["lines"].as_array().unwrap();
     lines.iter().find(|line| line["id"] == id).expect(id)
@@ -117,7 +112,6 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
     }
     let saved: Value = serde_json::from_str(&home.read("jobs/search-plan.json")).unwrap();
     assert_eq!(saved["weeks"], plan["weeks"]);
-    // Funnel counts target only one measured loss.
     for (counts, stage) in [
         ("20,2,1,1", Some("applied-to-screen")),
         ("20,10,8,1", Some("onsite-to-offer")),
@@ -135,7 +129,6 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
             .collect();
         assert_eq!(practised, stage.into_iter().collect::<Vec<_>>(), "{counts}");
     }
-    // The weakest area comes first and each week keeps its hours.
     for area in ["coding", "system-design", "behavioral"] {
         let mix = format!("jobs_last_funnel: [40,20,2,1]\njobs_weakest_first: [{area}]\n");
         home.write("settings.yaml", &mix);
@@ -219,8 +212,6 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
     assert_eq!(got["values"]["drill-score"], json!(0.5));
     assert_eq!(number(&got["sources"]["log"]), 2.0);
     assert_eq!(number(&got["sources"]["drills"]), 0.5);
-
-    // Companies count once; a later stage counts the earlier ones; rows before the start are the last search.
     apps(
         &home,
         &[
@@ -246,8 +237,6 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
         let found: Vec<i64> = weeks.iter().map(|w| w[stage].as_i64().unwrap()).collect();
         assert_eq!(found, rows, "{stage}");
     }
-
-    // With no offer, the primary numbers are lower bounds with no percent change.
     let home = Home::new(&[STARTED]);
     hours(&home, &[("2026-12-01", 3.0)]);
     let got = jobs(&home, "2026-12-13", &["week"]);
@@ -261,8 +250,6 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
     let got = jobs(&home, "2026-12-20", &["week"]);
     assert_eq!(number(&got["change_pct"]["hours-per-offer"]), -95.7);
     assert_eq!(got["status"], "offer");
-
-    // The funnel comparison separates no passes from no entries.
     let home = Home::new(&[STARTED]);
     home.write(
         "settings.yaml",
@@ -308,8 +295,6 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
         lines.iter().all(|line| line["tripped"] == false),
         "{lines:?}"
     );
-
-    // 126.4 h with no offer is a pivot; 94.8 h only a watch; an offer clears the hour lines.
     for (weeks, day, status, pivot_hours) in [
         (16, "2026-12-27", "pivot", true),
         (12, "2026-11-29", "watch", false),
@@ -329,8 +314,6 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
         let got = jobs(&home, day, &["week"]);
         assert_eq!(tripped(&got, "past-target-hours")["tripped"], false);
     }
-
-    // The target comes from the saved plan (issues 534 and 763).
     for (saved, target, pivot, source) in [
         (None, (78.0, 13.0), (117.0, 19.5), "factor"),
         (Some((24, json!(5))), (120.0, 24.0), (120.0, 24.0), "plan"),
@@ -361,7 +344,6 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
             );
         }
     }
-    // A plan that starts later counts its weeks from its own first week (issues 763 and 765).
     for (weeks, line, from_week, before, after) in [
         (20, "past-pivot", 24, "2027-05-03", "2027-05-24"),
         (12, "past-target", 16, "2027-03-15", "2027-03-29"),
@@ -376,8 +358,6 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
     }
 }
 
-/// Issues 835 and 715: a rejection before any interview spends no company and
-/// is no loop; after a screen it does both.
 #[test]
 fn only_an_interview_spends_a_company_and_makes_a_loop() {
     let report = "# Evaluation: Example Shop — Staff Engineer\n\n**URL:** https://jobs.example.com/1\n**Score:** 4.6/5\n";
@@ -414,8 +394,6 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
     let got = plan(&home);
     assert_eq!(got["tiers"]["dream"], json!([]));
     assert_eq!(got["used_this_season"], json!(["Example Shop"]));
-
-    // Resume rejections do not lower the practice pass rate.
     let mut rows: Vec<(&str, &str, &str)> = Vec::new();
     for name in ["A", "B", "C"] {
         rows.extend([
@@ -435,8 +413,6 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
         json!({"loops": 3, "pass_rate": 0.667})
     );
     assert_eq!(jobs(&home, day, &["week"])["funnel"]["screen"], 3);
-
-    // The cooldown runs a year from the rejection that ends a loop, in any file order.
     let old = [
         ("Northwind", "screen", "2025-11-01"),
         ("Northwind", "rejected", "2026-01-10"),
@@ -464,8 +440,6 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
         };
         assert_eq!(got, want, "{rows:?} on {day}");
     }
-
-    // A tracker rejection is a loop only when its ledger shows an interview.
     let head = "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n|---|---|---|---|---|---|---|---|---|\n";
     let row = |n: u8, company: &str, state: &str| {
         format!(
