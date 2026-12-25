@@ -1112,6 +1112,7 @@ fn a_work_turn_with_a_damaged_notes_record_is_like_python() {
     let id = "rust29f-projects-damaged-sync";
     let h = unbuilt_project_home(id, NOTED, NOTES);
     plant(&h, &[("work/memory-sync.json", "{")]);
+    keep(&h);
     same_turn(&h, id);
 }
 
@@ -1137,6 +1138,7 @@ fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
             ("work/feed/events.jsonl", event),
         ],
     );
+    keep(&h);
     same_turn(&h, id);
 }
 
