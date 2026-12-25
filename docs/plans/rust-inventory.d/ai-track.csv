@@ -1,3 +1,2 @@
 crates/cbcli/tests/ai_track.rs,keep-native,rust-00,AI engineering track order and native parity tests
 crates/tutor/tests/ai_drill.rs,keep-native,rust-00,"AI engineering drill topics come first only under that goal"
-tests/unit/test_ai_course.py,port,rust-27,"AI exercise content checks and the course fetch script"
