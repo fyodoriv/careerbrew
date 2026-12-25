@@ -3081,6 +3081,124 @@ fn project_sync_reads_a_local_memory_file_with_feed_records() {
     assert_eq!(capture(&Side::Console), want);
 }
 
+const NOTE_PROJECTS: &str = "projects:
+  alpha:
+    memory: notes.md
+    sources:
+    - {kind: tracker, ref: SYN-1, checked_at: null, status: ''}
+  child:
+    parent: alpha
+    sources:
+    - {kind: chat, ref: '#synthetic', checked_at: null, status: ''}
+  outer:
+    memory: ../agent-notes.md
+    sources:
+    - {kind: tracker, ref: OUT-1, checked_at: null, status: ''}
+";
+
+/// Every time form Python reads, one item out of the window, one of noise and
+/// one personal.
+const NOTE_FEED: &str = concat!(
+    r#"{"id":"ev-z","source":"slack","triage":"ask","title":"SYN-1 zulu","at":"2026-11-20T08:00Z"}"#,
+    "\n",
+    r#"{"id":"ev-short","source":"jira","triage":"act","title":"SYN-1 no seconds","at":"2026-11-19T10:00+02:00","url":"https://example.test/a"}"#,
+    "\n",
+    r#"{"id":"ev-day","source":"jira","title":"SYN-1 a date alone","at":"2026-11-18"}"#,
+    "\n",
+    r#"{"id":"ev-naive","source":"slack","title":"a question","channel":"synthetic","at":"2026-11-19 11:00","team":["Sam Sample"]}"#,
+    "\n",
+    r#"{"id":"ev-old","source":"slack","title":"SYN-1 old","at":"2026-11-01"}"#,
+    "\n",
+    r#"{"id":"ev-noise","source":"slack","triage":"noise","title":"SYN-1 noise","at":"2026-11-19"}"#,
+    "\n",
+    r#"{"id":"ev-mine","personal":true,"title":"SYN-1 private","at":"2026-11-19"}"#,
+    "\n",
+    r#"{"id":"ev-never","source":"slack","title":"SYN-1 undated","at":"soon"}"#,
+    "\n",
+);
+
+const NOTE_EVIDENCE: &str = concat!(
+    r#"{"id":"git:synthetic:abc1234","kind":"commit","title":"OUT-1 ship the sample","at":"2026-11-19T12:00:00"}"#,
+    "\n",
+);
+
+#[test]
+fn project_sync_writes_the_notes_python_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-writes-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", NOTE_PROJECTS),
+            ("notes.md", "# Synthetic working notes\n"),
+            ("work/feed/events.jsonl", NOTE_FEED),
+            ("work/evidence.jsonl", NOTE_EVIDENCE),
+        ],
+    });
+    plant(&home, "../agent-notes.md", "# Synthetic agent notes\n");
+    let args = ["work", "project", "sync"];
+    for terminal in [false, true] {
+        let capture = |side: &Side| {
+            let mut seen = if terminal {
+                observe_tty(&home, &args, side)
+            } else {
+                observe(&home, &args, side)
+            };
+            // Compare the stored values and keep the other file checks byte-for-byte.
+            seen.files.retain(|line| {
+                !line.starts_with("work/projects.yaml ")
+                    && !line.starts_with("work/memory-sync.json ")
+            });
+            let read = |rel: &str| std::fs::read_to_string(home.data.join(rel)).unwrap();
+            let projects = careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
+            let state: serde_json::Value =
+                serde_json::from_str(&read("work/memory-sync.json")).unwrap();
+            let memory = (read("notes.md"), read("../agent-notes.md"));
+            (seen, projects, state, memory)
+        };
+        let want = capture(&Side::Python);
+        assert_eq!(want.0.code, Some(0), "{want:?}");
+        // Notes are business content: a pipe writes none, the terminal all.
+        let count = if terminal {
+            "5 new note(s)"
+        } else {
+            "0 new note(s)"
+        };
+        assert!(want.0.stdout.contains(count), "{want:?}");
+        assert_eq!(capture(&Side::Native), want, "terminal: {terminal}");
+        assert_eq!(capture(&Side::Console), want, "terminal: {terminal}");
+    }
+}
+
+#[test]
+fn project_sync_leaves_unproven_note_inputs_to_python() {
+    strict(NOW);
+    for (id, feed, notes) in [
+        (
+            "sync-compact-date",
+            r#"{"id":"ev-1","title":"SYN-1","at":"20261119T1000"}"#,
+            "# Synthetic notes\n",
+        ),
+        (
+            "sync-crlf-notes",
+            r#"{"id":"ev-1","title":"SYN-1","at":"2026-11-19"}"#,
+            "# Synthetic notes\r\n",
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN, ("work/projects.yaml", NOTE_PROJECTS)],
+        });
+        plant(&home, "work/feed/events.jsonl", feed);
+        plant(&home, "notes.md", notes);
+        plant(&home, "../agent-notes.md", "# Synthetic agent notes\n");
+        refused(&home, &["work", "project", "sync"], id);
+    }
+}
+
 #[test]
 fn drill_progress_matches_python() {
     strict(NOW);

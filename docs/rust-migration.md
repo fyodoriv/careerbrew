@@ -12533,7 +12533,6 @@ Saved standup rows still need Python to decide whether to publish. An unreadable
 
 **Terminal hand-overs not ported yet** (#1420), for the reads of the day, work and project commands:
 
-- `work project sync` with evidence or a priority list: not ported yet, because the note writer is not ported.
 - `day inbox` with other kinds of suggestion: see the section on #1750.
 - `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
 - A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.
@@ -13187,3 +13186,18 @@ keeps both through the append and source stamp. Project import takes the
 project lock before it reads the spreadsheet.
 Project sync also handles saved sources without a memory file. It checks
 the locks first and leaves the sync state file absent when no memory changed.
+
+### Project sync note writer parity (#1765)
+
+`work project sync` writes notes from feed events and evidence natively (#1930).
+The native writer now reads a work item time as Python's `fromisoformat` does, so a date alone and a time without seconds are no longer dropped.
+Two shapes stay not ported yet, before the first write:
+
+- A work item time in a compact or week form, or a printed field that is not text.
+- A memory file with `\r` or another line break that only Python splits at.
+
+- **Hypothesis**: `work project sync` with stored work items needs no Python on a normal day.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted CI.
+- **Success**: 0 differences from Python in output, memory files, sync state and event rows, piped and on a terminal.
+- **Pivot**: If 1 or more shape still differs after 2 fix rounds, that shape stays not ported yet, with the reason named.
+- **Anchor**: census `config/python-need.csv`; [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
