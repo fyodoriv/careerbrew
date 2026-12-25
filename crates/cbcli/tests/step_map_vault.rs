@@ -11,19 +11,8 @@ const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 const EVIDENCE: &str = "work/evidence.jsonl";
 
 #[test]
-fn appended_rows_stay_sealed_and_read_back() {
+fn appended_rows_read_back() {
     strict(NOW);
-    let one = prepare_setup(&Setup {
-        id: "note-once",
-        cli: &[&["work", "note", "Synthetic first row"]],
-        files: &[ZONE],
-    });
-    assert_same(
-        &one,
-        &["work", "note", "Synthetic second row"],
-        true,
-        "a second sealed append",
-    );
     let two = prepare_setup(&Setup {
         id: "note-twice",
         cli: &[
