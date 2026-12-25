@@ -340,6 +340,51 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+const GIT_SOURCE: &str =
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
+
+/// The evidence step collects a local repository; the next turn reads the
+/// cache and finds nothing new.
+#[test]
+fn a_work_turn_with_a_git_source_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for (rel, text) in [
+        ("work/tasks.yaml", TASKS),
+        ("work/sources.yaml", GIT_SOURCE),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    git_home(&h);
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-git");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("work.collect")),
+        "{:?}",
+        first.events
+    );
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-git-again");
+}
+
 /// A start turns the watcher on, and its turn serves an active job search.
 #[test]
 fn a_work_turn_with_an_active_job_search_is_like_python() {

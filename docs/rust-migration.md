@@ -13811,6 +13811,10 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 The census home `used` still hands over: its git source, its `.ics` calendar, its projects and its `project_priority` need Python.
 
 
+A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
+Any other source or connector, and a watcher turn in a home with no work, still use Python.
+
+
 ## Four saved inputs (#1835, #1995)
 
 Four inputs no longer hand over to Python.

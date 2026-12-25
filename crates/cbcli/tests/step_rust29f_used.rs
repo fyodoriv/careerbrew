@@ -463,6 +463,32 @@ fn a_start_with_daily_settings_is_like_python() {
     same(&h, ARGS, false, "used settings");
 }
 
+const GIT_SOURCE: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+);
+const MISSING_REPO: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/no-such-repo}\n",
+);
+
+/// The turn of a start collects a local repository, and counts one that fails.
+#[test]
+fn a_start_with_a_git_source_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-used-git", &[PLAIN, USED_TASKS, GIT_SOURCE][..]),
+        (
+            "rust29f-used-git-missing",
+            &[PLAIN, USED_TASKS, MISSING_REPO][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        git_home(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
 /// An active job search saves `jobs/search.json`, which a start reads none of.
 #[test]
 fn a_start_with_an_active_job_search_is_like_python() {

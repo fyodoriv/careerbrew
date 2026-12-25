@@ -649,6 +649,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The git source keeps one entry for each repository head.
+        || (rel.starts_with("cache/") && rel.ends_with(".json"))
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
