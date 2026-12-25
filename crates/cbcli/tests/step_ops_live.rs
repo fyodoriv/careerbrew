@@ -142,7 +142,16 @@ fn a_script_runs_on_the_data_root_as_python_runs_it() {
             "b//c.txt",
         ],
     ] {
-        assert_same(&h, args, true, "ops.run");
+        // Relative input paths are expanded against the harness checkout.
+        let receipt = |mut seen: Observed| {
+            seen.stdout = seen.stdout.replace(repo().to_str().unwrap(), "<cwd>");
+            oracle::result(&seen)
+        };
+        let key = format!("run/{}", oracle::next_case());
+        let saved = oracle::answer(&key, oracle::start(&h, args), || {
+            receipt(common::compare_live(&h, args, true, "ops.run").0)
+        });
+        assert_eq!(receipt(observe(&h, args, &Side::Native)), saved);
     }
 }
 
