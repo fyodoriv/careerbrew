@@ -1,7 +1,7 @@
 //! Saved job-switch shortlists and study plans for the command center.
 
-use super::{action, civil, day_number, fmt_g, get, Io, J};
-use crate::search;
+use super::{action, civil, day_number, get, Io, J};
+use crate::search::{self, fmt_g_any};
 use crate::search::{falsy, py_day, Parsed2};
 use crate::stored::py_round;
 use careerbrew_vault::atomic::StoreError;
@@ -312,7 +312,7 @@ impl Week {
         let (Some(start), Some(Canon::Int(number))) = (start, field(raw, "week")) else {
             return Some(None);
         };
-        // A week or hours integer past `i64` makes the row broken.
+        // A week number past `i64` makes the row broken.
         let Ok(number) = number.to_string().parse() else {
             return Some(None);
         };
@@ -321,10 +321,8 @@ impl Week {
             return None;
         }
         let hours = match field(raw, "hours") {
-            Some(Canon::Int(n)) => match n.to_string().parse() {
-                Ok(n) => Some(J::Int(n)),
-                Err(_) => return Some(None),
-            },
+            // Past `i64` it is not read; `weeks` names it.
+            Some(Canon::Int(n)) => n.to_string().parse().ok().map(J::Int),
             Some(Canon::Float(n)) if n.is_finite() => Some(J::Float(*n)),
             _ => None,
         }
@@ -384,7 +382,7 @@ fn past_limits(text: &str) -> bool {
 }
 
 const BROKEN: &str = "the file is not a version 1 job-switch object";
-const PAST_LIMITS: &str = "the file is not read: remove nesting deeper than 100 levels, numbers longer than 4000 digits or a broken \\u escape";
+const PAST_LIMITS: &str = "the file is not read: remove nesting deeper than 100 levels, numbers longer than 4000 digits, a broken \\u escape or the text $serde_json";
 
 /// `_load()`: one version 1 job-switch object, else why it is not read.
 /// None: Python fails on it.
@@ -463,7 +461,7 @@ impl Switch {
                 why.push(format!("done when: {}", week.check));
             }
             if let Some(hours) = &week.hours {
-                why.push(format!("{} h planned", fmt_g(hours.num())?));
+                why.push(format!("{} h planned", fmt_g_any(hours.num())?));
             }
             actions.push(J::Map(action(
                 "study-week",
@@ -574,10 +572,17 @@ pub(super) fn read(
             return Some(None);
         }
         for (day, path) in files.iter().rev() {
-            if let Some(old) = read_file(source, path)?
-                .ok()
-                .filter(|data| !rows(data, marker).is_empty())
-            {
+            let old = match read_file(source, path)? {
+                Ok(old) => old,
+                // Python reads past these limits, so the skip is said.
+                Err(why) => {
+                    if why == PAST_LIMITS {
+                        problems.push(J::Str(format!("job-switch-{day}.json: {why}")));
+                    }
+                    continue;
+                }
+            };
+            if !rows(&old, marker).is_empty() {
                 let name = format!("job-switch-{day}.json");
                 problems.push(J::Str(match kind {
                     "companies" => format!("it has no companies, so they come from {name}: copy them into this file"),
@@ -765,6 +770,11 @@ impl Switch {
     }
 }
 
+/// A positive integer that `i64` does not hold.
+fn past_i64(digits: &str) -> bool {
+    !digits.starts_with('-') && digits.parse::<i64>().is_err()
+}
+
 fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option<Vec<Week>> {
     let mut weeks = Vec::new();
     let mut numbers = BTreeSet::new();
@@ -786,6 +796,7 @@ fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option
             None => {
                 let what = match field(raw, "hours") {
                     None | Some(Canon::Null) => "missing",
+                    Some(Canon::Int(n)) if past_i64(&n.to_string()) => "too large a number",
                     Some(_) => "not a number of hours above 0",
                 };
                 problems.push(J::Str(format!("weeks[{i}].hours: {what}")));
@@ -793,8 +804,8 @@ fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option
             Some(hours) if hours.num() > limit => problems.push(J::Str(format!(
                 "week {}: {} h is over your limit of {} h a week",
                 week.number,
-                fmt_g(hours.num())?,
-                fmt_g(limit)?
+                fmt_g_any(hours.num())?,
+                fmt_g_any(limit)?
             ))),
             Some(_) => {}
         }

@@ -291,16 +291,22 @@ fn switch_files_that_python_refuses(recorded: &Value) {
     assert_eq!(ask(&front(recorded, now, &folder)), None, "a folder");
 
     // A second byte-order mark is named on the page; the reader drops only one.
-    let says_mark = |home: &Home, label: &str| {
+    let says_mark = |home: &Home, file: &str, label: &str| {
         let (status, body, _) = ask(&front(recorded, now, home)).expect(label);
         assert_eq!(status, 200, "{label}");
-        assert!(body.contains("second byte-order mark"), "{label}: {body}");
+        let mut line =
+            format!("{file} holds a second byte-order mark, so it is not read: delete the mark");
+        if file == "jobs/preferences-2027.yaml" {
+            line = format!("income-per-hour: {line} (careerbrew data edit {file})");
+        }
+        // The quotes make this the whole line.
+        assert!(body.contains(&format!("\"{line}\"")), "{label}: {body}");
     };
     let marked = home(recorded, case("target text weeks after a byte-order mark"));
     let target = marked.data.join("jobs/target.yaml");
     let text = fs::read_to_string(&target).unwrap();
     fs::write(&target, format!("\u{feff}{text}")).unwrap();
-    says_mark(&marked, "two marks");
+    says_mark(&marked, "jobs/target.yaml", "two marks");
 
     // A mark at the start of a later line, or before one setting.
     for file in [
@@ -317,7 +323,7 @@ fn switch_files_that_python_refuses(recorded: &Value) {
             let path = home.data.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, text).unwrap();
-            says_mark(&home, &format!("{file}: {name}"));
+            says_mark(&home, file, &format!("{file}: {name}"));
         }
     }
 

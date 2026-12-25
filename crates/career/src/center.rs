@@ -215,6 +215,8 @@ struct Milestone {
 
 struct Target {
     started: bool,
+    /// `goals.yaml` is not read, so the page must not ask to add to it.
+    goals_marked: bool,
     milestones: Vec<Milestone>,
     json: J,
 }
@@ -463,8 +465,10 @@ fn target(source: &Io, today: i64, switch: Option<&switch::Switch>) -> Option<Ta
         ("plan_end", iso(plan_end)),
         ("plan_late_days", J::Int(late.max(0))),
     ]);
+    let goals_marked = second_mark(source, &source.root.join("goals.yaml"))?;
     Some(Target {
         started: start.is_some(),
+        goals_marked,
         milestones,
         json,
     })
@@ -1154,8 +1158,8 @@ fn plan_step(source: &Io, today: i64, done: f64, planned: f64) -> Option<Option<
         };
         let why = format!(
             "week {number} ({phase}): {} of {} planned hours done",
-            fmt_g(done)?,
-            fmt_g(planned)?
+            search::fmt_g_any(done)?,
+            search::fmt_g_any(planned)?
         );
         let command = get(step, "command").map_or(Some(J::Null), json)?;
         return Some(Some(J::Map(action(
@@ -1200,7 +1204,15 @@ fn next_actions(
         row.push(("skill".into(), J::str("careerbrew-interview-drill")));
         out.push(J::Map(row));
     }
-    if !target.started {
+    if !target.started && target.goals_marked {
+        out.push(J::Map(action(
+            "target",
+            "Delete the second byte-order mark in goals.yaml",
+            "the job-search goal is not read until then",
+            J::str("careerbrew data edit goals.yaml"),
+            J::Null,
+        )));
+    } else if !target.started {
         out.push(J::Map(action(
             "target",
             "Set your target: a job-search goal with the day the new job starts",

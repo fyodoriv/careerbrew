@@ -556,6 +556,7 @@ fn broken_switch_views() {
     let got = center(&home, NOW)["switch"].clone();
     let said = got["problems"][0].as_str().unwrap();
     assert!(said.contains("escape"), "{said}");
+    older_file_past_limits();
     saved_dates(&home);
     huge_numbers(&home);
     second_marks();
@@ -567,6 +568,21 @@ fn broken_switch_views() {
     let problem = "loop_weeks must be a number of weeks from 1 to 12";
     let got = center(&home, NOW)["target"]["problems"].clone();
     assert_eq!(got, json!([problem]), "digits outside ASCII");
+}
+
+/// An older file that is not read is named where its plan would have come
+/// from.
+fn older_file_past_limits() {
+    let home = Home::new(&[(
+        "out/reports/job-switch-2026-11-02.json",
+        r#"{"version": 1, "note": "\ud83d", "weeks": [{"week": 1, "date": "2026-12-07"}]}"#,
+    )]);
+    let got = switch(&home, &json!({"version": 1}));
+    let said = got["plan_problems"].to_string();
+    assert!(
+        said.contains("job-switch-2026-11-02.json: the file is not read"),
+        "{said}"
+    );
 }
 
 /// The date forms of `date.fromisoformat` in CPython 3.12, on the first ten
@@ -609,11 +625,25 @@ fn saved_dates(home: &Home) {
 /// A week or hours integer past `i64` makes its row broken; a huge target
 /// setting is out of range.
 fn huge_numbers(home: &Home) {
-    for key in ["week", "hours"] {
+    let plan = |key: &str, value: Value| {
         let mut week = json!({"week": 1, "date": "2026-12-07", "hours": 5});
-        week[key] = json!(u64::MAX);
-        let got = switch(home, &json!({"version": 1, "weeks": [week]}));
-        assert_eq!(got["weeks"], json!([]), "{key}");
+        week[key] = value;
+        switch(home, &json!({"version": 1, "weeks": [week]}))
+    };
+    let got = plan("week", json!(u64::MAX));
+    assert_eq!(got["weeks"], json!([]));
+    let got = plan("hours", json!(u64::MAX));
+    let wrong = "weeks[0].hours: too large a number";
+    assert_eq!(got["plan_problems"], json!([wrong]));
+    for (hours, shown) in [
+        (json!(1_000_000), "1e+06"),
+        (json!(12_345_678.5), "1.23457e+07"),
+        (json!(i64::MAX), "9.22337e+18"),
+    ] {
+        let got = plan("hours", hours);
+        let said = got["plan_problems"][0].as_str().unwrap();
+        let start = format!("week 1: {shown} h is over your limit of ");
+        assert!(said.starts_with(&start), "{said}");
     }
     let home = Home::new(&[("jobs/target.yaml", "loop_weeks: 9223372036854775807\n")]);
     let problem = "loop_weeks must be a number of weeks from 1 to 12";
@@ -624,14 +654,15 @@ fn huge_numbers(home: &Home) {
 /// A second byte-order mark: the page names the file and does not read it.
 fn second_marks() {
     let marked = "\u{feff}\u{feff}loop_weeks: 2\n";
-    for (file, name) in [
-        ("jobs/target.yaml", "jobs/target.yaml"),
-        ("goals.yaml", "goals.yaml"),
-    ] {
+    for file in ["jobs/target.yaml", "goals.yaml"] {
         let home = Home::new(&[(file, marked)]);
-        let got = center(&home, NOW)["target"]["problems"].clone();
-        let said = got[0].as_str().unwrap();
-        assert!(said.starts_with(name), "{said}");
+        let got = center(&home, NOW);
+        let line =
+            format!("{file} holds a second byte-order mark, so it is not read: delete the mark");
+        assert_eq!(got["target"]["problems"], json!([line]));
+        let first = got["next"][0]["command"].as_str().unwrap();
+        let asks_to_fix = first == "careerbrew data edit goals.yaml";
+        assert_eq!(asks_to_fix, file == "goals.yaml", "{first}");
     }
     let home = Home::new(&[("jobs/preferences-2027.yaml", marked)]);
     let got = center(&home, NOW)["hours"]["income_per_hour"].clone();

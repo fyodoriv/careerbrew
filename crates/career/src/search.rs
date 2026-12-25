@@ -231,6 +231,22 @@ pub fn fmt_g(x: f64) -> Option<String> {
     })
 }
 
+/// `f"{x:g}"` for every finite value, with an exponent outside -4..6.
+pub fn fmt_g_any(x: f64) -> Option<String> {
+    if let Some(plain) = fmt_g(x) {
+        return Some(plain);
+    }
+    if !x.is_finite() {
+        return None;
+    }
+    let sci = format!("{x:.5e}");
+    let (mantissa, exp) = sci.split_once('e')?;
+    let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+    let exp: i32 = exp.parse().ok()?;
+    let sign = if exp < 0 { '-' } else { '+' };
+    Some(format!("{mantissa}e{sign}{:02}", exp.abs()))
+}
+
 /// `round(sum(values), n)`: Python's `sum` of nothing is the int 0.
 pub fn sum_round(values: impl Iterator<Item = f64>, n: usize) -> J {
     let mut total: Option<f64> = None;
@@ -1174,8 +1190,8 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
         ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
         ("past-target", begun.map_or(target_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: the {named} target is missed", fmt_g(target_weeks)?), !has_offer && past(begun, target_weeks)),
         ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && past(plan_pivot, pivot_weeks)),
-        ("past-target-hours", 1, format!("over {} h with no offer: the {named} hours target is missed", fmt_g(target_hours)?), !has_offer && hours > target_hours),
-        ("past-pivot-hours", 1, format!("over {} h with no offer: {hours_why}, pivot the approach", fmt_g(pivot_hours)?), !has_offer && hours > pivot_hours),
+        ("past-target-hours", 1, format!("over {} h with no offer: the {named} hours target is missed", fmt_g_any(target_hours)?), !has_offer && hours > target_hours),
+        ("past-pivot-hours", 1, format!("over {} h with no offer: {hours_why}, pivot the approach", fmt_g_any(pivot_hours)?), !has_offer && hours > pivot_hours),
     ];
     let mut lines = Vec::new();
     let mut any = false;
