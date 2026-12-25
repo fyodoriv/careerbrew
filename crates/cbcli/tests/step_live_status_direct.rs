@@ -285,9 +285,9 @@ fn a_named_home_and_an_old_inbox_file_go_to_python() {
 #[test]
 fn a_loop_of_links_is_refused_with_a_sentence() {
     strict(NOW);
-    let yaml = leak(NULL_INBOX.replace("/dev/null", "loop"));
+    let yaml = leak(NULL_INBOX.replace("/dev/null", "~/loop"));
     let home = home(&[(SOURCES, yaml)]);
-    std::os::unix::fs::symlink("loop", home.data.join("loop")).unwrap();
+    std::os::unix::fs::symlink("loop", home.home.join("loop")).unwrap();
     let got = observe(&home, &["work", "live", "status"], &Side::Native);
     assert_eq!(got.code, Some(2), "{got:?}");
     assert!(
