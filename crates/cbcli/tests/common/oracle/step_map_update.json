@@ -1,0 +1,103 @@
+{
+  "cases": {
+    "update_repairs_run_in_order_and_refusals_run_none#0": {
+      "args": [
+        "day",
+        "start",
+        "--update-only",
+        "--json"
+      ],
+      "label": "repairs with an agent",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".update.lock 0 cbf29ce484222325",
+          "calls 249 8d5478932bf56258",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/update-success.json 256 938a3ff43fc0b394"
+        ],
+        "stdout": "{\"ok\": true, \"updated\": true, \"changed_files\": [\"<repo>/commands/work.md\"], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"fast-forwarded\", \"before\": \"111111111111\", \"after\": \"222222222222\", \"behind\": 2, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": true}, {\"check\": \"plugins\", \"ok\": true}, {\"check\": \"agent commands\", \"ok\": true}]}\n"
+      },
+      "served": true,
+      "start": "c4bd6906dcaad327c78a72a4ef8bd1a4d971dd4333dc64bfef754aaeb829839e"
+    },
+    "update_repairs_run_in_order_and_refusals_run_none#1": {
+      "args": [
+        "day",
+        "start",
+        "--update-only",
+        "--json"
+      ],
+      "label": "shell-only repairs",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".update.lock 0 cbf29ce484222325",
+          "calls 234 79c9be33c81a0546",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/update-success.json 217 f958e52818fd05b6"
+        ],
+        "stdout": "{\"ok\": true, \"updated\": true, \"changed_files\": [\"<repo>/commands/work.md\"], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"fast-forwarded\", \"before\": \"111111111111\", \"after\": \"222222222222\", \"behind\": 2, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": true}, {\"check\": \"plugins\", \"ok\": true}]}\n"
+      },
+      "served": true,
+      "start": "4dbffdd86d71b538811254acc09954741749d6182d28ab68cddf109f1ec3539b"
+    },
+    "update_repairs_run_in_order_and_refusals_run_none#2": {
+      "args": [
+        "day",
+        "start",
+        "--update-only",
+        "--json"
+      ],
+      "label": "refused checkout",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".update.lock 0 cbf29ce484222325",
+          "calls 34 c36a5b71e4826128",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"ok\": false, \"updated\": false, \"changed_files\": [], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"local changes\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 2, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": []}\n"
+      },
+      "served": true,
+      "start": "70f93c902aabc2c42cb1014676a36a78f5bf761a0cac7979e5db6c2a36dd02cc"
+    },
+    "update_repairs_run_in_order_and_refusals_run_none#3": {
+      "args": [
+        "day",
+        "start",
+        "--update-only",
+        "--json"
+      ],
+      "label": "foreign launcher",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".update.lock 0 cbf29ce484222325",
+          "calls 201 7f2ac2958a2128e4",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"ok\": false, \"updated\": false, \"changed_files\": [], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": false, \"detail\": \"exit code 0\\nlauncher not ready\"}]}\n"
+      },
+      "served": true,
+      "start": "7d92ceae57d1c7bdb7f934b5551124034e009db97aa7d8dc45b5363676475b68"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}
