@@ -1859,7 +1859,7 @@ fn day_log_keeps_unread_project_notes_out_of_blockers() {
 }
 
 #[test]
-fn day_log_hands_a_local_document_to_python_before_writing() {
+fn day_log_lists_every_kind_of_unread_source_as_python_does() {
     let mut home = prepare_setup(&Setup {
         id: "log-local-doc",
         cli: &[
@@ -1869,7 +1869,30 @@ fn day_log_hands_a_local_document_to_python_before_writing() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
-    assert_refused_unwritten(&home, &["day", "log"], "local doc source");
+    let (answer, _) = compare_live(&home, &["day", "log"], true, "local doc source");
+    assert_eq!(answer.code, Some(0));
+
+    let mut home = prepare_setup(&Setup {
+        id: "log-remote-sources",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  alpha:
+    sources:
+    - {kind: memory, ref: "https://example.com/notes"}
+    - {kind: url, ref: "https://example.com/a", checked_at: "2026-10-01T00:00:00Z"}
+    - {kind: slack, ref: C1}
+"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    let (answer, _) = compare_live(&home, &["day", "log"], true, "remote sources");
+    assert_eq!(answer.code, Some(0));
 }
 
 #[test]
