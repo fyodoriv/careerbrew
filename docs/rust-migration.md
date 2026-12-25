@@ -7854,6 +7854,12 @@ Python can redact a sensitive term that spans both lines in a single message.
 
 **rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 
+**Stop by PID (known gap, #1796):** a server stop checks the process, then
+signals its PID with `kill`. The system can give that PID to a new process
+between the two, as in Python's `server._stop`. The gap stays open: Linux can
+close it with a pidfd, macOS has no equivalent for a process that is not a
+child (Kerrisk 2010, section 20.5).
+
 **rust-28a (2026-11-30):** `open` and `notify.open` route native
 (229 of 252). They serve the common case natively: the tracked web app already
 runs and answers to the stored, unexpired token. Under `day/web.lock` the
