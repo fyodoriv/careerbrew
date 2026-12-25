@@ -122,3 +122,83 @@ fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
         assert!(!home.data.join("plugins/map-commands").exists());
     }
 }
+
+#[test]
+fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
+    use serde_json::json;
+
+    for failure in [
+        "ready",
+        "kept",
+        "missing-target",
+        "missing-source",
+        "invalid-report",
+        "boolean-version",
+        "numeric-path",
+        "relative-path",
+    ] {
+        let home = Home::new(&[]);
+        let source = home.base.join("source");
+        for dir in [
+            &source,
+            &home.base.join(".claude"),
+            &home.base.join(".codex"),
+        ] {
+            fs::create_dir(dir).unwrap();
+        }
+        fs::write(
+            source.join("careerbrew-plugin.yaml"),
+            "name: map-ready\nversion: '1'\nprovides: {commands: sample-ready.md}\n",
+        )
+        .unwrap();
+        fs::write(source.join("sample-ready.md"), "# Synthetic command\n").unwrap();
+        let tool = home.base.join("agentbrew");
+        fs::write(&tool,
+            "#!/bin/sh\n[ \"$*\" != 'sync --only commands' ] || exit 0\n+             [ \"$*\" = 'commands list --json' ] || exit 2\necho queried > \"$HOME/queried\"\ncat \"$HOME/report\"\n",
+        ).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        let installed = home.data.join("plugins/map-ready/sample-ready.md");
+        let mut report = json!({
+            "version":1,"commands":[{"filename":"sample-ready.md","sourcePath":installed,
+                "targets":[
+                    {"agent":"claude-code","ready":true,"status":"ready","path":"/synthetic/claude"},
+                    {"agent":"codex","ready":true,"status":"ready","path":"/synthetic/codex"}
+                ]
+            }],
+        });
+        let targets = &mut report["commands"][0]["targets"];
+        match failure {
+            "kept" => {
+                targets[1]["ready"] = json!(false);
+                targets[1]["status"] = json!("kept");
+            }
+            "missing-target" => {
+                targets.as_array_mut().unwrap().pop();
+            }
+            "missing-source" => report["commands"] = json!([]),
+            "boolean-version" => report["version"] = json!(true),
+            "numeric-path" => targets[1]["path"] = json!(123),
+            "relative-path" => targets[1]["path"] = json!("relative/target"),
+            _ => {}
+        }
+        let answer = if failure == "invalid-report" {
+            "SYNTH-DEPLOYER-RESPONSE".to_owned()
+        } else {
+            report.to_string()
+        };
+        fs::write(home.base.join("report"), answer).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.base.display());
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("PATH", &path)],
+            &["plugin", "add", source.to_str().unwrap()],
+        );
+        assert_eq!(
+            code,
+            if failure == "ready" { 0 } else { 2 },
+            "{failure}: {out}{err}"
+        );
+        assert!(home.base.join("queried").is_file(), "{failure}: {out}{err}");
+        assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
+    }
+}

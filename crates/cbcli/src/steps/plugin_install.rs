@@ -1219,10 +1219,28 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
     let mut installed = read_installed(&ctx.root, &store)?;
-    if installed.plugins.len() < 2 {
+    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
+    if installed.plugins.is_empty() {
+        let terms = ctx.say_terms()?;
+        let deployment = match removal_deployment(&vault, &installed.plugins, "") {
+            Ok(deployment) => deployment,
+            Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", message),
+        };
+        // A removal can save the empty fragment before its deployer fails.
+        // Refresh must retry that deployment even when there is no plugin left.
+        if deployment.is_some_and(|plan| plan.write_fragment(ctx, &lock).is_none()) {
+            return ctx.python_error(
+                "plugin.refresh",
+                "pluginerror",
+                "common command sync failed; inspect agentbrew status, then run careerbrew plugin refresh",
+            );
+        }
+        let text = super::say_text("refreshed 0 plugin(s): none installed", &terms);
+        return super::unowned::ok(text, 0);
+    }
+    if installed.plugins.len() == 1 {
         return None;
     }
-    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
     let order = plugins::refresh_order(&value::from_canon(&lock));
     let current_plugins = installed.plugins.clone();
     let mut plans = Vec::new();

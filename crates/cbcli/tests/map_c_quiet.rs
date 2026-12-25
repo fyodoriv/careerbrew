@@ -116,7 +116,7 @@ fn a_held_project_ask_returns_once_without_hiding_its_shared_thread() {
     ]);
     let tool = home.base.join("alerter");
     fs::write(&tool, "#!/bin/sh\necho alert >> \"$HOME/alerts\"\n").unwrap();
-    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
     let path = format!("{}:/usr/bin:/bin", home.base.display());
     let env = [("PATH", path.as_str()), ("CAREERBREW_NOTIFY", "on")];
     home.ok(TODAY, &["work", "project", "add", "billing"]);
@@ -166,4 +166,141 @@ fn a_held_project_ask_returns_once_without_hiding_its_shared_thread() {
         .flat_map(|refs| refs.as_array().unwrap())
         .collect::<Vec<_>>();
     assert_eq!(refs, [&json!("slack:C1:1.0")]);
+}
+
+#[test]
+fn a_popup_reservation_rechecks_the_project_at_delivery() {
+    use careerbrew_live::notify;
+    use std::{
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+
+    for mode in ["held", "mixed", "disabled", "spawn-fails", "two-presenters"] {
+        let home = Home::new(&[(
+            "settings.yaml",
+            "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_batch_minutes: 0\nnotify_min_priority: 1\nproject_priority: ['billing=*invoice*']\n",
+        )]);
+        drop(home.front(TODAY));
+        let tool = home.base.join("alerter");
+        fs::write(
+            &tool,
+            "#!/bin/sh\necho alert >> \"$HOME/alerts\"\n+             tries=0; while [ -f \"$HOME/hold\" ] && [ \"$tries\" -lt 400 ]; do sleep 0.025; tries=$((tries+1)); done\n",
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        std::env::set_var("PATH", format!("{}:/usr/bin:/bin", home.base.display()));
+        std::env::set_var("CAREERBREW_NOTIFY", "on");
+        home.ok(TODAY, &["work", "project", "add", "billing"]);
+        let ask = |channel: &str, title: &str| {
+            json!({
+                "id":format!("slack:{channel}:1.0"), "at":"2026-10-21T09:30:00Z",
+                "title":title, "source":"slack","kind":"dm","actor":"other","to_me":true,
+                "thread":channel,
+            })
+        };
+        let mut rows = format!("{}\n", ask("C1", "invoice export"));
+        if mode == "mixed" {
+            rows += &format!("{}\n", ask("C2", "unrelated ask"));
+        }
+        home.write("work/feed/events.jsonl", &rows);
+        let (_, popup) = notify::process(&home.data, None).unwrap();
+        let popup = popup.expect("open invitation");
+        let id = popup["id"].as_str().unwrap();
+        let quiet = || {
+            home.ok(
+                TODAY,
+                &[
+                    "work",
+                    "project",
+                    "set",
+                    "billing",
+                    "--quiet-until",
+                    "2026-10-23",
+                ],
+            )
+        };
+        let alerts = home.base.join("alerts");
+        let called = || {
+            fs::read_to_string(&alerts)
+                .unwrap_or_default()
+                .lines()
+                .count()
+        };
+        if mode == "two-presenters" {
+            let hold = home.base.join("hold");
+            fs::write(&hold, "").unwrap();
+            std::thread::scope(|scope| {
+                let first = scope.spawn(|| notify::present(&home.data, id));
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while called() == 0 && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                let (done, finished) = mpsc::channel();
+                let data = &home.data;
+                scope.spawn(move || {
+                    let result = notify::present(data, id);
+                    done.send(result).unwrap();
+                });
+                let second = finished.recv_timeout(Duration::from_secs(3));
+                let (saved, write_finished) = mpsc::channel();
+                let edit = &quiet;
+                scope.spawn(move || {
+                    let _ = saved.send(edit());
+                });
+                let edited = write_finished.recv_timeout(Duration::from_secs(3));
+                fs::remove_file(hold).unwrap();
+                first.join().unwrap().unwrap();
+                second
+                    .expect("second presenter must finish before click")
+                    .unwrap();
+                edited.expect("project change must finish before click");
+            });
+            assert_eq!(called(), 1);
+            continue;
+        }
+        match mode {
+            "held" | "mixed" => {
+                quiet();
+                notify::present(&home.data, id).unwrap();
+            }
+            "disabled" => {
+                std::env::set_var("CAREERBREW_NOTIFY", "off");
+                assert!(!notify::deliver(&home.data, &popup, true).unwrap());
+            }
+            "spawn-fails" => {
+                fs::set_permissions(&tool, fs::Permissions::from_mode(0o600)).unwrap();
+                assert!(!notify::deliver(&home.data, &popup, true).unwrap());
+            }
+            _ => unreachable!(),
+        }
+        let state = notify::load(&home.data).unwrap();
+        let items = state["items"].as_array().unwrap();
+        let invoice = items
+            .iter()
+            .find(|row| row["refs"][0] == "slack:C1:1.0")
+            .unwrap();
+        assert_eq!(invoice["status"], "new", "{mode}: {state}");
+        let expected = if matches!(mode, "held" | "mixed") {
+            json!("held:project")
+        } else {
+            Value::Null
+        };
+        assert_eq!(invoice["popup"], expected, "{mode}: {state}");
+        assert_eq!(called(), usize::from(mode == "mixed"));
+        if mode == "mixed" {
+            let last = state["popups"].as_array().unwrap().last().unwrap();
+            assert_eq!(last["ids"].as_array().unwrap().len(), 1, "{state}");
+            let refs = last["refs"]
+                .as_object()
+                .unwrap()
+                .values()
+                .flat_map(|refs| refs.as_array().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(refs, [&json!("slack:C2:1.0")]);
+        }
+        if matches!(mode, "disabled" | "spawn-fails") {
+            assert_eq!(state["popups"], json!([]), "{mode}: {state}");
+        }
+    }
 }

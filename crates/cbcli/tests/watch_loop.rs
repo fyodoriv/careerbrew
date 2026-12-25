@@ -694,6 +694,7 @@ fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
         "timezone: America/New_York\npm_slack: '#team-updates'\n",
     );
     home.write("day/log-2026-12-03.md", "Existing synthetic day log\n");
+    home.write("work/tasks.yaml", "tasks: []\n");
     let day = "2026-11-30";
     let draft = "billing: shipped export.\ntooling: fixed CI.";
     let first = "billing: shipped export. In draft.";
