@@ -1214,7 +1214,7 @@ pub(super) fn evidence_sources(
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
-    collect(ctx, &mut refreshed, None).or_else(|| {
+    collect(ctx, &mut refreshed, None, &mut || ()).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
             stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
@@ -1227,10 +1227,13 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
 /// `evidence.collect()` as `checkup` runs it: the counts `(new, errors)`,
 /// with no memory sync, run page or `cli.run` row. None refuses before any
 /// write; Some(None) is a failure after a write or a used sign-in.
-pub(super) fn collect_step(ctx: &Ctx) -> Option<Option<(i64, i64)>> {
+pub(super) fn collect_step(
+    ctx: &Ctx,
+    before_writes: &mut dyn FnMut(),
+) -> Option<Option<(i64, i64)>> {
     let mut refreshed = false;
     let mut counts = None;
-    match collect(ctx, &mut refreshed, Some(&mut counts)) {
+    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
     }
@@ -1240,6 +1243,7 @@ fn collect(
     ctx: &Ctx,
     refreshed: &mut bool,
     step: Option<&mut Option<(i64, i64)>>,
+    before_writes: &mut dyn FnMut(),
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
@@ -1463,6 +1467,7 @@ fn collect(
     existing.checked_add(i64::try_from(found.len()).ok()?)?;
 
     // No refusal after this point. Keep the OS reason without a path.
+    before_writes();
     let save_error = |step: &str, error: Option<std::io::Error>| {
         emit(
             ctx,

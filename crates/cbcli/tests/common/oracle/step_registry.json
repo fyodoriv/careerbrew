@@ -111,7 +111,7 @@
                 ],
                 [
                   "jobs.market",
-                  "python"
+                  "native"
                 ],
                 [
                   "jobs.strategy",
@@ -1388,5 +1388,5 @@
       "start": "dbb052e886e94611c3deddce2776293163a457af467cd0428110cc6ba7f5f081"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
+  "revision": "614c32cf6b710fb9f82a57d45dbce858ee287fd7"
 }
