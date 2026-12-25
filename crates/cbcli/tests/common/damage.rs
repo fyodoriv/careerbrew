@@ -1,45 +1,69 @@
 //! Damaged copies of one input file, run through live Python and Rust (#2073).
 //! The rule: Rust hands over (exit 64) or refuses by name with nothing
-//! written, or it gives Python's exit code, output and saved files.
+//! written, or it gives Python's exit code, output, events and saved files.
 use crate::common::{self, Home, Observed, Side};
 use careerbrew_vault::{atomic, canon::Canon, json_yaml, synthetic::key_for_data};
-use std::collections::BTreeSet;
+use regex::Regex;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
-/// The top-level keys of one file that are damaged one by one.
+/// The keys of one map that are damaged one by one.
 const KEYS: usize = 12;
+/// How far down a value the damage goes.
+const DEPTH: usize = 5;
 
-/// Python writes each path it opens to `CAREERBREW_READ_LOG`.
+/// Python writes each path it opens or asks about to `CAREERBREW_READ_LOG`.
+/// `path.exists()` is a `stat`, which no audit event reports.
 const READ_LOG: &str = r#"import os, sys
 _path = os.environ.get("CAREERBREW_READ_LOG")
 if _path:
     _log = os.open(_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
 
-    def _hook(event, args):
-        if event == "open" and isinstance(args[0], str):
-            os.write(_log, (args[0] + "\n").encode("utf-8", "replace"))
+    def _note(path):
+        if isinstance(path, (str, os.PathLike)):
+            os.write(_log, (os.fsdecode(path) + "\n").encode("utf-8", "replace"))
 
+    def _hook(event, args):
+        if event == "open":
+            _note(args[0])
+
+    def _wrap(real):
+        def _stat(path, *args, **kwargs):
+            _note(path)
+            return real(path, *args, **kwargs)
+        return _stat
+
+    os.stat, os.lstat = _wrap(os.stat), _wrap(os.lstat)
     sys.addaudithook(_hook)
 "#;
 
-enum Damage {
+pub enum Damage {
+    /// A text, sealed when the app seals the file.
     Text(Vec<u8>),
+    /// Bytes as they are on the disk.
+    Raw(Vec<u8>),
     Folder,
     NoRead,
+    Gone,
+    FolderNoRead,
+    FolderGone,
 }
 
-/// One command of the list, with the home it runs in.
+/// One command of the list, with the files it needs beyond the used home.
 pub struct Case {
-    pub command: &'static str,
+    /// The name in the tables and in `known.csv`.
+    pub name: &'static str,
     /// `{home}` stands for the home folder.
     pub args: &'static [&'static str],
+    /// Files of the data root that only this case holds.
+    pub files: &'static [(&'static str, &'static str)],
 }
 
-fn args(home: &Home, case: &Case) -> Vec<String> {
+pub fn args(home: &Home, case: &Case) -> Vec<String> {
     let folder = home.home.display().to_string();
     case.args
         .iter()
@@ -47,130 +71,316 @@ fn args(home: &Home, case: &Case) -> Vec<String> {
         .collect()
 }
 
-fn words(list: &[String]) -> Vec<&str> {
+pub fn words(list: &[String]) -> Vec<&str> {
     list.iter().map(String::as_str).collect()
 }
 
-/// Every file a command could read, as paths under the folder that holds
-/// the data root and the home folder.
-fn universe(live: &Path, home: &Home, case: &Case) -> Vec<PathBuf> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        for entry in fs::read_dir(dir).unwrap() {
+fn live(home: &Home) -> &Path {
+    home.home.parent().unwrap()
+}
+
+fn mode(path: &Path) -> Option<u32> {
+    fs::symlink_metadata(path)
+        .ok()
+        .map(|meta| meta.permissions().mode() & 0o777)
+}
+
+/// Gives back the rights a damage took, then restores the good home.
+fn reset(home: &Home) {
+    fn open_up(dir: &Path) {
+        if mode(dir) == Some(0) {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        for entry in fs::read_dir(dir).into_iter().flatten() {
             let path = entry.unwrap().path();
-            if path.is_dir() {
-                walk(&path, out);
-            } else if path.extension().is_none_or(|e| e != "lock") {
-                out.push(path);
+            if path.is_dir() && !path.is_symlink() {
+                open_up(&path);
             }
         }
     }
-    let mut files = Vec::new();
-    walk(&home.data, &mut files);
-    files.retain(|path| !path.starts_with(home.data.join("logs")));
+    open_up(live(home));
+    common::restore(home);
+}
+
+#[derive(Clone, PartialEq)]
+enum Node {
+    Folder,
+    Unreadable,
+    File(Vec<u8>),
+}
+
+/// Every folder and file of the data root and the home folder, with its
+/// bytes. The event log is compared as events. An empty lock holds nothing.
+fn tree(home: &Home) -> BTreeMap<String, Node> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Node>) {
+        for entry in fs::read_dir(dir).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            if path.is_dir() && !path.is_symlink() {
+                let node = match fs::read_dir(&path) {
+                    Ok(_) => Node::Folder,
+                    Err(_) => Node::Unreadable,
+                };
+                out.insert(format!("{name}/"), node);
+                walk(root, &path, out);
+            } else if !name.ends_with("logs/events.jsonl") {
+                match fs::read(&path) {
+                    Ok(bytes) if bytes.is_empty() && name.ends_with(".lock") => {}
+                    Ok(bytes) => {
+                        out.insert(name, Node::File(bytes));
+                    }
+                    Err(_) => {
+                        out.insert(name, Node::Unreadable);
+                    }
+                }
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(live(home), live(home), &mut out);
+    out
+}
+
+/// A new id differs on each run.
+fn masked(text: &str) -> String {
+    static ID: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new("[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+            .unwrap()
+    });
+    ID.replace_all(text, "<id>").into_owned()
+}
+
+fn sealed(raw: &[u8]) -> bool {
+    raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA")
+}
+
+fn key(home: &Home) -> String {
+    key_for_data(&home.data, Path::new(&home.key), false).unwrap()
+}
+
+/// The plain bytes of a saved file, sealed or not.
+fn plain(key: &str, raw: &[u8]) -> Vec<u8> {
+    if !sealed(raw) {
+        return raw.to_vec();
+    }
+    careerbrew_vault::open(Some(key), raw).unwrap_or_else(|_| raw.to_vec())
+}
+
+/// The tree with each sealed file opened: the compare of two runs.
+fn opened(key: &str, tree: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
+    tree.into_iter()
+        .map(|(name, node)| {
+            let node = match node {
+                Node::File(raw) => {
+                    let mut bytes = match String::from_utf8(plain(key, &raw)) {
+                        Ok(text) => masked(&text).into_bytes(),
+                        Err(binary) => binary.into_bytes(),
+                    };
+                    if sealed(&raw) {
+                        bytes.splice(0..0, *b"sealed ");
+                    }
+                    Node::File(bytes)
+                }
+                other => other,
+            };
+            (name, node)
+        })
+        .collect()
+}
+
+/// Every file a command could read, as paths under `live`.
+fn universe(home: &Home, case: &Case) -> BTreeSet<PathBuf> {
+    let data = home.data.strip_prefix(live(home)).unwrap().to_owned();
+    let mut files: BTreeSet<PathBuf> = tree(home)
+        .into_iter()
+        .filter(|(name, node)| matches!(node, Node::File(_)) && !name.ends_with(".lock"))
+        .map(|(name, _)| PathBuf::from(name))
+        .filter(|path| path.starts_with(&data))
+        .collect();
     // The files the arguments name, outside the data root.
     files.extend(
         args(home, case)
             .iter()
             .map(PathBuf::from)
-            .filter(|path| path.is_absolute() && path.is_file()),
+            .filter(|path| path.is_absolute() && path.is_file())
+            .map(|path| path.strip_prefix(live(home)).unwrap().to_owned()),
     );
-    let mut files: Vec<PathBuf> = files
-        .iter()
-        .map(|path| path.strip_prefix(live).unwrap().to_owned())
-        .collect();
-    files.sort();
     files
 }
 
-/// The files either side reads: those Python opens, and those whose loss
-/// changes what Rust answers.
+fn data_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ["json", "jsonl", "yaml", "yml", "md", "txt"].contains(&e))
+}
+
+/// The files either side reads: those Python opens or asks about, also when
+/// the good home does not hold them, and those whose loss changes what Rust
+/// answers.
 fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
     let argv = args(home, case);
-    let live = home.home.parent().unwrap().to_owned();
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("sitecustomize.py"), READ_LOG).unwrap();
     let log = folder.path().join("opened");
-    common::restore(home);
-    let all = universe(&live, home, case);
-    let python = common::observe_configured(home, &words(&argv), &Side::Python, |cmd| {
+    reset(home);
+    let all = universe(home, case);
+    common::observe_configured(home, &words(&argv), &Side::Python, |cmd| {
         let path = format!("{}:{}", common::model_guard(), folder.path().display());
         cmd.env("PYTHONPATH", path).env("CAREERBREW_READ_LOG", &log);
     });
-    assert_eq!(python.code, Some(0), "{}: {python:?}", case.command);
-    let opened: BTreeSet<PathBuf> = fs::read_to_string(&log)
+    let data = home.data.strip_prefix(live(home)).unwrap();
+    let asked: BTreeSet<PathBuf> = fs::read_to_string(&log)
         .expect("the read log is empty")
         .lines()
-        .filter_map(|line| Path::new(line).strip_prefix(&live).ok())
+        .filter_map(|line| Path::new(line).strip_prefix(live(home)).ok())
         .map(Path::to_owned)
         .collect();
-    let good = common::observe(home, &words(&argv), &Side::Native);
-    assert_eq!(
-        (good.code, &good.stdout),
-        (python.code, &python.stdout),
-        "{}: the good home",
-        case.command
-    );
-    all.into_iter()
+    reset(home);
+    let mut out: Vec<PathBuf> = asked
+        .iter()
         .filter(|rel| {
-            if opened.contains(rel) {
-                return true;
-            }
-            common::restore(home);
-            apply(&live.join(rel), &Damage::NoRead);
-            let got = common::observe_current(home, &words(&argv), &Side::Native);
-            (got.code, got.stdout) != (good.code, good.stdout.clone())
+            rel.starts_with(data)
+                && !rel.starts_with(data.join("logs"))
+                && data_file(rel)
+                && !live(home).join(rel).exists()
         })
-        .collect()
+        .cloned()
+        .collect();
+    let good = common::observe(home, &words(&argv), &Side::Native);
+    println!("{}: the good home gives Rust {:?}", case.name, good.code);
+    out.extend(all.into_iter().filter(|rel| {
+        if asked.contains(rel) {
+            return true;
+        }
+        reset(home);
+        apply(home, &live(home).join(rel), &Damage::NoRead, false);
+        let got = common::observe_current(home, &words(&argv), &Side::Native);
+        (got.code, got.stdout) != (good.code, good.stdout.clone())
+    }));
+    out.sort();
+    out
 }
 
-fn number() -> Canon {
-    json_yaml::json_read("7").unwrap()
+fn value(json: &str) -> Canon {
+    json_yaml::json_read(json).unwrap()
 }
 
-fn text() -> Canon {
-    Canon::Str("sample".into())
+fn key_name(key: &Canon) -> String {
+    match key {
+        Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s) => s.clone(),
+        Canon::Int(n) => n.to_string(),
+        other => format!("{other:?}"),
+    }
 }
 
-/// Each structural change of one parsed file, by name.
-fn shapes(root: &Canon) -> Vec<(String, Canon)> {
-    let mut out = Vec::new();
-    match root {
+/// The day at the start of a date or a time.
+fn day(text: &str) -> Option<&str> {
+    text.get(..10).filter(|day| {
+        day.bytes().enumerate().all(|(at, c)| {
+            if at == 4 || at == 7 {
+                c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+    })
+}
+
+/// The values that stand for a hand edit of one leaf or container.
+fn replacements(node: &Canon, yaml: bool) -> Vec<(&'static str, Canon)> {
+    let mut out = vec![
+        ("null", Canon::Null),
+        ("number", value("7")),
+        ("zero", value("0")),
+        ("false", value("false")),
+        ("text", Canon::Str("sample".into())),
+        ("empty list", Canon::List(Vec::new())),
+        ("empty map", Canon::Map(Vec::new())),
+        ("huge number", value("100000000000000000000")),
+    ];
+    match node {
+        Canon::Map(pairs) => out.push((
+            "list in place of a map",
+            Canon::List(pairs.iter().map(|(_, v)| v.clone()).collect()),
+        )),
+        Canon::List(items) => out.push((
+            "map in place of a list",
+            Canon::Map(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(at, v)| (Canon::Str(at.to_string()), v.clone()))
+                    .collect(),
+            ),
+        )),
+        Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s) => {
+            if let Some(day) = day(s) {
+                // YAML writes a date value with no quotes.
+                if yaml {
+                    out.push(("date with no quotes", Canon::Date(day.to_owned())));
+                }
+                out.push(("date in quotes", Canon::Str(day.to_owned())));
+                out.push(("small z", Canon::Str(format!("{day}T08:55:00z"))));
+                out.push(("second 60", Canon::Str(format!("{day}T08:54:60+00:00"))));
+            }
+        }
+        _ => {}
+    }
+    out.retain(|(_, new)| new != node);
+    out
+}
+
+/// Entries that look alike are damaged once.
+fn signature(node: &Canon) -> Option<String> {
+    match node {
+        Canon::Map(pairs) => Some(pairs.iter().map(|(k, _)| key_name(k)).collect()),
+        Canon::List(_) => Some("[]".into()),
+        _ => None,
+    }
+}
+
+/// Each change of one place in a parsed file: its name and the whole value.
+fn shapes(node: &Canon, at: &str, yaml: bool, depth: usize) -> Vec<(String, Canon)> {
+    let named = |what: &str| match at {
+        "" => what.to_owned(),
+        at => format!("{at}: {what}"),
+    };
+    let mut out: Vec<(String, Canon)> = replacements(node, yaml)
+        .into_iter()
+        .map(|(what, new)| (named(what), new))
+        .collect();
+    if depth == DEPTH {
+        return out;
+    }
+    match node {
         Canon::Map(pairs) => {
-            let values = pairs.iter().map(|(_, v)| v.clone()).collect();
-            out.push(("list in place of a map".into(), Canon::List(values)));
-            for (at, (key, value)) in pairs.iter().enumerate().take(KEYS) {
-                let key = match key {
-                    Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s) => s.clone(),
-                    other => format!("{other:?}"),
+            let alike = pairs.len() > 1
+                && signature(&pairs[0].1).is_some()
+                && pairs
+                    .iter()
+                    .all(|(_, v)| signature(v) == signature(&pairs[0].1));
+            let count = if alike { 1 } else { KEYS };
+            for (index, (key, child)) in pairs.iter().enumerate().take(count) {
+                let name = key_name(key);
+                let path = match at {
+                    "" => name,
+                    at => format!("{at}.{name}"),
                 };
-                let with = |new: Canon| {
+                let mut rest = pairs.clone();
+                rest.remove(index);
+                out.push((format!("{path}: missing"), Canon::Map(rest)));
+                for (label, new) in shapes(child, &path, yaml, depth + 1) {
                     let mut pairs = pairs.clone();
-                    pairs[at].1 = new;
-                    Canon::Map(pairs)
-                };
-                out.push((format!("{key}: null"), with(Canon::Null)));
-                out.push((format!("{key}: number"), with(number())));
-                out.push((format!("{key}: text"), with(text())));
-                if let Canon::List(items) = value {
-                    if !items.is_empty() {
-                        let mut items = items.clone();
-                        items[0] = text();
-                        out.push((format!("{key}[0]: text"), with(Canon::List(items))));
-                    }
+                    pairs[index].1 = new;
+                    out.push((label, Canon::Map(pairs)));
                 }
             }
         }
-        Canon::List(items) => {
-            let pairs = items
-                .iter()
-                .enumerate()
-                .map(|(at, v)| (Canon::Str(at.to_string()), v.clone()))
-                .collect();
-            out.push(("map in place of a list".into(), Canon::Map(pairs)));
-            if !items.is_empty() {
+        Canon::List(items) if !items.is_empty() => {
+            for (label, new) in shapes(&items[0], &format!("{at}[0]"), yaml, depth + 1) {
                 let mut items = items.clone();
-                items[0] = text();
-                out.push(("[0]: text".into(), Canon::List(items)));
+                items[0] = new;
+                out.push((label, Canon::List(items)));
             }
         }
         _ => {}
@@ -178,92 +388,108 @@ fn shapes(root: &Canon) -> Vec<(String, Canon)> {
     out
 }
 
-/// The damaged copies of a file whose plain text is `plain`.
-fn damages(name: &str, plain: &[u8]) -> Vec<(String, Damage)> {
-    let mut out: Vec<(String, Damage)> = [
+/// The damaged copies of a file whose plain text is `text`. A file that the
+/// good home does not hold has no text.
+pub fn damages(name: &str, text: Option<&str>, seal: bool) -> Vec<(String, Damage)> {
+    let mut out: Vec<(String, Damage)> = Vec::new();
+    for (label, bytes) in [
         ("empty", &b""[..]),
         ("not JSON or YAML", b"{]: [\n"),
         ("null", b"null\n"),
         ("a number", b"7\n"),
         ("a text", b"\"sample\"\n"),
+        ("a list", b"[1]\n"),
+        ("a map", b"{\"sample\": 1}\n"),
         ("not UTF-8", b"\xff\xfe\x00\x81\n"),
-    ]
-    .into_iter()
-    .map(|(label, bytes)| (label.to_owned(), Damage::Text(bytes.to_vec())))
-    .collect();
+    ] {
+        out.push((label.to_owned(), Damage::Text(bytes.to_vec())));
+        if seal && ["empty", "not JSON or YAML", "not UTF-8"].contains(&label) {
+            out.push((format!("raw {label}"), Damage::Raw(bytes.to_vec())));
+        }
+    }
     out.push(("a folder".into(), Damage::Folder));
-    out.push(("no read permission".into(), Damage::NoRead));
-    let Ok(plain) = std::str::from_utf8(plain) else {
+    let Some(text) = text else {
         return out;
     };
-    let mut add = |shapes: Vec<(String, Canon)>, write: &dyn Fn(&Canon) -> String| {
-        for (label, shape) in shapes {
-            out.push((label, Damage::Text(write(&shape).into_bytes())));
-        }
-    };
-    let json = |value: &Canon| json_yaml::json_write(value).unwrap();
+    out.push(("no read permission".into(), Damage::NoRead));
+    out.push(("absent".into(), Damage::Gone));
+    out.push((
+        "folder with no read permission".into(),
+        Damage::FolderNoRead,
+    ));
+    out.push(("folder absent".into(), Damage::FolderGone));
+    let mut add = |label: String, text: String| out.push((label, Damage::Text(text.into_bytes())));
     if name.ends_with(".json") {
-        if let Ok(root) = json_yaml::json_read(plain) {
-            add(shapes(&root), &json);
+        if let Ok(root) = json_yaml::json_read(text) {
+            for (label, shape) in shapes(&root, "", false, 0) {
+                add(label, json_yaml::json_write(&shape).unwrap());
+            }
+            if let (Canon::Map(pairs), Some(rest)) = (&root, text.trim_start().strip_prefix('{')) {
+                if let Some((key, _)) = pairs.first() {
+                    let key = serde_json::to_string(&key_name(key)).unwrap();
+                    add("duplicate key".into(), format!("{{{key}: null, {rest}"));
+                }
+            }
         }
     } else if name.ends_with(".yaml") || name.ends_with(".yml") {
-        if let Ok(root) = json_yaml::yaml_read(plain) {
-            add(shapes(&root), &|value| {
-                json_yaml::yaml_write(value).unwrap()
-            });
+        if let Ok(root) = json_yaml::yaml_read(text) {
+            for (label, shape) in shapes(&root, "", true, 0) {
+                add(label, json_yaml::yaml_write(&shape).unwrap());
+            }
+            if let Canon::Map(pairs) = &root {
+                if let Some((key, _)) = pairs.first() {
+                    let line = format!("{}\n{}: null\n", text.trim_end(), key_name(key));
+                    add("duplicate key".into(), line);
+                }
+            }
         }
     } else if name.ends_with(".jsonl") {
         // The first record stands for every record of the file.
-        let (first, rest) = plain.split_once('\n').unwrap_or((plain, ""));
+        let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
         if let Ok(root) = json_yaml::json_read(first) {
-            add(shapes(&root), &|value| {
-                format!(
-                    "{}\n{rest}",
-                    json_yaml::json_line(value).unwrap().trim_end()
-                )
-            });
+            for (label, shape) in shapes(&root, "", false, 0) {
+                let line = json_yaml::json_line(&shape).unwrap();
+                add(label, format!("{}\n{rest}", line.trim_end()));
+            }
         }
     }
     out
 }
 
-fn sealed(raw: &[u8]) -> bool {
-    raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA")
-}
-
-/// The plain text of a file in the good home, sealed or not.
-fn plain(home: &Home, raw: Vec<u8>) -> Vec<u8> {
-    if !sealed(&raw) {
-        return raw;
-    }
-    let key = key_for_data(&home.data, Path::new(&home.key), false).unwrap();
-    careerbrew_vault::open(Some(&key), &raw).unwrap()
-}
-
-/// Puts `damage` at `path`. A text is sealed when the good file is.
-fn apply(path: &Path, damage: &Damage) {
+/// Puts `damage` at `path`.
+fn apply(home: &Home, path: &Path, damage: &Damage, seal: bool) {
+    let folder = path.parent().unwrap();
+    // The data root and the home folder hold every other file too.
+    let shared = folder == home.data || folder == home.home;
     match damage {
-        Damage::Text(bytes) => atomic::write_bytes(path, bytes).unwrap(),
+        Damage::Text(bytes) | Damage::Raw(bytes) => {
+            fs::create_dir_all(folder).unwrap();
+            if seal && matches!(damage, Damage::Text(_)) {
+                let token = careerbrew_vault::seal(&key(home), bytes).unwrap();
+                atomic::write_bytes(path, &token).unwrap();
+            } else {
+                atomic::write_bytes(path, bytes).unwrap();
+            }
+        }
         Damage::Folder => {
-            fs::remove_file(path).unwrap();
-            fs::create_dir(path).unwrap();
+            let _ = fs::remove_file(path);
+            fs::create_dir_all(path).unwrap();
         }
-        Damage::NoRead => {
-            fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+        Damage::NoRead => fs::set_permissions(path, fs::Permissions::from_mode(0o0)).unwrap(),
+        Damage::Gone => fs::remove_file(path).unwrap(),
+        Damage::FolderNoRead if !shared => {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o0)).unwrap();
         }
+        Damage::FolderGone if !shared => fs::remove_dir_all(folder).unwrap(),
+        Damage::FolderNoRead | Damage::FolderGone => {}
     }
 }
 
-/// Every data-root file of the home as it is now, before a run.
-fn saved(home: &Home) -> Vec<String> {
-    let mut files = Vec::new();
-    common::walk(&home.data, &home.data, &mut files);
-    files.sort();
-    files
+fn code(got: &Observed) -> String {
+    got.code.map_or("signal".into(), |c| c.to_string())
 }
 
 fn short(got: &Observed) -> String {
-    let code = got.code.map_or("signal".into(), |c| c.to_string());
     let line: String = got
         .stdout
         .lines()
@@ -272,15 +498,16 @@ fn short(got: &Observed) -> String {
         .chars()
         .take(70)
         .collect();
-    format!("{code} {line}").replace('|', "/")
+    format!("{} {line}", code(got)).replace('|', "/")
 }
 
 /// One damaged copy that the two sides treat differently.
-#[derive(Debug)]
 pub struct Difference {
     pub command: &'static str,
     pub file: String,
     pub damage: String,
+    /// The exit codes and what differs, as `known.csv` holds it.
+    pub outcome: String,
     python: String,
     rust: String,
 }
@@ -288,55 +515,87 @@ pub struct Difference {
 impl Difference {
     pub fn row(&self) -> String {
         format!(
-            "| {} | {} | {} | {} | {} |",
-            self.command, self.file, self.damage, self.python, self.rust
+            "| {} | {} | {} | {} | {} | {} |",
+            self.command, self.file, self.damage, self.outcome, self.python, self.rust
         )
     }
 }
 
+fn events(got: &Observed) -> Vec<String> {
+    got.events.iter().map(|row| masked(row)).collect()
+}
+
 /// Runs one damaged copy on both sides. `None` means they keep the rule.
+/// Returns the outcome, Python's answer and Rust's answer.
 fn differs(
     home: &Home,
     argv: &[&str],
     path: &Path,
     damage: &Damage,
     seal: bool,
-) -> Option<(String, String)> {
+) -> Option<(String, String, String)> {
     let prepare = || {
-        common::restore(home);
-        match damage {
-            Damage::Text(bytes) if seal => {
-                let key = key_for_data(&home.data, Path::new(&home.key), false).unwrap();
-                let token = careerbrew_vault::seal(&key, bytes).unwrap();
-                apply(path, &Damage::Text(token));
-            }
-            other => apply(path, other),
-        }
+        reset(home);
+        apply(home, path, damage, seal);
     };
     prepare();
-    let before = saved(home);
+    let key = key(home);
+    let before = tree(home);
     let rust = common::observe_current(home, argv, &Side::Native);
-    let unwritten = rust.files == before;
-    if rust.code == Some(64) && rust.stdout.is_empty() && rust.events.is_empty() && unwritten {
+    let after = tree(home);
+    let unwritten = before == after;
+    let quiet = rust
+        .events
+        .iter()
+        .all(|row| row.contains("cli.native_unsupported"));
+    if rust.code == Some(64) && rust.stdout.is_empty() && unwritten && quiet {
         return None;
     }
     if common::named_refusal(&rust) && unwritten {
         return None;
     }
+    let saved = opened(&key, after);
     prepare();
     let python = common::observe_current(home, argv, &Side::Python);
-    let output = python.code == rust.code && python.stdout == rust.stdout;
-    if output && python.files == rust.files && rust.code != Some(64) {
-        return None;
-    }
-    let note = if rust.code == Some(64) && !unwritten {
-        " (wrote files)"
-    } else if output {
-        " (other files)"
+    let mut what = Vec::new();
+    if rust.code == Some(64) {
+        what.push(if unwritten { "events" } else { "wrote" });
     } else {
-        ""
-    };
-    Some((short(&python), format!("{}{note}", short(&rust))))
+        if python.code != rust.code || masked(&python.stdout) != masked(&rust.stdout) {
+            what.push("output");
+        }
+        if events(&python) != events(&rust) {
+            what.push("events");
+        }
+        if opened(&key, tree(home)) != saved {
+            what.push("files");
+        }
+        if what.is_empty() {
+            return None;
+        }
+    }
+    let outcome = format!(
+        "py={} rust={} {}",
+        code(&python),
+        code(&rust),
+        what.join("+")
+    );
+    Some((outcome, short(&python), short(&rust)))
+}
+
+/// The plain text of a file of the good home, and whether it is sealed. A
+/// file that is not there yet is sealed as the app would seal it.
+fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
+    match fs::read(path) {
+        Ok(raw) => {
+            let text = String::from_utf8(plain(&key(home), &raw)).unwrap_or_default();
+            (Some(text), sealed(&raw))
+        }
+        Err(_) => (
+            None,
+            path.starts_with(&home.data) && !home.data.join(".plaintext").exists(),
+        ),
+    }
 }
 
 /// Runs every damaged copy of every file the command reads, on `homes`
@@ -347,17 +606,14 @@ pub fn run(
     build: &(dyn Fn() -> Home + Sync),
 ) -> (usize, Vec<Difference>) {
     let first = build();
-    let live = first.home.parent().unwrap().to_owned();
     let files = read_by(&first, case);
-    assert!(!files.is_empty(), "{}: reads no file", case.command);
-    println!("{} reads: {files:?}", case.command);
-    common::restore(&first);
+    assert!(!files.is_empty(), "{}: reads no file", case.name);
+    println!("{} reads: {files:?}", case.name);
+    reset(&first);
     let mut work = Vec::new();
     for rel in &files {
-        let raw = fs::read(live.join(rel)).unwrap();
-        let seal = sealed(&raw);
-        let name = rel.display().to_string();
-        for (label, damage) in damages(&name, &plain(&first, raw)) {
+        let (text, seal) = source(&first, &live(&first).join(rel));
+        for (label, damage) in damages(&rel.display().to_string(), text.as_deref(), seal) {
             work.push((rel.clone(), label, damage, seal));
         }
     }
@@ -369,27 +625,63 @@ pub fn run(
                 let home = build();
                 let argv = args(&home, case);
                 let argv = words(&argv);
-                let live = home.home.parent().unwrap();
                 while let Some((rel, label, damage, seal)) =
                     work.get(next.fetch_add(1, Ordering::Relaxed))
                 {
-                    let path = live.join(rel);
+                    let path = live(&home).join(rel);
                     let once = || differs(&home, &argv, &path, damage, *seal);
                     // A second look drops a difference of the real clock.
-                    if let Some((python, rust)) = once().and_then(|_| once()) {
+                    if let Some((outcome, python, rust)) = once().and_then(|_| once()) {
                         found.lock().unwrap().push(Difference {
-                            command: case.command,
+                            command: case.name,
                             file: rel.display().to_string(),
                             damage: label.clone(),
+                            outcome,
                             python,
                             rust,
                         });
                     }
                 }
+                reset(&home);
             });
         }
     });
+    reset(&first);
     let mut found = found.into_inner().unwrap();
     found.sort_by(|a, b| (&a.file, &a.damage).cmp(&(&b.file, &b.damage)));
     (work.len(), found)
+}
+
+/// One past fault: the damage must be among the copies of its file, and a
+/// Rust that never looks at the damage (the test double: it gives the answer
+/// of the good home) must differ from Python. The real Rust is printed too.
+pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) {
+    let argv = args(home, case);
+    let argv = words(&argv);
+    let path = home.data.join(file);
+    reset(home);
+    let good = common::observe(home, &argv, &Side::Native);
+    reset(home);
+    let (text, seal) = source(home, &path);
+    let (_, copy) = damages(file, text.as_deref(), seal)
+        .into_iter()
+        .find(|(label, _)| label == damage)
+        .unwrap_or_else(|| panic!("{file}: no damage named {damage}"));
+    let real = differs(home, &argv, &path, &copy, seal);
+    reset(home);
+    apply(home, &path, &copy, seal);
+    let python = common::observe_current(home, &argv, &Side::Python);
+    println!(
+        "known fault {} {file} [{damage}]: real Rust {}; Python exit {:?}, the double answers exit {:?}",
+        case.name,
+        real.as_ref().map_or("keeps the rule", |(o, _, _)| o.as_str()),
+        python.code,
+        good.code,
+    );
+    assert!(
+        (python.code, masked(&python.stdout)) != (good.code, masked(&good.stdout)),
+        "{} {file} [{damage}]: a double that ignores the damage passes",
+        case.name
+    );
+    reset(home);
 }

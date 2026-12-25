@@ -9,8 +9,10 @@ mod home;
 #[path = "python_need/used.rs"]
 mod used;
 
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use common::Home;
 use damage::{Case, Difference};
+use std::path::Path;
 
 const NOW: &str = "2026-12-03T10:00:00";
 
@@ -18,23 +20,27 @@ const NOW: &str = "2026-12-03T10:00:00";
 /// row in `config/handover-ledger.csv` turns `done`.
 const CASES: &[Case] = &[
     Case {
-        command: "signals",
+        name: "signals",
         args: &["signals"],
+        files: &[],
     },
     Case {
-        command: "work.feed.pull",
+        name: "work.feed.pull",
         args: &["work", "feed", "pull"],
+        files: &[],
     },
     Case {
-        command: "cards.grade",
+        name: "cards.grade",
         args: &["cards", "grade", "mine-085dc80f98", "good"],
+        files: &[],
     },
     Case {
-        command: "cards.review",
+        name: "cards.review",
         args: &["cards", "review", "--count", "3"],
+        files: &[],
     },
     Case {
-        command: "draft.fit",
+        name: "draft.fit",
         args: &[
             "draft",
             "fit",
@@ -43,22 +49,56 @@ const CASES: &[Case] = &[
             "--draft",
             "{home}/draft.txt",
         ],
+        files: &[],
     },
     Case {
-        command: "learn.list",
+        name: "learn.list",
         args: &["learn", "list"],
+        files: &[],
     },
     Case {
-        command: "work.feed.transcript",
+        name: "work.feed.transcript",
         args: &["work", "feed", "transcript", "{home}/session.jsonl"],
+        files: &[],
     },
     Case {
-        command: "work.live.status",
+        name: "work.live.status",
         args: &["work", "live", "status"],
+        files: &[],
     },
     Case {
-        command: "work.proofs.save",
+        name: "work.proofs.save",
         args: &["work", "proofs", "save", "--file", "{home}/proofs.json"],
+        files: &[],
+    },
+];
+
+const GOALS: &str = "long_term: []\nqueue:\n- {id: g, kind: interview, title: Synthetic loop, date: '2026-12-10'}\nhistory: []\n";
+const SNAPSHOT: &str = r#"{"companies": {}, "ladders": {}, "pages": {}, "plugins": {}}"#;
+const WATCH: &str = r#"{"state": "off", "version": 2}"#;
+const RECEIPT: &str = r#"{"checked_at": "2026-12-03T14:55:00+00:00", "acquired": {"chat": "2026-12-03T14:55:00+00:00"}}"#;
+
+/// Commands that showed a fault in a past review, with the file of the fault.
+const PAST: &[Case] = &[
+    Case {
+        name: "goals.show",
+        args: &["goals", "show", "--json"],
+        files: &[("goals.yaml", GOALS)],
+    },
+    Case {
+        name: "changes",
+        args: &["changes", "--fetch"],
+        files: &[("changes/snapshot.json", SNAPSHOT)],
+    },
+    Case {
+        name: "day.watch",
+        args: &["day", "watch", "status"],
+        files: &[("day/watch.json", WATCH)],
+    },
+    Case {
+        name: "work.live.status receipt",
+        args: &["work", "live", "status"],
+        files: &[("work/feed/direct-cycle.json", RECEIPT)],
     },
 ];
 
@@ -79,11 +119,18 @@ const INPUTS: &[(&str, &str)] = &[
     ),
 ];
 
-fn used_home() -> Home {
+fn used_home(files: &[(&str, &str)]) -> Home {
     let mut h = home::snapshot(false);
     used::fill(&h);
     for (name, text) in INPUTS {
         std::fs::write(h.home.join(name), text).unwrap();
+    }
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let store = Store::new(&h.data, true, &keys);
+    for (name, text) in files {
+        let path = h.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        store.write_text(&path, text).unwrap();
     }
     common::with_env(&mut h, "TZ", "America/New_York");
     // The rows of `init` would count as a write of every command.
@@ -95,22 +142,26 @@ fn used_home() -> Home {
     h
 }
 
-/// `command,file,damage,issue` rows. A `*` damage covers every damage of
-/// the file.
+/// `command,file,damage,outcome,issue` rows. The outcome is part of the row,
+/// so a known difference that turns into a write or a panic fails.
 const KNOWN: &str = include_str!("broken_inputs/known.csv");
 
-fn covers(row: &str, found: &Difference) -> bool {
-    let mut fields = row.splitn(4, ',');
-    fields.next() == Some(found.command)
-        && fields.next() == Some(found.file.as_str())
-        && fields.next().is_some_and(|d| d == "*" || d == found.damage)
+fn row(found: &Difference) -> String {
+    format!(
+        "{},{},{},{}",
+        found.command, found.file, found.damage, found.outcome
+    )
+}
+
+fn named(name: &str) -> &'static Case {
+    CASES.iter().chain(PAST).find(|c| c.name == name).unwrap()
 }
 
 fn check(command: &str) {
     common::strict(NOW);
-    let case = CASES.iter().find(|c| c.command == command).unwrap();
+    let case = named(command);
     let started = std::time::Instant::now();
-    let (cases, found) = damage::run(case, 2, &used_home);
+    let (cases, found) = damage::run(case, 2, &|| used_home(case.files));
     println!(
         "{command}: {cases} damaged copies, {} differences, {:.0}s",
         found.len(),
@@ -119,24 +170,73 @@ fn check(command: &str) {
     let known: Vec<&str> = KNOWN
         .lines()
         .skip(1)
-        .filter(|row| row.split(',').next() == Some(command))
+        .filter(|line| line.split(',').next() == Some(command))
+        .map(|line| line.rsplit_once(',').unwrap().0)
         .collect();
+    let seen: Vec<String> = found.iter().map(row).collect();
     let new: Vec<String> = found
         .iter()
-        .filter(|d| !known.iter().any(|row| covers(row, d)))
+        .filter(|d| !known.contains(&row(d).as_str()))
         .map(Difference::row)
         .collect();
     let gone: Vec<&&str> = known
         .iter()
-        .filter(|row| !found.iter().any(|d| covers(row, d)))
+        .filter(|line| !seen.iter().any(|s| s == *line))
         .collect();
     assert!(
         new.is_empty(),
         "new differences on damaged files:\n\
-         | command | file | damage | Python | Rust |\n|---|---|---|---|---|\n{}",
+         | command | file | damage | outcome | Python | Rust |\n|---|---|---|---|---|---|\n{}",
         new.join("\n")
     );
     assert!(gone.is_empty(), "remove these known.csv rows: {gone:?}");
+}
+
+#[test]
+fn every_known_row_names_a_command_and_an_issue() {
+    for line in KNOWN.lines().skip(1) {
+        let command = line.split(',').next().unwrap();
+        let issue = line.rsplit(',').next().unwrap();
+        assert!(
+            CASES.iter().chain(PAST).any(|c| c.name == command),
+            "known.csv: no command {command}"
+        );
+        assert!(
+            issue
+                .strip_prefix('#')
+                .is_some_and(|n| n.parse::<u32>().is_ok()),
+            "known.csv: a row needs an issue: {line}"
+        );
+    }
+}
+
+/// The faults that reviews found by hand. A test double that ignores the file
+/// must be caught for each.
+#[test]
+fn past_review_faults_are_found() {
+    common::strict(NOW);
+    for (command, file, damage) in [
+        (
+            "goals.show",
+            "goals.yaml",
+            "queue[0].date: date with no quotes",
+        ),
+        ("changes", "changes/snapshot.json", "pages: empty list"),
+        ("day.watch", "day/watch.json", "version: text"),
+        (
+            "work.live.status receipt",
+            "work/feed/direct-cycle.json",
+            "checked_at: small z",
+        ),
+        (
+            "work.proofs.save",
+            "work/proofs/records.jsonl",
+            "no read permission",
+        ),
+    ] {
+        let case = named(command);
+        damage::finds(&used_home(case.files), case, file, damage);
+    }
 }
 
 macro_rules! commands {
@@ -161,14 +261,19 @@ commands! {
     work_feed_transcript: "work.feed.transcript",
     work_live_status: "work.live.status",
     work_proofs_save: "work.proofs.save",
+    goals_show: "goals.show",
+    changes: "changes",
+    day_watch: "day.watch",
+    work_live_status_receipt: "work.live.status receipt",
 }
 
 #[test]
 fn every_done_used_home_row_is_covered() {
     let ledger =
         std::fs::read_to_string(common::repo().join("config/handover-ledger.csv")).unwrap();
-    let listed: Vec<&str> = CASES.iter().map(|c| c.command).collect();
-    assert_eq!(listed, TESTED, "a command of CASES has no test");
+    let listed: Vec<&str> = CASES.iter().map(|c| c.name).collect();
+    let all: Vec<&str> = CASES.iter().chain(PAST).map(|c| c.name).collect();
+    assert_eq!(all, TESTED, "a command of CASES or PAST has no test");
     let done: Vec<&str> = ledger
         .lines()
         .filter(|row| row.contains("(census home used)") && row.contains(",done,"))

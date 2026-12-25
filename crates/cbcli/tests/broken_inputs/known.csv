@@ -1,12 +1,1 @@
-command,file,damage,issue
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,a number,#2086
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,a text,#2086
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: null,#2086
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: number,#2086
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: text,#2086
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards[0]: text,#2086
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,list in place of a map,#2086
-work.feed.transcript,home/session.jsonl,no read permission,#2086
-work.feed.transcript,records/work/feed/.lock,a folder,#2086
-work.feed.transcript,records/work/feed/.lock,no read permission,#2086
-work.feed.transcript,records/work/team.yaml,team: number,#2086
+command,file,damage,outcome,issue
