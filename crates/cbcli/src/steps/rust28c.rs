@@ -1396,6 +1396,11 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     if root.join(careerbrew_projects::checks::FILE).exists() {
         careerbrew_projects::checks::list(root, day.parse().ok()?).ok()?;
     }
+    Some(())
+}
+
+/// `day log` hands over a level that the ladder lacks, before its first write.
+fn log_level_ok(root: &Path) -> Option<()> {
     let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
     // Python's log has no quarter line for a level that the ladder lacks.
     // A home that names neither has the default or its team's own values.
@@ -2264,6 +2269,7 @@ pub(super) fn rebuild_log(
         ));
     }
     day_inputs_ok(&ctx.root, &day)?;
+    log_level_ok(&ctx.root)?;
     let used = |rel: &str| used_home_record(&ctx.root, rel);
     let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
