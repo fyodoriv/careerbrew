@@ -557,6 +557,10 @@ fn a_work_turn_reads_edited_settings_like_python() {
     for (id, settings) in [
         ("rust29f-settings-empty", "{}\n"),
         ("rust29f-settings-zone", "timezone: Europe/Berlin\n"),
+        (
+            "rust29f-settings-unread",
+            "work_start: '08:00'\nweb_cache_seconds: 5\nindie_roots: ~/apps\nstt_model: base\nfirst_run_checklist: false\ntelemetry_consent: 'no'\n",
+        ),
     ] {
         let h = started(Setup {
             id,
