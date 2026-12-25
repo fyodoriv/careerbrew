@@ -260,7 +260,7 @@ fn data_file(path: &Path) -> bool {
 /// The cases whose good home ends with another exit code than 0 by design.
 // `checkup`: the used home holds a stale project source, so 1 of its checks
 // fails. Every check still runs and reads its files.
-const GOOD_EXIT: &[(&str, i32)] = &[("checkup", 2)];
+const GOOD_EXIT: &[(&str, i32)] = &[("checkup", 1)];
 
 /// A good home that hands over or is refused does not reach what the case
 /// tests, so every damaged copy would pass.
