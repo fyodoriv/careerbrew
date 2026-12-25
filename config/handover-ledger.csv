@@ -791,6 +791,7 @@ day.next;day.plan;day.log;day.end,"A saved evidence, task, goal, project, inbox,
 day.start;day.run,"goals.yaml holds a queue that is not a list of goals, so fix it with careerbrew data edit goals.yaml or restore it from a good backup.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
 day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208
 day.inbox,"List the inbox with a plugin suggestion that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
-work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,refuse,
+work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,done,#2113
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
+day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113

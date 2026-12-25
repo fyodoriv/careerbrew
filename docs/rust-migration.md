@@ -13998,3 +13998,11 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 - **Success**: native exit 0 and the handoff as the first item under Done on the run page, with the recorded Python page, files and events.
 - **Pivot**: more than 200 new lines.
 - **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
+
+### Invalid feed and day inputs (#2113)
+
+A bad source in a raw feed reply or cycle requirement prints the Python
+error and exits 2 before writing feed records. Day check and day update
+report invalid verify and timeout fields and unschedulable work steps
+with the same story and exit code as Python. The argument parser reports
+unknown error classes before it opens a work-day record.

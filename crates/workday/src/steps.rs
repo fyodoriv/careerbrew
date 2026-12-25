@@ -240,7 +240,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
             )));
         }
     }
-    if let Some(verify) = fields.get("verify") {
+    if let Some(verify) = fields.get("verify").filter(|value| !value.is_null()) {
         let Some(verify) = verify.as_str() else {
             return Err(step_error(format!(
                 "{where_}: `verify` must be a command, such as `careerbrew feed check`"
@@ -256,22 +256,22 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     {
         return Err(step_error(format!("{where_}: `about` is one plain line of at most {MAX_ABOUT_WORDS} words that says what the step does")));
     }
-    let timeout = fields
-        .get("timeout")
-        .and_then(Value::as_i64)
-        .or(if operator_turn { Some(3) } else { None });
-    if fields
-        .get("timeout")
-        .is_some_and(|value| value.is_boolean() || value.as_i64().is_none())
-    {
-        return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
-    }
-    if timeout.is_some() && long_running {
+    let default_timeout = if operator_turn {
+        Value::from(3)
+    } else {
+        Value::Null
+    };
+    let timeout = fields.get("timeout").unwrap_or(&default_timeout);
+    if !timeout.is_null() && long_running {
         return Err(step_error(format!(
             "{where_}: a long-running step never ends, so it takes no `timeout`"
         )));
     }
-    if timeout.is_some_and(|value| !(1..=MAX_TIMEOUT).contains(&value)) {
+    if !timeout.is_null()
+        && !timeout
+            .as_i64()
+            .is_some_and(|value| (1..=MAX_TIMEOUT).contains(&value))
+    {
         return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
     }
     let after = strings(fields.get("after"), "after", &where_)?

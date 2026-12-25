@@ -2328,10 +2328,13 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     {
         return None;
     }
-    let raw = serde_json::from_str::<Value>(text)
-        .ok()
-        .and_then(|value| feed::raw_events(&value, source).ok().flatten())
-        .is_some();
+    let raw = match serde_json::from_str::<Value>(text) {
+        Ok(value) => match feed::raw_events(&value, source) {
+            Ok(events) => events.is_some(),
+            Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
+        },
+        Err(_) => false,
+    };
     // JSONL imports still require rows whose fields Rust and Python
     // interpret the same way.
     for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
@@ -4171,11 +4174,14 @@ mod cycle {
             .text("require")
             .unwrap_or("")
             .split(',')
-            .map(str::trim)
+            .map(careerbrew_policy::text::strip)
             .filter(|s| !s.is_empty())
             .map(feed::source_name)
-            .collect::<Result<Vec<_>>>()
-            .ok()?;
+            .collect::<Result<Vec<_>>>();
+        let require = match require {
+            Ok(require) => require,
+            Err(error) => return cli_error(ctx, "work.feed", "feederror", &error.message),
+        };
         if declaration.required.is_empty() && require.is_empty() {
             return cli_error(ctx, "work.feed", "feederror", super::NO_REQUIRED);
         }

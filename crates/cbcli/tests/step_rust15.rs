@@ -1293,6 +1293,36 @@ fn day_update_names_a_step_that_waits_for_itself() {
 }
 
 #[test]
+fn day_update_reports_an_unknown_error_class_while_parsing() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "unknown-step-error-class",
+        cli: &[],
+        files: PLAIN,
+    });
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let got = cmd
+        .args([
+            "day",
+            "update",
+            "/careerbrew",
+            "--status",
+            "failed",
+            "--error-class",
+            "cosmic",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(got.status.code(), Some(2));
+    assert!(got.stdout.is_empty());
+    let error = String::from_utf8(got.stderr).unwrap();
+    assert!(error.ends_with(
+        "careerbrew day update: error: argument --error-class: invalid choice: 'cosmic' (choose from env, auth, network, conflict, tool)\n"
+    ), "{error}");
+}
+
+#[test]
 fn day_update_keeps_completed_durations_on_summary_edits() {
     strict(NOW);
     let home = prepare_setup(&Setup {
