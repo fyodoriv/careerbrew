@@ -413,6 +413,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
+    if !by_clock {
+        let day = crate::steps::rust28c::plan_day(ctx)?;
+        crate::steps::rust28c::day_inputs_ok(root, &day)?;
+    }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;

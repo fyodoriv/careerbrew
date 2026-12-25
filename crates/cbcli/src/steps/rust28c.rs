@@ -1290,6 +1290,120 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     }
 }
 
+/// The shapes the app writes in the files `day next`, `plan`, `log` and `end`
+/// read (#1995). Python stops, or answers in another way, on other shapes, so
+/// those homes stay with it. Call it before the first write.
+pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    // None: no such file. Some(None): Python cannot read it.
+    let text = |rel: &str| {
+        let path = root.join(rel);
+        std::fs::symlink_metadata(&path)
+            .is_ok()
+            .then(|| store.read_text(&path, None, false).ok().flatten())
+    };
+    let json = |rel: &str| {
+        text(rel).map(|text| text.and_then(|text| serde_json::from_str::<Value>(&text).ok()))
+    };
+    let yaml = |rel: &str| {
+        text(rel).map(|_| {
+            careerbrew_projects::read_yaml(root, rel, Value::Null)
+                .ok()
+                .filter(Value::is_object)
+        })
+    };
+    let ok = |read: Option<Option<Value>>, check: &dyn Fn(&Value) -> bool| {
+        read.is_none_or(|data| data.is_some_and(|data| check(&data)))
+    };
+    let list_of = |value: Option<&Value>, check: &dyn Fn(&Value) -> bool| {
+        value.is_none_or(|value| value.as_array().is_some_and(|rows| rows.iter().all(check)))
+    };
+    let text_or_absent = |value: Option<&Value>| value.is_none_or(Value::is_string);
+
+    let evidence = |row: &Value| {
+        row.is_object()
+            && text_or_absent(row.get("title"))
+            && row.get("at").is_none_or(|at| {
+                at.as_str()
+                    .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+            })
+            && list_of(row.get("tags"), &Value::is_string)
+    };
+    if let Some(body) = text("work/evidence.jsonl") {
+        let body = body?;
+        for line in body.lines().filter(|line| !line.trim().is_empty()) {
+            evidence(&serde_json::from_str(line).ok()?).then_some(())?;
+        }
+    }
+    let task = |task: &Value| {
+        task.is_object()
+            && list_of(task.get("links"), &|link| {
+                link.is_object() && link.get("url").is_some_and(Value::is_string)
+            })
+    };
+    ok(yaml("work/tasks.yaml"), &|data| {
+        list_of(data.get("tasks"), &task)
+    })
+    .then_some(())?;
+    ok(yaml("goals.yaml"), &|data| {
+        list_of(data.get("long_term"), &Value::is_object)
+    })
+    .then_some(())?;
+    ok(yaml("work/projects.yaml"), &|data| {
+        data.get("projects").is_none_or(|projects| {
+            projects.as_object().is_some_and(|projects| {
+                projects.values().all(|project| {
+                    project.is_object() && project.get("sources").is_none_or(Value::is_array)
+                })
+            })
+        })
+    })
+    .then_some(())?;
+    // A file with no `sessions` list is not one the app wrote.
+    ok(json("work/sessions.json"), &|data| {
+        data.get("sessions").is_some_and(Value::is_array)
+    })
+    .then_some(())?;
+    ok(json("day/inbox.json"), &|data| {
+        list_of(data.get("items"), &|item| {
+            item.is_object() && item.get("data").is_none_or(Value::is_object)
+        })
+    })
+    .then_some(())?;
+    ok(json(&format!("day/handoff-{day}.json")), &|data| {
+        data.is_object()
+            && data.get("items").is_some()
+            && list_of(data.get("items"), &|item| {
+                item.get("id").is_some_and(Value::is_string)
+            })
+    })
+    .then_some(())?;
+    ok(json(&format!("day/plan-{day}.json")), &|data| {
+        list_of(data.get("schedule"), &|row| {
+            row.get("title").is_some_and(Value::is_string)
+                && row.get("carry_over").is_none_or(Value::is_boolean)
+        })
+    })
+    .then_some(())?;
+    ok(json(&format!("day/pm-shown-{day}.json")), &|_| true).then_some(())?;
+    if let Some(body) = text(&format!("day/log-{day}.md")) {
+        body?;
+    }
+    if root.join(careerbrew_projects::checks::FILE).exists() {
+        careerbrew_projects::checks::list(root, day.parse().ok()?).ok()?;
+    }
+    let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+    settings
+        .get("target_level")
+        .is_none_or(|level| {
+            level
+                .as_str()
+                .is_some_and(|level| !level.is_empty() && !level.contains('\n'))
+        })
+        .then_some(())
+}
+
 /// Checks that the data folder holds no career data other than
 /// `work/tasks.yaml` (only when `allow_tasks`) and the files `extra`
 /// accepts (the caller checks those itself); returns today's plan file
@@ -1549,6 +1663,11 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
+    let today = plan_day(ctx)?;
+    day_inputs_ok(
+        &ctx.root,
+        date.filter(|date| !date.is_empty()).unwrap_or(&today),
+    )?;
     task_plan_with(ctx, date, &|rel| used_home_record(&ctx.root, rel))
 }
 
@@ -1641,6 +1760,11 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
         .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
         .naive_local();
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+}
+
+/// Today as the planner counts it.
+pub(super) fn plan_day(ctx: &Ctx) -> Option<String> {
+    Some(DayPlan::new(local_now(&ctx.root)?).day.to_string())
 }
 
 /// What a home in daily use holds beside the planner's own inputs (#1995):
@@ -1824,6 +1948,7 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    day_inputs_ok(&ctx.root, &plan_day(ctx)?)?;
     let used = |rel: &str| used_home_record(&ctx.root, rel);
     let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
@@ -2103,6 +2228,7 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
+    day_inputs_ok(&ctx.root, &day)?;
     let used = |rel: &str| used_home_record(&ctx.root, rel);
     let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
