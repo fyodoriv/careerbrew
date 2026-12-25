@@ -103,6 +103,60 @@
       },
       "served": true,
       "start": "a7b329816960eaa5399ac2d49760518f1283017e0a784d351b26efb7ba7962b3"
+    },
+    "removing_a_teammate_turns_the_kept_event_back_to_noise#0": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "ana ruiz"
+      ],
+      "label": "remove a teammate with kept events",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 1;count\": 1;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 80 474ed9e80b1508a5",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 445 c701819a6dd43567",
+          "work/feed/originals.jsonl 85 da42c496e7c93842",
+          "work/team.yaml 9 37dedf2b8b27884c"
+        ],
+        "stdout": "removed from your team; feed events retriaged: 1 changed\n"
+      },
+      "served": true,
+      "start": "ab35774625d88da102fad992b5e75e5326a820091126898d7dd912e75643b37f"
+    },
+    "research_survives_a_retriage#0": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "retriage researched events",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;count\": 1;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed-rules.yaml 80 474ed9e80b1508a5",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 551 c84201066ec072d0",
+          "work/feed/originals.jsonl 88 7da619ffa4d41aa9"
+        ],
+        "stdout": "triaged 1 event(s) with kept originals again: 1 changed\n"
+      },
+      "served": true,
+      "start": "c07bb84a892382de47152a7a43f1141ab6c69c11996832d32bcd5b628040b273"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
