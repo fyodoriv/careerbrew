@@ -835,9 +835,12 @@ pub fn yaml_read(text: &str) -> Result<Canon, String> {
 
 /// True when a hand-written `text` means `value` to PyYAML too: the strict
 /// edit parser reads it to the same value. Flow style and comments pass.
-/// Duplicate keys, anchors, tags and doubtful scalars do not.
+/// Duplicate keys, anchors, tags and doubtful scalars do not. PyYAML's reader
+/// refuses raw control characters and its two loaders differ on a tab, so a
+/// text with either is not plain.
 pub fn plain_document(text: &str, value: &Canon) -> bool {
-    settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
+    !text.chars().any(unreadable)
+        && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
@@ -852,11 +855,6 @@ pub fn settings_for_edit_with_decimals(text: &str) -> Result<Canon, String> {
 }
 
 fn settings_document(text: &str, allow_float: bool) -> Result<Canon, String> {
-    // PyYAML's reader refuses raw control characters, and its two loaders
-    // differ on a tab, so no rewrite may touch a text that holds either.
-    if text.chars().any(unreadable) {
-        return Err("a tab or a control character in settings".into());
-    }
     // PyYAML skips an initial BOM and treats the extra separators as
     // line breaks. The event parser can instead swallow a key in a comment.
     if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
@@ -1463,6 +1461,11 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_rewrite_takes_a_trailing_tab() {
+        assert!(settings_for_edit("run_pages: false\t\n").is_ok());
+    }
+
+    #[test]
     fn a_text_that_pyyaml_cannot_read_is_never_plain() {
         let value = yaml_read("tasks:\n- id: t1\n").unwrap();
         assert!(plain_document("tasks:\n\n- id: t1\n", &value));
@@ -1473,7 +1476,6 @@ mod tests {
             "tasks:\n- id: t1 # \x1b\n",
         ] {
             assert!(!plain_document(text, &value), "{text:?}");
-            assert!(settings_for_edit(text).is_err(), "{text:?}");
         }
     }
 }
