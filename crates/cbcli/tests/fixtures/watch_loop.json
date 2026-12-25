@@ -651,6 +651,405 @@
   }
  ],
  "work_turns": {
+  "decided_proposal": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 3,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/.suggestions.jsonl.lock",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/suggestions.jsonl",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml",
+    "work/tasks.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "work/tasks.yaml",
+     "text": "tasks:\n- id: t3\n  title: Trace the slow start\n  status: open\n  source: agent\n  why: seen twice in the logs\n- id: t4\n  title: Cache the parser\n  status: proposed\n  source: agent\n  why: it runs on each start\n"
+    },
+    {
+     "path": "day/inbox.json",
+     "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-02T09:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t3\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00-05:00\",\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"type\": \"proposal\"\n    }\n  ]\n}"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-02T09:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t3\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00-05:00\",\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t4\",\n        \"title\": \"Cache the parser\",\n        \"why\": \"it runs on each start\"\n      },\n      \"id\": \"agent-task-956b5a0d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t4: Cache the parser (added by agent: it runs on each start)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: it runs on each start\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t3\"\n      },\n      \"id\": \"competency-0ecc731e\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t3 (Trace the slow start) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- Nothing left for 2026-12-04: today's plan holds every open task.\n\n## Open questions for me\n\n- Which promotion competency does t3 (Trace the slow start) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-03T11:00-05:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-12-03T10:00-05:00\",\n      \"task\": \"t3\",\n      \"title\": \"Trace the slow start\"\n    }\n  ],\n  \"unplaced\": []\n}",
+    "day/suggestions.jsonl": "{\"at\": \"2026-12-03T10:00-05:00\", \"task\": \"t3\"}\n"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "2:1",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": "task:t3"
+   }
+  },
+  "earlier_results": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 1,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/2026-12-02.jsonl",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "day/2026-12-02.jsonl",
+     "text": "{\"at\": \"2026-12-02T09:10:00\", \"id\": \"pr:example/app#7\", \"kind\": \"pr\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Ship the parser cleanup\"}\n{\"at\": \"2026-12-02T09:20:00\", \"id\": \"commit:abc123\", \"kind\": \"commit\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Tidy the build script\"}\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "1:0",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": null
+   }
+  },
+  "earlier_shipped": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 2,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/.suggestions.jsonl.lock",
+    "day/2026-12-02.jsonl",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/suggestions.jsonl",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml",
+    "work/tasks.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "work/tasks.yaml",
+     "text": "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 4\n  est: 2\n  source: user\n- id: t2\n  title: Write the rollout notes\n  status: open\n  impact: 2\n  est: 1\n  competencies:\n  - execution\n  source: user\n"
+    },
+    {
+     "path": "day/2026-12-02.jsonl",
+     "text": "{\"at\": \"2026-12-02T09:10:00\", \"id\": \"pr:example/app#7\", \"kind\": \"pr\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Ship the parser cleanup\"}\n{\"at\": \"2026-12-02T09:20:00\", \"id\": \"commit:abc123\", \"kind\": \"commit\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Tidy the build script\"}\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"user\",\n        \"task\": \"t1\"\n      },\n      \"id\": \"competency-06b97753\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t1 (Ship the parser cleanup) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- Nothing left for 2026-12-04: today's plan holds every open task.\n\n## Open questions for me\n\n- Which promotion competency does t1 (Ship the parser cleanup) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-03T11:00-05:00\",\n      \"reason\": \"closes promotion gap ; impact 4\",\n      \"start\": \"2026-12-03T10:00-05:00\",\n      \"task\": \"t1\",\n      \"title\": \"Ship the parser cleanup\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-03T12:05-05:00\",\n      \"reason\": \"impact 2\",\n      \"start\": \"2026-12-03T11:05-05:00\",\n      \"task\": \"t2\",\n      \"title\": \"Write the rollout notes\"\n    }\n  ],\n  \"unplaced\": []\n}",
+    "day/suggestions.jsonl": "{\"at\": \"2026-12-03T10:00-05:00\", \"task\": \"t1\"}\n"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "1:1",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": "task:t1"
+   }
+  },
   "empty_goal": {
    "events": [
     {
@@ -905,6 +1304,398 @@
     "last_inbox": null,
     "last_plan_day": "2026-12-03",
     "last_suggestion": "study:goal:exercise"
+   }
+  },
+  "passed_goal": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 1,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "goals.yaml",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "goals.yaml",
+     "text": "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: '2026-01-05'\nhistory: []\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and your last goal's date has passed\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "1:0",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": null
+   }
+  },
+  "proposed": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 3,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/.suggestions.jsonl.lock",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/suggestions.jsonl",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml",
+    "work/tasks.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "work/tasks.yaml",
+     "text": "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 4\n  est: 2\n  source: user\n- id: t3\n  title: Trace the slow start\n  status: proposed\n  source: agent\n  why: seen twice in the logs\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t3\",\n        \"title\": \"Trace the slow start\",\n        \"why\": \"seen twice in the logs\"\n      },\n      \"id\": \"agent-task-d91d1c5f\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t3: Trace the slow start (added by agent: seen twice in the logs)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seen twice in the logs\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"user\",\n        \"task\": \"t1\"\n      },\n      \"id\": \"competency-06b97753\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t1 (Ship the parser cleanup) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- Nothing left for 2026-12-04: today's plan holds every open task.\n\n## Open questions for me\n\n- Which promotion competency does t1 (Ship the parser cleanup) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-03T11:00-05:00\",\n      \"reason\": \"closes promotion gap ; impact 4\",\n      \"start\": \"2026-12-03T10:00-05:00\",\n      \"task\": \"t1\",\n      \"title\": \"Ship the parser cleanup\"\n    }\n  ],\n  \"unplaced\": []\n}",
+    "day/suggestions.jsonl": "{\"at\": \"2026-12-03T10:00-05:00\", \"task\": \"t1\"}\n"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "2:1",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": "task:t1"
+   }
+  },
+  "recorded": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 2,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.log",
+     "items": 3,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/2026-12-03.jsonl",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml",
+    "work/tasks.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "work/tasks.yaml",
+     "text": "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: done\n  source: user\n  measured_impact:\n    result: two hours saved a week\n    evidence:\n    - https://github.com/example/app/pull/8\n"
+    },
+    {
+     "path": "day/2026-12-03.jsonl",
+     "text": "{\"at\": \"2026-12-03T09:10:00\", \"id\": \"pr:example/app#7\", \"kind\": \"pr\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Ship the parser cleanup\"}\n{\"at\": \"2026-12-03T09:20:00\", \"id\": \"pr:example/app#8\", \"kind\": \"pr\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Cache the build\", \"url\": \"https://github.com/example/app/pull/8\"}\n{\"at\": \"2026-12-03T09:30:00\", \"id\": \"pr:example/app#9\", \"kind\": \"pr\", \"origin\": \"user\", \"source\": \"evidence\", \"title\": \"Trim the image\"}\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"pr\",\n        \"title\": \"Trim the image\"\n      },\n      \"id\": \"impact-1e36bb2d\",\n      \"kind\": \"impact\",\n      \"status\": \"open\",\n      \"text\": \"What was the impact of: Trim the image? (a number if you have one)\",\n      \"type\": \"question\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n**Shipped**\n- Ship the parser cleanup\n- Cache the build\n- Trim the image\n\n## Plan for 2026-12-04\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Open questions for me\n\n- What was the impact of: Trim the image? (a number if you have one)\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "1:1",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": "log:"
    }
   },
   "results": {
@@ -1300,6 +2091,262 @@
     "last_inbox": "1:1",
     "last_plan_day": "2026-12-03",
     "last_suggestion": "task:t1"
+   }
+  },
+  "two_passed_goals": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 1,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "goals.yaml",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "goals.yaml",
+     "text": "long_term: []\nqueue:\n- id: graphs\n  kind: learn\n  title: Learn graph search\n  date: '2026-01-05'\n- id: trees\n  kind: learn\n  title: Learn tree search\n  date: '2026-03-09'\nhistory: []\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and your last goal's date has passed\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "1:0",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": null
+   }
+  },
+  "two_proposed": {
+   "events": [
+    {
+     "errors": 0,
+     "event": "work.feed.pull",
+     "new": 0,
+     "sources": 0,
+     "status": "ok"
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "action": "refresh",
+     "count": 0,
+     "event": "work.project",
+     "status": "ok"
+    },
+    {
+     "event": "day.inbox",
+     "items": 3,
+     "status": "ok"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "errors": 0,
+     "event": "work.collect",
+     "new": 0,
+     "status": "ok"
+    },
+    {
+     "batched": 0,
+     "capped": 0,
+     "event": "notify.check",
+     "held": 0,
+     "new": 0,
+     "sent": 0,
+     "source_kind": "none",
+     "status": "off"
+    },
+    {
+     "added": 0,
+     "event": "day.cycle"
+    }
+   ],
+   "files": [
+    ".plaintext",
+    "changes/snapshot.json",
+    "day/.2026-12-03.jsonl.lock",
+    "day/.pm-sent-2026-12-02.lock",
+    "day/.pm-sent-2026-12-03.lock",
+    "day/calendars.yaml",
+    "day/cursors.json",
+    "day/inbox.json",
+    "day/inbox.lock",
+    "day/log-2026-12-03.md",
+    "day/plan-2026-12-03.json",
+    "day/watch.json",
+    "day/watch.lock",
+    "day/watch.state.lock",
+    "logs/events.jsonl",
+    "mail.yaml",
+    "profile.yaml",
+    "sensitive-terms.txt",
+    "settings.yaml",
+    "work/.evidence.jsonl.lock",
+    "work/.memory-sync.lock",
+    "work/.projects.yaml.lock",
+    "work/sources.yaml",
+    "work/tasks.yaml"
+   ],
+   "inputs": [
+    {
+     "path": "work/tasks.yaml",
+     "text": "tasks:\n- id: t3\n  title: Trace the slow start\n  status: proposed\n  source: agent\n  why: seen twice in the logs\n- id: t4\n  title: Cache the parser\n  status: proposed\n  source: agent\n  why: it runs on each start\n"
+    }
+   ],
+   "saved": {
+    "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t3\",\n        \"title\": \"Trace the slow start\",\n        \"why\": \"seen twice in the logs\"\n      },\n      \"id\": \"agent-task-d91d1c5f\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t3: Trace the slow start (added by agent: seen twice in the logs)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seen twice in the logs\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t4\",\n        \"title\": \"Cache the parser\",\n        \"why\": \"it runs on each start\"\n      },\n      \"id\": \"agent-task-956b5a0d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t4: Cache the parser (added by agent: it runs on each start)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: it runs on each start\"\n    },\n    {\n      \"created_at\": \"2026-12-03T10:00:00-05:00\",\n      \"data\": {\n        \"date\": \"2027-03-03\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-03 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+    "day/log-2026-12-03.md": "# Work log 2026-12-03\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-04\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/plan-2026-12-03.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}"
+   },
+   "state": {
+    "added": 0,
+    "last_inbox": "3:0",
+    "last_plan_day": "2026-12-03",
+    "last_suggestion": null
    }
   }
  },

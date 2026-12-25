@@ -97,6 +97,12 @@ fn is_dir(path: &str) -> bool {
     Path::new(path).is_dir()
 }
 
+/// A saved `~/...` path that is no folder. Python does not expand `~` here,
+/// so it lists the bet as gone and runs nothing in it.
+fn unexpanded_gone(text: &str) -> bool {
+    text.strip_prefix('~').is_some_and(plain_path) && !is_dir(text)
+}
+
 /// `indie.bet_id`: lowercase, each run of other characters one dash.
 fn bet_id(name: &str) -> String {
     let mut out = String::new();
@@ -1017,7 +1023,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         let state = str_of(key(b, "state"))?.to_owned();
         let path = str_of(key(b, "path"))?.to_owned();
-        if !plain_path(&path) {
+        if !plain_path(&path) && !unexpanded_gone(&path) {
             return None;
         }
         let kind = match key(b, "kind") {

@@ -107,6 +107,7 @@ jobs.hours
 jobs.interview-gaps
 jobs.levels
 jobs.log
+jobs.market
 jobs.metric
 jobs.plan
 jobs.search-start

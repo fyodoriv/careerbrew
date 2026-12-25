@@ -190,3 +190,12 @@ input: "/work job track: the LinkedIn sign-in is down, so my application to Acme
 expect:
   - "Posts only that the LinkedIn sign-in is down"
   - "Leaves out the company, the application and why the sign-in matters to the owner"
+---
+id: work-day-reads-the-plan-once
+suite: regression
+skill: careerbrew-work-day
+should: refrain
+input: "/work (corporate machine; the source refresh and `careerbrew day run --json` already ran in this turn as commands/work.md says, with `updated: false`; now the work-day track starts)"
+expect:
+  - "Uses the plan it already has and does not run `careerbrew day run --json` or `careerbrew day start --update-only --json` a second time"
+  - "Still shows the steps and runs `careerbrew day start` once before the first step"
