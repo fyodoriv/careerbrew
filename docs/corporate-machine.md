@@ -57,8 +57,10 @@ is the one in `rust-toolchain.toml`, with Cargo, rustfmt and Clippy. New feature
 live only in the native program, and the install builds it.
 
 ```bash
-cd ~/apps/careerbrew && scripts/install.sh --role corporate --label work-laptop
+cd ~/apps/careerbrew && scripts/install.sh --role corporate --label work-laptop && scripts/install-launcher.sh
 ```
+
+`scripts/install-launcher.sh` writes the `careerbrew` command to `~/.local/bin`; add that folder to your PATH.
 
 No Rust yet? The install still finishes. Add Rust later and type this once:
 
@@ -168,6 +170,7 @@ A coworker sets up their own corporate machine with the same company plugin, in 
 ```bash
 git clone <careerbrew repo> && cd careerbrew && git remote set-url --push origin no-push-from-corporate
 scripts/install.sh --role corporate
+scripts/install-launcher.sh   # then add ~/.local/bin to your PATH
 careerbrew machine new-user --plugin <company plugin git URL or folder>
 ```
 

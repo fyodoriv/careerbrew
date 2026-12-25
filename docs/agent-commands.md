@@ -2,6 +2,7 @@
 
 Run every command from the repo root.
 `careerbrew` is the installed launcher: it runs the checkout that `careerbrew where` prints, not a linked worktree.
+In a linked worktree, or after only `uv sync`, run `uv run careerbrew` in place of `careerbrew`.
 
 Native commands that use the generated argument parser accept both
 `report list --top=3` and `report list --top 3`. Use switches such as

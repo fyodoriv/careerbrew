@@ -14,7 +14,7 @@ learned. Run `careerbrew …` from any folder (`scripts/setup.sh` installs that 
 ## Ready-made course: AI engineering
 
 When the user wants to learn AI engineering, do not write new concepts.
-Follow `docs/ai-engineering.md`: run `knowledge/curricula/ai-engineering/start.sh <folder>`, then the two commands it prints (never add `--consume`), then `learn next ai-engineering`.
+Follow `"$(careerbrew where)/docs/ai-engineering.md"`: run `"$(careerbrew where)/knowledge/curricula/ai-engineering/start.sh" <folder>`, then the two commands it prints (never add `--consume`), then `learn next ai-engineering`.
 
 ## Pick the depth
 

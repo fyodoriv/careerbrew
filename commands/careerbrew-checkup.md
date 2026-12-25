@@ -9,7 +9,7 @@ Say its opening line first: last checkup here, result, and commits per repo sinc
 
 Output is a run-page path and one summary line (`repo-checkup: ok|blocked: N done, N blocker(s), N next action(s); next: <command>`). Exit code is the overall result.
 
-Then:
+Then, in a linked git worktree, run `uv run careerbrew` in place of `careerbrew` below:
 
 1. Read the whole `careerbrew report latest --run repo-checkup --json` report: counts, ids, statuses and exact Next commands. Do not grep it.
 2. Show the page. You may publish the page file as an Artifact if the tool is available and JSON says `"personal": false` (repo facts only); otherwise run `careerbrew open --report repo-checkup`. Never publish `"personal": true`.

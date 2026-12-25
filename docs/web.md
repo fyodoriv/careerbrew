@@ -158,6 +158,8 @@ The first refresh that pulls this script still runs the old update step, so it b
 
 ## Develop
 
+In a linked git worktree, run `uv run careerbrew serve`: `careerbrew` runs the installed checkout.
+
 ```bash
 careerbrew serve            # API on 8765
 cd web && npm run dev              # Vite on 5173, proxies /api to 8765
