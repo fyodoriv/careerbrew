@@ -212,6 +212,26 @@ fn draft_fit_matches_python() {
     }
 }
 
+/// `json.loads` refuses these files, so Python names the error (#1995).
+#[test]
+fn draft_fit_hands_over_broken_json() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "draft-fit-broken-json",
+        cli: &[],
+        files: &[
+            ("in/break.json", "{\"ts\": 1, \"text\": \"hello\nworld\"}"),
+            ("in/zero.json", "{\"ts\": 01}"),
+        ],
+    });
+    for name in ["in/break.json", "in/zero.json"] {
+        let thread = path(&home, name);
+        let args = ["draft", "fit", "--thread", &thread];
+        let seen = observe(&home, &args, &Side::Native);
+        assert_eq!(seen.code, Some(64), "{name}: {seen:?}");
+    }
+}
+
 #[test]
 fn draft_fit_refuses_what_it_does_not_port() {
     strict(NOW);

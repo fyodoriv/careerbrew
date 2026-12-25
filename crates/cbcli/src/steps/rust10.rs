@@ -362,6 +362,9 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return super::said(failed, terms, super::Said::One);
     }
     let raw = read_text(&thread)?;
+    // The reader below takes text that `json.loads` refuses, such as a raw
+    // line break in a string or the number 01. Python reports those.
+    serde_json::from_str::<serde_json::Value>(&raw).ok()?;
     if no_messages(&raw) {
         let failed = Outcome {
             stdout: format!("error: {NO_MESSAGES} (breaks US-98)\n"),
