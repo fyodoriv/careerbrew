@@ -67,3 +67,33 @@ fn a_file_python_cannot_read_is_not_read_by_rust() {
         }
     }
 }
+
+/// A card that passes the publish bar.
+fn card() -> String {
+    let words = "a synthetic queue keeps each job in order so that workers take the oldest job first and every result comes back to the caller with its own id and a short status line that names the step";
+    let sections = [
+        "In plain words",
+        "How it works",
+        "Example",
+        "Common mistakes",
+        "In the interview",
+    ]
+    .map(|title| format!("    ## {title}\n    {words}\n"))
+    .concat();
+    format!("- question: \"What does a synthetic queue widget do?\"\n  answer: \"A synthetic queue hands out the oldest job first.\"\n  topic: Synthetic Queues\n  explanation: |\n{sections}")
+}
+
+/// Python drops one mark and stops on the second. `cards publish` deletes
+/// its input after a publish, so Rust must not drop both.
+#[test]
+fn cards_publish_keeps_a_file_with_two_marks() {
+    strict(NOW);
+    let bytes = marked(&format!("\u{feff}{}", card()));
+    let (h, path) = home("cards-in.yaml", &bytes);
+    let input = path.display().to_string();
+    for side in [Side::Python, Side::Native, Side::Console] {
+        let got = observe(&h, &["cards", "publish", &input], &side);
+        assert_ne!(got.code, Some(0), "{got:?}");
+        assert_eq!(fs::read(&path).unwrap(), bytes, "{got:?}");
+    }
+}
