@@ -4214,6 +4214,7 @@ fn ready_to_fetch(
     prev: &Canon,
     ladders: &Ladders,
     companies: &Companies,
+    trees: &[(String, String)],
     targets: &[(String, String)],
 ) -> Option<Option<LadderPivot>> {
     let mut prepared = None;
@@ -4251,11 +4252,14 @@ fn ready_to_fetch(
             .iter()
             .map(|(id, _)| (id.clone(), String::new()))
             .collect();
-        // The plugin trees are empty: a plugin home with pages went to Python.
-        let mut may = pivots(prev, ladders, companies, &[], &other)?;
-        may.extend(pivots(prev, ladders, companies, &[], &[])?);
+        let mut may = pivots(prev, ladders, companies, trees, &other)?;
+        may.extend(pivots(prev, ladders, companies, trees, &[])?);
         if may.iter().any(|c| c.kind == "page") {
-            super::rust19::prepare_page_strategy(ctx, files.vault)?;
+            let strategy = super::rust19::prepare_page_strategy(ctx, files.vault)?;
+            // The native strategy reads no plugin file.
+            if strategy.is_some() && !trees.is_empty() {
+                return None;
+            }
         }
         if !may.is_empty() {
             clock_ok(files)?;
@@ -4292,7 +4296,7 @@ fn ready_to_fetch(
 
 /// Fetches each page as `research.page` does: the hash of each one that
 /// answered. A page that does not answer is left out, as in Python. None,
-/// before any fetch, when this machine needs a proxy for an address.
+/// before any fetch, when this client cannot use the proxy of an address.
 fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, String)>> {
     use careerbrew_sources::transport::Transport;
     let mut out = Vec::new();
@@ -4300,17 +4304,26 @@ fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, S
         return Some(out);
     }
     let transport = Transport::from_env();
-    let proxied = |url: &str| {
-        careerbrew_sources::http::parse_url(url).is_ok_and(|at| transport.proxied(&at.host))
+    let unreachable = |url: &str| {
+        careerbrew_sources::http::parse_url(url).is_ok_and(|at| {
+            at.scheme == "https"
+                && transport.urllib_cannot_reach(url.split('/').nth(2).unwrap_or(&at.host))
+        })
     };
-    if targets.iter().any(|(_, url)| proxied(url)) {
+    // A redirect can name a host that no exception list names.
+    if targets.iter().any(|(_, url)| unreachable(url))
+        || transport.urllib_cannot_reach("unlisted.invalid:443")
+    {
         return None;
     }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
     for (id, url) in targets {
         if !url.starts_with("https://") {
             continue;
         }
-        if let Some(page) = super::rust10::hunt::save_page(ctx, &transport, None, url)? {
+        if let Some(page) =
+            super::rust10::hunt::save_page(ctx, &transport, allowed.as_deref(), url)?
+        {
             assign(&mut out, id.clone(), page.sha.get(..16)?.to_owned());
         }
     }
@@ -4332,10 +4345,6 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     } else {
         Vec::new()
     };
-    // A plugin home with pages to read may re-plan from plugin files.
-    if !plugins.is_empty() && !targets.is_empty() {
-        return None;
-    }
     let folder = files.root.join("changes");
     let path = folder.join("snapshot.json");
     let store = files.vault.store();
@@ -4351,7 +4360,8 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let prepared = if targets.is_empty() {
         None
     } else {
-        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?
+        let trees: &[(String, String)] = &trees;
+        ready_to_fetch(ctx, files, &prev, &ladders, &companies, trees, &targets)?
     };
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
@@ -4365,10 +4375,6 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     } else {
         pivots(&prev, &ladders, &companies, &trees, &pages)?
     };
-    // A page pivot rebuilds the job strategy, which reads plugin files.
-    if !plugins.is_empty() && changes.iter().any(|c| c.kind == "page") {
-        return None;
-    }
     let snapshot = Canon::Map(
         now.iter()
             .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
