@@ -118,15 +118,9 @@ struct Run {
 /// A built web app and a named front (`CAREERBREW_WEB_BIN`) that is the
 /// stand-in server, which is also the checkout's Python.
 fn stub_front(h: &mut Home) {
-    let checkout = h._dir.path().join("fixture-checkout");
-    let dist = checkout.join("web/dist");
-    std::fs::create_dir_all(&dist).unwrap();
-    std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+    server::named_front(h);
     let child = server::launcher(h);
-    let child = child.to_str().unwrap();
-    with_env(h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
-    with_env(h, "CAREERBREW_WEB_BIN", child);
-    with_env(h, "CAREERBREW_NATIVE_PYTHON", child);
+    with_env(h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
 }
 
 fn lines(path: &Path) -> Vec<String> {

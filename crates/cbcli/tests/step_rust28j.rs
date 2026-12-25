@@ -181,11 +181,12 @@ fn start_renews_an_expired_token_and_keeps_the_server() {
     let mut h = home("rust28j-web", port, tracked(port));
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let pid = std::process::id();
-    let state = format!("{{\"kind\": \"python\", \"pid\": {pid}, \"port\": {port}}}");
+    let state = format!("{{\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
     std::fs::write(h.data.join("day/web.json"), &state).unwrap();
     let file = h.data.join("day/web-token.json");
     std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
     // A renewal needs a server that could start.
+    server::named_front(&mut h);
     let child = children_only(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let seen = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
@@ -201,31 +202,6 @@ fn start_renews_an_expired_token_and_keeps_the_server() {
     );
 }
 
-/// A tracked server of the other kind: `start` refuses before its first write,
-/// so Python replaces it. This process holds the port, so `lsof` names it.
-#[test]
-fn start_hands_over_before_any_write_for_a_server_of_the_other_kind() {
-    strict(NOW);
-    let port = fake_web();
-    let mut h = home("rust28j-web", port, tracked(port));
-    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
-    let pid = std::process::id();
-    let state = format!("{{\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
-    std::fs::write(h.data.join("day/web.json"), state).unwrap();
-    // Not `assert_refused_unwritten`: it restores the seeded `web.json` first.
-    let tree = || {
-        let mut rows = Vec::new();
-        walk(&h.data, &h.data, &mut rows);
-        rows.sort();
-        rows
-    };
-    let before = tree();
-    let seen = observe_current(&h, &["start", "--no-refresh"], &Side::Native);
-    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
-    assert!(seen.stdout.is_empty(), "{}", seen.stdout);
-    assert_eq!(tree(), before);
-}
-
 /// A port another program holds: the native `start` names it, exits 2 and
 /// stops nothing. This process holds the port, so `lsof` names it.
 #[test]
@@ -235,6 +211,7 @@ fn start_names_the_program_that_holds_the_web_port() {
     let port = held.local_addr().unwrap().port();
     // A recorded setup: an id and its files must match one.
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    server::named_front(&mut h);
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let mut cmd = Command::new(BIN);
     cmd.args(["start", "--no-watch", "--no-refresh"]);
@@ -260,6 +237,7 @@ fn two_starts_at_once_make_one_token() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    server::named_front(&mut h);
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     std::fs::create_dir_all(h.data.join("day")).unwrap();
     let lock = h.data.join("day/web.lock");
@@ -453,7 +431,9 @@ fn start_files(h: &Home) -> Vec<String> {
             out.push(format!("{rel}: sealed"));
         } else {
             // The recorded Python side predates the saved server kind (#1499).
-            let text = text.replace("\"kind\": \"python\",\n  ", "");
+            let text = text
+                .replace("\"kind\": \"python\",\n  ", "")
+                .replace("\"kind\": \"native\",\n  ", "");
             out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));
         }
     }
@@ -535,7 +515,8 @@ fn watcher_pid(data: &Path) -> String {
 fn start_starts_the_watcher_and_the_web_app_like_python() {
     strict(NOW);
     let port = free_port();
-    let h = home("rust28j-first", port, vec![PLAIN]);
+    let mut h = home("rust28j-first", port, vec![PLAIN]);
+    server::named_front(&mut h);
     let saved = oracle::answer("first-start", oracle::start(&h, &["start"]), || {
         let _stop = Stop(&h, port);
         let text = serde_json::to_string(&first_start(&h, &Side::Python)).unwrap();
@@ -581,6 +562,7 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    server::named_front(&mut h);
     let args = ["start", "--no-watch", "--no-refresh"];
     with_env(&mut h, "STEP_FAIL_WEB", "yes");
     let dead_inputs = oracle::start(&h, &args);

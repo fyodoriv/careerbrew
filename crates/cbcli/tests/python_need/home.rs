@@ -42,6 +42,7 @@ pub fn snapshot(plugin: bool) -> Home {
         path: bin.to_str().unwrap().to_owned(),
         env: Vec::new(),
         aliases: Vec::new(),
+        unrecorded: Vec::new(),
         console_bin: common::BIN.into(),
         fixture: format!("census/{plugin}"),
         _dir: dir,

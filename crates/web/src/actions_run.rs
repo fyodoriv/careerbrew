@@ -255,6 +255,24 @@ fn argv_for(
             Value::Array(items) => items.as_slice(),
             other => std::slice::from_ref(other),
         };
+        // Python's `PASS_THROUGH`: these words are the script's own flags, so
+        // they may start with "-", and one string splits like a shell line (#698).
+        if (name, arg_name) == ("ops.run", "args") {
+            for item in items {
+                let Text::Is(line) = py_str(item) else {
+                    return Err(None);
+                };
+                // `shlex` here takes "#" as a comment and Python's does not.
+                if line.contains(['#', '\0']) {
+                    return Err(None);
+                }
+                for word in shlex::split(&line).ok_or(None)? {
+                    argv.shown.push(word.clone());
+                    argv.positional.push(word);
+                }
+            }
+            continue;
+        }
         if let Some(Value::Array(choices)) = field(arg, "choices") {
             let choices = choices
                 .iter()
@@ -487,6 +505,19 @@ mod tests {
             display_output(format!("{head}abc{tail}")),
             format!("{head}\n… 3 characters omitted …\n{tail}")
         );
+    }
+
+    /// Script flags pass through `ops.run`, and one string splits (#698).
+    #[test]
+    fn ops_run_passes_script_flags_through() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let rows = registry["rows"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["name"] == "ops.run").unwrap();
+        let values =
+            serde_json::from_str(r#"{"script": "scan", "args": ["--dry-run", "--limit 5"]}"#)
+                .unwrap();
+        let argv = argv_for(row, "ops.run", &values).unwrap_or_else(|_| panic!("refused"));
+        assert_eq!(argv.positional, ["scan", "--dry-run", "--limit", "5"]);
     }
 
     #[test]

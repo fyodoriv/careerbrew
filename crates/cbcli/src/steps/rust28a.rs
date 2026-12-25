@@ -944,7 +944,7 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     .and_then(|()| out.flush());
     // Python ends with 0 on Ctrl-C and by the signal on SIGTERM.
     server::exit_on_signals(&[2]);
-    state.start_asks_warmer();
+    state.start_views_warmer();
     // The server ends by a signal, so `main` cannot count it (#1682).
     crate::handovers::record("serve", false);
     server::run(listener, state);

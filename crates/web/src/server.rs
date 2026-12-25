@@ -946,6 +946,48 @@ impl State {
         });
     }
 
+    /// Keep the work views warm for the server a start launches, as Python's
+    /// warmer does (issue #142), so the first open answers from memory.
+    pub fn start_views_warmer(self: &Arc<Self>) {
+        self.response_cache.warmer_starts();
+        let state = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            let mut last = None;
+            while let Some(state) = state.upgrade() {
+                state.warm_views(&mut last);
+                drop(state);
+                std::thread::sleep(crate::response_cache::POLL);
+            }
+        });
+    }
+
+    fn warm_views(&self, last: &mut Option<String>) {
+        // The handler answers a handed-over home, and warms its own cache.
+        if self.team_forward("GET", "/api/week").is_some() {
+            return;
+        }
+        let started = Instant::now();
+        let cache = &self.response_cache;
+        let Some((rebuilt, failed)) = cache.warm_views_if_changed(&self.ctx, &self.dist, last)
+        else {
+            return;
+        };
+        let views =
+            crate::response_cache::WARM_WRITERS.len() + crate::response_cache::WARM_READERS.len();
+        let status = if failed == 0 { "ok" } else { "fail" };
+        emit(
+            self.root(),
+            "web.warm",
+            vec![
+                ("status", Canon::Str(status.into())),
+                ("views", int(views as i64)),
+                ("rebuilt", int(rebuilt)),
+                ("failed", int(failed)),
+                ("ms", int(started.elapsed().as_millis() as i64)),
+            ],
+        );
+    }
+
     /// The Rust server now also serves team homes (#1952). Not every view reads
     /// team defaults yet (#1979), so there each ported route goes to the handler.
     pub fn forwarding_team_homes(mut self) -> Self {
@@ -964,7 +1006,7 @@ impl State {
         let Some(Ported(step)) = owner(method, path) else {
             return None;
         };
-        let plugins = self.root().join("plugins.lock.json").is_file();
+        let plugins = careerbrew_setup::plugins::lock_path(self.root()).is_file();
         (plugins && careerbrew_career::strategy::team_defaults_present(self.root())).then_some(step)
     }
 
@@ -1037,17 +1079,7 @@ impl State {
                 match native {
                     Some(data) => {
                         self.api_read(t0, &path, false);
-                        // Python's response cache marks a cached view it rebuilt.
-                        let extra = if matches!(
-                            path.as_str(),
-                            "/api/agents" | "/api/actions" | "/api/jobs"
-                        ) || crate::work_views::cached(&path)
-                        {
-                            vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
-                        } else {
-                            Vec::new()
-                        };
-                        Outcome::Answer(send_json(200, &data, &extra))
+                        Outcome::Answer(send_json(200, &data, &[]))
                     }
                     None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }

@@ -10,6 +10,24 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// A built web app and `launcher` as the named front, for a test whose
+/// `start` must launch a server. Neither is an input of a recorded case.
+pub fn named_front(h: &mut Home) {
+    let checkout = h._dir.path().join("fixture-checkout");
+    let dist = checkout.join("web/dist");
+    fs::create_dir_all(&dist).unwrap();
+    fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+    let front = launcher(h);
+    for (name, value) in [
+        ("CAREERBREW_NATIVE_REPO", checkout),
+        ("CAREERBREW_WEB_BIN", front),
+    ] {
+        h.env
+            .push((name.to_owned(), value.to_str().unwrap().to_owned()));
+        h.unrecorded.push(name);
+    }
+}
+
 pub fn launcher(h: &Home) -> PathBuf {
     let script = h._dir.path().join("fixture-child");
     let runner = h._dir.path().join("fixture-tests");
@@ -25,7 +43,9 @@ case "$*" in
   "-m careerbrew serve --port "*)
     [ "$STEP_FAIL_WEB" = yes ] && exit 3
     export STEP_CHILD="$5" ;;
-  "serve --port "*) export STEP_CHILD="$3" ;;
+  "serve --port "*)
+    [ "$STEP_FAIL_WEB" = yes ] && exit 3
+    export STEP_CHILD="$3" ;;
   *) exit 97 ;;
 esac
 exec "${0%/*}/fixture-tests" --exact server::run_child
