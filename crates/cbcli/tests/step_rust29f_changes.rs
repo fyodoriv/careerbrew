@@ -151,9 +151,32 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
     Observed {
         code: output.status.code(),
         stdout: String::new(),
-        files: masked_files(h),
+        files: turn_files(h),
         events,
     }
+}
+
+/// The files without the loop's own bookkeeping, which a single Python turn
+/// does not write: its two locks, its pid, start time and code stamp.
+fn turn_files(h: &Home) -> Vec<String> {
+    let mut files = masked_files(h);
+    files.retain(|line| {
+        !["day/watch.lock ", "day/watch.loop.lock "]
+            .iter()
+            .any(|lock| line.starts_with(lock))
+    });
+    for line in &mut files {
+        let Some(json) = line.strip_prefix("day/watch.json {") else {
+            continue;
+        };
+        let mut state: serde_json::Value = serde_json::from_str(&format!("{{{json}")).unwrap();
+        let fields = state.as_object_mut().unwrap();
+        for name in ["code_stamp", "pid", "started_at"] {
+            fields.remove(name);
+        }
+        *line = format!("day/watch.json {state}");
+    }
+    files
 }
 
 fn same_turn(h: &Home, label: &str) {
