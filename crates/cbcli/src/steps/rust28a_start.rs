@@ -8,8 +8,10 @@
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
 //! watcher and web app state files, the event log and earlier run pages. The
 //! owner may change `profile.yaml`, when no term it adds matches a text of
-//! this start. In
-//! that home the handoff, the promises and the stale sources are empty, the
+//! this start, and
+//! the handoffs of the days. A start names the newest handoff of an earlier
+//! day first. In
+//! that home the promises and the stale sources are empty, the
 //! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
 //! the step lines go to the page. So the run is: `cmd_init` when
 //! `profile.yaml` is missing, `watch.start()`, `server.start_background()`,
@@ -58,6 +60,7 @@ use std::time::Duration;
 
 #[path = "rust29f_refresh.rs"]
 mod refresh;
+pub(in crate::steps) use refresh::evidence_source;
 
 #[path = "watch_loop.rs"]
 mod watch_loop;
@@ -394,10 +397,27 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // job-search goal with a switch plan, for a pace warning that
         // neither run shows.
         || rel == "jobs/search.json"
+        || handoff_file(rel)
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
+}
+
+/// `day/handoff-<day>.json`.
+fn handoff_file(rel: &str) -> bool {
+    rel.strip_prefix("day/handoff-")
+        .and_then(|name| name.strip_suffix(".json"))
+        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
+}
+
+/// The day and item count of the newest handoff written before today.
+/// None (refuse) for a handoff file Python could read another way.
+fn earlier_handoff(ctx: &Ctx, store: &Store<'_>) -> Option<Option<(String, usize)>> {
+    let wall = crate::steps::rust28c::wall_now(ctx)?;
+    let today = crate::steps::rust28c::wall_day(wall);
+    let (day, items) = crate::steps::rust16::handoff_latest_before(store, &ctx.root, &today)?;
+    Some(day.map(|day| (day, items.len())))
 }
 
 #[path = "rust28a_used.rs"]
@@ -494,7 +514,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             super::super::rust24::StartQuestion::Skip { missing: false },
         )
     };
+    let handoff = earlier_handoff(ctx, &store)?;
     let ready = Ready {
+        handoff,
         root: root.clone(),
         init,
         missing,
@@ -648,6 +670,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// What a start found before it writes: both paths share it.
 struct Ready {
+    handoff: Option<(String, usize)>,
     root: PathBuf,
     init: bool,
     missing: Vec<(String, String)>,
@@ -711,6 +734,14 @@ fn stamp(ready: &Ready) -> Option<Stamp> {
 /// `cmd_start`'s first steps, and where the watcher's step sits.
 fn opening_steps(ready: &Ready) -> (Vec<Item>, usize) {
     let mut done = Vec::new();
+    // First: what the last session left for this one (#210).
+    if let Some((day, count)) = &ready.handoff {
+        done.push(Item::new(
+            "handoff",
+            &format!("Handoff from {day}: {count} item(s) to verify live"),
+            "careerbrew day handoff show",
+        ));
+    }
     if ready.init {
         done.push(Item::new(
             "init",

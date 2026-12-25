@@ -54,7 +54,7 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
             return false;
         };
         let typed = match name.as_str() {
-            "timezone" | "ladder" | "target_level" => matches!(value, Canon::Str(_)),
+            "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
             "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
@@ -412,91 +412,14 @@ fn reviewed(event: &Canon) -> bool {
     })
 }
 
-/// Python's evidence source upserts `feed.as_evidence` of each marked event
-/// that is not personal. The native source does not, so the kept row must
-/// hold that form already, in each of `results.VERSION_FIELDS`.
-fn evidence_current(event: &Canon, kept: &[Canon]) -> bool {
-    let field = crate::steps::rust14::get;
-    let flag = |name: &str| match field(event, name) {
-        None | Some(Canon::Null) => Some(false),
-        Some(Canon::Bool(on)) => Some(*on),
-        Some(_) => None,
-    };
-    let (Some(marked), Some(personal)) = (flag("evidence"), flag("personal")) else {
-        return false;
-    };
-    if !marked || personal {
-        return true;
-    }
-    let tags = match field(event, "tags") {
-        None | Some(Canon::Null) => true,
-        Some(Canon::List(tags)) => tags.iter().all(|tag| matches!(tag, Canon::Str(_))),
-        Some(_) => false,
-    };
-    let (Some(source @ Canon::Str(from)), Some(title @ Canon::Str(_)), Some(Canon::Str(_))) = (
-        field(event, "source"),
-        field(event, "title"),
-        field(event, "at"),
-    ) else {
-        return false;
-    };
-    let kind = Canon::Str(
-        if from == "pagerduty" {
-            "pagerduty"
-        } else {
-            "feed"
-        }
-        .into(),
-    );
-    tags && kept.iter().any(|row| {
-        field(row, "id") == field(event, "id")
-            && field(row, "kind") == Some(&kind)
-            && field(row, "title") == Some(title)
-            && field(row, "feed_source") == Some(source)
-            && ["draft", "state", "merged_at"]
-                .iter()
-                .all(|name| matches!(field(row, name), None | Some(Canon::Null)))
+/// The evidence source turns each marked event into evidence by these fields.
+fn markable(event: &Canon) -> bool {
+    ["evidence", "personal"].iter().all(|name| {
+        matches!(
+            crate::steps::rust14::get(event, name),
+            None | Some(Canon::Null | Canon::Bool(_))
+        )
     })
-}
-
-/// Python's evidence source adds each evidence row of today to today's
-/// results; the native source does not, so they must hold it already.
-fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
-    let field = crate::steps::rust14::get;
-    let now = crate::steps::rust18::py_now(ctx)?;
-    let today = now.date_naive();
-    let held = store
-        .read_jsonl(&ctx.root.join(format!("day/{today}.jsonl")), false)
-        .ok()?;
-    for row in rows {
-        let Some(Canon::Str(at)) = field(row, "at") else {
-            return None;
-        };
-        let at = careerbrew_vault::clock::aware_at(at)?;
-        let at = at.with_timezone(now.offset());
-        // An hour each way covers a clock change between the two times.
-        let near = [-1, 1]
-            .iter()
-            .any(|hours| (at + chrono::Duration::hours(*hours)).date_naive() == today);
-        // The fields by which Python replaces a stored row.
-        let same = |held: &Canon| {
-            field(held, "id") == field(row, "id")
-                && [("kind", "other"), ("title", "")]
-                    .into_iter()
-                    .all(|(name, default)| {
-                        let or = |from| field(from, name).cloned();
-                        let default = || Canon::Str(default.into());
-                        or(held).unwrap_or_else(default) == or(row).unwrap_or_else(default)
-                    })
-                && ["draft", "state", "merged_at", "feed_source"]
-                    .into_iter()
-                    .all(|name| field(held, name) == field(row, name))
-        };
-        if near && !held.iter().any(same) {
-            return None;
-        }
-    }
-    Some(())
 }
 
 /// Checks `refresh::WORK_RECORDS`. A broken one hands the turn over before
@@ -507,7 +430,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let there = |rel: &str| root.join(rel).exists();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let map = |value: &Canon| matches!(value, Canon::Map(_));
-    let mut kept = Vec::new();
     let mut events = Vec::new();
     let mut notices = Vec::new();
     if there("work/evidence.jsonl") {
@@ -531,15 +453,13 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         rows.iter()
             .all(|row| matches!(field(row, "id"), Some(Canon::Str(id)) if ids.insert(id.clone())))
             .then_some(())?;
-        evidence_held(ctx, store, &rows)?;
-        kept = rows;
     }
     if there("work/feed/events.jsonl") {
         let rows = store
             .read_jsonl(&root.join("work/feed/events.jsonl"), false)
             .ok()?;
         rows.iter()
-            .all(|row| text(field(row, "id")) && reviewed(row) && evidence_current(row, &kept))
+            .all(|row| text(field(row, "id")) && reviewed(row) && markable(row))
             .then_some(())?;
         events = rows;
     }
@@ -644,10 +564,12 @@ fn work_turn(
             return Some(0);
         }
     };
-    if !planned && plan_work(ctx, &store, today, &extra).is_none() {
+    // A promise in a message learned just now makes the project file.
+    let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
+    if !planned && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &extra, &terms).is_none() {
+    if suggest(ctx, &store, &learned, &terms).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -732,6 +654,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || results_file(rel)
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
+        // The sent updates the cycle learns from, and the drafts beside them.
+        || rel.starts_with("day/pm-")
         // The daily scan keeps its own record and career-ops its own data.
         || rel == "jobs/daily-scan.json"
         || rel.starts_with("career-ops/")

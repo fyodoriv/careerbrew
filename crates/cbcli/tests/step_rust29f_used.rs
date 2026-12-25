@@ -249,6 +249,40 @@ fn a_start_in_a_used_home_with_no_refresh_is_like_python() {
     oracle::assert_same(&h, args, true, "used no refresh");
 }
 
+const HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-27.json",
+    "{\"day\": \"2026-11-27\", \"items\": [{\"id\": \"h-1\", \"section\": \"waiting\", \"text\": \"Synthetic review\"}, {\"id\": \"h-2\", \"section\": \"gotchas\", \"text\": \"Synthetic gotcha\"}]}",
+);
+/// Newer and empty, so the older one is named.
+const EMPTY_HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-29.json",
+    "{\"day\": \"2026-11-29\", \"items\": []}",
+);
+/// Today's own handoff is not an earlier one.
+const TODAYS_HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-30.json",
+    "{\"day\": \"2026-11-30\", \"items\": [{\"id\": \"h-3\", \"section\": \"waiting\", \"text\": \"Synthetic today\"}]}",
+);
+
+/// The start names the newest non-empty handoff of an earlier day first
+/// (#2232), in a home just set up and in a home in daily use.
+#[test]
+fn a_start_with_an_earlier_handoff_is_like_python() {
+    strict(NOW);
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    for (id, files) in [
+        ("rust29f-handoff", &[PLAIN, HANDOFF][..]),
+        (
+            "rust29f-handoff-used",
+            &[PLAIN, USED_TASKS, HANDOFF, EMPTY_HANDOFF, TODAYS_HANDOFF][..],
+        ),
+        ("rust29f-handoff-today", &[PLAIN, TODAYS_HANDOFF][..]),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        oracle::assert_same(&h, args, true, id);
+    }
+}
+
 fn report(h: &Home, name: &str) -> String {
     std::fs::read_to_string(h.data.join("out/reports").join(name)).unwrap()
 }

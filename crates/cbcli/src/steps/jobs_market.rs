@@ -161,6 +161,8 @@ fn private_rows(ctx: &Context, root: &Path) -> Result<Rows, Stop> {
         .map_err(|_| Stop::Refuse)?;
     let data = match saved {
         None => Canon::Null,
+        // Python reads a file with a second byte-order mark.
+        Some(saved) if careerbrew_vault::json_yaml::stray_mark(&saved) => return Err(Stop::Refuse),
         Some(saved) => {
             yaml_read(&saved).map_err(|_| fail(format!("{NAME} is not valid YAML; {fix}")))?
         }
