@@ -175,7 +175,7 @@ fn a_damaged_value_is_refused_with_a_sentence() {
     const KIND: &str = "a field of the wrong type";
     const FORM: &str = "a time that is not YYYY-MM-DDTHH:MM:SS";
     const YEAR: &str = "a time before 2000 or after 2099";
-    const LINE: &str = "a line that cannot be read";
+    const LINE: &str = "content that cannot be read";
     let cases: &[(&'static str, &'static str, &str)] = &[
         (DIRECT, r#"{"errors": 0}"#, KIND),
         (DIRECT, r#"{"errors": "no"}"#, KIND),
@@ -208,6 +208,11 @@ fn a_damaged_value_is_refused_with_a_sentence() {
         (STATE, r#"{"cycles": "2"}"#, KIND),
         (STATE, r#"{"last": null}"#, KIND),
         (STATE, r#"{"last": {"n": 1}}"#, KIND),
+        (
+            STATE,
+            r#"{"last": {"n": 4, "status": "failed", "at": null}}"#,
+            KIND,
+        ),
         (STATE, r#"{"cursors": "chat"}"#, KIND),
         (STATE, r#"{"checked_at": [1]}"#, KIND),
         (STATE, r#"{"validated": {"chat": 1}}"#, KIND),
@@ -233,11 +238,6 @@ fn a_damaged_value_is_refused_with_a_sentence() {
             "live_source_max_age_minutes: 1000000001\n",
             "live_source_max_age_minutes in settings.yaml",
         ),
-        (
-            SOURCES,
-            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: ~nobody/inbox.json\n",
-            "an inbox in work/live-sources.yaml",
-        ),
     ];
     for &(file, text, fault) in cases {
         let home = home(&[(file, text)]);
@@ -259,4 +259,40 @@ fn a_damaged_value_is_refused_with_a_sentence() {
             assert!(!got.files.iter().any(|row| row.contains(".cycle.lock")));
         }
     }
+}
+
+/// Python reads each of these, so the command hands over before any write.
+#[test]
+fn a_named_home_and_an_old_inbox_file_go_to_python() {
+    strict(NOW);
+    for (label, file, text) in [
+        (
+            "named home",
+            SOURCES,
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: ~nobody/inbox.json\n",
+        ),
+        (
+            "old inbox file",
+            STATE,
+            r#"{"validated": {"chat": {"acquired_at": "1999-12-31T23:59:00+00:00"}}}"#,
+        ),
+    ] {
+        let home = home(&[(file, text)]);
+        assert_refused_unwritten(&home, &["work", "live", "status"], label);
+    }
+}
+
+#[test]
+fn a_loop_of_links_is_refused_with_a_sentence() {
+    strict(NOW);
+    let yaml = leak(NULL_INBOX.replace("/dev/null", "loop"));
+    let home = home(&[(SOURCES, yaml)]);
+    std::os::unix::fs::symlink("loop", home.data.join("loop")).unwrap();
+    let got = observe(&home, &["work", "live", "status"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout
+            .contains("an inbox in work/live-sources.yaml cannot be resolved (fix: "),
+        "{got:?}"
+    );
 }

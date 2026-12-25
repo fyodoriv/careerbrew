@@ -662,12 +662,19 @@ GET /api/jobs/search,"Read a saved job-switch file nested deeper than 100 levels
 GET /api/jobs/search,Read jobs/target.yaml when a week setting holds digits outside ASCII.,crates/career/src/center.rs::py_float,state,port,#1835
 work.live.status,"Show the live feed with a direct cycle and a live source whose inbox is relative, missing or behind a link, or whose pull is not lists of text.",crates/cbcli/src/steps/rust14.rs::inboxes_resolve,state,done,#1995
 work.live.status,Show the live feed with a direct cycle and saved cycle rows or a last cycle in the state.,crates/cbcli/src/steps/rust14.rs::cycle_rows,state,done,#1995
-work.live.status,"Show the live feed with a direct cycle and a saved time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset.",crates/cbcli/src/steps/rust14.rs::stamp,state,refuse,
+work.live.status,"Show the live feed with a direct cycle and a saved time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset.",crates/cbcli/src/steps/rust14.rs::stamp,state,done,#1995
 work.live.status,Show the live feed with a direct cycle and a live_source_max_age_minutes setting of 0 or above 10080.,crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,done,#1995
-work.live.status,Show the live feed with a direct cycle and a saved field of a wrong type such as errors set to 0.,crates/cbcli/src/steps/rust14.rs::direct_record,state,refuse,
-work.live.status,Show the live feed with a direct cycle and a saved time before the year 2000 or after 2099.,crates/cbcli/src/steps/rust14.rs::stamp,state,refuse,
-work.live.status,"Show the live feed with a direct cycle and a live source whose inbox names another user's home or is a loop of links.",crates/cbcli/src/steps/rust14.rs::inboxes_resolve,rare,refuse,
-work.live.status,"Show the live feed with a direct cycle and a live source whose pull holds a date or a decimal number, or is not a mapping.",crates/cbcli/src/steps/rust14.rs::source_yaml,rare,refuse,
+work.live.status,Show the live feed with a direct cycle and a saved field of a wrong type such as errors set to 0.,crates/cbcli/src/steps/rust14.rs::direct_record,state,done,#1995
+work.live.status,Show the live feed with a direct cycle and a saved time before the year 2000 or after 2099.,crates/cbcli/src/steps/rust14.rs::stamp,state,done,#1995
+work.live.status,"A saved live or feed file holds a field of the wrong type, so restore the file from a backup, or move work/feed/direct-cycle.json away and run careerbrew work feed cycle.",crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,refuse,
+work.live.status,"A saved live or feed file holds a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset, so restore the file from a backup, or move work/feed/direct-cycle.json away and run careerbrew work feed cycle.",crates/cbcli/src/steps/rust14.rs::stamp,state,refuse,
+work.live.status,"A saved live or feed file holds a time before 2000 or after 2099, so restore the file from a backup, or move work/feed/direct-cycle.json away and run careerbrew work feed cycle.",crates/cbcli/src/steps/rust14.rs::stamp,state,refuse,
+work.live.status,"A saved live file holds content that cannot be read, so restore the file from a backup.",crates/cbcli/src/steps/rust14.rs::cycle_rows,state,refuse,
+work.live.status,"live_source_max_age_minutes in settings.yaml is not a usable number of minutes, so run careerbrew config set live_source_max_age_minutes 15.",crates/cbcli/src/steps/rust14.rs::direct_status_inputs,state,refuse,
+work.live.status,"An inbox in work/live-sources.yaml cannot be resolved, so write its full path.",crates/cbcli/src/steps/rust14.rs::inboxes_resolve,rare,refuse,
+work.live.status,"Show the live feed with a direct cycle and a live source whose inbox starts with ~name.",crates/cbcli/src/steps/rust14.rs::inboxes_resolve,state,port,#1995
+work.live.status,"Show the live feed with a direct cycle and a saved inbox file time before 2000 or after 2099.",crates/cbcli/src/steps/rust14.rs::state_record,state,port,#1995
+work.live.status,"Show the live feed with a direct cycle and a live source whose pull holds a date or a decimal number, or is not a mapping.",crates/cbcli/src/steps/rust14.rs::source_yaml,state,port,#1995
 GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,port,#1835
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
 open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952

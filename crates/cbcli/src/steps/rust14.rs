@@ -1498,9 +1498,11 @@ fn unread_tools(root: &Path) -> Option<bool> {
 /// What a saved direct cycle can hold that only damage or a hand edit puts
 /// there. Each one ends the command with a sentence.
 const KIND: &str = "a field of the wrong type";
-const LINE: &str = "a line that cannot be read";
+const LINE: &str = "content that cannot be read";
 const FORM: &str = "a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset";
 const YEAR: &str = "a time before 2000 or after 2099";
+/// The app copies an inbox file's own time, so an old file is no damage.
+const OLD_FILE: &str = "the time of an old inbox file";
 
 type Check = Result<(), &'static str>;
 
@@ -1609,7 +1611,11 @@ fn last_cycle(last: &Canon) -> Check {
     )?;
     optional(last, "n", number)?;
     optional(last, "status", text_value)?;
-    optional(last, "at", stamp)?;
+    // Python prints a null time as `None`.
+    optional(last, "at", |at| {
+        text_value(at)?;
+        stamp(at)
+    })?;
     optional(last, "not_stored", texts)
 }
 
@@ -1624,7 +1630,10 @@ fn state_record(state: &Canon) -> Check {
         map_of(rows, |receipt| {
             kind(matches!(receipt, Canon::Map(_)))?;
             optional(receipt, "identity", text_value)?;
-            optional(receipt, "acquired_at", stamp)
+            optional(receipt, "acquired_at", |at| match stamp(at) {
+                Err(YEAR) => Err(OLD_FILE),
+                checked => checked,
+            })
         })
     })
 }
@@ -1650,7 +1659,13 @@ fn cycle_rows(root: &Path) -> Check {
 }
 
 fn damaged(rel: &str, fault: &str) -> String {
-    format!("{rel} holds {fault} (fix: restore the file, or move it away and run careerbrew work feed cycle)")
+    // Only the direct receipt is rebuilt whole by the next cycle.
+    let fix = if rel == "work/feed/direct-cycle.json" {
+        "move it away and run careerbrew work feed cycle"
+    } else {
+        "restore the file from a backup"
+    };
+    format!("{rel} holds {fault} (fix: {fix})")
 }
 
 /// Every file that the status of a home with a saved direct cycle reads, in
@@ -1705,6 +1720,9 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
         ("work/live/state.json", state_record(&state)),
         ("work/live/cycles.jsonl", cycle_rows(root)),
     ];
+    if checks.iter().any(|(_, check)| *check == Err(OLD_FILE)) {
+        return None;
+    }
     Some(
         checks
             .into_iter()
@@ -1712,21 +1730,20 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
     )
 }
 
-/// The source identity is a digest that holds the resolved inbox. `~name` and
-/// a loop of links have no resolved path here.
+/// The source identity is a digest that holds the resolved inbox. None hands
+/// over `~name`, which only Python expands; false is a loop of links.
 fn inboxes_resolve(root: &Path) -> Option<bool> {
-    Some(
-        careerbrew_live::live::sources(root)
-            .ok()?
-            .iter()
-            .filter(|source| source["adapter"] == "file")
-            .all(|source| {
-                let inbox = source["inbox"].as_str().unwrap_or_default();
-                crate::events::expand_user(inbox, std::env::var("HOME").ok()).is_some_and(|path| {
-                    careerbrew_live::resolve(std::path::Path::new(&path)).is_some()
-                })
-            }),
-    )
+    for source in careerbrew_live::live::sources(root).ok()? {
+        if source["adapter"] != "file" {
+            continue;
+        }
+        let inbox = source["inbox"].as_str().unwrap_or_default();
+        let path = crate::events::expand_user(inbox, std::env::var("HOME").ok())?;
+        if careerbrew_live::resolve(std::path::Path::new(&path)).is_none() {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 /// The status over a saved direct cycle (#1995).
