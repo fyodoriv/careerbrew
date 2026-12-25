@@ -154,6 +154,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     get("/api/ping", Native),
     get("/api/handovers", Native),
+    get("/api/checks", Ported("rust-32")),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Ported("rust-17")),
     get("/api/week", Ported("rust-17")),
@@ -314,6 +315,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "reports.page",
     "promises",
     "indie",
+    "checks",
 ];
 
 fn random_bytes(n: usize) -> Vec<u8> {
@@ -814,6 +816,7 @@ impl State {
             // This machine's hand-overs to Python (#1682). Python has no such
             // route: the count exists for the native program only.
             "/api/handovers" => Some(handovers_get()),
+            "/api/checks" => checks_get(self.root()),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
@@ -1487,6 +1490,17 @@ pub fn run(listener: TcpListener, state: Arc<State>) {
     }
 }
 
+/// `GET /api/checks` (US-138), for the owner's browser: what `work check list
+/// --json` prints in a terminal. None leaves a list that cannot be read to
+/// Python.
+fn checks_get(root: &std::path::Path) -> Option<J> {
+    let today = careerbrew_teacher::now_local(root).date_naive();
+    let listing = careerbrew_projects::checks::list(root, today).ok()?;
+    let rows: Vec<serde_json::Value> = listing.rows.iter().map(|row| row.json(true)).collect();
+    let report = serde_json::json!({"checks": rows, "skipped": listing.skipped});
+    Some(J::Raw(report.to_string()))
+}
+
 /// Counts and command names only.
 fn handovers_get() -> J {
     let found = careerbrew_reports::handovers::summary();
@@ -1565,6 +1579,8 @@ mod tests {
     fn route_names_never_hold_a_path_parameter() {
         assert_eq!(route_name("/api/library/secret-page"), "library.page");
         assert_eq!(route_name("/api/feed/asks"), "feed.asks");
+        let company = route_name("/api/interviews/Synthetic");
+        assert_eq!(company, "interviews.company");
         assert_eq!(route_name("/api/"), "api");
     }
 

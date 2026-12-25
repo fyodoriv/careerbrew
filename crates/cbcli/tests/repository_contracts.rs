@@ -1,6 +1,6 @@
 //! The repository's documented inputs must agree with the native readers.
 use careerbrew_reports::{
-    allowlists::{EVENT_NAMES, USER_COMMANDS},
+    allowlists::{EVENT_NAMES, USER_COMMANDS, VIEW_ROUTES},
     telemetry,
 };
 use regex::Regex;
@@ -33,6 +33,15 @@ fn activity_commands_match_the_native_list() {
         commands.remove(label);
     }
     assert_eq!(commands, USER_COMMANDS.iter().copied().collect());
+}
+
+#[test]
+fn telemetry_keeps_the_route_of_every_web_view() {
+    let served = careerbrew_web::server::VIEW_ROUTES;
+    assert_eq!(
+        served.iter().collect::<BTreeSet<_>>(),
+        VIEW_ROUTES.iter().collect()
+    );
 }
 
 fn known_events(query: &str) -> bool {

@@ -178,6 +178,7 @@ def day_plan(plan: dict[str, Any]) -> Run:
         r.next.append(Item(f"No room today for {t}: split it or move its due date", id=f"unplaced-{t}", command="careerbrew open --view week"))
     if not plan.get("calendar_connected", True):
         r.next.append(Item("Connect a calendar, so meetings block time", id="calendar", command="careerbrew data edit day/calendars.yaml"))
+    r.next += [Item(c["line"], id=f"check-{n}", command="careerbrew work check list --due") for n, c in enumerate(plan.get("recurring_checks", []), 1)]
     _cap(r)
     r.counts = {"blocks": len(sched), "meetings": len(plan["meetings"]), "free_minutes": plan["free_minutes"], "focus_minutes": plan["focus_minutes"], "unplaced": len(plan.get("unplaced", []))}
     r.headline = f"plan for {plan['day']}: {len(plan['meetings'])} meeting(s), {plan['free_minutes']} free min, {plan['focus_minutes']} focus min, estimates x{plan['calibration']}"
