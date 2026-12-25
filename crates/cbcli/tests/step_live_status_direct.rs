@@ -171,7 +171,7 @@ fn every_inbox_and_pull_is_shown_like_python() {
 #[test]
 fn a_pull_with_decimal_numbers_keeps_its_identity() {
     strict(NOW);
-    const FLOAT_BINDING: &str = "2b1c3b5445bb964b3caf0798504c888cacc959fad719c73cfb86fc196f7343f5";
+    const FLOAT_BINDING: &str = "f2e9aa5964012272cab6aff93d6c5ab23baa63c221ed00d2c2b18cbecb72c402";
     let yaml = leak(format!(
         "{NULL_INBOX}  pull: {{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0}}\n"
     ));
@@ -180,6 +180,9 @@ fn a_pull_with_decimal_numbers_keeps_its_identity() {
     ));
     like_python(&home(&[(SOURCES, yaml), (STATE, state)]), "float identity");
 }
+
+/// The identity of `NULL_INBOX` as the status reads it, with its `origin`.
+const USER_BINDING: &str = "da4b0761ad466c900489880a5edbf2ab7bb05598c4a994cc407bf62d8c5cab51";
 
 /// The app copies an inbox file's own time, so any year can be saved.
 /// Python: `src/careerbrew/work/health.py:29` (`_time`).
@@ -195,7 +198,7 @@ fn an_inbox_file_time_of_any_year_is_shown_like_python() {
         "9999-12-31T23:59:59-01:00",
     ] {
         let state = leak(format!(
-            r#"{{"validated": {{"chat": {{"identity": "{NULL_BINDING}", "acquired_at": "{at}"}}}}}}"#
+            r#"{{"validated": {{"chat": {{"identity": "{USER_BINDING}", "acquired_at": "{at}"}}}}}}"#
         ));
         like_python(&home(&[(SOURCES, NULL_INBOX), (STATE, state)]), at);
     }
