@@ -13944,15 +13944,17 @@ So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDG
 
 - saved cycle rows and a last cycle;
 - an inbox that is relative, missing, behind a link or under `~name` (`careerbrew_live::resolve` is Python's `Path.resolve()`, and the source identity uses it);
-- a `pull` of any plain values or finite decimal numbers, and an empty `pull` of any type (read as `{}`);
+- a `pull` of any plain values, whole numbers of any size or finite decimal numbers, and an empty `pull` of any type (read as `{}`);
 - an inbox file time of any year;
 - an age limit of any size up to a thousand million minutes.
 
 Only damage or a hand edit leaves a field of the wrong type, a time in another form or a year outside 2000 to 2099.
 These end with exit 2 and one sentence that names the file, the fault and the fix.
 Python prints a status for some of them; the port does not copy that.
-Where Python stops too, one sentence names `work/live-sources.yaml` and the fix: a `pull` that is not a mapping or holds a date, and an inbox under an unknown `~name`.
-A file that does not parse, and a `pull` with `.inf`, `.nan` or a key that is not text, still hand over.
+Where Python stops too, one sentence names `work/live-sources.yaml` and the fix: a `pull` that is not a mapping (also `.nan` or `.inf`), holds a date or mixes kinds of key, and an inbox under an unknown `~name`.
+Still handed over (open ledger row): a mapping `pull` that holds `.inf` or `.nan`, or keys that are numbers or bools only.
+All of the above holds with a saved direct cycle. Without one, a `pull` with a decimal number or a date also goes to Python.
+A file that does not parse still goes to Python.
 
 ## Damaged files of the day commands (#1995)
 

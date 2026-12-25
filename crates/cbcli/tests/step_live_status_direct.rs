@@ -171,14 +171,29 @@ fn every_inbox_and_pull_is_shown_like_python() {
 #[test]
 fn a_pull_with_decimal_numbers_keeps_its_identity() {
     strict(NOW);
-    const FLOAT_BINDING: &str = "f2e9aa5964012272cab6aff93d6c5ab23baa63c221ed00d2c2b18cbecb72c402";
+    const FLOAT_BINDING: &str = "bd98d63d2a9eab0520c4c5ecbfcad93658cff2626fa76d88553e951f66e6acd1";
     let yaml = leak(format!(
-        "{NULL_INBOX}  pull: {{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0}}\n"
+        "{NULL_INBOX}  pull: {{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0, small: 1.0e-7}}\n"
     ));
     let state = leak(format!(
         r#"{{"running": true, "checked_at": "2026-11-20T08:59:30+00:00", "validated": {{"chat": {{"identity": "{FLOAT_BINDING}", "acquired_at": "2026-11-20T08:59:00+00:00"}}}}}}"#
     ));
     like_python(&home(&[(SOURCES, yaml), (STATE, state)]), "float identity");
+}
+
+/// A whole number past 64 bits keeps every digit in Python's identity.
+/// Python: `src/careerbrew/work/live.py:316` (`json.dumps`).
+#[test]
+fn a_big_whole_number_in_a_pull_keeps_the_identity() {
+    strict(NOW);
+    const BIG_BINDING: &str = "8ba2b224f8e7d23a15f664cc591ff253ea4603d30dfd2a86f57f08e22475945e";
+    let yaml = leak(format!(
+        "{NULL_INBOX}  pull: {{n: 9223372036854775808, m: -123456789012345678901234567890}}\n"
+    ));
+    let state = leak(format!(
+        r#"{{"running": true, "checked_at": "2026-11-20T08:59:30+00:00", "validated": {{"chat": {{"identity": "{BIG_BINDING}", "acquired_at": "2026-11-20T08:59:00+00:00"}}}}}}"#
+    ));
+    like_python(&home(&[(SOURCES, yaml), (STATE, state)]), "big identity");
 }
 
 /// The identity of `NULL_INBOX` as the status reads it, with its `origin`.
@@ -209,7 +224,16 @@ fn an_inbox_file_time_of_any_year_is_shown_like_python() {
 #[test]
 fn a_pull_that_is_not_a_mapping_is_refused_like_python() {
     strict(NOW);
-    for pull in ["7", "[a]", "words", "1.5", "2026-11-20"] {
+    for pull in [
+        "7",
+        "[a]",
+        "words",
+        "1.5",
+        "2026-11-20",
+        ".nan",
+        ".inf",
+        "-.inf",
+    ] {
         let yaml = leak(format!("{NULL_INBOX}  pull: {pull}\n"));
         like_python(&home(&[(SOURCES, yaml)]), pull);
     }
@@ -221,6 +245,48 @@ fn a_named_account_home_is_shown_like_python() {
     strict(NOW);
     let yaml = leak(NULL_INBOX.replace("/dev/null", "~nobody/inbox.json"));
     like_python(&home(&[(SOURCES, yaml)]), "~nobody");
+}
+
+/// A receipt bound to the named account's inbox is shown only when the
+/// identity expands `~nobody`. That home differs by system.
+/// Python: `src/careerbrew/work/live.py:315` (`expanduser().resolve()`).
+#[test]
+fn a_receipt_for_a_named_account_inbox_is_bound() {
+    strict(NOW);
+    let binding = if cfg!(target_os = "macos") {
+        // `/private/var/empty/inbox.json`
+        "80abfea5acf3df8547b3d32368d5d99e406c495db35709ab03989f0cb3738fd7"
+    } else {
+        // `/nonexistent/inbox.json`
+        "f26f8c48c1a259795dae3ab01a5242e2376e6d2f4b6ee28c8517746139a5d226"
+    };
+    let yaml = leak(NULL_INBOX.replace("/dev/null", "~nobody/inbox.json"));
+    let state = leak(format!(
+        r#"{{"validated": {{"chat": {{"identity": "{binding}", "acquired_at": "2026-11-20T08:41:07+00:00"}}}}}}"#
+    ));
+    let home = home(&[(SOURCES, yaml), (STATE, state)]);
+    let args = ["work", "live", "status", "--json"];
+    let got = observe(&home, &args, &Side::Native);
+    assert!(got.stdout.contains("08:41:07"), "{got:?}");
+}
+
+/// Python stops on `pull: .nan` (`check_source`), so no native cycle runs:
+/// the same home with an empty pull is served.
+#[test]
+fn a_cycle_does_not_run_on_a_pull_that_is_not_a_number() {
+    strict(NOW);
+    let state = r#"{"running": true, "cycles": 0, "validated": {}, "cursors": {}}"#;
+    let args = ["work", "live", "cycle"];
+    for pull in [".nan", ".inf", "{}"] {
+        let yaml = leak(format!("{NULL_INBOX}  pull: {pull}\n"));
+        let home = home(&[(SOURCES, yaml), (STATE, state)]);
+        if pull == "{}" {
+            let got = observe(&home, &args, &Side::Native);
+            assert_ne!(got.code, Some(64), "{got:?}");
+        } else {
+            assert_refused_unwritten(&home, &args, pull);
+        }
+    }
 }
 
 /// Python stops on each of these with a traceback: one sentence instead.
@@ -241,6 +307,12 @@ fn an_input_python_stops_on_is_refused_with_a_sentence() {
             "  pull: {2026-11-20 08:00:00: a}\n",
             "/dev/null",
             "holds a date",
+        ),
+        (
+            "mixed-keys",
+            "  pull: {1: a, b: c}\n",
+            "/dev/null",
+            "mixes kinds of key",
         ),
         (
             "unknown-account",

@@ -171,11 +171,37 @@ fn yaml(path: &Path, where_: &str) -> Result<Value> {
     if !path.exists() {
         return Ok(json!({}));
     }
-    crate::read_yaml(Path::new(""), &path.to_string_lossy(), json!({})).map_err(|_| {
+    let broken = || {
         live_error(format!(
             "{where_} is not YAML (fix: sources: [{{name, kind, adapter, ...}}])"
         ))
-    })
+    };
+    let mut config = crate::context()?
+        .store()
+        .read_yaml(path, Canon::Map(Vec::new()), true)
+        .map_err(|_| broken())?;
+    keep_non_finite_pulls(&mut config);
+    Ok(careerbrew_setup::value::from_canon(&config))
+}
+
+/// `from_canon` turns `.nan` and `.inf` into null, which reads as no pull.
+/// Python keeps the number, and a number is no mapping: keep it as one.
+pub fn keep_non_finite_pulls(config: &mut Canon) {
+    let named = |key: &Canon, name: &str| matches!(key, Canon::Str(text) if text == name);
+    let Canon::Map(pairs) = config else { return };
+    for (_, sources) in pairs.iter_mut().filter(|(key, _)| named(key, "sources")) {
+        let Canon::List(sources) = sources else {
+            continue;
+        };
+        for source in sources {
+            let Canon::Map(fields) = source else { continue };
+            for (_, pull) in fields.iter_mut().filter(|(key, _)| named(key, "pull")) {
+                if matches!(pull, Canon::Float(number) if !number.is_finite()) {
+                    *pull = Canon::Bool(true);
+                }
+            }
+        }
+    }
 }
 
 pub fn plugin_files(key: &str) -> Result<Vec<(String, PathBuf)>> {
