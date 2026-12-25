@@ -1439,3 +1439,363 @@ POST /api/approvals/*,used,native,ported
 POST /api/cards/*,used,native,ported
 POST /api/explanations/*,used,native,ported
 watcher,used,python,python-exec
+    actions,seeded,native,handled
+    approvals.decide,seeded,native,handled
+    approvals.guidance,seeded,native,handled
+    approvals.list,seeded,native,handled
+    approvals.request,seeded,native,handled
+    approvals.show,seeded,native,handled
+    backup.create,seeded,native,handled
+    backup.restore,seeded,native,handled
+    backup.verify,seeded,native,handled
+    cards.add,seeded,native,handled
+    cards.explain-queue,seeded,native,handled
+    cards.grade,seeded,native,handled
+    cards.next,seeded,native,handled
+    cards.public-check,seeded,native,handled
+    cards.publish,seeded,native,handled
+    cards.review,seeded,native,handled
+    cards.stats,seeded,native,handled
+    cards.unsuspend,seeded,native,handled
+    career.gain.add,seeded,native,handled
+    career.gain.judge,seeded,native,handled
+    career.gains,seeded,native,handled
+    changes,seeded,native,handled
+    checklist,seeded,native,handled
+    checkup,seeded,native,handled
+    config.set,seeded,native,handled
+    config.show,seeded,native,handled
+    config.unset,seeded,native,handled
+    connect,seeded,native,handled
+    connectors.list,seeded,native,handled
+    data.decrypt,seeded,native,handled
+    data.edit,seeded,native,handled
+    data.encrypt,seeded,native,handled
+    data.set,seeded,native,handled
+    data.show,seeded,native,handled
+    data.status,seeded,native,handled
+    day.accept,seeded,native,handled
+    day.accept-all,seeded,native,handled
+    day.active,seeded,native,handled
+    day.answer,seeded,native,handled
+    day.check,seeded,python,exit-64
+    day.dismiss,seeded,native,handled
+    day.dismiss-all,seeded,native,handled
+    day.end,seeded,python,exit-64
+    day.handoff,seeded,native,handled
+    day.history,seeded,python,exit-64
+    day.inbox,seeded,python,exit-64
+    day.log,seeded,python,exit-64
+    day.loop,seeded,native,handled
+    day.next,seeded,python,exit-64
+    day.plan,seeded,python,exit-64
+    day.pm-grade,seeded,python,exit-64
+    day.pm-sent,seeded,native,handled
+    day.question.add,seeded,python,exit-64
+    day.question.check-text,seeded,python,exit-64
+    day.question.close,seeded,native,handled
+    day.question.list,seeded,native,handled
+    day.question.recheck,seeded,python,exit-64
+    day.question.stamp,seeded,python,exit-64
+    day.render,seeded,python,exit-64
+    day.reopen,seeded,native,handled
+    day.results,seeded,native,handled
+    day.run,seeded,python,exit-64
+    day.send,seeded,python,exit-64
+    day.sessions-page,seeded,native,handled
+    day.start,seeded,python,exit-64
+    day.suggest,seeded,native,handled
+    day.suggestions,seeded,native,handled
+    day.update,seeded,python,exit-64
+    day.watch,seeded,native,handled
+    day.wrap,seeded,native,handled
+    draft.check,seeded,native,handled
+    draft.fit,seeded,native,handled
+    draft.judge,seeded,native,handled
+    draft.replace,seeded,native,handled
+    draft.route,seeded,native,handled
+    draft.show,seeded,native,handled
+    drill.answer,seeded,native,handled
+    drill.list,seeded,native,handled
+    drill.next,seeded,native,handled
+    drill.progress,seeded,native,handled
+    drill.session,seeded,native,handled
+    drill.speak,seeded,native,handled
+    exercises.check,seeded,native,handled
+    exercises.list,seeded,native,handled
+    exercises.submit,seeded,native,handled
+    exercises.sync,seeded,native,handled
+    goals.add-long-term,seeded,native,handled
+    goals.remove,seeded,native,handled
+    goals.set,seeded,native,handled
+    goals.show,seeded,native,handled
+    import.notion,seeded,native,handled
+    indie.bet,seeded,native,handled
+    indie.bets,seeded,native,handled
+    indie.dashboard,seeded,native,handled
+    indie.decide,seeded,native,handled
+    indie.end,seeded,native,handled
+    indie.goal,seeded,native,handled
+    indie.income,seeded,native,handled
+    indie.measure,seeded,native,handled
+    indie.review,seeded,native,handled
+    indie.run,seeded,native,handled
+    indie.scan,seeded,native,handled
+    init,seeded,native,handled
+    interview,seeded,native,handled
+    interview-patterns,seeded,native,handled
+    jobs.choose,seeded,native,handled
+    jobs.hours,seeded,native,handled
+    jobs.interview-gaps,seeded,native,handled
+    jobs.levels,seeded,native,handled
+    jobs.log,seeded,native,handled
+    jobs.market,seeded,native,handled
+    jobs.metric,seeded,native,handled
+    jobs.plan,seeded,native,handled
+    jobs.profession,seeded,native,handled
+    jobs.search-start,seeded,native,handled
+    jobs.strategy,seeded,native,handled
+    jobs.unchoose,seeded,native,handled
+    jobs.week,seeded,native,handled
+    ladder.import,seeded,native,handled
+    ladder.levels,seeded,native,handled
+    ladder.list,seeded,native,handled
+    learn.answer,seeded,native,handled
+    learn.concepts,seeded,native,handled
+    learn.list,seeded,native,handled
+    learn.next,seeded,native,handled
+    learn.note,seeded,native,handled
+    learn.replay.check,seeded,native,handled
+    learn.replay.list,seeded,native,handled
+    learn.replay.measure,seeded,native,handled
+    learn.replay.start,seeded,native,handled
+    learn.start,seeded,native,handled
+    learn.status,seeded,native,handled
+    learn.tour.add,seeded,native,handled
+    learn.tour.approve,seeded,native,handled
+    learn.tour.export,seeded,native,handled
+    library.list,seeded,native,handled
+    library.show,seeded,native,handled
+    machine.new-user,seeded,native,handled
+    machine.ready,seeded,native,handled
+    machine.set,seeded,native,handled
+    machine.show,seeded,native,handled
+    machine.split-plugin-evidence,seeded,native,handled
+    mail.scan,seeded,native,handled
+    metrics.field,seeded,native,handled
+    metrics.time-saved,seeded,native,handled
+    metrics.weekly,seeded,native,handled
+    notify.act,seeded,native,handled
+    notify.check,seeded,python,exit-64
+    notify.list,seeded,python,exit-64
+    notify.open,seeded,native,handled
+    notify.status,seeded,native,handled
+    open,seeded,native,handled
+    ops.coverage,seeded,native,handled
+    ops.install,seeded,native,handled
+    ops.mode,seeded,native,handled
+    ops.run,seeded,native,handled
+    ops.status,seeded,native,handled
+    pair.init,seeded,native,handled
+    pair.join,seeded,native,handled
+    peer.experiment,seeded,native,handled
+    peer.export,seeded,native,handled
+    peer.import,seeded,native,handled
+    peer.status,seeded,native,handled
+    plugin.add,seeded,native,handled
+    plugin.list,seeded,native,handled
+    plugin.new,seeded,native,handled
+    plugin.refresh,seeded,native,handled
+    plugin.remove,seeded,native,handled
+    plugin.update,seeded,native,handled
+    plugin.verify,seeded,native,handled
+    prep.check,seeded,native,handled
+    prep.story,seeded,native,handled
+    privacy.scan,seeded,native,handled
+    report.latest,seeded,native,handled
+    report.list,seeded,native,handled
+    report.public,seeded,native,handled
+    research.page,seeded,native,handled
+    research.stale,seeded,native,handled
+    review,seeded,native,handled
+    secret.set,seeded,native,handled
+    serve,seeded,native,handled
+    settings.team,seeded,native,handled
+    signals,seeded,native,handled
+    start,seeded,python,python-exec
+    sync.export,seeded,native,handled
+    sync.import,seeded,native,handled
+    teach.complete,seeded,native,handled
+    teach.feedback,seeded,native,handled
+    teach.improvements,seeded,native,handled
+    teach.next,seeded,native,handled
+    telemetry.off,seeded,native,handled
+    telemetry.on,seeded,native,handled
+    telemetry.record-install,seeded,native,handled
+    telemetry.send,seeded,native,handled
+    telemetry.status,seeded,native,handled
+    telemetry.users,seeded,native,handled
+    time.baseline,seeded,native,handled
+    web.rotate-token,seeded,native,handled
+    work.agent.event,seeded,native,handled
+    work.agent.show,seeded,native,handled
+    work.check.add,seeded,native,handled
+    work.check.done,seeded,native,handled
+    work.check.list,seeded,native,handled
+    work.claim.list,seeded,native,handled
+    work.claim.release,seeded,native,handled
+    work.claim.take,seeded,native,handled
+    work.collect,seeded,native,handled
+    work.done,seeded,native,handled
+    work.feed.add,seeded,native,handled
+    work.feed.analyze,seeded,native,handled
+    work.feed.cycle,seeded,native,handled
+    work.feed.links,seeded,native,handled
+    work.feed.mark,seeded,native,handled
+    work.feed.open,seeded,native,handled
+    work.feed.pending,seeded,native,handled
+    work.feed.pull,seeded,native,handled
+    work.feed.research,seeded,native,handled
+    work.feed.retriage,seeded,native,handled
+    work.feed.rules,seeded,native,handled
+    work.feed.show,seeded,native,handled
+    work.feed.transcript,seeded,native,handled
+    work.focus,seeded,python,exit-64
+    work.gaps,seeded,native,handled
+    work.growth,seeded,native,handled
+    work.impact,seeded,native,handled
+    work.linkedin,seeded,native,handled
+    work.live.cycle,seeded,native,handled
+    work.live.start,seeded,native,handled
+    work.live.status,seeded,python,exit-64
+    work.live.stop,seeded,native,handled
+    work.note,seeded,native,handled
+    work.plan,seeded,native,handled
+    work.priority.remove,seeded,native,handled
+    work.priority.set,seeded,native,handled
+    work.priority.show,seeded,native,handled
+    work.project.absorb,seeded,native,handled
+    work.project.activate,seeded,native,handled
+    work.project.add,seeded,native,handled
+    work.project.archive,seeded,native,handled
+    work.project.check,seeded,native,handled
+    work.project.deactivate,seeded,native,handled
+    work.project.explain,seeded,native,handled
+    work.project.gate,seeded,native,handled
+    work.project.import,seeded,native,handled
+    work.project.list,seeded,native,handled
+    work.project.memory,seeded,native,handled
+    work.project.next,seeded,native,handled
+    work.project.prd,seeded,native,handled
+    work.project.quiz,seeded,native,handled
+    work.project.reference,seeded,native,handled
+    work.project.remove,seeded,native,handled
+    work.project.rules,seeded,native,handled
+    work.project.rules-set,seeded,native,handled
+    work.project.set,seeded,native,handled
+    work.project.show,seeded,native,handled
+    work.project.source,seeded,native,handled
+    work.project.sync,seeded,native,handled
+    work.project.unarchive,seeded,native,handled
+    work.project.update,seeded,native,handled
+    work.promise.accept,seeded,native,handled
+    work.promise.add,seeded,native,handled
+    work.promise.done,seeded,native,handled
+    work.promise.dropped,seeded,native,handled
+    work.promise.list,seeded,native,handled
+    work.promise.outcomes,seeded,native,handled
+    work.promise.scan,seeded,native,handled
+    work.promise.stats,seeded,native,handled
+    work.promise.step,seeded,native,handled
+    work.promo,seeded,native,handled
+    work.proofs.correct,seeded,native,handled
+    work.proofs.import,seeded,native,handled
+    work.proofs.list,seeded,native,handled
+    work.proofs.retire,seeded,native,handled
+    work.proofs.save,seeded,native,handled
+    work.proofs.view,seeded,native,handled
+    work.review-ask,seeded,native,handled
+    work.session.ask,seeded,native,handled
+    work.session.end,seeded,native,handled
+    work.session.handoff,seeded,native,handled
+    work.session.list,seeded,native,handled
+    work.session.open,seeded,native,handled
+    work.session.pr-state,seeded,native,handled
+    work.standup,seeded,native,handled
+    work.task,seeded,native,handled
+    work.task-set,seeded,native,handled
+    work.team.add,seeded,native,handled
+    work.team.feed,seeded,native,handled
+    work.team.list,seeded,native,handled
+    work.team.remove,seeded,native,handled
+    work.tokens,seeded,native,handled
+    GET /api/changes,seeded,native,native-route
+    GET /api/tab-key,seeded,native,native-route
+    GET /api/ping,seeded,native,native-route
+    GET /api/handovers,seeded,native,native-route
+    GET /api/checks,seeded,native,ported
+    GET /api/overview,seeded,native,ported
+    GET /api/today,seeded,native,ported
+    GET /api/week,seeded,native,ported
+    GET /api/daylog,seeded,native,ported
+    GET /api/daylog/*,seeded,native,ported
+    GET /api/inbox,seeded,native,ported
+    GET /api/jobs,seeded,native,ported
+    GET /api/jobs/search,seeded,native,ported
+    GET /api/jobs/profession,seeded,native,ported
+    GET /api/interviews,seeded,native,ported
+    GET /api/interviews/*,seeded,native,ported
+    GET /api/work,seeded,native,ported
+    GET /api/work/projects,seeded,native,ported
+    GET /api/standup,seeded,native,ported
+    GET /api/priority,seeded,native,ported
+    GET /api/focus,seeded,native,ported
+    GET /api/focus/*,seeded,native,ported
+    GET /api/promises,seeded,native,ported
+    GET /api/agents,seeded,native,ported
+    GET /api/feed/asks,seeded,native,ported
+    GET /api/feed/health,seeded,native,ported
+    GET /api/notifications,seeded,native,ported
+    GET /api/checklist,seeded,native,ported
+    GET /api/review,seeded,native,ported
+    GET /api/reports,seeded,native,ported
+    GET /api/reports/*,seeded,native,ported
+    GET /api/time-saved,seeded,native,ported
+    GET /api/config,seeded,native,ported
+    GET /api/actions,seeded,native,ported
+    GET /api/setup,seeded,native,ported
+    GET /api/cards,seeded,native,ported
+    GET /api/library,seeded,native,ported
+    GET /api/library/*,seeded,native,ported
+    GET /api/teach,seeded,native,ported
+    GET /api/teach/improvements,seeded,native,ported
+    GET /api/drill,seeded,native,ported
+    GET /api/goals,seeded,native,ported
+    GET /api/growth,seeded,native,ported
+    GET /api/mistakes,seeded,native,ported
+    GET /api/exercises,seeded,native,ported
+    GET /api/indie,seeded,native,ported
+    POST /api/inbox/*,seeded,native,ported
+    POST /api/inbox-group/*,seeded,native,ported
+    POST /api/pm/draft,seeded,native,ported
+    POST /api/pm/send,seeded,native,ported
+    POST /api/watch/*,seeded,native,ported
+    POST /api/notifications/*,seeded,native,ported
+    POST /api/promises/*,seeded,native,ported
+    POST /api/tasks,seeded,native,ported
+    POST /api/tasks/*,seeded,native,ported
+    POST /api/actions/*,seeded,native,ported
+    POST /api/timing,seeded,native,ported
+    POST /api/config,seeded,native,ported
+    POST /api/drill/voice,seeded,native,ported
+    POST /api/teach/complete,seeded,native,ported
+    POST /api/teach/draft,seeded,native,ported
+    POST /api/teach/feedback,seeded,native,ported
+    POST /api/goals,seeded,native,ported
+    POST /api/jobs/choose,seeded,native,ported
+    POST /api/jobs/unchoose,seeded,native,ported
+    POST /api/jobs/profession,seeded,native,ported
+    POST /api/approvals/*,seeded,native,ported
+    POST /api/cards/*,seeded,native,ported
+    POST /api/explanations/*,seeded,native,ported
+    watcher,seeded,python,python-exec
