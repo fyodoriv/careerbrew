@@ -159,17 +159,6 @@ fn every_inbox_and_pull_is_shown_like_python() {
     }
 }
 
-/// `/var/run` is a link to `/run` on Linux, so the resolved inbox of a missing
-/// file under it is what the receipt below is bound to.
-#[cfg(target_os = "linux")]
-#[test]
-fn a_linked_inbox_is_bound_by_its_target_like_python() {
-    strict(NOW);
-    let yaml = leak(NULL_INBOX.replace("/dev/null", "/var/run/synthetic-inbox.json"));
-    let state = r#"{"validated": {"chat": {"identity": "10269720f9c50b50a9013d0b992ca4da283a976349693fb6ed85ccc2f7cc07c3", "acquired_at": "2026-11-20T08:58:00+00:00"}}}"#;
-    like_python(&home(&[(SOURCES, yaml), (STATE, state)]), "linked inbox");
-}
-
 #[test]
 fn any_usable_age_limit_is_shown_like_python() {
     strict(NOW);

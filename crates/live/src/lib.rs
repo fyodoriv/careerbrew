@@ -217,3 +217,25 @@ pub fn redact(root: &Path, value: &str) -> Result<String> {
     let terms = careerbrew_feed::sources::redaction_terms(root)?;
     Ok(careerbrew_policy::redact(value, &terms))
 }
+
+#[cfg(test)]
+mod resolve_tests {
+    use super::resolve;
+
+    /// A saved source identity holds the resolved inbox, present or not.
+    #[test]
+    fn links_and_missing_parts_resolve_as_python_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(base.join("real/deep")).unwrap();
+        std::os::unix::fs::symlink("real/deep", base.join("link")).unwrap();
+        std::os::unix::fs::symlink("loop", base.join("loop")).unwrap();
+        assert_eq!(
+            resolve(&base.join("link/missing.json")),
+            Some(base.join("real/deep/missing.json"))
+        );
+        // A later `..` leaves the link's target.
+        assert_eq!(resolve(&base.join("link/../x")), Some(base.join("real/x")));
+        assert_eq!(resolve(&base.join("loop")), None);
+    }
+}
