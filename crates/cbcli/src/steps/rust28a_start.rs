@@ -368,7 +368,11 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
         || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
         || refresh::pivot_results(root, rel)
+        || refresh::replan_file(rel)
         || rel == ".settings.yaml.lock"
+        // An active job search: a start and a turn read it only for a
+        // company data change, which checks it first.
+        || rel == "jobs/search.json"
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
@@ -512,14 +516,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let planned = saved.planned();
     let overdue = saved.overdue();
     let (mut done, watch_at) = opening_steps(&ready);
-    if let Some(cycle) = &cycle {
-        let mut item = Item::new(
+    if cycle.is_some() {
+        // The count is known after the cycle's writes.
+        done.push(Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
-        );
-        item.evidence = format!("{} new item(s)", cycle.added());
-        done.push(item);
+        ));
     }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
     log_item.evidence = format!(
@@ -600,8 +603,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(ended) => return ended,
     };
     if let Some(plan) = &cycle {
-        if let Err(step) = plan.run(ctx, &store, &extra) {
-            return crash(ctx, step);
+        let stats = match plan.run(ctx, &store, &extra) {
+            Ok(stats) => stats,
+            Err(step) => return crash(ctx, step),
+        };
+        for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
+            item.evidence = format!("{} new item(s)", stats.added);
         }
     }
     // After a refresh the log is saved again from the home as it is now
@@ -878,6 +885,10 @@ const START_KEYS: &[&str] = &[
     "watch_weekends",
     "telemetry_consent",
     "telemetry",
+    "pm_send_via",
+    "pm_email",
+    "work_steps",
+    "feed_tool_sources",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -913,6 +924,10 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             // The saved answer of the one-time question.
             ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
             ("telemetry", Canon::Bool(_)) => true,
+            // Saved by daily use; a start reads none of them.
+            ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
+            ("pm_email", Canon::Str(_)) => true,
+            ("work_steps" | "feed_tool_sources", value) => watch_loop::text_list(value),
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {
@@ -950,8 +965,8 @@ fn get_pair<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 }
 
 /// `watch.read_state()`: `{"state": "off"}` for a missing or falsy file,
-/// and the version 2 keys filled in. None for a shape Python would read
-/// another way (not a map, an odd `version` or `pid`).
+/// and the version 2 keys filled in. None for a shape this port does not
+/// read (a truthy value that is no map, an odd `version` or `pid`).
 fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let value = store
         .read_json(&root.join("day/watch.json"), Canon::Null, false)
@@ -959,6 +974,8 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let mut pairs = match value {
         Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
+        // Python reads `value or {"state": "off"}`.
+        other if !careerbrew_day::inbox::truthy(&other) => Vec::new(),
         _ => return None,
     };
     if pairs.is_empty() {
@@ -1019,16 +1036,42 @@ fn watch_running(root: &Path) -> Option<bool> {
     }
 }
 
+/// True where `read_state()` raises in Python: a file that does not read, a
+/// truthy value that is no map, or a `version` that `int()` rejects.
+fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
+    let Ok(value) = store.read_json(&root.join("day/watch.json"), Canon::Null, false) else {
+        return true;
+    };
+    match value {
+        Canon::Map(pairs) => match get_pair(&pairs, "version") {
+            None | Some(Canon::Int(_) | Canon::Bool(_) | Canon::Float(_)) => false,
+            Some(Canon::Str(text)) => !int_may_read(text),
+            Some(_) => true,
+        },
+        other => careerbrew_day::inbox::truthy(&other),
+    }
+}
+
+/// False only for ASCII text that Python's `int()` rejects.
+fn int_may_read(text: &str) -> bool {
+    let number =
+        text.trim_matches(|c: char| c.is_ascii_whitespace() || ('\x0b'..='\x1f').contains(&c));
+    let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+    !text.is_ascii()
+        || digits
+            .split('_')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The fix for a watcher file that stops `watch_ready`; None hands over.
 fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
-    } else if !matches!(
-        store.read_json(&root.join("day/watch.json"), Canon::Null, false),
-        Ok(Canon::Null | Canon::Map(_))
-    ) {
+    } else if state_stops_python(store, root) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
+    } else if root.join("day/watch.lock").is_dir() {
+        "day/watch.lock is a folder, so delete it and try again.".to_owned()
     } else if state_lock_refused(root) {
         "day/watch.state.lock cannot be written, so make it writable or delete it and try again."
             .to_owned()
@@ -1065,12 +1108,6 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     Some(running)
-}
-
-/// True for a watcher the user paused.
-fn paused(store: &Store<'_>, root: &Path) -> Option<bool> {
-    let state = read_state(store, root)?;
-    Some(get_pair(&state, "state") == Some(&key("paused")))
 }
 
 /// `watch.update_state`: under `day/watch.state.lock`, merge `fields`

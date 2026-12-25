@@ -416,7 +416,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     if !by_clock {
         // `local_now` cannot read the pin `day end` may have set; `wall` can.
         let day = crate::steps::rust28c::wall_day(wall);
-        crate::steps::rust28c::day_inputs_ok(root, &day)?;
+        let command = crate::steps::rust28c::DayCommand::End;
+        if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day, command)? {
+            return Some(stop);
+        }
         crate::steps::rust28c::day_locks_open(root, &day)?;
         // `day log` words this refusal itself; the end hands it to Python.
         let log = root.join(format!("day/log-{day}.md"));
@@ -586,7 +589,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         end_file_ok(rel)
             || configured_file(rel)
             || (by_clock && clock_loop_file(rel))
-            || (!by_clock && crate::steps::rust28c::used_home_record(root, rel))
+            || (!by_clock
+                && (crate::steps::rust15::other_record(root, rel)
+                    || crate::steps::rust15::used_day_file(rel)))
     };
     let saved = daylog::save_for_end(
         ctx,

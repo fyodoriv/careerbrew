@@ -43,7 +43,8 @@
 //!   an open proposal of a kind other than `agent-task` and `goal`;
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
-//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
+//! - `CAREERBREW_EXTRA_KNOWLEDGE` names more than `0` (it is read only for
+//!   company files);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
 //! - `day send --yes`, when the web route's send decision
@@ -84,6 +85,10 @@ mod shown;
 pub(super) mod daylog;
 #[path = "rust28c_daylog_web.rs"]
 mod daylog_web;
+#[path = "rust28c_inputs.rs"]
+mod inputs;
+pub(super) use inputs::{goals_queue_reads, DayCommand};
+
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
 pub use daylog_web::web_daylog;
@@ -144,8 +149,15 @@ fn planner_hidden(ctx: &Ctx) -> Option<bool> {
     planner_policy(ctx)
 }
 
+/// Python reads this variable only for the company and source files
+/// (`interview.py`), which the planner never reads: `0` is as unset.
+/// Any other value still goes to Python.
+fn extra_knowledge_named() -> bool {
+    std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some_and(|value| value != "0")
+}
+
 fn planner_policy(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || extra_knowledge_named() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -185,9 +197,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let send_owner = sender && ctx.business_visibility()?;
     let hidden = !owner && !send_owner && planner_hidden(ctx)?;
     let served = hidden
-        || ((owner || send_owner)
-            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-            && super::unowned::utf8_stdout());
+        || ((owner || send_owner) && !extra_knowledge_named() && super::unowned::utf8_stdout());
     if !served {
         return None;
     }
@@ -199,6 +209,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
+    let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
+    let planned = (name == "work.focus").then_some(today.as_str());
+    if !inputs::readable(&store, &ctx.root, planned) {
+        return None;
+    }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
     } else {
@@ -311,6 +326,23 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             grade_saved_day(args, ctx, owner, cfg, &terms)
         };
     }
+    // Python words a day log it cannot read; `send` has its own check.
+    if grading {
+        let log = ctx.root.join(format!("day/log-{day}.md"));
+        store.read_text(&log, None, false).ok()?;
+    }
+    // A level the ladder does not have gives another focus page in Python.
+    if focus {
+        let ladders = crate::steps::rust18::ladders()?;
+        let (ladder, _) = cfg.inputs.promotion_target();
+        let lacking = ladders.get(ladder).is_some_and(|found| {
+            let levels = found.get("levels").and_then(Value::as_array);
+            !levels.is_some_and(|levels| levels.iter().any(|level| *level == cfg.level))
+        });
+        if lacking {
+            return None;
+        }
+    }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
     let home = home(&ctx.root, day, true, true, &|rel| {
@@ -318,7 +350,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
-            || (focus && (matches!(rel, "mail.yaml" | "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
+            || (focus && (matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
             || unread_record(rel)
             || personal_machine(rel)
@@ -339,6 +371,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     });
+    // Asked before either draft is built, so a hand-over writes nothing.
+    let impact = sender && holds_impact(&store, &ctx.root)?;
     let Some(home) = home else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
@@ -350,6 +384,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Python words a connector list it cannot read.
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
+    }
+    // The short draft below prints no impact record; the saved day's does.
+    if impact {
+        return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let (planner, sources) = planner_with_sources(
         ctx,
@@ -1084,18 +1122,11 @@ struct Home {
     block_titles: Vec<(String, String)>,
 }
 
-/// Bookkeeping files these commands never read: the watcher's state and
-/// checkpoints, the notifications, the web app's state and token, the
-/// planner's suggestion log (`day next`, the watcher) and the change
-/// check's snapshot.
+/// Two of the files that `rust15::day_input` names and these commands still
+/// never read.
 const UNREAD_FILES: &[&str] = &[
-    "day/watch.json",
-    "day/cursors.json",
-    "day/notifications.json",
-    "day/web.json",
-    "day/web-token.json",
+    // Inputs that the planner never reads.
     "day/suggestions.jsonl",
-    "changes/snapshot.json",
     // Read by the check list, never by the planner.
     "work/checks.yaml",
 ];
@@ -1235,6 +1266,7 @@ fn tasks_ok(data: &Canon) -> bool {
         && match entry(data, "tasks") {
             None => true,
             Some(Canon::List(rows)) => rows.iter().all(|row| matches!(row, Canon::Map(_))),
+            Some(Canon::Map(rows)) => rows.is_empty(),
             Some(_) => false,
         }
 }
@@ -1280,15 +1312,64 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     };
     match goals {
         Canon::Null => true,
+        Canon::List(items) => items.is_empty(),
         Canon::Map(_) => match entry(goals, "queue") {
             Some(Canon::List(queue)) => queue.iter().all(goal_ok),
             None | Some(Canon::Null) => {
                 entry(goals, "upcoming").is_none_or(|goal| falsy(goal) || goal_ok(goal))
             }
+            Some(Canon::Str(text)) => text.is_empty(),
+            Some(Canon::Map(rows)) => rows.is_empty(),
             Some(_) => false,
         },
         _ => false,
     }
+}
+
+/// The answer of a day command when a saved file would stop Python: one line
+/// that names the file, before the first write. `Some(None)` goes on, and
+/// `None` hands over: Python may not read that file.
+pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
+        return Some(None);
+    };
+    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
+        return None;
+    }
+    let story = match command {
+        DayCommand::Log | DayCommand::End => "US-59",
+        _ => "US-24",
+    };
+    Some(Some(super::rust16::fail(&unread_input(&rel), story)))
+}
+
+fn unread_input(rel: &str) -> String {
+    format!("cannot read {rel}; fix it with `careerbrew data edit {rel}` or restore it from a good backup")
+}
+
+/// A damaged file that `day next` does not read after hours, in a home with no
+/// project source, whose age Python would name first.
+pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return false;
+    };
+    inputs::python_stops_on(&vault.store(), &ctx.root, day, DayCommand::Next).is_some()
+        && !ctx.root.join("work/projects.yaml").exists()
+}
+
+/// True from the end of work on, when `day next` has nothing to plan.
+pub(super) fn after_work_hours(ctx: &Ctx) -> Option<bool> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let cfg = careerbrew_day::loader::day_planning_settings(
+        &vault.store(),
+        &ctx.root,
+        Some(ctx.team_layers()?),
+    )?;
+    let now = wall_now(ctx)?;
+    let end = DayPlan::new(now).day.0 * 86_400_000_000 + cfg.inputs.end_min * 60_000_000;
+    Some((end - now).div_euclid(60_000_000) <= 0)
 }
 
 /// The shapes the app writes in the files `day next`, `plan`, `log` and `end`
@@ -1400,22 +1481,11 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
 }
 
 /// `day log` hands over a level that the ladder lacks, before its first write.
-fn log_level_ok(root: &Path) -> Option<()> {
-    let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
-    // Python's log has no quarter line for a level that the ladder lacks.
-    // A home that names neither has the default or its team's own values.
-    if settings.get("ladder").is_none() && settings.get("target_level").is_none() {
-        return Some(());
-    }
-    let text = |key: &str, default: &'static str| match settings.get(key) {
-        None => Some(default.to_owned()),
-        Some(value) => value.as_str().map(str::to_owned),
-    };
-    careerbrew_career::ladder_grade::levels(
-        &text("ladder", "generic-swe")?,
-        &text("target_level", "senior")?,
-    )
-    .ok()?;
+/// The level is the one in force: the team's values, then the personal ones.
+fn log_level_ok(ctx: &Ctx) -> Option<()> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let cfg = planner_settings(ctx, &vault.store(), true)?;
+    careerbrew_career::ladder_grade::levels(&cfg.ladder, &cfg.level).ok()?;
     Some(())
 }
 
@@ -1512,10 +1582,9 @@ fn home(
             }
             continue;
         }
-        if extra(&rel) {
-            continue;
+        if super::rust15::day_input(&rel) && !extra(&rel) {
+            return None;
         }
-        return None;
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
@@ -1537,12 +1606,11 @@ fn home(
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
-    let Canon::Map(pairs) = ctx.store().read_json(&path, Canon::Null, false).ok()? else {
-        return None;
+    let pairs = match ctx.store().read_json(&path, Canon::Null, false).ok()? {
+        Canon::Map(pairs) => pairs,
+        Canon::List(items) if items.is_empty() => Vec::new(),
+        _ => return None,
     };
-    if pairs.is_empty() {
-        return None;
-    }
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
     let mut study_ends = Vec::new();
@@ -1551,8 +1619,10 @@ fn home(
         if !matches!(key, Canon::Str(k) if k == "schedule") {
             continue;
         }
-        let Canon::List(items) = value else {
-            return None;
+        let items: &[Canon] = match value {
+            Canon::List(items) => items,
+            Canon::Map(rows) if rows.is_empty() => &[],
+            _ => return None,
         };
         for item in items {
             let Canon::Map(fields) = item else {
@@ -1567,8 +1637,8 @@ fn home(
             let Some(Canon::Str(task)) = get("task") else {
                 return None;
             };
-            reasons.push(match get("reason")? {
-                Canon::Str(reason) => Some(reason.clone()),
+            reasons.push(match get("reason") {
+                Some(Canon::Str(reason)) => Some(reason.clone()),
                 _ => None,
             });
             if (task.starts_with("goal:") && !extra(GOALS))
@@ -1605,7 +1675,7 @@ fn home(
 
 /// The served views hide business text and use local workflow defaults.
 fn hidden_view(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || extra_knowledge_named() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -1696,12 +1766,9 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    let today = wall_day(wall_now(ctx)?);
-    day_inputs_ok(
-        &ctx.root,
-        date.filter(|date| !date.is_empty()).unwrap_or(&today),
-    )?;
-    task_plan_with(ctx, date, &|rel| used_home_record(&ctx.root, rel))
+    task_plan_with(ctx, date, &|rel| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    })
 }
 
 /// `task_plan` for a caller that checks the files `also` accepts itself.
@@ -1712,7 +1779,7 @@ pub(super) fn task_plan_with(
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
-        super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+        super::unowned::utf8_stdout() && !extra_knowledge_named()
     } else {
         planner_hidden(ctx)?
     };
@@ -1807,18 +1874,6 @@ pub(super) fn wall_day(wall: i64) -> String {
     DayPlan::new(wall).day.to_string()
 }
 
-/// What a home in daily use holds beside the planner's own inputs (#1995):
-/// the records of other features and the work day's files. Each command on
-/// the work-day plan accepts them, and `other_record` checks the ones Python
-/// reads on the way.
-pub(super) fn used_home_record(root: &Path, rel: &str) -> bool {
-    crate::steps::rust15::other_record(root, rel)
-        || crate::steps::rust15::used_day_file(rel)
-        || rel == "day/work-history.json"
-        // The empty lists `careerbrew init` writes.
-        || crate::steps::rust15::initial_list_ok(root, rel)
-}
-
 /// `day/<prefix><YYYY-MM-DD>.json`.
 fn dated(rel: &str, prefix: &str) -> bool {
     rel.strip_prefix(prefix)
@@ -1834,17 +1889,7 @@ fn dated(rel: &str, prefix: &str) -> bool {
 fn unread_record(rel: &str) -> bool {
     matches!(
         rel,
-        "approvals.json"
-            | "career/gains.jsonl"
-            | "checkup.json"
-            | "day/work-history.json"
-            | "growth/days.jsonl"
-            | "jobs/applications.jsonl"
-            | "jobs/search-hours.jsonl"
-            | "jobs/search.json"
-            | "prep/stories.yaml"
-            | "work/proofs/records.jsonl"
-            | "work/team.yaml"
+        "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
@@ -1988,8 +2033,9 @@ fn next_without_task(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
-    day_inputs_ok(&ctx.root, &wall_day(wall_now(ctx)?))?;
-    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    let used = |rel: &str| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    };
     let (outcome, nudge) = next_step(ctx, &used, true)?;
     if let Some(row) = nudge.and_then(|nudge| nudge.row) {
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -2020,9 +2066,7 @@ pub(super) fn next_step(
     write: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
-    if (show && !super::unowned::utf8_stdout())
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if (show && !super::unowned::utf8_stdout()) || extra_knowledge_named() {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -2268,9 +2312,17 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    day_inputs_ok(&ctx.root, &day)?;
-    log_level_ok(&ctx.root)?;
-    let used = |rel: &str| used_home_record(&ctx.root, rel);
+    if let Some(rel) = inputs::python_stops_on(&context.store(), &ctx.root, &day, DayCommand::Log) {
+        if inputs::python_may_skip(&context.store(), &ctx.root, &day, &rel, DayCommand::Log) {
+            return None;
+        }
+        let line = format!("error: {} (breaks US-59)", unread_input(&rel));
+        return Some((super::say_text(&line, terms), false));
+    }
+    log_level_ok(ctx)?;
+    let used = |rel: &str| {
+        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
+    };
     let Some((saved, ())) = daylog::save_log(ctx, wall, requested, &used)? else {
         return Some((String::new(), false));
     };
@@ -2333,6 +2385,7 @@ fn focus_writes(
     calendar: &meetings::Calendar,
     parts: &focus::Build,
     day_locked: bool,
+    today_row: bool,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2360,8 +2413,10 @@ fn focus_writes(
         calendar_errors_on(ctx, calendar, [day]);
         plan_event(ctx, meetings, *n);
     }
-    calendar_errors_on(ctx, calendar, [day]);
-    plan_event(ctx, meetings, parts.today_n);
+    if today_row {
+        calendar_errors_on(ctx, calendar, [day]);
+        plan_event(ctx, meetings, parts.today_n);
+    }
     Some(())
 }
 
@@ -2473,6 +2528,7 @@ fn focus_tasks(
         &planner.inputs.calendar,
         &parts,
         false,
+        true,
     )
     .is_none()
     {
@@ -2533,7 +2589,8 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> O
         }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
-            if folder_as_record(&path) {
+            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            if super::rust15::day_input(rel) && folder_as_record(&path) {
                 return None;
             }
             if !skip_plugins || path != root.join("plugins") {
@@ -2831,6 +2888,8 @@ fn plain(title: &str) -> String {
 
 /// The task fields the planner and the draft read the same way as Python.
 const PLAIN_KEYS: &[&str] = &[
+    "effort_hours",
+    "project",
     "id",
     "title",
     "status",
@@ -2846,6 +2905,45 @@ const PLAIN_KEYS: &[&str] = &[
     "actual_h",
     "links",
 ];
+
+/// Whether a task holds an expected or measured impact (`work impact`).
+/// None hands over an impact the JSON rows lose or print another way: each
+/// must be null, or a map of text, lists of text and nulls.
+fn holds_impact(store: &Store, root: &Path) -> Option<bool> {
+    let Ok(saved) = store.read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true) else {
+        // The draft's own reader answers for a file nobody can read.
+        return Some(false);
+    };
+    let get = |map: &Canon, key: &str| match map {
+        Canon::Map(fields) => fields
+            .iter()
+            .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+            .map(|(_, value)| value.clone()),
+        _ => None,
+    };
+    let Some(Canon::List(tasks)) = get(&saved, "tasks") else {
+        return Some(false);
+    };
+    let text = |value: &Canon| matches!(value, Canon::Str(_) | Canon::Null);
+    let plain = |value: &Canon| match value {
+        Canon::List(items) => items.iter().all(text),
+        value => text(value),
+    };
+    let mut held = false;
+    for task in &tasks {
+        for key in ["expected_impact", "measured_impact"] {
+            match get(task, key) {
+                None => {}
+                Some(Canon::Null) => held = true,
+                Some(Canon::Map(fields)) if fields.iter().all(|(_, value)| plain(value)) => {
+                    held = true;
+                }
+                Some(_) => return None,
+            }
+        }
+    }
+    Some(held)
+}
 
 /// Refuses (None) a task list this port could draft differently: a task
 /// with a field the planner does not read (links, a source, an impact
@@ -2976,6 +3074,7 @@ fn save_core(
         &meetings::Calendar::default(),
         parts,
         false,
+        true,
     )?;
     store
         .write_text_if_changed(
@@ -3037,7 +3136,7 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
-    if shown || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if shown || extra_knowledge_named() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;

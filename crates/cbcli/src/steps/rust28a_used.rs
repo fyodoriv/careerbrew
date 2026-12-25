@@ -7,8 +7,8 @@
 //! refuses.
 
 use super::{
-    begin, crash, opening_steps, paused, publish, refresh, served_extra, stamp, stdout_line, Ctx,
-    Item, Outcome, Ready, Run,
+    begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
+    watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
 };
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
@@ -65,7 +65,9 @@ pub(super) fn start(
     let store = vault.store();
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
-        crate::steps::rust28c::output_terms_file(rel)
+        (!no_refresh && refresh::WORK_RECORDS.contains(&rel))
+            || rel == "work/feed/originals.jsonl"
+            || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
             || results_file(rel)
     };
@@ -77,17 +79,12 @@ pub(super) fn start(
     let cycle = if no_refresh {
         None
     } else {
-        // The plan reads a stored pause as the state after this start, so a
-        // paused watcher that the start turns on stays Python's.
-        if ready.watch_plan.is_some() && paused(&store, root)? {
-            return None;
-        }
-        // The watcher checks the kept work records before its turn; this
-        // start does not, so a configured connector would be skipped.
-        if refresh::keeps_work_records(root) {
-            return None;
-        }
-        Some(refresh::plan_work(ctx, &store, vault, &extra)?)
+        // As the watcher's turn: a saved record Python reads another way
+        // hands over before any write.
+        read_as_python(ctx, &store)?;
+        // A start that turns the watcher on ends a stored pause first.
+        let watch_on = ready.watch_plan.is_some();
+        Some(refresh::plan_work(ctx, &store, vault, watch_on, &extra)?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
@@ -98,14 +95,13 @@ pub(super) fn start(
     let stamp = stamp(ready)?;
 
     let (mut done, watch_at) = opening_steps(ready);
-    if let Some(cycle) = &cycle {
-        let mut item = Item::new(
+    if cycle.is_some() {
+        // The count is known after the cycle's writes.
+        done.push(Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
-        );
-        item.evidence = format!("{} new item(s)", cycle.added());
-        done.push(item);
+        ));
     }
     let mut run = Run {
         at: stamp.at.clone(),
@@ -123,8 +119,12 @@ pub(super) fn start(
         Err(ended) => return ended,
     };
     if let Some(plan) = &cycle {
-        if let Err(step) = plan.run(ctx, &store, &extra) {
-            return crash(ctx, step);
+        let stats = match plan.run(ctx, &store, &extra) {
+            Ok(stats) => stats,
+            Err(step) => return crash(ctx, step),
+        };
+        for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
+            item.evidence = format!("{} new item(s)", stats.added);
         }
     }
     let Some(day) = crate::steps::rust28c::wall_now(ctx)

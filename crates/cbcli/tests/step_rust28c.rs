@@ -122,6 +122,146 @@ fn broken_files_python_reads_are_refused() {
     }
 }
 
+/// Shapes of a saved record that Python stops on or reads another way
+/// (#2121).
+fn damaged_records_of_the_focus_family_are_refused() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("long-term-false", "goals.yaml", "long_term: false\n"),
+        ("long-term-empty", "goals.yaml", "long_term:\n"),
+        (
+            "calendar-owner",
+            "day/calendars.yaml",
+            "calendars: [{me: 5}]\n",
+        ),
+        (
+            "note-date",
+            "work/evidence.jsonl",
+            "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
+        ),
+        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
+        (
+            "note-null",
+            "work/evidence.jsonl",
+            "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": null}\n",
+        ),
+        ("note-title", "work/evidence.jsonl", "{\"title\": []}\n"),
+        ("note-tags", "work/evidence.jsonl", "{\"tags\": 5}\n"),
+        ("plan-folder", "day/plan-2026-11-30.json/x", ""),
+        (
+            "plan-step",
+            "day/plan-2026-11-30.json",
+            "{\"schedule\": [{\"task\": \"goal:exercise\"}]}",
+        ),
+        ("work-folder", "day/work-2026-11-20.json/x", ""),
+        ("tasks-folder", "work/tasks.yaml/x", ""),
+        ("metrics-folder", "metrics.jsonl/x", ""),
+        (
+            "task-links",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, links: 5}]\n",
+        ),
+        (
+            "task-link",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, links: [5]}]\n",
+        ),
+        (
+            "project-empty",
+            "work/projects.yaml",
+            "projects: {alpha: {}}\n",
+        ),
+        (
+            "project-sources",
+            "work/projects.yaml",
+            "projects: {alpha: {sources: 5}}\n",
+        ),
+        (
+            "project-promise",
+            "work/projects.yaml",
+            "projects: {alpha: {sources: [], promise: 5}}\n",
+        ),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        // Only the focus page reads today's plan.
+        let others: &[&[&str]] = if id == "plan-step" {
+            &[]
+        } else {
+            &[&["day", "pm-grade"], &["day", "send"]]
+        };
+        for args in [&["work", "focus"][..]].iter().chain(others) {
+            assert_refused_unwritten(&home, args, id);
+        }
+    }
+    let home = prepare_setup(&Setup {
+        id: "level-unknown",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "target_level: sample\n"),
+        ],
+    });
+    assert_refused(&home, &["work", "focus"], "level-unknown");
+}
+
+/// Records with an empty or unusual value that Python reads stay native.
+fn shapes_python_reads_are_served() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        (
+            "links-null",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: Synthetic, links: null}]\n",
+        ),
+        (
+            "links-text",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: Synthetic, links: ['https://example.invalid/x']}]\n",
+        ),
+        (
+            "archived-project",
+            "work/projects.yaml",
+            "projects: {alpha: {archived_at: '2026-11-01T10:00:00+00:00', tasks: []}}\n",
+        ),
+        (
+            "promise-false",
+            "work/projects.yaml",
+            "projects: {alpha: {sources: [], tasks: [], promise: false}}\n",
+        ),
+        (
+            "owner-false",
+            "day/calendars.yaml",
+            "calendars: [{kind: ics, name: a, path: /nonexistent/none.ics, me: false}]\n",
+        ),
+        (
+            "note-word",
+            "work/evidence.jsonl",
+            "{\"id\": \"n\", \"kind\": \"note\", \"title\": \"design\", \"tags\": [\"design\"], \"at\": \"yesterday\"}\n",
+        ),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        let forms: &[&[&str]] = match id {
+            // A link can name a repo in the PM line, so the grade and the
+            // update leave a home with task links to Python.
+            "links-text" => &[&["work", "focus"]],
+            _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
+        };
+        for args in forms {
+            assert!(assert_same(&home, args, true, id));
+        }
+    }
+}
+
 /// A goal makes Python read the exercise records and, with a job-switch plan,
 /// the search settings. Damaged ones are Python's.
 fn broken_records_behind_a_goal_are_refused() {
@@ -382,12 +522,231 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
     }
 }
 
+/// A made-up plaintext home with one task and the one file under test.
+fn day_home(id: &'static str, rel: &'static str, text: &'static str) -> Home {
+    let mut files = vec![
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (rel, text),
+    ];
+    if rel != "work/tasks.yaml" {
+        files.push((
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: Alpha task, status: todo, estimate_h: 1}]\n",
+        ));
+    }
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    })
+}
+
+const DAY: &[&str] = &["next", "plan", "log", "end"];
+
+/// Python stops on each of these files, so the command names the file and
+/// writes nothing (#1995).
+fn day_commands_name_a_file_python_stops_on() {
+    strict("2026-11-30T10:00:00");
+    let not_plan = &["next", "log", "end"][..];
+    for (id, rel, text, commands) in [
+        ("stop-note-row", "work/evidence.jsonl", "[1]\n", DAY),
+        (
+            "stop-note-title",
+            "work/evidence.jsonl",
+            "{\"title\": 5}\n",
+            DAY,
+        ),
+        (
+            "stop-note-tags",
+            "work/evidence.jsonl",
+            "{\"tags\": null}\n",
+            DAY,
+        ),
+        (
+            "stop-note-time",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
+            DAY,
+        ),
+        (
+            "stop-note-tag-map",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": [{}]}\n",
+            DAY,
+        ),
+        (
+            "stop-note-tag-list",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": [[\"x\"]]}\n",
+            DAY,
+        ),
+        ("stop-tasks-text", "work/tasks.yaml", "tasks: soon\n", DAY),
+        ("stop-tasks-yaml", "work/tasks.yaml", "tasks: [\n", DAY),
+        (
+            "stop-tasks-link",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: a, links: [null]}]\n",
+            DAY,
+        ),
+        ("stop-goals-top", "goals.yaml", "[1]\n", DAY),
+        ("stop-goals-queue", "goals.yaml", "queue: soon\n", DAY),
+        ("stop-goals-long", "goals.yaml", "long_term: false\n", DAY),
+        ("stop-projects", "work/projects.yaml", "projects: 5\n", DAY),
+        (
+            "stop-sources",
+            "work/projects.yaml",
+            "projects: {alpha: {}}\n",
+            not_plan,
+        ),
+        (
+            "stop-inbox",
+            "day/inbox.json",
+            "{\"items\": 5}",
+            &["log", "end"],
+        ),
+        (
+            "stop-handoff",
+            "day/handoff-2026-11-30.json",
+            "{\"items\": [{}]}",
+            &["end"],
+        ),
+        ("stop-sessions", "work/sessions.json", "[]", &["end"]),
+        (
+            "stop-plan",
+            "day/plan-2026-11-30.json",
+            "{\"schedule\": 5}",
+            &["next"],
+        ),
+    ] {
+        let home = day_home(id, rel, text);
+        for command in commands {
+            let args = ["day", command];
+            let code = if *command == "log" { 1 } else { 2 };
+            assert_stopped_on_a_file(&home, &args, code, rel, id);
+        }
+    }
+}
+
+/// Shapes the app does not write that Python reads: the same answer here.
+fn day_commands_read_odd_files_as_python_does() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text, commands) in [
+        (
+            "odd-note-time",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"at\": \"yesterday\"}\n",
+            DAY,
+        ),
+        (
+            "odd-note-tags",
+            "work/evidence.jsonl",
+            "{\"title\": \"a\", \"tags\": \"design\"}\n",
+            DAY,
+        ),
+        (
+            "odd-links",
+            "work/tasks.yaml",
+            "tasks: [{id: t1, title: a, status: todo, links: 5}]\n",
+            DAY,
+        ),
+        ("odd-sessions", "work/sessions.json", "{}", DAY),
+        (
+            "odd-sessions-empty",
+            "work/sessions.json",
+            "{\"sessions\": []}",
+            DAY,
+        ),
+    ] {
+        let home = day_home(id, rel, text);
+        for command in commands {
+            assert!(assert_same(&home, &["day", command], true, id));
+        }
+    }
+}
+
+/// Python answers without reading the damaged file, so the command goes to it:
+/// a ladder or level that is unknown, and `day next` in a meeting.
+fn day_commands_leave_to_python_what_it_may_not_read() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("unrated-goal", "goals.yaml", "long_term: [text]\n"),
+        ("unrated-note", "work/evidence.jsonl", "{\"tags\": [{}]}\n"),
+    ] {
+        for level in ["target_level: nope\n", "ladder: nope\n"] {
+            let settings = format!("timezone: Etc/UTC\n{level}");
+            let home = prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files: Box::leak(Box::new([
+                    (".plaintext", ""),
+                    ("settings.yaml", Box::leak(settings.into_boxed_str())),
+                    (rel, text),
+                ])),
+            });
+            for command in ["next", "plan"] {
+                assert!(!assert_same(&home, &["day", command], false, id));
+            }
+        }
+    }
+    let home = day_home(
+        "meeting-next",
+        "day/calendars.yaml",
+        "calendars: [{kind: ics, path: ~/sample.ics}]\n",
+    );
+    let snap = home._dir.path().join("snap");
+    std::fs::write(snap.join("data/work/evidence.jsonl"), "{\"tags\": [{}]}\n").unwrap();
+    std::fs::write(
+        snap.join("home/sample.ics"),
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\n\
+         DTSTART:20261130T093000Z\nDTEND:20261130T103000Z\nSUMMARY:Synthetic sync\n\
+         END:VEVENT\nEND:VCALENDAR\n",
+    )
+    .unwrap();
+    assert!(!assert_same(&home, &["day", "next"], false, "meeting"));
+}
+
+/// `day start` and `day run`: a search start that is no date counts as none,
+/// an empty queue holds no goal, and any other queue that is not a list stops.
+fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        ("search-word", "jobs/search.json", "{\"started\": \"soon\"}"),
+        (
+            "search-compact",
+            "jobs/search.json",
+            "{\"started\": \"20261101\"}",
+        ),
+        ("queue-empty-text", "goals.yaml", "queue: \"\"\n"),
+        ("queue-empty-map", "goals.yaml", "queue: {}\n"),
+    ] {
+        let home = day_home(id, rel, text);
+        assert!(assert_same(&home, &["day", "run", "--json"], true, id));
+    }
+    for (id, text) in [
+        ("queue-word", "queue: soon\n"),
+        ("queue-number", "queue: 0\n"),
+        ("queue-items", "queue: [1]\n"),
+    ] {
+        let home = day_home(id, "goals.yaml", text);
+        for command in ["run", "start"] {
+            assert_stopped_on_a_file(&home, &["day", command], 2, "goals.yaml", id);
+        }
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
+    day_commands_name_a_file_python_stops_on();
+    day_commands_read_odd_files_as_python_does();
+    day_commands_leave_to_python_what_it_may_not_read();
+    day_start_and_run_read_the_search_and_the_queue_as_python_does();
     the_used_home_is_served();
     unreadable_session_records_are_refused();
     broken_files_python_reads_are_refused();
     broken_records_behind_a_goal_are_refused();
+    damaged_records_of_the_focus_family_are_refused();
+    shapes_python_reads_are_served();
     good_records_behind_a_goal_are_served();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();

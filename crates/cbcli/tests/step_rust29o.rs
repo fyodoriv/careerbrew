@@ -137,24 +137,19 @@ fn day_start_counts_the_cron_beside_an_active_goal_hook() {
     }
 }
 
-/// Python reads more date forms than `YYYY-MM-DD` as a search start, so
-/// `day run --json` leaves them to it.
+/// A goal hook that is off beside a running session cron passes the check.
 #[test]
-fn day_run_hands_over_an_odd_search_start() {
+fn day_start_passes_the_cron_beside_a_goal_hook_that_is_off() {
     strict("2026-12-03T10:00:00");
-    let h = used_home("rust29o-used-search");
-    restore(&h);
-    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
-    careerbrew_vault::store::Store::new(&h.data, true, &keys)
-        .write_text(
-            &h.data.join("jobs/search.json"),
-            r#"{"started": "20261201"}"#,
-        )
-        .unwrap();
-    seed::snapshot(&h);
-    assert_refused(&h, &["day", "run", "--json"], "odd search start");
+    let mut h = used_home("rust29o-used-cron-off");
+    with_env(&mut h, "CAREERBREW_GOAL_ACTIVE", "0");
+    for args in [&["day", "start", "--json"][..], &["day", "run", "--json"]] {
+        assert_same(&h, args, true, "cron off");
+    }
 }
 
+/// Python reads more date forms than `YYYY-MM-DD` as a search start, so
+/// `day run --json` leaves them to it.
 /// Runs setup commands once each and keeps the result as the state every
 /// later run restores.
 fn after(h: &Home, commands: &[&[&str]]) {

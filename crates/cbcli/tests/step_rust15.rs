@@ -3263,6 +3263,38 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
     }
 }
 
+/// The team can name the level too, with no personal setting.
+#[test]
+fn the_day_log_reads_the_level_that_the_team_names() {
+    strict(NOW);
+    for (level, native) in [("staff", true), ("nope", false)] {
+        let teams = format!("sample-team:\n  target_level: {level}\n");
+        let home = prepare_setup(&Setup {
+            id: "team-level",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "settings.yaml",
+                    "run_pages: false\nselected_team: sample-team\n",
+                ),
+                (
+                    "plugins.lock.json",
+                    r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+                ),
+                (
+                    "plugins/sample/careerbrew-plugin.yaml",
+                    "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+                ),
+                ("plugins/sample/teams.yaml", "sample-team: {}\n"),
+            ],
+        });
+        plant(&home, "plugins/sample/teams.yaml", &teams);
+        let served = assert_same(&home, &["day", "log"], false, "team level");
+        assert_eq!(served, native, "team level {level}");
+    }
+}
+
 /// `day end` must not write before it meets a lock that cannot be opened.
 #[test]
 fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
@@ -3296,46 +3328,67 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
     std::fs::remove_file(&plan).unwrap();
     std::fs::create_dir(&plan).unwrap();
     keep(&home);
+    // The used home has a meeting that day, so Python may not read the plan.
     assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
 }
 
-/// Shapes the app never writes stop Python, or change its answer, so the plan
-/// commands leave them to it (#1995).
+/// Shapes the app never writes: a command names the file Python stops on, and
+/// serves or hands over the ones Python reads (#1995).
 #[test]
 fn the_plan_commands_refuse_shapes_the_app_never_writes() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    for (rel, text, command) in [
-        ("goals.yaml", "long_term: x\n", "next"),
+    // None: Python reads it, so it goes there. Else the exit code of the stop.
+    for (rel, text, command, stop) in [
+        ("goals.yaml", "long_term: x\n", "next", Some(2)),
         (
             "work/tasks.yaml",
             "tasks: [{id: t001, title: a, links: [null]}]\n",
             "plan",
+            Some(2),
         ),
         (
             "work/projects.yaml",
             "projects: {a: {sources: null}}\n",
             "next",
+            Some(2),
         ),
         (
             "work/evidence.jsonl",
             "{\"at\": 5, \"title\": \"a\"}\n",
             "next",
+            None,
         ),
-        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
-        ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
-        ("work/sessions.json", "{}", "end"),
+        (
+            "day/inbox.json",
+            "{\"items\": [{\"data\": \"x\"}]}",
+            "log",
+            Some(1),
+        ),
+        (
+            "day/handoff-2026-12-03.json",
+            "{\"items\": null}",
+            "end",
+            Some(2),
+        ),
     ] {
         let home = prepare_setup(&Setup {
             id: "plan-shapes",
             cli: &[],
             files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
         });
-        assert!(
-            !assert_same(&home, &["day", command], false, "plan shapes"),
-            "{rel}"
-        );
+        let args = ["day", command];
+        match stop {
+            Some(code) => assert_stopped_on_a_file(&home, &args, code, rel, rel),
+            None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
+        }
     }
+    let home = prepare_setup(&Setup {
+        id: "plan-shapes",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
+    });
+    assert_same(&home, &["day", "end"], true, "empty session file");
 }
 
 /// Python stops on job search settings it cannot read, so this goes to it.

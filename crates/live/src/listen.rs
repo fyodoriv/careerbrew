@@ -107,7 +107,19 @@ fn thread(
 }
 
 fn save_draft(root: &Path, target: &str, text_: &str) -> Result<Option<String>> {
-    let result = match drafts::replace(root, target, text_, true, "") {
+    save_draft_to(root, target, text_, &drafts::LocalBackend::new(root))
+}
+
+/// The live cycle's save into `backend`. The local store cannot keep other
+/// text, so a test passes a store that does.
+pub fn save_draft_to(
+    root: &Path,
+    target: &str,
+    text_: &str,
+    backend: &dyn drafts::Backend,
+) -> Result<Option<String>> {
+    let saved = drafts::replace_at(root, target, text_, backend, drafts::LOCK_WAIT, true, "");
+    let result = match saved {
         Ok(result) => result,
         Err(error) => {
             let message = &error.message;
