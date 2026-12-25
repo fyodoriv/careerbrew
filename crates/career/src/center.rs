@@ -237,8 +237,7 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
             None => Some(default as f64),
             Some(Canon::Int(n)) => Some(search::int_f64(n)?),
             Some(Canon::Float(x)) => Some(*x),
-            // `float("2")` reads text in ways this port does not.
-            Some(Canon::Str(_)) => return None,
+            Some(Canon::Str(text)) => py_float(text)?,
             Some(_) => None,
         };
         *slot = match number.filter(|n| (low as f64..=high as f64).contains(n)) {
@@ -252,6 +251,27 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
         };
     }
     Some((values, problems))
+}
+
+/// `float(text)`: `Some(None)` where Python raises `ValueError`. None: digits
+/// or spaces outside ASCII, which only Python reads.
+fn py_float(text: &str) -> Option<Option<f64>> {
+    let text = text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+    if !text.is_ascii() {
+        return None;
+    }
+    // An underscore is legal only between two digits.
+    let bytes = text.as_bytes();
+    let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+    let grouped = bytes
+        .iter()
+        .enumerate()
+        .all(|(i, &b)| b != b'_' || (i > 0 && digit(i - 1) && digit(i + 1)));
+    Some(
+        grouped
+            .then(|| text.replace('_', "").parse().ok())
+            .flatten(),
+    )
 }
 
 /// `target_goal(today)`: the title and date of the job-search goal.

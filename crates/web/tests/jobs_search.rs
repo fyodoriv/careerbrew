@@ -184,11 +184,6 @@ fn the_command_center_answers_like_python_or_forwards() {
     let filled = cases.iter().find(|case| case["name"] == "filled").unwrap();
     for (name, file, text) in [
         (
-            "a switch file",
-            "out/reports/job-switch-2026-11-01.json",
-            "{}",
-        ),
-        (
             "a news script",
             "out/reports/job-trends-2026-11-01.html",
             "<script>raw text</script>",
@@ -206,9 +201,9 @@ fn the_command_center_answers_like_python_or_forwards() {
             "queue: [{kind: job-search, date: 2027-01-01}]\n",
         ),
         (
-            "a target in text",
+            "a target in digits outside ASCII",
             "jobs/target.yaml",
-            "notice_weeks: '2'\n",
+            "notice_weeks: '\u{662}'\n",
         ),
         (
             "a row with no company",
@@ -227,6 +222,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    switch_files_that_python_refuses(&recorded);
     // A saved funnel that is not four counts is dropped, as if the key were
     // absent; the CLI suite compares that with a live Python.
     let answers: Vec<String> = ["{\"baseline_funnel\": {}}", "{}"]
@@ -257,4 +253,45 @@ fn the_command_center_answers_like_python_or_forwards() {
     assert_ne!(answer["strategy"], saved_strategy);
     assert!(answer["strategy"]["suggested"].is_object());
     assert_eq!(fs::read(path).unwrap(), saved);
+}
+
+/// A job-switch file that Python fails on forwards; bytes that are not UTF-8
+/// read as the broken file that Python reports. Runs inside the one test,
+/// because the front reads process-wide variables.
+fn switch_files_that_python_refuses(recorded: &Value) {
+    use std::os::unix::fs::PermissionsExt;
+    let cases = recorded["cases"].as_array().unwrap();
+    let case = |name: &str| cases.iter().find(|case| case["name"] == name).unwrap();
+    let broken = case("switch broken JSON");
+    let now = broken["now"].as_str().unwrap();
+    let newest = "out/reports/job-switch-2026-11-10.json";
+
+    let bytes = home(recorded, broken);
+    fs::write(bytes.data.join(newest), b"\xff{").unwrap();
+    assert_miss_then_hit(&front(recorded, now, &bytes), &broken["want"], "not UTF-8");
+
+    let borrowed = "switch borrows past a broken file";
+    for (name, case, path) in [
+        ("a locked newest file", case("switch with good files"), newest),
+        (
+            "a locked older file",
+            case(borrowed),
+            "out/reports/job-switch-2026-11-03.json",
+        ),
+    ] {
+        let home = home(recorded, case);
+        let path = home.data.join(path);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(ask(&front(recorded, now, &home)), None, "{name}");
+        assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
+    }
+
+    let folder = home(recorded, case("switch with good files"));
+    fs::remove_file(folder.data.join(newest)).unwrap();
+    fs::create_dir(folder.data.join(newest)).unwrap();
+    assert_eq!(ask(&front(recorded, now, &folder)), None, "a folder");
+
+    let sealed = home(recorded, case("switch encrypted"));
+    fs::write(sealed.dir.path().join("key"), "not the key").unwrap();
+    assert_eq!(ask(&front(recorded, now, &sealed)), None, "a wrong key");
 }

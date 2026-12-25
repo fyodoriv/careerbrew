@@ -236,8 +236,86 @@ CASES = {
     "accented company applied": (variant({"jobs/applications.jsonl": lines(app("Z\u00f6rblatt Labs", "applied", "2026-11-10"))}), False),
 }
 
+SWITCH = "out/reports/job-switch-2026-11-10.json"
+OLDER = "out/reports/job-switch-2026-11-03.json"
+FIT = {"pay": 2, "ai": 1, "dev": 1, "world": 0, "remote": 2}
+ROLE = {"company": "Quibblefrost", "fit": FIT, "canada": "yes", "canada_url": "https://example.com/q", "pay_known": True, "ask_by": "2026-11-12"}
+WEEK = {"week": 1, "date": "2026-11-16", "stage": "Prepare", "main": "Drill design", "check": "Draw it", "hours": 6}
+STUDY = {"version": 1, "companies": [ROLE], "weeks": [WEEK], "loop_coverage": {"system_design": [1], "behavioral": [1], "deep_dive": [1]}, "learning_rules": [{"rule": "Recall", "source": "https://example.com/r"}]}
+BAD_COMPANIES = [
+    7,
+    {"fit": FIT},
+    {"company": "No Fit"},
+    {**ROLE, "company": "Text Points", "fit": {**FIT, "pay": "2"}},
+    {**ROLE, "company": "Three Points", "fit": {**FIT, "ai": 3}},
+    {**ROLE, "company": "No Country", "canada": None},
+    {**ROLE, "company": "List Country", "canada": ["yes"]},
+    {**ROLE, "company": "No Proof", "canada_url": "http://example.com/n", "misses": None},
+    {**ROLE, "company": "Odd Misses", "misses": ["post", "other"], "post_date": 0, "ask_by": "soon", "checked": True},
+    {**ROLE, "company": "Float Name", "role": 2.5e16, "fit_note": 1e-7, "post_date": "2026-13-01", "ask_by": ["2026-11-01"], "checked": "2026-11-19T10:00:00"},
+    ROLE,
+    {**ROLE, "company": "QUIBBLEFROST"},
+]
+BAD_WEEKS = [
+    "week one",
+    {**WEEK, "week": "1"},
+    {**WEEK, "week": True},
+    {**WEEK, "date": None},
+    {**WEEK, "date": "later"},
+    {**WEEK, "date": "2026-02-30"},
+    WEEK,
+    {**WEEK, "main": "Twice"},
+    {**WEEK, "week": 2, "date": "2026-11-23", "hours": None},
+    {**WEEK, "week": 3, "date": "2026-11-30", "hours": "6"},
+    {**WEEK, "week": 4, "date": "2026-12-07", "hours": 0},
+    {**WEEK, "week": 5, "date": "2026-12-14", "hours": True},
+    {**WEEK, "week": 6, "date": "2026-12-21", "hours": 40.5},
+    {k: v for k, v in {**WEEK, "week": 7, "date": "2026-12-28"}.items() if k != "hours"},
+]
+BAD_COVERAGE = {"system_design": [1, "2", True, 1.5, 9, 1], "behavioral": "1", "deep_dive": []}
+
+
+def switched(newest, older=None, **more):
+    """The filled home with this newest job-switch file (text, or a value as JSON)."""
+    files = {SWITCH: newest if isinstance(newest, str) else json.dumps(newest), **more}
+    if older is not None:
+        files[OLDER] = older if isinstance(older, str) else json.dumps(older)
+    return variant(files)
+
+
+def noticed(text):
+    return variant({"jobs/target.yaml": text})
+
+
+CASES |= {
+    "switch with good files": (switched(STUDY), False),
+    "switch encrypted": (switched(STUDY), True),
+    "switch broken JSON": (switched("{"), False),
+    "switch empty file": (switched(""), False),
+    "switch null": (switched("null"), False),
+    "switch list": (switched("[1]"), False),
+    "switch other version": (switched({**STUDY, "version": 2}), False),
+    "switch text version": (switched({**STUDY, "version": "1"}), False),
+    "switch no version": (switched({"companies": [ROLE]}), False),
+    "switch float version": (switched({**STUDY, "version": 1.0}), False),
+    "switch true version": (switched({**STUDY, "version": True}), False),
+    "switch with broken companies": (switched({**STUDY, "companies": BAD_COMPANIES}), False),
+    "switch with companies as a map": (switched({**STUDY, "companies": {"a": 1}}), False),
+    "switch with broken weeks": (switched({**STUDY, "weeks": BAD_WEEKS, "loop_coverage": BAD_COVERAGE}), False),
+    "switch with only broken weeks": (switched({**STUDY, "weeks": [{"week": 1}]}), False),
+    "switch with an hourless week": (switched({**STUDY, "weeks": [{**WEEK, "hours": "six"}]}), False),
+    "switch with coverage as a list": (switched({**STUDY, "loop_coverage": [1], "open_questions": [1, {"question": "Visa?", "by": "soon"}], "resources": [1]}), False),
+    "switch borrows past a broken file": (switched({"version": 1, "companies": [ROLE]}, older="{", **{"out/reports/job-switch-2026-10-27.json": json.dumps(STUDY)}), False),
+    "switch name with no real day": (switched(STUDY, **{"out/reports/job-switch-2026-13-01.json": "{}"}), False),
+    "switch names with no real day only": (variant({"out/reports/job-switch-2026-11-31.json": json.dumps(STUDY)}), False),
+    "switch nested too deep for the native reader": (switched('{"version": 1, "notes": ' + "[" * 150 + "]" * 150 + "}"), False),
+    "target weeks in good text": (noticed("notice_weeks: '4'\nmax_gap_weeks: ' 2.5 '\nnegotiate_weeks: '1_0e-1'\nloop_weeks: '+3'\nresponse_weeks: .5\n"), False),
+    "target weeks in bad text": (noticed("notice_weeks: soon\nmax_gap_weeks: ''\nnegotiate_weeks: '1__0'\nloop_weeks: inf\nresponse_weeks: nan\n"), False),
+    "target weeks in other types": (noticed("notice_weeks: [2]\nmax_gap_weeks: {a: 1}\nnegotiate_weeks: 2026-01-01\nloop_weeks: false\nresponse_weeks: '999'\n"), False),
+}
+
 # The native front must forward these; Python's answer is recorded all the same.
-FORWARDED: set[str] = set()
+FORWARDED = {"switch nested too deep for the native reader"}
 # Cases that ask at another time than NOW.
 NOWS = {"just after midnight": "2026-11-20T00:00:30"}
 
