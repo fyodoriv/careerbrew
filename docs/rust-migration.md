@@ -13998,3 +13998,16 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 - **Success**: native exit 0 and the handoff as the first item under Done on the run page, with the recorded Python page, files and events.
 - **Pivot**: more than 200 new lines.
 - **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
+
+## Terminal connect and a relative memory folder (#2099)
+
+`connect` on a terminal asks for each missing field and for the token, natively.
+A typed token goes to the Keychain only after it passes the check.
+Every check that could hand the run over comes before the first prompt, so Python never asks again.
+`work project memory <name> <folder>` also takes a relative folder, and saves it as typed.
+
+- **Hypothesis**: Porting both removes two ways the app still needs Python.
+- **Measurement**: `crates/cbcli/tests/connect_prompts.rs` on hosted native-cli.
+- **Success**: both inputs answer natively.
+- **Pivot**: If the prompts need another terminal library, refuse with the next step instead.
+- **Anchor**: `src/careerbrew/cli.py::cmd_connect` (2026).
