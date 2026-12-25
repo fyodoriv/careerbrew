@@ -14,9 +14,18 @@ use std::env::VarError;
 /// itself so that all its parts read one instant (`rust16::pin_clock`).
 pub const VAR: &str = "CAREERBREW_NOW";
 
-/// The variable as it is, for a caller that refuses an empty or a non-text pin.
+/// The variable's text, for a caller that refuses an empty or a non-text pin.
+/// A final `Z` reads as `+00:00`, as Python writes that time back (#2081).
 pub fn read() -> Result<String, VarError> {
-    std::env::var(VAR)
+    std::env::var(VAR).map(numeric_utc)
+}
+
+/// Several readers check the pin's length and offset, so `Z` changes here once.
+fn numeric_utc(text: String) -> String {
+    match text.strip_suffix('Z') {
+        Some(rest) => format!("{rest}+00:00"),
+        None => text,
+    }
 }
 
 /// The variable's exact bytes, to hand on to a child process.
@@ -140,6 +149,17 @@ pub fn date(text: &str) -> std::result::Result<NaiveDate, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_final_z_reads_as_a_numeric_offset() {
+        let read = |text: &str| numeric_utc(text.to_owned());
+        assert_eq!(read("2026-11-20T09:00:00Z"), "2026-11-20T09:00:00+00:00");
+        assert_eq!(
+            read("2026-11-20T09:00:00-04:00"),
+            "2026-11-20T09:00:00-04:00"
+        );
+        assert!(parse(&read("2026-11-20Z")).is_err());
+    }
 
     #[test]
     fn an_offset_needs_no_seconds() {

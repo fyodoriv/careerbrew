@@ -321,15 +321,8 @@ fn dashboard(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let body = match board {
         Some(Ok(board)) => board.body,
         Some(Err((_, why))) => return stopped(&why),
-        None => {
-            use careerbrew_web::work_rest::{take_proxy_stop, ProxyStop};
-            return match take_proxy_stop() {
-                // Python reads GitHub through the proxy.
-                Some(ProxyStop::RedPullRequest) => None,
-                Some(ProxyStop::Stripe) => stopped(PROXY),
-                None => stopped(BAD_INDIE),
-            };
-        }
+        None if careerbrew_web::work_rest::take_proxy_stop() => return stopped(PROXY),
+        None => return stopped(BAD_INDIE),
     };
     if args.flag("json") {
         let mut body = body;
