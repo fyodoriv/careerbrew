@@ -771,6 +771,10 @@ __pycache__/
 !/crates/exercises/tests/
 /crates/exercises/tests/*
 !/crates/exercises/tests/wrong_answers.rs
+!/crates/exercises/tests/readability.rs
+!/crates/exercises/tests/common/
+/crates/exercises/tests/common/*
+!/crates/exercises/tests/common/mod.rs
 !/crates/tutor/tests/wrong_answers.rs
 !/crates/voice/tests/wrong_answers.rs
 !/crates/cbcli/tests/wrong_answers.rs

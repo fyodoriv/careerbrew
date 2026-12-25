@@ -1,6 +1,8 @@
 //! Failed child runs name their cause, and the shipped course stays usable.
 //! The child is a shell stand-in, so no learner code runs.
 
+mod common;
+
 use careerbrew_exercises::{catalog, decide, runner};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -190,7 +192,7 @@ fn the_course_script_never_changes_a_folder_it_did_not_make() {
 
 fn practice() -> runner::Language {
     runner::PythonPractice {
-        interpreter: root().join(".venv/bin/python"),
+        interpreter: common::interpreter(),
     }
     .language()
     .unwrap()
