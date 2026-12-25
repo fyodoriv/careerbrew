@@ -1,5 +1,34 @@
 {
   "cases": {
+    "a_project_read_checks_the_secret_backend#0": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "ABC-1",
+        "--since"
+      ],
+      "label": "a refused backend",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 94 fb50f730e337f0e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 118 8483130de5621b09",
+          "work/projects.yaml 107 c13e4cc2a025c23d"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  ABC-1  why: secret backend env is not allowed by plugin policy (allowed: ['keychain'])\nread these 1 of 1 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": false,
+      "start": "57021e44b3811d40ab6f941a6ce4312bbb8f5d79ce3dd995a0f2aa8de980a280"
+    },
     "a_team_roster_keeps_slack_and_pagerduty_native#0": {
       "args": [
         "work",
@@ -187,7 +216,7 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error outlook: outlook: the connector has no client ID (Reconnect Outlook: run `careerbrew connect outlook` in your terminal)\n"
       },
-      "served": false,
+      "served": true,
       "start": "31e9f4ba2a380c4a36808edaa9dd573c2bca960cbf8dce8ca7c4a040e2eced24"
     },
     "device_sign_in_and_feed_rules_stay_with_python#1": {
@@ -697,6 +726,137 @@
       "served": true,
       "start": "5f5e534c30e314e55fea077347f0651f106b3286de35b8da8d189cc1dbadd372"
     },
+    "plugin_policy_limits_stop_the_token_read_and_the_request#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "policy-env-refused",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"jira\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 66 57816a532228d70f",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 118 8483130de5621b09"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error jira: secret backend env is not allowed by plugin policy (allowed: ['keychain', 'op'])\n"
+      },
+      "served": true,
+      "start": "8ab8164932aca592234b1f07d957d958c050c8ffbd036debac28330dd41e60af"
+    },
+    "plugin_policy_limits_stop_the_token_read_and_the_request#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "policy-keychain-refused",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"jira\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 57 90c275ef18341655",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 119 989b7e6e480267d3"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error jira: secret backend keychain is not allowed by plugin policy (allowed: ['env'])\n"
+      },
+      "served": true,
+      "start": "3562e308f3b6c7fbdfed182bff172d187e595be8670cf0f1aa2d56c8bd29c097"
+    },
+    "plugin_policy_limits_stop_the_token_read_and_the_request#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "policy-github-host",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"github\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 68 383a62339ce7b853",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 74 056e1f471694b25e"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error github: host api.github.com is not in the plugin policy allowed_hosts\n"
+      },
+      "served": true,
+      "start": "e84e4fe02a3587fc20fdeba4aa2a381866d46d742a003d09021f524e73208e8a"
+    },
+    "plugin_policy_limits_stop_the_token_read_and_the_request#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "policy-jira-host",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"jira\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 66 02078cbb4a1b6a7a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 118 8483130de5621b09"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error jira: host jira.example.com is not in the plugin policy allowed_hosts\n"
+      },
+      "served": true,
+      "start": "2a07a357a16403944939c63b820abf564d08ecfdb243d27e573312ecd282630a"
+    },
+    "plugin_policy_limits_stop_the_token_read_and_the_request#4": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "policy-allowed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 4;source_kind\": \"github\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 87 144e13404aeec0e9",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 74 056e1f471694b25e",
+          "work/evidence.jsonl 1099 3e771fd1a8bdf5e4"
+        ],
+        "stdout": "evidence: 4 new, 4 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "ff9eb2ab72c23d8829848c350494fa9e8f8518116a8bdf5695512cd9519cf045"
+    },
     "slack_gdocs_and_outlook#0": {
       "args": [
         "work",
@@ -800,5 +960,5 @@
       "start": "1a129b8cfd194af3765ebf289f99f8a8e12cb7613ff120bae416b9e244b0eb3e"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
 }
