@@ -29,7 +29,8 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
         cli: &[&["init"]],
         files,
     });
-    h.env.push(("CAREERBREW_LLM".into(), "off".into()));
+    common::native_checkout(&mut h);
+    common::with_env(&mut h, "CAREERBREW_LLM", "off");
     h
 }
 
@@ -112,7 +113,16 @@ fn odd_inputs_are_left_to_python() {
 fn model_home(id: &'static str, port: u16) -> Home {
     let mut h = home(id, &[EVIDENCE, GOALS]);
     h.env.retain(|(key, _)| key != "CAREERBREW_LLM");
-    model::model_repo(&mut h, port, true);
+    model::model_repo(&mut h, port, oracle::recording());
+    if oracle::recording() {
+        let checkout = h._dir.path().join("repo");
+        let knowledge = checkout.join("knowledge");
+        let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge");
+        std::fs::remove_file(&knowledge).unwrap();
+        std::os::unix::fs::symlink(built.canonicalize().unwrap(), knowledge).unwrap();
+        // The frozen console must launch Rust with the local model route.
+        common::with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
+    }
     h
 }
 
