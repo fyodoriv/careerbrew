@@ -106,6 +106,13 @@ fn plain_path(path: &str) -> bool {
         || path == ".")
 }
 
+/// Python's `paths.extra_knowledge` reads only `0`: any other value is the
+/// default. A value that is not the default and not `0` keeps the command
+/// on Python, as before.
+pub(super) fn knowledge_changed() -> bool {
+    std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some_and(|value| value != "0")
+}
+
 /// True when Python's stdout encodes UTF-8: no `PYTHONIOENCODING`, and a
 /// UTF-8 or C/POSIX (coerced to UTF-8) locale, or UTF-8 mode on.
 pub(super) fn utf8_stdout() -> bool {
