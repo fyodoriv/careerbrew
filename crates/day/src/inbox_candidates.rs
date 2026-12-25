@@ -184,6 +184,29 @@ pub fn result_questions(
     Ok(out)
 }
 
+/// The open asks an agent's review keeps, each as a task to accept.
+pub fn reviewed_asks(asks: &[Value]) -> R<Vec<Item>> {
+    asks.iter()
+        .filter(|ask| ask.get("agent_analysis").is_some())
+        .map(|ask| {
+            let (event, title) = (word(ask, "id")?, word(ask, "title")?);
+            let data = map(vec![
+                ("title", ctext(title)),
+                ("project", ctext(word(ask, "project")?)),
+                ("event", ctext(event)),
+            ]);
+            let why = "The feed review marked this event as needing your attention.";
+            item(
+                ("feed-task", event),
+                "proposal",
+                title.to_owned(),
+                Some(why.to_owned()),
+                data,
+            )
+        })
+        .collect()
+}
+
 /// `_source_item`: a source a refresh found for project `name`.
 pub fn source_item(name: &str, found: &Value) -> R<Item> {
     let kind = found["kind"].as_str().ok_or(DAMAGED)?;

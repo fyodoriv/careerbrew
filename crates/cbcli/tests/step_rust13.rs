@@ -1172,6 +1172,17 @@ const ASKS_FEED: &str = concat!(
     "{\"id\": \"e4\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"mail\", \"from\": \"Pat Sample\", \"title\": \"Four\"}\n",
 );
 
+/// Events with the review `work feed analyze` stores (#2154): two asks,
+/// one the review closes, one answered later and one personal.
+const REVIEWED_FEED: &str = concat!(
+    "{\"id\": \"a1\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"title\": \"One\", \"agent_analysis\": {\"summary\": \"Sample ask\", \"project\": \"zeta\", \"needs_user\": true}}\n",
+    "{\"id\": \"a2\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"title\": \"Two\", \"triage\": \"act\", \"agent_analysis\": {\"summary\": \"Closed by the review\", \"project\": \"\", \"needs_user\": false}}\n",
+    "{\"id\": \"a3\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"chat\", \"thread\": \"s\", \"title\": \"Three\", \"agent_analysis\": {\"summary\": \"Answered later\", \"project\": \"\", \"needs_user\": true}}\n",
+    "{\"id\": \"a4\", \"at\": \"2026-11-20T08:30:00+00:00\", \"source\": \"chat\", \"thread\": \"s\", \"actor\": \"me\", \"title\": \"Reply\"}\n",
+    "{\"id\": \"a5\", \"at\": \"2026-11-20T08:00:00+00:00\", \"source\": \"mail\", \"title\": \"Five\", \"personal\": true, \"agent_analysis\": {\"summary\": \"Personal ask\", \"project\": \"\", \"needs_user\": true}}\n",
+    "{\"id\": \"a6\", \"at\": \"2026-11-20T08:10:00+00:00\", \"source\": \"mail\", \"title\": \"Six\", \"agent_analysis\": {\"summary\": \"Second sample ask\", \"project\": \"\", \"needs_user\": true}}\n",
+);
+
 const ASKS_DISMISSED: &str = r#"{"items": [{"key": "feed:e1", "ref": "e1", "status": "dismissed"}, {"key": "feed:e2", "ref": "e2", "status": "dismissed"}, {"key": "feed:e3", "refs": ["gone", "e3"], "status": "dismissed"}, {"key": "feed:e4", "ref": "e4", "status": "dismissed"}, {"key": "feed:ev-1", "status": "dismissed"}, {"key": "x:e1", "ref": "e1", "status": "dismissed"}]}"#;
 
 /// Three skipped competency questions mute that kind; three old impact
@@ -1189,7 +1200,11 @@ fn day_inbox_in_normal_use_matches_python() {
     strict(NOW);
     let results = ("day/2026-11-20.jsonl", NORMAL_RESULTS);
     let tasks = ("work/tasks.yaml", NORMAL_TASKS);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
+        (
+            "inbox-reviewed",
+            vec![PLAIN, tasks, results, ("work/feed/events.jsonl", REVIEWED_FEED)],
+        ),
         (
             "inbox-results",
             vec![

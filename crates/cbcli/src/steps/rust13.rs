@@ -2832,6 +2832,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
+    // Python lists the finished tasks, then the reviewed asks, then the rest.
+    let reviewed_at = finished.len();
     fresh.splice(0..0, finished);
     use careerbrew_setup::value::from_canon;
     let feed = store
@@ -2842,12 +2844,20 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .collect::<Vec<_>>();
     if feed.iter().any(|r| {
         r["id"].as_str().is_none()
-            || ["agent_analysis", "ask_mark", "marked"]
+            || ["ask_mark", "marked"]
                 .iter()
                 .any(|key| r.get(*key).is_some())
+            || r.get("agent_analysis").is_some_and(|review| {
+                !(review["needs_user"].is_boolean()
+                    && review["summary"].is_string()
+                    && review["project"].is_string())
+            })
     }) {
         return None;
     }
+    let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
+    let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
+    fresh.splice(reviewed_at..reviewed_at, reviewed);
     fresh.extend(inbox::candidates::feed_rules(&feed, &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
