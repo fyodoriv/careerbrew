@@ -797,6 +797,9 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
     assert_eq!(switch(&["--native"]).status.code(), Some(1));
     assert!(!launcher.exists());
     assert_eq!(switch(&["--nope"]).status.code(), Some(2));
+    // A flag after the checkout would be ignored, so it is refused.
+    let checkout = app.to_str().unwrap();
+    assert_eq!(switch(&[checkout]).status.code(), Some(2));
 
     script(
         &program,
@@ -816,6 +819,20 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
     // A rerun with no flag, as the daily refresh does it, keeps the mode.
     passed(&switch(&[]));
     start("log");
+    // The kill switch, in any case; `~/` names the home folder.
+    fs::create_dir_all(home.join("data/logs")).unwrap();
+    let done = Command::new(&launcher)
+        .arg("log")
+        .env_clear()
+        .env("PATH", &path)
+        .env("HOME", &home)
+        .env("CAREERBREW_NATIVE", " OFF ")
+        .env("CAREERBREW_HOME", "~/data")
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&done), "python\n");
+    let elsewhere = fs::read_to_string(home.join("data/logs/events.jsonl")).unwrap();
+    assert!(elsewhere.starts_with(&row("cli.start", "python")));
     // A build that moved the program aside leaves Python answering.
     fs::remove_file(&program).unwrap();
     passed(&switch(&[]));

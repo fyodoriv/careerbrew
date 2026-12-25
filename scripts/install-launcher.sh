@@ -11,6 +11,10 @@ case "${1:-}" in
   --native | --python) asked="${1#--}"; shift ;;
   -*) echo "usage: scripts/install-launcher.sh [--native|--python] [checkout]" >&2; exit 2 ;;
 esac
+if [ $# -gt 1 ]; then
+  echo "usage: scripts/install-launcher.sh [--native|--python] [checkout]" >&2
+  exit 2
+fi
 root="$(cd "${1:-$(dirname "$0")/..}" && pwd -P)"
 bin_dir="${CAREERBREW_BIN_DIR:-$HOME/.local/bin}"
 launcher="$bin_dir/careerbrew"
@@ -31,7 +35,7 @@ if [ -e "$launcher" ] && grep -qx 'mode=native' "$launcher"; then was=native; fi
 mode="${asked:-$was}"
 # Only an explicit switch needs the program now: a refresh must not fail while a build is replacing it.
 if [ "$asked" = native ] && [ ! -x "$root/target/release/careerbrew-native" ]; then
-  echo "not installed: no native program in $root/target/release; run scripts/build-native.sh first" >&2
+  echo "not installed: no program $root/target/release/careerbrew-native; run scripts/build-native.sh first" >&2
   exit 1
 fi
 
@@ -39,6 +43,7 @@ fi
 record() {
   [ "${CAREERBREW_EVENTS:-}" != off ] || return 0
   logs="${CAREERBREW_HOME:-$root/private}/logs"
+  case "$logs" in "~/"*) logs="$HOME/${logs#??}" ;; esac
   mkdir -p "$logs" 2>/dev/null || return 0
   { printf '{"event": "%s", "status": "%s", "ts": "%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$logs/events.jsonl"; } 2>/dev/null || :
 }
@@ -57,10 +62,14 @@ if [ "${1:-}" = where ]; then printf '%s\n' "$root"; exit 0; fi
 program="$root/target/release/careerbrew-native"
 # A missing program (a build replaces it, or failed) leaves Python answering.
 way=python
-if [ "$mode" = native ] && [ "${CAREERBREW_NATIVE:-}" != off ] && [ -x "$program" ]; then way=native; fi
+# The kill switch, read as Python reads it: any letter case, spaces around it.
+kill="${CAREERBREW_NATIVE:-}"
+if [ -n "$kill" ]; then kill="$(printf '%s' "$kill" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')"; fi
+if [ "$mode" = native ] && [ "$kill" != off ] && [ -x "$program" ]; then way=native; fi
 # One content-free row for each start: which side started, and when (docs/observability.md).
 if [ "${1:-}" != --version ] && [ "${CAREERBREW_EVENTS:-}" != off ]; then
   logs="${CAREERBREW_HOME:-$root/private}/logs"
+  case "$logs" in "~/"*) logs="$HOME/${logs#??}" ;; esac
   if [ -d "$logs" ]; then
     { printf '{"event": "cli.start", "status": "%s", "ts": "%s"}\n' "$way" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$logs/events.jsonl"; } 2>/dev/null || :
   fi
@@ -69,7 +78,7 @@ if [ "$way" = native ]; then
   # The stored help pages are 80 columns wide.
   for word; do case "$word" in -h | --help) COLUMNS=80; export COLUMNS ;; esac; done
   # The checkout's other programs (careerbrew-sponsors-count) are found by name, as under uv.
-  PATH="$root/target/release:$PATH"
+  PATH="$(dirname "$program")${PATH:+:$PATH}"
   CAREERBREW_NATIVE_REPO="$root"
   export PATH CAREERBREW_NATIVE_REPO
   exec "$program" "$@"

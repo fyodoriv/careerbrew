@@ -267,8 +267,10 @@ To start the built native program instead:
 A run with no flag, as the daily refresh does it, keeps the mode.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: switch back and report it.
+`careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
+The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.
 The default stays `--python` until the [handover ledger](config/handover-ledger.csv) has 0 `port` rows.
-To read the real use, see [`cli.start`](docs/observability.md).
+A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
 
 ### Native launcher staging (#303)
 
