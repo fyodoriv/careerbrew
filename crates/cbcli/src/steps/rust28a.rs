@@ -655,9 +655,9 @@ fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
     );
 }
 
-/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
-fn runs_serve(pid: i64) -> bool {
-    let command = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+/// The words a process was started with, joined by spaces; "" when unknown.
+pub(super) fn command_line(pid: i64) -> String {
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
         // macOS has no `/proc`.
         Err(_) => Command::new("/bin/ps")
@@ -665,7 +665,12 @@ fn runs_serve(pid: i64) -> bool {
             .output()
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
             .unwrap_or_default(),
-    };
+    }
+}
+
+/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
+fn runs_serve(pid: i64) -> bool {
+    let command = command_line(pid);
     let words: Vec<_> = command.split_whitespace().collect();
     words.windows(2).any(|pair| {
         let name = pair[0].rsplit('/').next().unwrap_or_default();

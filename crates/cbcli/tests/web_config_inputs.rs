@@ -1,12 +1,11 @@
 //! `POST /api/config` answers and saves as Python for the settings a person
-//! types (#1838), a web action without its program says so, and an owner action
-//! without a stored web token goes to Python. Live Python, so this suite holds
-//! no recorded answers. Synthetic data only.
+//! types (#1838), and a web action without its program says so. Live Python, so
+//! this suite holds no recorded answers. Synthetic data only.
 
 mod common;
 
 use careerbrew_vault::transfer::Context;
-use common::{base, prepare_setup, repo, Home, Setup, BIN};
+use common::{base, prepare_setup, repo, Home, Setup};
 use serde_json::{json, Value};
 
 const PYTHON: &str = "import json, sys
@@ -112,19 +111,6 @@ fn web_settings_and_a_missing_program_answer_natively() {
         assert_eq!(native(&refused, &body), json!([400, message]), "{body}");
         assert_eq!(saved(&refused), before, "{body}");
     }
-
-    // With a pinned web token no token file is stored: an owner action goes to
-    // Python, and an action that needs no owner proof still runs here.
-    std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
-    let owner = json!({"values": {"project": "billing"}});
-    assert!(!refused.data.join("day/web-token.json").exists());
-    assert_eq!(
-        careerbrew_web::actions_run::post("/api/actions/work.priority.set", &owner).map(|_| ()),
-        None
-    );
-    assert_eq!(saved(&refused), before);
-    let shown = careerbrew_web::actions_run::post("/api/actions/config.show", &json!({}));
-    assert!(matches!(shown, Some(Ok(_))), "config.show did not run");
 
     std::env::set_var("CAREERBREW_NATIVE_BIN", refused.home.join("gone"));
     let answer = careerbrew_web::actions_run::post("/api/actions/config.show", &json!({}));

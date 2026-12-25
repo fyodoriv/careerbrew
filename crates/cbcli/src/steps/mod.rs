@@ -123,17 +123,24 @@ fn recovery(message: &str) -> Outcome {
 /// an action its owner started.
 static OWNER_UI: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
-/// The web server sends its stored web token as the first line of stdin and
-/// says so in `CAREERBREW_OWNER_PROOF`. A variable alone grants nothing: the
-/// line must match the stored token while it still opens the web app, so an
-/// expired token grants nothing.
+/// The web server says in `CAREERBREW_OWNER_PROOF` how it proves the owner.
+/// A variable alone grants nothing. With `parent` (no stored token: a pinned
+/// one), the parent process must be a careerbrew web server. Otherwise the
+/// first line of stdin must match the stored web token while it still opens
+/// the web app, so an expired token grants nothing.
 pub fn claim_owner_ui() {
     use std::io::IsTerminal;
-    if std::env::var_os("CAREERBREW_OWNER_PROOF").is_none() {
+    let Some(proof) = std::env::var_os("CAREERBREW_OWNER_PROOF") else {
         return;
-    }
+    };
     // No program this run starts may read a line as its own proof.
     std::env::remove_var("CAREERBREW_OWNER_PROOF");
+    if proof == "parent" {
+        if parent_is_web_server() {
+            let _ = OWNER_UI.set(());
+        }
+        return;
+    }
     let stdin = std::io::stdin();
     let mut line = String::new();
     if stdin.is_terminal() || stdin.read_line(&mut line).is_err() {
@@ -156,6 +163,55 @@ pub fn claim_owner_ui() {
 
 fn owner_ui() -> bool {
     OWNER_UI.get().is_some()
+}
+
+/// True when the parent runs the `web-component` beside this program, or runs
+/// `serve` of this program. Another process cannot name itself so: the
+/// system says which file a process runs.
+fn parent_is_web_server() -> bool {
+    let pid = std::os::unix::process::parent_id();
+    let Some(parent) = program_of(pid).and_then(|p| p.canonicalize().ok()) else {
+        return false;
+    };
+    let Ok(here) = std::env::current_exe().and_then(|p| p.canonicalize()) else {
+        return false;
+    };
+    if parent == here {
+        // Other commands start configured programs; only `serve` is the server.
+        // The first careerbrew word is the program: a later one is an argument.
+        let line = rust28a::command_line(i64::from(pid));
+        let mut words = line.split_whitespace();
+        let program = words.find(|word| {
+            let name = word.rsplit('/').next().unwrap_or_default();
+            matches!(name, "careerbrew" | "careerbrew-native")
+        });
+        return program.is_some() && words.next() == Some("serve");
+    }
+    here.with_file_name("web-component")
+        .canonicalize()
+        .is_ok_and(|server| server == parent)
+}
+
+/// The file a process runs.
+#[cfg(target_os = "macos")]
+fn program_of(pid: u32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: the buffer is valid for the length passed with it.
+    let length = unsafe {
+        libc::proc_pidpath(
+            libc::c_int::try_from(pid).ok()?,
+            path.as_mut_ptr().cast(),
+            libc::PROC_PIDPATHINFO_MAXSIZE as u32,
+        )
+    };
+    path.truncate(usize::try_from(length).ok().filter(|n| *n > 0)?);
+    Some(std::ffi::OsString::from_vec(path).into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn program_of(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
 }
 
 /// What a handler may read: the run's environment, the resolved data root
