@@ -3069,6 +3069,7 @@ fn merge_fresh(
     resets: Option<&Canon>,
     created: &str,
     utc: chrono::DateTime<chrono::Utc>,
+    budget: usize,
 ) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
     let counts = signals::inbox_counts(&stored, resets, utc).ok()?;
@@ -3114,7 +3115,7 @@ fn merge_fresh(
     for (_, id, fields) in ordered {
         let new = !items.iter().any(|i| cstr(i, "id") == Some(id));
         if new && cstr(&Canon::Map(fields.clone()), "type") == Some("question") {
-            if asked >= QUESTIONS_PER_DAY {
+            if asked >= budget {
                 continue;
             }
             asked += 1;
@@ -3133,7 +3134,7 @@ fn merge_inbox(
     args: &Parsed,
     (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, None, created, utc)?;
+    let mut items = merge_fresh(stored, fresh, None, created, utc, QUESTIONS_PER_DAY)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),

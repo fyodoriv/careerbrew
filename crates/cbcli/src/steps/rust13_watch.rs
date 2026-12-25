@@ -422,9 +422,16 @@ impl Inbox {
         let created = careerbrew_career::when::iso_seconds(&at);
         let resets = inbox::signal_resets(store, ctx.root.as_path()).ok()?;
         let resets = resets.as_ref();
-        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc())?;
+        let settings = careerbrew_vault::settings::read_settings(store).ok()?;
+        let setting = |name: &str| super::super::rust14::get(&settings, name);
+        let budget = match setting("questions_per_day") {
+            Some(Canon::Int(n)) => n.to_string().parse().ok()?,
+            _ => super::QUESTIONS_PER_DAY,
+        };
+        let mut items = merge_fresh(stored, &self.fresh, resets, &created, at.to_utc(), budget)?;
         // Only a plan proposal is an ask here, so no other item is checked.
-        let (expired, maybe) = if self.proposed.is_empty() {
+        let off = setting("inbox_expire_done") == Some(&Canon::Bool(false));
+        let (expired, maybe) = if off || self.proposed.is_empty() {
             (0, 0)
         } else {
             let signals = signals(ctx, store)?;

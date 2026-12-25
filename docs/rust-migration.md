@@ -13838,3 +13838,17 @@ A home with no work and saved evidence still hands over.
 - Success: files and events equal Python's in 3 synthetic homes.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A watcher turn serves the daily settings (#1835)
+
+A watcher turn with a setting that no native turn read handed over, so one saved value kept each later turn on Python.
+The turn now serves each daily setting that it does not read, with the type that `config set` writes.
+It honors `questions_per_day`, `inbox_expire_done` and `notify_backend`.
+`notify_events: true` still hands over, because the native turn sends no pop-up about single events.
+A value of another type still hands over.
+
+- Hypothesis: a saved daily setting needs no Python in a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's with 40 settings saved.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that setting keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
