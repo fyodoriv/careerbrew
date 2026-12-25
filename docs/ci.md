@@ -511,7 +511,7 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 A test over its limit is stopped and reported as `TIMEOUT` with its name.
 The other tests go on, and the part fails.
 The default limit is 5 minutes.
-Known slow tests have a longer limit, from 10 to 51 minutes.
+Known slow tests have a longer limit, from 10 to 57 minutes.
 Each limit is at least 3 times the slowest green time in 5 `native-cli` and 5 `xtask` runs of 25 December 2026 (UTC).
 If the limit stops a healthy test, raise it for that test only.
 After 3 such changes, use a job limit of 45 minutes in place of this.
