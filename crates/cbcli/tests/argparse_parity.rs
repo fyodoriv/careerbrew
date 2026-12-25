@@ -1,0 +1,294 @@
+//! The native argument reader against Python's parser, on generated argument
+//! lists for every command (#1835). Python parses; nothing runs.
+use careerbrew_cli::args::{read, Read, Value};
+use careerbrew_cli::registry::{Json, Registry};
+use serde_json::Value as J;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+mod common;
+
+/// Parses each argument list as `cli.main` does, without running a handler.
+const ORACLE: &str = r#"
+import contextlib, io, json, math, sys
+from careerbrew import cli
+
+parser = cli.build_parser()
+
+
+def plain(value):
+    # JSON has no NaN or infinity.
+    return str(value) if isinstance(value, float) and not math.isfinite(value) else value
+
+
+out = []
+for argv, names in json.load(sys.stdin):
+    said, shown = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said), contextlib.redirect_stdout(shown):
+            args, unknown = parser.parse_known_args(argv)
+            if unknown:
+                if args.cmd == "data" and getattr(args, "sub", "") == "set":
+                    parser.error("invalid data set arguments")
+                parser.error("unrecognized arguments: " + " ".join(unknown))
+        out.append({"ok": {name: plain(getattr(args, name, None)) for name in names}})
+    except SystemExit as stop:
+        if stop.code == 0:
+            out.append({"help": shown.getvalue()})
+        else:
+            out.append({"error": said.getvalue().split(": error: ", 1)[1].rstrip("\n")})
+json.dump(out, sys.stdout)
+"#;
+
+const CASES: usize = 200;
+
+/// Lists that other suites send to a handler, so Python's reading of each
+/// one is compared here.
+const NAMED: &[(&str, &[&str])] = &[
+    ("approvals.decide", &["aaaa0001", "maybe"]),
+    ("pair.join", &["KEY", "extra"]),
+    ("notify.act", &["n-0004", "open"]),
+    (
+        "day.handoff",
+        &["add", "--link", "u", "lessons", "synthetic"],
+    ),
+    (
+        "day.handoff",
+        &["add", "lessons", "--link", "u", "synthetic"],
+    ),
+    ("work.promise.step", &["promise-aaaa1111", "review", "x"]),
+    ("jobs.log", &["Synthetic Co", "practice", "lunch"]),
+    ("machine.set", &["--label", "--", "personal"]),
+    ("work.priority.set", &["p", "--rank", "+3"]),
+    ("drill.session", &["--count", "1_000"]),
+    ("cards.review", &["--count", " 4"]),
+    ("indie.review", &["--weeks=04"]),
+    ("indie.review", &["--weeks="]),
+    ("day.history", &["--days", "0"]),
+    ("day.history", &["--days", "abc"]),
+    ("telemetry.users", &["--days", "366"]),
+    ("indie.measure", &["b", "--value", "-3"]),
+    ("indie.bet", &["b", "--success", "-1", "--pivot", "-5"]),
+    ("ops.run", &["", "--", "1_000"]),
+    ("config.unset", &["--x y"]),
+    ("jobs.profession", &["office", "--f"]),
+    ("interview", &["--level", "-1", "--help"]),
+    ("cards.explain-queue", &[]),
+    ("work.priority.set", &["--", "tools", "--rank", "1"]),
+    ("ops.run", &["--", "scan", "--help"]),
+];
+
+const WORDS: &[&str] = &[
+    "x",
+    "7",
+    "0",
+    "-1",
+    "+3",
+    " 4",
+    "1_000",
+    "007",
+    "1e3",
+    ".5",
+    "2.50",
+    "-.5",
+    "nan",
+    "a b",
+    "",
+    "-",
+    "--",
+    "-h",
+    "--help",
+    "--he",
+    "-x",
+    "--zz",
+    "--zz=1",
+    "--=1",
+    "-=1",
+    "-h=1",
+    "-hx",
+    "=v",
+    "q'uote",
+    "true",
+    "-a b",
+    "--x y",
+    "\u{661}\u{662}",
+    "04",
+    "-3",
+    "366",
+];
+
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, limit: usize) -> usize {
+        // A fixed linear congruential generator: every run tries the same lists.
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) % limit as u64) as usize
+    }
+
+    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
+        from[self.below(from.len())]
+    }
+}
+
+/// One argument list for a command with these flags and choices.
+fn list(rng: &mut Rng, flags: &[(&str, bool)], choices: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    let value = |rng: &mut Rng| {
+        if !choices.is_empty() && rng.below(2) == 0 {
+            rng.pick(choices).to_owned()
+        } else {
+            rng.pick(WORDS).to_owned()
+        }
+    };
+    for _ in 0..rng.below(6) {
+        if flags.is_empty() || rng.below(2) == 0 {
+            out.push(value(rng));
+            continue;
+        }
+        let (flag, takes) = flags[rng.below(flags.len())];
+        let flag = match rng.below(4) {
+            0 => &flag[..2 + rng.below(flag.len() - 1)],
+            _ => flag,
+        };
+        if rng.below(4) == 0 {
+            out.push(format!("{flag}={}", value(rng)));
+        } else {
+            out.push(flag.to_owned());
+            if takes && rng.below(5) != 0 {
+                out.push(value(rng));
+            }
+        }
+    }
+    out
+}
+
+fn same(native: &Value, python: &J) -> bool {
+    match (native, python) {
+        (Value::Missing, J::Null) => true,
+        // The registry leaves out a default of 0.
+        (Value::Missing, J::Number(b)) => b.as_i64() == Some(0),
+        (Value::List(items), J::Null) => items.is_empty(),
+        (Value::Flag(a), J::Bool(b)) => a == b,
+        (Value::Int(a), J::Number(b)) => b.as_i64() == Some(*a),
+        (Value::Number(a), J::Number(b)) => a.trim().parse::<f64>().ok() == b.as_f64(),
+        (Value::Number(a), J::String(b)) => a
+            .trim()
+            .parse::<f64>()
+            .is_ok_and(|a| !a.is_finite() && a.to_string().eq_ignore_ascii_case(b)),
+        (Value::Text(a), J::String(b)) => a == b,
+        (Value::Text(a), J::Number(b)) => *a == b.to_string(),
+        (Value::List(a), J::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| b.as_str() == Some(a))
+        }
+        _ => false,
+    }
+}
+
+/// The two stops that are the native reader's own (`args/argparse.rs`).
+fn native_only(message: &str) -> bool {
+    message.ends_with(": use 0 or a larger number")
+        || message.ends_with(": use a smaller plain number")
+}
+
+#[test]
+fn every_command_reads_its_arguments_as_argparse_does() {
+    let reg = Registry::load().unwrap();
+    let mut rng = Rng(1835);
+    let mut cases = Vec::new();
+    for row in &reg.rows {
+        let name = row.get("name").and_then(Json::as_str).unwrap();
+        let args = row.get("args").and_then(Json::as_array).unwrap();
+        let text =
+            |arg: &'_ Json, key: &str| arg.get(key).and_then(Json::as_str).map(str::to_owned);
+        let names: Vec<String> = args.iter().filter_map(|a| text(a, "name")).collect();
+        let flags: Vec<(&str, bool)> = args
+            .iter()
+            .filter_map(|a| {
+                let flag = a.get("flag").and_then(Json::as_str)?;
+                Some((flag, a.get("kind").and_then(Json::as_str) != Some("flag")))
+            })
+            .collect();
+        let choices: Vec<&str> = args
+            .iter()
+            .filter_map(|a| a.get("choices").and_then(Json::as_array))
+            .flatten()
+            .filter_map(Json::as_str)
+            .collect();
+        for _ in 0..CASES {
+            cases.push((name, list(&mut rng, &flags, &choices), names.clone()));
+        }
+        for (_, rest) in NAMED.iter().filter(|(command, _)| *command == name) {
+            let rest = rest.iter().map(|&word| word.to_owned()).collect();
+            cases.push((name, rest, names.clone()));
+        }
+    }
+    let asked: Vec<_> = cases
+        .iter()
+        .map(|(name, rest, names)| {
+            let mut argv: Vec<String> = name.split('.').map(str::to_owned).collect();
+            argv.extend(rest.iter().cloned());
+            (argv, names)
+        })
+        .collect();
+
+    let home = tempfile::tempdir().unwrap();
+    let mut python = Command::new(common::repo().join(".venv/bin/python"))
+        .args(["-c", ORACLE])
+        .env("CAREERBREW_HOME", home.path())
+        .env("COLUMNS", "80")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let body = serde_json::to_vec(&asked).unwrap();
+    let mut stdin = python.stdin.take().unwrap();
+    let writer = std::thread::spawn(move || stdin.write_all(&body));
+    let out = python.wait_with_output().unwrap();
+    writer.join().unwrap().unwrap();
+    assert!(out.status.success());
+    let wanted: Vec<J> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(wanted.len(), cases.len());
+
+    let mut wrong = Vec::new();
+    let mut counts = [0usize; 3];
+    for ((name, rest, names), want) in cases.iter().zip(&wanted) {
+        let got = read(&reg, name, rest).unwrap();
+        let agrees = match &got {
+            Read::Parsed(parsed) => {
+                counts[0] += 1;
+                want.get("ok")
+                    .is_some_and(|ok| names.iter().all(|n| same(parsed.get(n), &ok[n])))
+            }
+            // Only where Python takes the words.
+            Read::Error(message) if native_only(message) => want.get("ok").is_some(),
+            Read::Error(message) => {
+                counts[1] += 1;
+                want.get("error").and_then(J::as_str) == Some(message)
+            }
+            Read::Help => {
+                counts[2] += 1;
+                want.get("help").and_then(J::as_str) == reg.help(&name.replace('.', " "))
+            }
+        };
+        if !agrees {
+            wrong.push(format!(
+                "{name} {rest:?}\n  native {got:?}\n  python {want}"
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} differ:\n{}",
+        wrong.len(),
+        cases.len(),
+        wrong[..wrong.len().min(25)].join("\n")
+    );
+    assert!(
+        counts.iter().all(|count| *count > 500),
+        "parsed, errors, help: {counts:?}"
+    );
+}

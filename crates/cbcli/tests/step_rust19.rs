@@ -102,7 +102,7 @@ fn jobs_log_matches_python() {
         &["jobs", "log", "Example Org", "target", "onsite"],
         "jobs.log encrypted",
     );
-    refused(
+    same(
         &home,
         &["jobs", "log", "Synthetic Co", "practice", "lunch"],
         "jobs.log bad stage",

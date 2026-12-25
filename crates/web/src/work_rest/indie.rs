@@ -5,10 +5,30 @@ use super::{indie_amount, mget, truthy, unique, Pairs};
 use crate::json::{self, J};
 use crate::views::canon_to_j;
 use careerbrew_projects::python_round;
+use careerbrew_reports::review::{py_sum, Num};
 use careerbrew_vault::{canon::Canon, transfer::Context};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeDelta};
 use std::path::Path;
 use std::sync::OnceLock;
+
+/// Why a board gave no answer, when the proxy settings are the reason and no
+/// saved file is damaged.
+#[derive(Clone, Copy)]
+pub enum ProxyStop {
+    /// The red pull request read needs a proxy this client refuses.
+    RedPullRequest,
+    /// The Stripe read cannot use the proxy settings.
+    Stripe,
+}
+
+thread_local! {
+    static PROXY_STOP: std::cell::Cell<Option<ProxyStop>> = const { std::cell::Cell::new(None) };
+}
+
+/// The reason the last board on this thread stopped, read once.
+pub fn take_proxy_stop() -> Option<ProxyStop> {
+    PROXY_STOP.take()
+}
 
 const WINDOW_DAYS: i64 = 28;
 
@@ -126,8 +146,10 @@ fn metric(
     Some((unknown(&why), None))
 }
 
-fn total(values: impl Iterator<Item = f64>) -> Option<f64> {
-    values.reduce(|sum, value| sum + value)
+/// Python's `sum` of floats, which carries the lost digits; None for no value.
+fn compensated(values: impl Iterator<Item = f64>) -> Option<f64> {
+    let values: Vec<_> = values.map(Num::Float).collect();
+    (!values.is_empty()).then(|| py_sum(&values).f())
 }
 
 fn revenue(rows: &[Canon], id: &str, month: &str, previous: &str) -> Option<(J, Option<f64>)> {
@@ -136,7 +158,8 @@ fn revenue(rows: &[Canon], id: &str, month: &str, previous: &str) -> Option<(J, 
         let values = rows
             .map(|row| indie_amount(mget(row, "amount")?))
             .collect::<Option<Vec<_>>>()?;
-        Some(total(values.into_iter()))
+        // Python adds a month's income one row at a time, without `sum`.
+        Some(values.into_iter().reduce(|sum, value| sum + value))
     };
     let extra = vec![("month", json::s(month))];
     let Some(amount_now) = amount(month)? else {
@@ -212,6 +235,7 @@ struct Snapshot<'a> {
     days: &'a [Canon],
     facts: &'a [Canon],
     income: &'a [Canon],
+    refresh: bool,
 }
 
 struct Project {
@@ -232,7 +256,9 @@ struct Project {
 
 fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Project> {
     let path = Path::new(string(bet, "path")?);
-    if !path.is_absolute() {
+    // A relative path resolves against the working folder, as in Python. An
+    // empty one is Python's ".": leave that bet to it.
+    if path.as_os_str().is_empty() {
         return None;
     }
     let exists = match path.metadata() {
@@ -265,10 +291,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     let days_left = if deadline.is_empty() {
         None
     } else {
-        let date = NaiveDate::parse_from_str(deadline, "%Y-%m-%d").ok()?;
-        if date.to_string() != deadline {
-            return None;
-        }
+        let date = crate::day_views::iso_day(deadline)?;
         Some((date - snapshot.today).num_days())
     };
     let (income, income_amount) =
@@ -277,7 +300,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         .filter(|row| string(row, "day").is_some_and(|day| day > snapshot.day_cutoff.as_str()))
         .map(|row| indie_amount(mget(row, "hours")?))
         .collect::<Option<Vec<_>>>()?;
-    let hours = total(hours.into_iter()).map(|value| python_round(value, 2));
+    let hours = compensated(hours.into_iter()).map(|value| python_round(value, 2));
     let github = GITHUB.get_or_init(|| {
         regex::Regex::new(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
             .unwrap()
@@ -301,7 +324,14 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         None
     };
     let cache = if exists {
-        Some(local::cache(snapshot.ctx, path, bet, id, repo)?)
+        Some(local::cache(
+            snapshot.ctx,
+            path,
+            bet,
+            id,
+            repo,
+            snapshot.refresh,
+        )?)
     } else {
         None
     };
@@ -668,6 +698,7 @@ impl Board {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn board(
     ctx: &Context,
     at: DateTime<FixedOffset>,
@@ -676,6 +707,7 @@ pub(super) fn board(
     days: &[Canon],
     income: &[Canon],
     facts: impl FnOnce() -> Option<Vec<Canon>>,
+    refresh: bool,
 ) -> Option<Board> {
     let today = at.date_naive();
     let entries = match bets {
@@ -719,6 +751,7 @@ pub(super) fn board(
             days,
             facts: &facts,
             income,
+            refresh,
         };
         live.sort_by_key(|(id, _)| *id);
         for (id, bet) in live {
@@ -734,7 +767,7 @@ pub(super) fn board(
     let count = i64::try_from(projects.len()).ok()?;
     let unknown = i64::try_from(projects.iter().map(|p| p.unknown).sum::<usize>()).ok()?;
     let sum = |field: fn(&Project) -> Option<f64>| {
-        optional(total(projects.iter().filter_map(field)).map(|value| python_round(value, 2)))
+        optional(compensated(projects.iter().filter_map(field)).map(|value| python_round(value, 2)))
     };
     let totals = json::obj(vec![
         ("projects", J::Int(count)),

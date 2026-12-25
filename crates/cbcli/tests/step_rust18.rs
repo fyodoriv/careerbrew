@@ -423,6 +423,26 @@ fn work_plan_matches_python() {
         ],
     });
     same(&ranked, &["work", "plan"], "work.plan project priority");
+    // A doubled star matches as Python's `fnmatch` reads it (#1889).
+    let doubled = prepare_setup(&Setup {
+        id: "plan-doubled-star",
+        cli: &[],
+        files: &[
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nproject_priority: ['synthetic=*api**']\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t1, title: Synthetic other}\n- {id: t2, title: Synthetic apis}\n",
+            ),
+        ],
+    });
+    same(&doubled, &["work", "plan"], "work.plan doubled star");
+    // Only the bonus puts `t2` before `t1`, which has the same fields.
+    let seen = observe(&doubled, &["work", "plan"], &Side::Native);
+    let first = seen.stdout.lines().find(|row| row.starts_with("- "));
+    assert!(first.expect("a task row").starts_with("- t2 "), "{seen:?}");
     let old = prepare_setup(&Setup {
         id: "plan-old-link",
         cli: &[],
