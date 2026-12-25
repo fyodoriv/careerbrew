@@ -4083,6 +4083,107 @@
       "served": true,
       "start": "5da4671b37b867cae14183b615cea16671617752a009c57e87c7299824e9b889"
     },
+    "sensible-lines": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "d242deb64c7f649b5df0de80e1c1effc1d47824c999b104074567a5eeb7be030"
+    },
+    "sensible-no-map": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 22 2db4bb46851ecfb1"
+        ],
+        "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "start": "b1371ae13bf2ca5f9d1b0a3d4672303f3fb6783b8a878e7f224decb46afaaf07"
+    },
+    "sensible-team": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 73 1a9eaee63ea563c7"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "84ad8300e1ed75e06a0c8b363a0464c70d4889f5bce49901a6218063c294674d"
+    },
+    "sensible-team-null": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 11 827830ef8f8098c7"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "2b21b180ce626b3907606e7086dbd1d0b28b253d9a794a965f2e12b24030f295"
+    },
+    "sensible-title": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 431 89e924c8ef87c58a",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 162 13aa83841cb01990"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "45b5e686cf421b1a19a68c55a6439c3ad153e703acae932a843bae3197445ea7"
+    },
     "setup/a_different_home_gives_a_different_observation#0": {
       "answer": {
         "files": {
@@ -4344,37 +4445,7 @@
       },
       "start": "74a0bb277c9bd76822231bb5f7fefb557368afaaf21485fc4ce3fd671b341e35"
     },
-    "setup/feed_transcript_hands_over_damaged_files#0": {
-      "answer": {
-        "files": {
-          ".plaintext": {
-            "sealed": false,
-            "text": ""
-          },
-          ".settings.yaml.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "settings.yaml": {
-            "sealed": false,
-            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
-          }
-        },
-        "inputs": {
-          "args": [
-            [
-              "config",
-              "set",
-              "feed_tool_sources",
-              "mcp__chat__*=chat, mcp__tickets__*=tickets"
-            ]
-          ],
-          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-        }
-      },
-      "start": "a6c9f9dfbe0aae6f230f21a3f2d7570fd83aa8cefd46add19f63aa42b1973cd5"
-    },
-    "setup/feed_transcript_hands_over_damaged_replies#0": {
+    "setup/feed_transcript_names_a_damaged_reply#0": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -4403,6 +4474,36 @@
         }
       },
       "start": "86f02496a8c7562c6fd022ac634c9835b74d6f6400ef3fe2cedcc8ff88317b81"
+    },
+    "setup/feed_transcript_names_what_is_wrong#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "a6c9f9dfbe0aae6f230f21a3f2d7570fd83aa8cefd46add19f63aa42b1973cd5"
     },
     "setup/feed_transcript_reads_good_files_as_python_does#0": {
       "answer": {
@@ -4433,6 +4534,36 @@
         }
       },
       "start": "0d5acf419632ae47f7bad144ccadc0dfc3c7a570b924f2c550722f2f95adad8d"
+    },
+    "setup/feed_transcript_serves_what_python_skips_or_takes#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "10feec7fa50eaa940ca9acb42fd968bdcbf1f1ccc349d856a4b9e9396faec4ad"
     },
     "setup/feed_visibility_and_plugin_terms_match_python#0": {
       "answer": {
@@ -7466,7 +7597,7 @@
         ],
         "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false,
+      "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
     "work_task_refuses_what_it_cannot_repeat#4": {
