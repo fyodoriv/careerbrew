@@ -228,7 +228,9 @@ fn an_owner_rule_that_names_team_wins(home: &Path) {
     let path = root.join("work/feed-rules.yaml");
     fs::write(
         &path,
-        "rules:\n  - {name: mute-sam, when: {team: true, channel: random}, triage: noise}\n",
+        // A teammate only lifts an event out of noise, so the noise rule stays.
+        "rules:\n  - {name: mute-sam, when: {team: true, channel: random}, triage: noise}\n  \
+         - {name: chatter, when: {source: slack, kind: message}, triage: noise}\n",
     )
     .unwrap();
     team::add(&root, "Sam Lee", "U0SAM", "", "").unwrap();
