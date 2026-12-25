@@ -310,12 +310,16 @@ fn story_cache_and_cli_home_are_in_scratch() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     stub(&dir.join(".venv/bin/careerbrew"), r#"echo "$HOME""#);
+    stub(&dir.join("fake/cargo"), "exit 0");
+    stub(&dir.join("built/debug/live-health-fixture"), "exit 0");
     let (out, _) = run(
         &mut library(
             dir,
             r#"
+export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built"
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
+env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'
 ROOT="$TMPDIR"
 export HOME=synthetic-browser-home
 client_home="$(cb where)"
@@ -325,8 +329,48 @@ client_home="$(cb where)"
         0,
     );
     let lines: Vec<_> = out.lines().collect();
-    assert_eq!(lines.len(), 2);
+    assert_eq!(lines.len(), 3, "{out}");
     assert!(lines[0].starts_with(&format!("{}/", lines[1])));
+    // The story builds the helper before Playwright starts its 180 s clock (#2003).
+    let helper = dir.join("built/debug/live-health-fixture");
+    assert_eq!(lines[2], helper.to_str().unwrap());
+}
+
+/// Another story's compile holds cargo's build lock for minutes, longer than Playwright waits for a server (#2003).
+#[test]
+fn a_story_with_a_built_health_helper_starts_it_without_cargo() {
+    let config = fs::read_to_string(root().join("web/playwright.config.ts")).unwrap();
+    let server = Regex::new(r"command: '([^'\n]*live-health-fixture[^'\n]*)'")
+        .unwrap()
+        .captures(&config)
+        .expect("the health helper is a web server of the browser suite")[1]
+        .to_owned();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    // a space in the path, because the command must quote it
+    let ready = dir.join("ready made/helper");
+    stub(&ready, "echo ready-made");
+    stub(&dir.join("fake/cargo"), "echo cargo-ran >&2");
+    stub(&dir.join("built/debug/live-health-fixture"), "echo built");
+    let start = |helper: Option<&Path>| {
+        let mut cmd = command(dir, "/bin/sh");
+        cmd.current_dir(root().join("web"))
+            .args(["-c", &server])
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", dir.join("fake").display()),
+            )
+            .env("CARGO_TARGET_DIR", dir.join("built"));
+        if let Some(helper) = helper {
+            cmd.env("CAREERBREW_LIVE_HEALTH_BIN", helper);
+        }
+        run(&mut cmd, 60, 0)
+    };
+    let (out, err) = start(Some(&ready));
+    assert_eq!((out.trim(), err.trim()), ("ready-made", ""));
+    // a direct `npx playwright test` still builds the helper itself
+    let (out, err) = start(None);
+    assert_eq!((out.trim(), err.trim()), ("built", "cargo-ran"));
 }
 
 fn cache_entries(dir: &Path, entries: &mut Vec<PathBuf>) {
