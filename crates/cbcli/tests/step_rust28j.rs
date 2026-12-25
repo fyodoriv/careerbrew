@@ -159,15 +159,22 @@ fn start_reuses_the_tracked_native_web_front_like_python() {
     assert_same(&h, args, true, "tracked native web front");
 }
 
+/// No web server can start: the native `start` says the fix and exits 2.
+fn assert_no_server(h: &Home, args: &[&str]) {
+    let got = observe_current(h, args, &Side::Native);
+    assert_eq!(got.code, Some(2), "{args:?}: {}", got.stdout);
+    assert!(
+        got.stdout.contains("No web server can start here"),
+        "{args:?}: {}",
+        got.stdout
+    );
+}
+
 #[test]
 fn start_refuses_a_missing_native_front_before_writing_a_token() {
     strict(NOW);
     let h = home_with_native_web(free_port(), vec![PLAIN]);
-    assert_refused(
-        &h,
-        &["start", "--no-watch", "--no-refresh"],
-        "missing native front",
-    );
+    assert_no_server(&h, &["start", "--no-watch", "--no-refresh"]);
     assert!(!h.data.join("day/web-token.json").exists());
     assert!(!h.data.join("day/web.json").exists());
 }
@@ -316,9 +323,9 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
     }
 }
 
-/// Python handles the refresh or web startup when the tracked server is stale.
+/// A stale tracked server and no server to start: each `start` says the fix.
 #[test]
-fn start_refuses_what_it_cannot_serve_alone() {
+fn start_says_the_fix_when_it_cannot_serve() {
     strict(NOW);
     let port = free_port();
     let mut stale = home(
@@ -333,20 +340,20 @@ fn start_refuses_what_it_cannot_serve_alone() {
             ),
         ],
     );
-    // A start hands over only when the server it must start cannot run.
+    // A start refuses only when the server it must start cannot run.
     with_env(
         &mut stale,
         "CAREERBREW_WEB_BIN",
         "/nonexistent/web-component",
     );
-    assert_refused(&stale, &["start"], "refresh");
-    assert_refused(&stale, &["start", "--no-watch"], "refresh no watch");
-    assert_refused(&stale, &["start", "--no-refresh"], "start both");
-    assert_refused(
-        &stale,
+    for args in [
+        &["start"][..],
+        &["start", "--no-watch"],
+        &["start", "--no-refresh"],
         &["start", "--no-watch", "--no-refresh"],
-        "start web",
-    );
+    ] {
+        assert_no_server(&stale, args);
+    }
 }
 
 /// Stops what one start left running: the watcher (`day watch off`) and the
