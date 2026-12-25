@@ -374,7 +374,18 @@ fn past_review_faults_are_found() {
         ),
     ] {
         let case = named(command);
-        damage::finds(&used_home(case.files), case, file, damage);
+        // The date fault shows only in a home that also holds other records.
+        let mut files = case.files.to_vec();
+        if command == "day.check goal date" {
+            files.extend(
+                damage::samples()
+                    .iter()
+                    .filter(|(name, _)| files.iter().all(|(held, _)| held != name))
+                    .map(|(name, text)| (name.as_str(), text.as_str()))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        damage::finds(&used_home(&files), case, file, damage);
     }
 }
 

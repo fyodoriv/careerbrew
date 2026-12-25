@@ -714,11 +714,15 @@ fn control(
 /// them: native hands over a home with a file it does not know.
 const SAMPLES: &str = include_str!("../broken_inputs/samples.json");
 
-fn sample(home: &Home, path: &Path) -> Option<String> {
+pub fn samples() -> &'static BTreeMap<String, String> {
     static ALL: LazyLock<BTreeMap<String, String>> =
         LazyLock::new(|| serde_json::from_str(SAMPLES).unwrap());
+    &ALL
+}
+
+fn sample(home: &Home, path: &Path) -> Option<String> {
     let name = path.strip_prefix(&home.data).ok()?.display().to_string();
-    ALL.get(&name).cloned()
+    samples().get(&name).cloned()
 }
 
 /// The plain text of a file of the good home, or its sample, and whether it
@@ -888,6 +892,13 @@ pub fn finds(home: &Home, case: &Case, file: &str, damage: &str) {
     let path = home.data.join(file);
     reset(home);
     let good = common::observe(home, &argv, &Side::Native);
+    // A hand-over would differ from Python on every copy.
+    assert_ne!(
+        good.code,
+        Some(64),
+        "{}: the good home hands over",
+        case.name
+    );
     reset(home);
     let (text, seal) = source(home, &path);
     let (_, copy) = damages(file, text.as_deref(), seal)

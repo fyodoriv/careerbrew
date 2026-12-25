@@ -3,6 +3,7 @@ cards.review,records/tutor/card-reviews.jsonl,at: second 60,py=2 rust=0 output+e
 checkup,-,none,py=1 rust=1 output+files[records/checkup.json] detail=d5194faff5a8e74f,#2122
 day.pm-grade,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=2 output+events,#2121
+day.pm-grade,records/day/pm-edits.jsonl,huge number,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/day/work-2026-11-19.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/day/work-2026-11-20.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/day/work-2026-11-28.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
@@ -17,6 +18,7 @@ day.pm-grade,records/work/projects.yaml,projects.promise-aaaa1111.promise: list 
 day.pm-grade,records/work/tasks.yaml,tasks[0].links[0]: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/work/tasks.yaml,tasks[0].links[0]: list in place of a map,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
 day.send,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
+day.send,records/day/pm-edits.jsonl,huge number,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
 day.send,records/day/work-2026-11-19.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
 day.send,records/day/work-2026-11-20.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
 day.send,records/day/work-2026-11-28.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
