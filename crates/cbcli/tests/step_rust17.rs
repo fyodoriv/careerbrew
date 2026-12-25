@@ -2195,3 +2195,116 @@ fn linked_results(linked_settings: bool) {
     assert!(fs::read(&log).unwrap() == before);
     assert!(fs::read(home.data.join("settings.yaml")).unwrap() == original_settings);
 }
+
+/// Names and keys out of name order: a sorted write would move them.
+const ORDER_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:
+  zeta:
+    title: Zeta
+    tasks: []
+    sources:
+    - status: ''
+      ref: SYN-1
+      kind: tracker
+      checked_at: null
+    memory: notes.md
+  sample:
+    promise:
+      pm_observation:
+        state: done
+        revision: 0123456789abcdef0123456789abcdef
+        due: ''
+        day: '2026-11-19'
+      due: '2026-11-19'
+    kind: promise
+    sources: []
+  alpha:
+    parent: zeta
+    sources: []
+    memory: few.md
+",
+);
+
+/// Fresh project identities differ on each run.
+fn without_ids(text: &str) -> String {
+    text.split_inclusive(|c: char| !c.is_ascii_alphanumeric())
+        .map(|part| {
+            let word = part.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+            if word.len() == 32 && word.bytes().all(|b| b.is_ascii_hexdigit()) {
+                part.replacen(word, "ID", 1)
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect()
+}
+
+/// #2006: each project writer keeps the order of the saved file and puts new
+/// names and keys at the end, so the file is Python's byte for byte.
+#[test]
+fn project_writers_keep_the_order_of_the_file() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "file-order",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ORDER_PROJECTS,
+            // More than 20 new references and a link, then one new reference.
+            (
+                "notes.md",
+                "# Synthetic working notes\n- links: sample\n- trackers: SYN-2 SYN-3 SYN-4 SYN-5 SYN-6 SYN-7 SYN-8 SYN-9 SYN-10 SYN-11 SYN-12 SYN-13 SYN-14 SYN-15 SYN-16 SYN-17 SYN-18 SYN-19 SYN-20 SYN-21 SYN-22 SYN-23 SYN-24\n",
+            ),
+            ("few.md", "- tracker: ABC-1\n"),
+            (
+                "day/pm-shown-2026-11-20.json",
+                "{\"raw\": \"Synthetic: one\", \"shown\": \"Synthetic: one\"}",
+            ),
+            (
+                "sent.txt",
+                "Tomorrow\n- Send the sample report\n- Fix the zebra build\n- Ask about the apple budget\n",
+            ),
+            SENT_LOCK,
+            FEED_LOCK,
+            SAVED_PM,
+            RECEIPT,
+            BINDING,
+        ],
+    });
+    let listed = oracle::control(&home, &["work", "promise", "outcomes", "--json"]);
+    let listed: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    let id = listed["outcomes"][0]["id"].as_str().unwrap().to_owned();
+    let sent = home.data.join("sent.txt").display().to_string();
+    let writers: [(&[&str], bool); 4] = [
+        (&["work", "project", "sync"], false),
+        (
+            &["work", "project", "update", "alpha", "team", "New line"],
+            false,
+        ),
+        (&["day", "pm-sent", &sent], false),
+        (&["work", "promise", "accept", &id, "--yes"], true),
+    ];
+    for (args, terminal) in writers {
+        let probe = |side: &Side| {
+            let result = match (terminal, side) {
+                (false, side) => observe(&home, args, side),
+                (true, Side::Native) => common::native_terminal(&home, args),
+                (true, side) => common::observe_tty(&home, args, side),
+            };
+            assert_eq!(result.code, Some(0), "{args:?} {result:?}");
+            let text = std::fs::read_to_string(home.data.join(ORDER_PROJECTS.0)).unwrap();
+            serde_json::json!(without_ids(&text))
+        };
+        let expected = oracle::answer(
+            &format!("order/{}", oracle::next_case()),
+            oracle::start(&home, args),
+            || {
+                let answer = probe(&Side::Python);
+                assert_eq!(probe(&Side::Console), answer);
+                answer
+            },
+        );
+        assert_eq!(probe(&Side::Native), expected, "{args:?}");
+    }
+}

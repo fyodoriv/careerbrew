@@ -45,6 +45,7 @@ fn the_used_home_is_served() {
         files: &[],
     });
     used::fill(&home);
+    keep(&home);
     for args in FORMS {
         assert!(assert_same(&home, args, true, "used-day"));
     }

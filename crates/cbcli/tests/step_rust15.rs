@@ -3180,6 +3180,7 @@ fn the_work_day_serves_the_used_home() {
         files: &[],
     });
     used::fill(&home);
+    keep(&home);
     for args in [
         &["day", "check"][..],
         &["day", "check", "--json"],
@@ -3207,6 +3208,133 @@ fn the_work_day_serves_the_used_home() {
         &["day", "question", "check-text", "Synthetic question"],
     ] {
         assert_same(&home, args, true, "used");
+    }
+}
+
+/// `day next`, `plan`, `log` and `end` accept the records of other features,
+/// the empty mail list and an unmarked url source (#1995).
+#[test]
+fn the_plan_log_and_end_serve_the_used_home() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-plan-end",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    keep(&home);
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "plan", "--date", "2026-12-05"],
+        &["day", "log"],
+        &["day", "log", "--date", "2026-12-01"],
+        &["day", "end"],
+        &["day", "end", "--json"],
+    ] {
+        assert_same(&home, args, true, "used plan and end");
+    }
+}
+
+/// Python's log has no quarter line for a level that the ladder lacks, so
+/// such a home stays with it (#1995).
+#[test]
+fn the_day_log_leaves_an_unknown_level_to_python() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    for used_home in [false, true] {
+        let home = prepare_setup(&Setup {
+            id: "unknown-level",
+            cli: &[&["init"]],
+            files: &[],
+        });
+        if used_home {
+            used::fill(&home);
+        }
+        let set = python(&home, &["config", "set", "target_level", "nope"])
+            .status()
+            .unwrap();
+        assert!(set.success());
+        // A hand-over must add no event, so drop the rows of the setup.
+        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+        keep(&home);
+        assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
+    }
+}
+
+/// `day end` must not write before it meets a lock that cannot be opened.
+#[test]
+fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "closed-lock",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    let lock = home.data.join("work/.sessions.json.lock");
+    let _ = std::fs::remove_file(&lock);
+    std::fs::create_dir_all(&lock).unwrap();
+    keep(&home);
+    assert!(!assert_same(&home, &["day", "end"], false, "closed lock"));
+}
+
+/// A folder in the place of today's plan stops Python, so the plan commands
+/// leave it to Python (#1995).
+#[test]
+fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "folder-plan",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    let plan = home.data.join("day/plan-2026-12-03.json");
+    std::fs::remove_file(&plan).unwrap();
+    std::fs::create_dir(&plan).unwrap();
+    keep(&home);
+    assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
+}
+
+/// Shapes the app never writes stop Python, or change its answer, so the plan
+/// commands leave them to it (#1995).
+#[test]
+fn the_plan_commands_refuse_shapes_the_app_never_writes() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    for (rel, text, command) in [
+        ("goals.yaml", "long_term: x\n", "next"),
+        (
+            "work/tasks.yaml",
+            "tasks: [{id: t001, title: a, links: [null]}]\n",
+            "plan",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: {a: {sources: null}}\n",
+            "next",
+        ),
+        (
+            "work/evidence.jsonl",
+            "{\"at\": 5, \"title\": \"a\"}\n",
+            "next",
+        ),
+        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
+        ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
+        ("work/sessions.json", "{}", "end"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "plan-shapes",
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
+        });
+        assert!(
+            !assert_same(&home, &["day", command], false, "plan shapes"),
+            "{rel}"
+        );
     }
 }
 

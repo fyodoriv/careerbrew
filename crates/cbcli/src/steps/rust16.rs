@@ -3757,6 +3757,9 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             return None;
         }
         if kind.is_dir() {
+            if super::rust28c::folder_as_record(&path) {
+                return None;
+            }
             planner_home(root, &path, plan, extra)?;
             continue;
         }

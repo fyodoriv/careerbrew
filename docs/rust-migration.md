@@ -206,6 +206,11 @@ synthetic value for test variables. The bare routes use the parity harness.
 The census runs in the America/New_York time zone on every machine. Most
 users are not in UTC, so a command that runs in Rust only in UTC counts as
 Python (#1278).
+`day start` and `day run --json` serve the used home (#1995).
+They read the records of other features, count the running session crons
+and name an active job search, as Python does. A search start in another
+date form than `YYYY-MM-DD` still sends `day run --json` to Python.
+
 **The used home (#1995).** A fresh home hides hand-overs: a step that
 refuses a home because of one more file looks native there. The fourth home,
 `used`, holds made-up data of every kind the app writes in daily use
@@ -238,6 +243,16 @@ checks it and hands over.
 Session and day-work files are not in `python_reads`: `session_record` checks
 them.
 Before you add a file there, trace the reads again.
+
+`day next`, `plan`, `log` and `end` accept the records of other features too
+(`used_home_record` in `crates/cbcli/src/steps/rust28c.rs`).
+They serve only the file shapes that the app writes (`day_inputs_ok`).
+Python stops, or answers in another way, on other shapes, so those homes stay
+with it.
+A damaged saved log or evidence log is still refused with a repair message
+(ledger rows for `day.log`).
+One difference stays: Python creates the empty folders `plugins/` and
+`work/agents/` on `day end`, and Rust does not.
 
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
@@ -13065,6 +13080,13 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 It hands a home to Python when a saved value has another type, when a Jira summary is null, and when evidence or the feed shows an assigned ticket of a home Jira source as done.
 A feed event with a stored agent review is native too (#2154).
 The reasons are the `day.inbox` rows of `config/handover-ledger.csv`.
+
+## The order of `work/projects.yaml` (#2006)
+
+A native writer keeps the order of the saved file, as Python does.
+New projects and new keys go to the end, and the text is PyYAML's.
+A writer that starts from JSON records must use `careerbrew_projects::projects::file_value`.
+The order matters: `day inbox` asks its memory questions in file order.
 
 ## The work feed with stored events (#1730)
 

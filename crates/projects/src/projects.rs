@@ -1,8 +1,7 @@
 //! Project records, readiness gates and atomic project-file mutations.
 
 use crate::{
-    chars, field, now, one_line, read_yaml, stamp, text, today, truthy, write_yaml, ProjectError,
-    Result,
+    chars, field, now, one_line, read_yaml, stamp, text, today, truthy, ProjectError, Result,
 };
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -71,8 +70,30 @@ pub fn load(root: &Path) -> Result<Value> {
         .unwrap_or_else(|| json!({})))
 }
 
+/// The value every writer of `work/projects.yaml` saves: the order of the
+/// saved file, with new projects (`added`, in order) at the end.
+pub fn file_value(root: &Path, every: &Value, added: &[String]) -> Result<Canon> {
+    let saved = crate::context()?
+        .store()
+        .read_yaml(&projects_path(root), Canon::Null, true)?;
+    Ok(crate::file_order::file_value(&saved, every, added))
+}
+
 pub fn save(root: &Path, every: &Value) -> Result<()> {
-    write_yaml(root, "work/projects.yaml", &json!({"projects": every}))
+    save_added(root, every, &[])
+}
+
+/// `save` for a writer that adds more than one project.
+pub fn save_added(root: &Path, every: &Value, added: &[String]) -> Result<()> {
+    let value = file_value(root, every, added)?;
+    let context = crate::context()?;
+    let (store, path) = (context.store(), projects_path(root));
+    // PyYAML's text, so a native write and a Python write give the same bytes.
+    match crate::priorities::pyyaml::safe_dump(&value) {
+        Some(text) => store.write_text(&path, &text)?,
+        None => store.write_yaml(&path, &value)?,
+    };
+    Ok(())
 }
 
 fn get<'a>(every: &'a Value, name: &str) -> Result<&'a Value> {
