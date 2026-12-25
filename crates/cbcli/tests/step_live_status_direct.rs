@@ -287,8 +287,10 @@ fn a_loop_of_links_is_refused_with_a_sentence() {
     strict(NOW);
     let yaml = leak(NULL_INBOX.replace("/dev/null", "~/loop"));
     let home = home(&[(SOURCES, yaml)]);
+    // `observe` rebuilds the home, so the link goes in after it.
+    restore(&home);
     std::os::unix::fs::symlink("loop", home.home.join("loop")).unwrap();
-    let got = observe(&home, &["work", "live", "status"], &Side::Native);
+    let got = observe_current(&home, &["work", "live", "status"], &Side::Native);
     assert_eq!(got.code, Some(2), "{got:?}");
     assert!(
         got.stdout
