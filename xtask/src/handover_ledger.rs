@@ -10,6 +10,7 @@ use std::{
 const LEDGER: &str = "config/handover-ledger.csv";
 const HEADER: &str = "command,input,where,class,decision,issue";
 const BASE: &str = "refs/remotes/origin/main";
+const CENSUS: &str = "config/python-need.csv";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -154,12 +155,31 @@ fn print_refusals(rows: &[Row]) {
     }
 }
 
+/// The shape of each row of the Python need count. The count itself takes
+/// about 20 minutes, so a broken row must fail here first (#2204).
+fn census_rows(text: &str) -> Result<(), String> {
+    for (number, line) in text.lines().enumerate().skip(1) {
+        let fields = line.split(',').collect::<Vec<_>>();
+        let [command, home, "native" | "python", reason] = fields[..] else {
+            return Err(format!(
+                "{CENSUS}: line {}: not command,home,native|python,reason",
+                number + 1
+            ));
+        };
+        if command.is_empty() || home.is_empty() || reason.is_empty() {
+            return Err(format!("{CENSUS}: line {}: an empty field", number + 1));
+        }
+    }
+    Ok(())
+}
+
 fn check(refusals: bool) -> Result<(), String> {
     let rows = read(File::open(LEDGER).map_err(|error| error.to_string())?)?;
     if refusals {
         print_refusals(&rows);
         return Ok(());
     }
+    census_rows(&std::fs::read_to_string(CENSUS).map_err(|error| format!("{CENSUS}: {error}"))?)?;
     let mut normal = 0;
     let mut rare = 0;
     let mut state = 0;
@@ -189,7 +209,11 @@ pub(crate) fn command(refusals: bool) -> ExitCode {
     match check(refusals) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{LEDGER}: {error}");
+            if error.starts_with(CENSUS) {
+                eprintln!("{error}");
+            } else {
+                eprintln!("{LEDGER}: {error}");
+            }
             ExitCode::FAILURE
         }
     }
@@ -208,6 +232,22 @@ mod tests {
         let rows = read(text.as_bytes()).unwrap();
         assert_eq!(open(&rows), 1);
         assert_eq!(rows[1].input, "The file is damaged, so restore it.");
+    }
+
+    #[test]
+    fn a_census_row_needs_all_four_fields() {
+        let table = |row: &str| format!("command,home,result,reason\n{row}\n");
+        assert_eq!(census_rows(&table("a.b,init,native,handled")), Ok(()));
+        for row in [
+            "a.b,init,native,",
+            "a.b,init,,handled",
+            ",init,native,handled",
+            "a.b,init,rust,handled",
+            "a.b,init,native",
+        ] {
+            let error = census_rows(&table(row)).unwrap_err();
+            assert!(error.contains("line 2"), "{row}: {error}");
+        }
     }
 
     #[test]
