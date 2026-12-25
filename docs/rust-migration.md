@@ -6858,7 +6858,7 @@ test that proves it. A method is `Class.name`. One Rust test may prove several
 functions, and one function may need several lines. The check fails when a
 `covered` row has a test function with no line, when a line names a Python
 function or a Rust test that does not exist, or when a Rust name has no test
-attribute. It does not judge the assertion: a reviewer does.
+attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
 
 The `rust_test` column names Rust source paths and test functions. For
 `covered` rows, every Python assertion has a Rust test that fails for the

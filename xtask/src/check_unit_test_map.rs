@@ -140,16 +140,19 @@ fn rust_test_exists(root: &Path, rust_test: &str) -> bool {
     let Ok(source) = std::fs::read_to_string(root.join(format!("{path}.rs"))) else {
         return false;
     };
-    let mut test = false;
+    // An ignored test, or one behind a `cfg` other than `test`, may never run.
+    let (mut test, mut off) = (false, false);
     for line in source.lines().map(str::trim) {
         if line.starts_with("#[") {
             test |= line == "#[test]" || line.starts_with("#[tokio::test");
+            off |= line.starts_with("#[ignore")
+                || (line.starts_with("#[cfg") && line != "#[cfg(test)]");
         } else if !(line.is_empty() || line.starts_with("//")) {
             let function = line.strip_prefix("async ").unwrap_or(line);
-            if test && function.strip_prefix("fn ").map(identifier) == Some(name) {
+            if test && !off && function.strip_prefix("fn ").map(identifier) == Some(name) {
                 return true;
             }
-            test = false;
+            (test, off) = (false, false);
         }
     }
     false
@@ -235,7 +238,11 @@ mod tests {
         .unwrap();
         fs::write(
             root.join("crates/a.rs"),
-            "#[test]\n// why\nfn proves() {}\n\nfn helper() {}\n",
+            concat!(
+                "#[test]\n// why\nfn proves() {}\n\nfn helper() {}\n",
+                "#[test]\n#[ignore]\nfn skipped() {}\n",
+                "#[cfg(target_os = \"macos\")]\n#[test]\nfn elsewhere() {}\n",
+            ),
         )
         .unwrap();
         git(root, &["add", "--", "tests/unit/test_a.py"]);
@@ -262,6 +269,12 @@ mod tests {
             error.contains("no Rust test crates/a.rs::helper"),
             "{error}"
         );
+
+        for name in ["skipped", "elsewhere"] {
+            let line = format!("tests/unit/test_a.py,test_one,crates/a.rs::{name}\n");
+            let error = proofs(&format!("{line}{two}")).unwrap_err();
+            assert!(error.contains("no Rust test"), "{error}");
+        }
 
         let stale = "tests/unit/test_a.py,test_gone,crates/a.rs::proves\n";
         let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();
