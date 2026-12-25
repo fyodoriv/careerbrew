@@ -1285,11 +1285,66 @@ fn day_inbox_in_normal_use_matches_python() {
     }
 }
 
+const MERGED: &str = "{\"kind\": \"pr\", \"id\": \"pr:sample/demo#7\", \"state\": \"merged\", \"title\": \"Sample\", \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n";
+const AGENT_ASK: &str = "tasks:\n- id: t1\n  title: Merge sample/demo#7\n  status: proposed\n  source: agent\n  why: sample\n";
+const PLUGIN_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo"}}}"#,
+);
+const PLUGIN_MANIFEST: (&str, &str) = (
+    "plugins/demo/careerbrew-plugin.yaml",
+    "name: demo\nversion: '1'\n",
+);
+/// One suggestion for each way a plugin ask names what it waits for: its
+/// title, its link, a feed thread and the weaker why.
+const PLUGIN_ASKS: &str = concat!(
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "one", "what": "Merge sample/demo#7", "why": "sample", "accept": "sample", "task": "", "link": "", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "two", "what": "Land the sample", "why": "sample", "accept": "sample", "task": "", "link": "https://github.com/sample/demo/pull/7", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "th1", "what": "Review the sample", "why": "sample", "accept": "sample", "task": "", "link": "", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+    r#"{"origin": "plugin:demo", "plugin": "demo", "ref": "four", "what": "Write the sample", "why": "see sample/demo#7", "accept": "sample", "task": "", "link": "", "at": "2026-11-19T09:00:00+00:00"}"#,
+    "\n",
+);
+const MY_REVIEW: &str = "{\"id\": \"e1\", \"thread\": \"th1\", \"at\": \"2026-11-21T09:00:00+00:00\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\"}\n";
+
+/// #2181: with `inbox_expire_done` on, an ask that is done elsewhere leaves
+/// the list. With it off, the ask stays.
+#[test]
+fn day_inbox_expires_done_asks_as_the_setting_says() {
+    strict(NOW);
+    let done: Vec<(&'static str, &'static str)> = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        PLUGIN_MANIFEST,
+        ("day/suggestions.jsonl", PLUGIN_ASKS),
+        ("work/tasks.yaml", AGENT_ASK),
+        ("work/evidence.jsonl", MERGED),
+        ("work/feed/events.jsonl", MY_REVIEW),
+    ];
+    for (id, setting) in [
+        ("inbox-expire-default", None),
+        ("inbox-expire-on", Some("inbox_expire_done: true\n")),
+        ("inbox-expire-off", Some("inbox_expire_done: false\n")),
+    ] {
+        let mut files = done.clone();
+        files.extend(setting.map(|text| ("settings.yaml", text)));
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
 #[test]
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -1314,11 +1369,6 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
             "inbox-jira",
             vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
         ),
-        // A setting `config.get` reads.
-        (
-            "inbox-config",
-            vec![PLAIN, ("settings.yaml", "inbox_expire_done: false\n")],
-        ),
         // An unknown level raises `LadderError` in Python.
         (
             "inbox-level",
@@ -1338,42 +1388,15 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
-/// Each shape hands over: a done ticket of a home or a plugin Jira source
-/// (also with a key that reads as a standard), a null summary, a note impact
-/// that is not text on a day with results, and a marked feed event.
+/// Each shape hands over: a null summary, a note impact that is not text on
+/// a day with results, and a marked feed event.
 #[test]
-fn day_inbox_hands_over_tickets_and_marked_rows() {
+fn day_inbox_hands_over_summaries_and_marked_rows() {
     strict(NOW);
     const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
     const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
-    const TICKET: (&str, &str) = (
-        ANSWER,
-        r#"{"issues": [{"key": "SHA-12", "fields": {"summary": "Synthetic ticket"}}]}"#,
-    );
-    const DONE: (&str, &str) = (
-        "work/evidence.jsonl",
-        "{\"id\": \"jira:SHA-12\", \"kind\": \"jira\", \"title\": \"Synthetic\", \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
-    );
     const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
-        ("inbox-done-ticket", vec![PLAIN, HOME_SOURCE, TICKET, DONE]),
-        (
-            "inbox-done-plugin-ticket",
-            vec![
-                PLAIN,
-                (
-                    "plugins.lock.json",
-                    r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo"}}}"#,
-                ),
-                (
-                    "plugins/demo/careerbrew-plugin.yaml",
-                    "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
-                ),
-                ("plugins/demo/sources.yaml", SOURCE),
-                TICKET,
-                DONE,
-            ],
-        ),
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
         (
             "inbox-null-summary",
             vec![
@@ -1432,6 +1455,53 @@ fn day_inbox_hands_over_tickets_and_marked_rows() {
             fixtures.to_str().unwrap(),
         );
         assert_same(&home, &["day", "inbox"], false, id);
+    }
+}
+
+/// A done ticket of a home or a plugin Jira source leaves the list, also
+/// with a key that reads as a standard in free text.
+#[test]
+fn day_inbox_expires_done_tickets_like_python() {
+    strict(NOW);
+    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
+    const TICKET: (&str, &str) = (
+        "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+        r#"{"issues": [{"key": "SHA-12", "fields": {"summary": "Synthetic ticket"}}]}"#,
+    );
+    const DONE: (&str, &str) = (
+        "work/evidence.jsonl",
+        "{\"id\": \"jira:SHA-12\", \"kind\": \"jira\", \"title\": \"Synthetic\", \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
+    );
+    let home_source = vec![PLAIN, ("work/sources.yaml", SOURCE), TICKET, DONE];
+    let plugin_source = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+        ),
+        ("plugins/demo/sources.yaml", SOURCE),
+        TICKET,
+        DONE,
+    ];
+    for (id, files) in [
+        ("inbox-done-ticket", home_source),
+        ("inbox-done-plugin-ticket", plugin_source),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], true, id);
     }
 }
 
