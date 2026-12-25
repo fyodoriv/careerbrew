@@ -427,7 +427,6 @@
           "day/log-2026-11-30.md 316 41a478868bc1fd4d",
           "day/notifications.json 185 02c772ce53b1f38f",
           "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
-          "day/signal-resets.json 15 65ec6cbe4e23bea3",
           "day/suggestions.jsonl 47 e2fe445daea4dc85",
           "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
           "day/watch.state.lock 0 cbf29ce484222325",
@@ -451,7 +450,7 @@
         ],
         "stdout": ""
       },
-      "start": "f8d22683c809e5fa73d2658ee1f3f19f462e9d5b481ce89e867c3d76adb9388c"
+      "start": "546d6522a06ad4a63e2a0d614a2238dea3750a0a67fa73a48f7b7c3fe30b9c9c"
     },
     "turn/rust29f-kept-events": {
       "answer": {
