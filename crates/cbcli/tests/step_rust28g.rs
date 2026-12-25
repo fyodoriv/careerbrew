@@ -704,9 +704,9 @@ fn career_gain_judges_receive_pythons_prompt() {
 #[test]
 fn indie_dashboard_with_a_proxy() {
     strict(NOW);
-    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", proxy.local_addr().unwrap());
-    proxy.set_nonblocking(true).unwrap();
+    let tunnel = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", tunnel.local_addr().unwrap());
+    tunnel.set_nonblocking(true).unwrap();
     for (id, settings, bet, proxy, code, said) in [
         (
             "rust28g-proxy-red",
@@ -792,7 +792,7 @@ fn indie_dashboard_with_a_proxy() {
         if id == "rust28g-proxy-red" {
             // The read asked the proxy for a tunnel to GitHub, which this
             // listener never opens, so the board shows no red pull request.
-            let (mut stream, _) = proxy.accept().expect("a request through the proxy");
+            let (mut stream, _) = tunnel.accept().expect("a request through the proxy");
             stream.set_nonblocking(false).unwrap();
             let mut head = [0u8; 64];
             let read = std::io::Read::read(&mut stream, &mut head).unwrap();
