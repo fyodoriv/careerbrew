@@ -118,6 +118,8 @@ def test_web_step_rejects_stale_build_until_rebuilt(monkeypatch, tmp_path, chang
     [
         (["last", "acme"], ["last", "acme", "{here}"]),
         (["record", "acme", "green", "repo"], ["record", "acme", "green", "{here}/repo"]),
+        (["record", "acme", "green"], ["record", "acme", "green", "{here}"]),
+        (["nope", "acme"], ["nope", "acme"]),
     ],
 )
 def test_the_checkup_runs_module_a_plugin_calls_starts_the_rust_program(tmp_path, argv, sent):

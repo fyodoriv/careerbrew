@@ -1,6 +1,7 @@
 """`python -m careerbrew.checkup_runs last|record ...`: the command a plugin's checkup runs (issue #1957).
 
 The Rust `checkup-runs` program owns the history. This only starts it from any folder.
+Temporary: issue #1986 gives plugins a native command before the Python package goes away.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ def main(argv: list[str]) -> int:
         # Cargo runs in careerbrew's checkout, so the caller's folders (default: this one) go as full paths.
         argv = argv[:start] + [os.path.abspath(repo) for repo in argv[start:] or ["."]]
     cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-    run = [cargo, "run", "--quiet", "--locked", "--release", "-p", "careerbrew-cli", "--bin", "checkup-runs", "--"]
+    run = [cargo, "run", "--locked", "--release", "-p", "careerbrew-cli", "--bin", "checkup-runs", "--"]
     try:
         return subprocess.run(run + argv, cwd=REPO_ROOT, check=False).returncode  # rustup reads the toolchain pin from here
     except OSError:

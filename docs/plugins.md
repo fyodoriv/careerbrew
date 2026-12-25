@@ -255,7 +255,8 @@ A plugin slash command that runs a checkup can mirror the last step of `/careerb
 
 Such a command reads and records its last run with `uv run python -m careerbrew.checkup_runs last <name> [repo ...]` and `record <name> <green|degraded|blocked> [repo ...]` (issue #1957).
 A repo left out means the folder the command runs in.
-The first run builds the Rust `checkup-runs` program, so it needs cargo.
+The command builds the Rust `checkup-runs` program, so it needs cargo, and the first run and a run after a pull can take minutes.
+This Python form is temporary: it goes away with the Python package, and [#1986](https://github.com/fyodoriv/careerbrew/issues/1986) gives plugins a native command.
 
 ## Compared with agentbrew team overlays
 

@@ -1,1 +1,1 @@
-src/careerbrew/checkup_runs.py,port,rust-24,Start the Rust checkup history program for a plugin that runs the old module command
+src/careerbrew/checkup_runs.py,port,rust-24,Start the Rust checkup history program for a plugin that runs the old module command. Temporary until #1986 gives plugins a native command
