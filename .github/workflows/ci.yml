@@ -208,7 +208,7 @@ jobs:
 
   # Every damaged copy of each input file, Rust against Python (#2073): about an hour of job time.
   # So it runs once a day on `main` or by hand, never for a pull request or a push. The native-cli
-  # shares run 1 copy in 16.
+  # shares run 1 copy in 32.
   broken-inputs:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.part == 'broken-inputs')
     name: ${{ matrix.part.name }} (ubuntu-24.04)

@@ -24,5 +24,10 @@
   "work/checks.yaml": "checks:\n- {name: sample check, every: weekly, runs: [{at: '2026-11-20', result: ok, pending: [sample]}]}\n",
   "work/connectors.yaml": "connectors:\n- {kind: github, api: 'https://github.example.invalid/api/v3', token: 'env:CB_SYNTHETIC_TOKEN'}\n",
   "work/feed-rules.yaml": "rules:\n- {name: sample-mute, when: {source: slack, channel: random}, triage: noise}\n",
-  "work/live-sources.yaml": "sources:\n- {name: chat, kind: chat, adapter: file, inbox: /nonexistent/inbox.json, required: false}\n"
+  "work/live-sources.yaml": "sources:\n- {name: chat, kind: chat, adapter: file, inbox: /nonexistent/inbox.json, required: false}\n",
+  "day/pm-sent-receipt-2026-12-02.json": "{\"id\": \"slack:C0SAMPLE:1.1\"}\n",
+  "work/feed/direct-cycle.json": "{\"cycles\": 1, \"identity\": \"sample\", \"required\": [\"sample\"], \"stored\": [\"sample\"], \"status\": \"ok\", \"checked_at\": \"2026-12-01T10:00:00+00:00\", \"acquired\": {\"sample\": \"2026-12-01T10:00:00+00:00\"}, \"errors\": false, \"failed_sources\": []}\n",
+  "work/live/cycles.jsonl": "{\"n\": 1, \"at\": \"2026-12-01T10:00:00+00:00\", \"status\": \"ok\", \"sources\": {}, \"counts\": {}}\n",
+  "work/live/state.json": "{\"running\": false, \"cycles\": 1, \"started_at\": \"2026-12-01T10:00:00+00:00\", \"last\": null, \"cursors\": {}, \"seen\": {}, \"validated\": {}}\n",
+  "work/standup.json": "{\"saved_at\": \"2026-12-01T10:00:00+00:00\", \"rows\": [{\"title\": \"Sample task\", \"status\": \"done\", \"keys\": []}], \"groups\": [], \"ticket_projects\": []}\n"
 }

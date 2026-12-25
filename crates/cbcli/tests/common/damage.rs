@@ -18,7 +18,7 @@ const DEPTH: usize = 5;
 /// The share of the damaged copies one run takes, when
 /// `BROKEN_INPUTS_SHARD` (`i/n`) does not say: a sample. The hosted
 /// `broken-inputs` parts set it and take every copy between them.
-const SHARD: &str = "1/16";
+const SHARD: &str = "1/32";
 /// `checkup` takes about a minute, so it gets this many copies, spread
 /// over the files it reads.
 const CHECKUP_COPIES: usize = 24;
