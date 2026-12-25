@@ -1,5 +1,30 @@
 {
   "cases": {
+    "an_impact_python_prints_otherwise_is_handed_over#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-infinite-impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 452 9e7952ed31dc3f7f",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 76 d83a2c2f54f9f2ac"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": false,
+      "start": "8b2aa0459f6466f57a9c3c00c9ae3165152ee4722ab54ab777a1f0bf6e196076"
+    },
     "the_focus_build_matches_python#0": {
       "args": [
         "work",
@@ -1101,5 +1126,5 @@
       "start": "3e1d2775890dc55f310af6e19342b332b079075038e14283518aa38e2e3f4455"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }
