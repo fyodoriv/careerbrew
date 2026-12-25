@@ -185,7 +185,7 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
         let tool = home.base.join("alerter");
         fs::write(
             &tool,
-            "#!/bin/sh\necho alert >> \"$HOME/alerts\"\n+             tries=0; while [ -f \"$HOME/hold\" ] && [ \"$tries\" -lt 400 ]; do sleep 0.025; tries=$((tries+1)); done\n",
+            "#!/bin/sh\necho alert >> \"$HOME/alerts\"\ntries=0; while [ -f \"$HOME/hold\" ] && [ \"$tries\" -lt 400 ]; do sleep 0.025; tries=$((tries+1)); done\n",
         )
         .unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
@@ -249,8 +249,13 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
                     let _ = saved.send(edit());
                 });
                 let edited = write_finished.recv_timeout(Duration::from_secs(3));
+                let was_waiting = !first.is_finished();
                 fs::remove_file(hold).unwrap();
                 first.join().unwrap().unwrap();
+                assert!(
+                    was_waiting,
+                    "the first presenter must still be waiting for a click"
+                );
                 second
                     .expect("second presenter must finish before click")
                     .unwrap();

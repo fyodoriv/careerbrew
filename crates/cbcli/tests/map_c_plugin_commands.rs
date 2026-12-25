@@ -154,7 +154,7 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         fs::write(source.join("sample-ready.md"), "# Synthetic command\n").unwrap();
         let tool = home.base.join("agentbrew");
         fs::write(&tool,
-            "#!/bin/sh\n[ \"$*\" != 'sync --only commands' ] || exit 0\n+             [ \"$*\" = 'commands list --json' ] || exit 2\necho queried > \"$HOME/queried\"\ncat \"$HOME/report\"\n",
+            "#!/bin/sh\n[ \"$*\" != 'sync --only commands' ] || exit 0\n[ \"$*\" = 'commands list --json' ] || exit 2\necho queried > \"$HOME/queried\"\ncat \"$HOME/report\"\n",
         ).unwrap();
         fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
         let installed = home.data.join("plugins/map-ready/sample-ready.md");
