@@ -89,18 +89,9 @@ fn a_task_link_that_is_not_a_plain_web_address_matches_python() {
 
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
 
-/// A git clone whose `origin` can be pushed to.
-const CLONE: [(&str, &str); 4] = [
-    ("clone/.git/HEAD", "ref: refs/heads/main\n"),
-    (
-        "clone/.git/config",
-        "[remote \"origin\"]\n\turl = https://example.com/synthetic.git\n",
-    ),
-    ("clone/.git/objects/keep", ""),
-    ("clone/.git/refs/keep", ""),
-];
-
-fn corporate(id: &'static str, repo: &str, files: &'static [(&'static str, &'static str)]) -> Home {
+/// The push address of the checkout's `origin`, given to git in the
+/// environment: `GIT_DIR` names the synthetic index, which has no remote.
+fn corporate(id: &'static str, push: &str, files: &'static [(&'static str, &'static str)]) -> Home {
     let mut h = home(id, &[], files);
     oracle::checkup_fixture(&mut h);
     // Readiness adds a row for a native program older than the source, and
@@ -113,17 +104,24 @@ fn corporate(id: &'static str, repo: &str, files: &'static [(&'static str, &'sta
             "case \"$*\" in *build-native.sh\\ --check) exit 0 ;; esac\nexec /bin/bash \"$@\"",
         )],
     );
-    let repo = h.data.join(repo).to_str().unwrap().to_owned();
-    with_env(&mut h, "CAREERBREW_REPO_DIR", &repo);
+    for (key, value) in [
+        ("GIT_CONFIG_COUNT", "2"),
+        ("GIT_CONFIG_KEY_0", "remote.origin.url"),
+        ("GIT_CONFIG_VALUE_0", "https://example.com/synthetic.git"),
+        ("GIT_CONFIG_KEY_1", "remote.origin.pushurl"),
+        ("GIT_CONFIG_VALUE_1", push),
+    ] {
+        with_env(&mut h, key, value);
+    }
     h
 }
 
-/// The three corporate rows: a folder with no clone and no synced target,
-/// then a clone that can push and a backup target in a synced folder.
+/// The three corporate rows: push disabled and no synced target, then a
+/// clone that can push and a backup target in a synced folder.
 #[test]
 fn checkup_on_a_corporate_machine_matches_python() {
     strict(NOW);
-    let h = corporate("h2171-checkup-page", "no-clone", &[PLAIN, ZONE, CORPORATE]);
+    let h = corporate("h2171-checkup-page", "DISABLED", &[PLAIN, ZONE, CORPORATE]);
     assert_same(&h, &["checkup", "--offline"], true, "corporate checkup");
     const FILES: &[(&str, &str)] = &[
         PLAIN,
@@ -132,12 +130,8 @@ fn checkup_on_a_corporate_machine_matches_python() {
             "settings.yaml",
             "timezone: Etc/UTC\nrun_pages: false\nbackup_targets: ['~/Dropbox/synthetic']\n",
         ),
-        CLONE[0],
-        CLONE[1],
-        CLONE[2],
-        CLONE[3],
     ];
-    let h = corporate("h2171-checkup-fail", "clone", FILES);
+    let h = corporate("h2171-checkup-fail", "git@example.com:synthetic.git", FILES);
     assert_same(
         &h,
         &["checkup", "--offline"],
