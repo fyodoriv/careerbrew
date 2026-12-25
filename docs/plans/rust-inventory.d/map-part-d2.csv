@@ -1,0 +1,5 @@
+crates/cbcli/tests/port_job_market.rs,keep-native,rust-00,ported job market cases on the native binary (#2088)
+crates/cbcli/tests/port_slow_start.rs,keep-native,rust-00,ported server start cases on the native binary (#2088)
+crates/cbcli/tests/port_growth.rs,keep-native,rust-00,ported growth goal cases on the native binary (#2088)
+crates/cbcli/tests/port_review_cycle.rs,keep-native,rust-00,ported review pass cases on the native binary (#2088)
+crates/cbcli/tests/port_standup_notes.rs,keep-native,rust-00,ported standup agent note cases on the native binary and the web front (#2088)

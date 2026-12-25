@@ -167,6 +167,7 @@ fn only_confirmed_grades_reach_the_attempt_log() {
     let met = ["clarify".to_owned()];
     let done = voice::confirm(&practice, ITEM, &met, "typed", Some(30)).unwrap();
     assert_eq!(done["row"]["met"], json!(met));
+    assert_eq!(done["row"]["score"], 0.2);
     assert_eq!(done["row"]["graded_by"], "voice-typed");
     let err = voice::confirm(&practice, ITEM, &met, "llm", None).unwrap_err();
     assert!(err.message.contains("source"));

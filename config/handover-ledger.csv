@@ -311,6 +311,11 @@ start,An existing or partial install needs recovery before startup can continue,
 start,"day/web.json is cut or names an old or unusable server, so delete day/web.json and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::cannot_start,state,refuse,
 start,"A watcher file is a folder or cannot be read, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
+start,"day/watch.json holds a version that is not a number, such as ""2"", so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
+start,"day/watch.lock is a folder, so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
+start,"day/web-token.json is valid and day/web.json holds another token: Python starts and the native start refuses",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
+start,"A start that turns on a paused watcher in a home in daily use.",crates/cbcli/src/steps/rust28a_used.rs::start,state,port,#1835
+start,"A start with a refresh where a task title is very long or holds a profile term.",crates/cbcli/src/steps/rust28a_used.rs::start,normal,port,#1835
 start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,done,#1939
 start;checkup;open;serve,"A setup path or file uses an unreadable form, so check the paths and restore the shipped files.",crates/cbcli/src/steps/rust28a_start.rs::walk;crates/cbcli/src/steps/rust28a_checkup.rs::run;crates/cbcli/src/steps/rust28a.rs::run,rare,refuse,
 sync.export,Supported settings or paths outside native personal export subset,crates/cbcli/src/steps/rust06.rs::export,normal,done,#1903
@@ -683,13 +688,15 @@ changes,"A plugin is installed and the job strategy has a source page to fetch, 
 changes,"A promotion replan in a home the native planner cannot read, such as an unknown file or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,port,#1835
 changes,"A promotion replan with a model route, ladder name or plugin file outside the native checks",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,port,#1835
 changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::changes,rare,refuse,
+settings.team;config.show,An installed plugin's team settings file turns invalid after install,crates/setup/src/team_settings.rs::layers;crates/cbcli/src/steps/rust07.rs::select_team,state,port,#2128
+connect,The piped Outlook sign-in refusal (the output is not a terminal),crates/cbcli/src/steps/rust28c_policy.rs::outlook_device,state,port,#2150
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
 jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19levels.rs::fetch,normal,done,#2127
 linkedin_mcp.serve,Start the read-only LinkedIn server that Agentfile.yaml runs with Python,Agentfile.yaml,normal,done,#2127
-report.html;checkup.sh,"Write a run page from the repo scripts, which start Python",scripts/report-html.sh;scripts/checkup.sh,normal,port,#1835
+report.html;checkup.sh,"Write a run page from the repo scripts, which start Python",scripts/report-html.sh;scripts/checkup.sh,normal,done,#2127
 work.plan,"A saved task holds text where impact or urgency needs a number, so fix that value in work/tasks.yaml.",crates/cbcli/src/steps/rust18.rs::work_plan,rare,refuse,
 connect,"The Outlook sign-in code shows in your own terminal only, so run careerbrew connect outlook there.",crates/cbcli/src/steps/rust28c_policy.rs::run,state,refuse,
 day.question.add,"The --recheck command has an unclosed quote, so close the quote and add the question again.",crates/cbcli/src/steps/rust28b_day_rest.rs::run,rare,refuse,
@@ -701,3 +708,4 @@ checkup,Project sources that an agent reads itself are labeled and do not fail t
 POST /api/session/open,"No browser can open from the web app, so the answer says to run careerbrew open",crates/web/src/server.rs::session,state,done,#2127
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
 jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
+work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::env_token,state,refuse,

@@ -1,6 +1,6 @@
 //! The goal queue's rules (#1812): which goal drives, the goal day and what a
 //! goal must hold.
-use careerbrew_teacher::{goals, seams::Seams, Ctx};
+use careerbrew_teacher::{goals, interview::KnowledgeLoops, seams::Seams, Ctx};
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 use std::{env, fs, path::Path, process::Command};
@@ -23,7 +23,11 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_NOW", "2026-10-19T09:00");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let ctx = Ctx::from_env(&repo, Seams::synthetic(&repo).unwrap()).unwrap();
+    let mut seams = Seams::synthetic(&repo).unwrap();
+    // A company's loop comes from the public knowledge files.
+    let base = repo.join("knowledge");
+    seams.loops = Box::new(KnowledgeLoops { base });
+    let ctx = Ctx::from_env(&repo, seams).unwrap();
 
     let queue = [
         json!({"kind": "promotion", "title": "Promotion packet", "date": "2026-12-01"}),
@@ -56,8 +60,11 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     let review = blocks();
     assert_eq!(review.len(), 1, "{review:?}");
     assert_eq!(review[0]["id"], "goal:review");
+    let earlier = || goals::study_blocks_for(&ctx, &onsite, Some(day("2026-10-10"))).unwrap();
+    assert!(!earlier().is_empty(), "a study day before the goal day");
     fs::write(root.join("machine.yaml"), "role: corporate\n").unwrap();
     assert!(blocks().is_empty(), "no job-hunt study at work");
+    assert!(earlier().is_empty(), "nor on an earlier day");
     fs::remove_file(root.join("machine.yaml")).unwrap();
 
     for (goal, reason) in [
@@ -131,6 +138,22 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
     .unwrap();
     let said = set("2026-10-19T09:00", &["remove", "g"]);
     assert!(said.contains("There is no upcoming goal."), "{said}");
+
+    // An interview goal studies what the company's loop asks for.
+    let onsite = json!({"kind": "interview", "company": "Datadog"});
+    let focus = goals::focus(&ctx, Some(&onsite)).unwrap();
+    let holds = |key: &str, word: &str| focus[key].as_array().unwrap().contains(&json!(word));
+    assert!(holds("activities", "exercise") && holds("activities", "system-design"));
+    assert!(holds("card_topics", "system design"), "{focus}");
+
+    // Under an AI goal the first new card is an AI one.
+    let ai = json!({"kind": "job-search", "topics": ["ai engineering"]});
+    let topics = goals::focus(&ctx, Some(&ai)).unwrap()["card_topics"].clone();
+    let topics: Vec<String> = serde_json::from_value(topics).unwrap();
+    let at = careerbrew_tutor::now();
+    let deck = repo.join("knowledge/cards");
+    let cards = careerbrew_tutor::cards::queue(&root, &deck, at, None, 1, &topics).unwrap();
+    assert_eq!(cards[0]["topic"], "ai engineering", "{cards:?}");
 
     // A `grow` goal teaches the AI track.
     let grow = json!({"kind": "grow", "topics": ["ai engineering"]});
