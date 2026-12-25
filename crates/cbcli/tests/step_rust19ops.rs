@@ -305,9 +305,13 @@ fn market_refuses_a_file_it_cannot_use() {
 
 /// The made-up home with one saved report that the web tests use.
 fn filled_home() -> Home {
+    filled_home_with(&[])
+}
+
+fn filled_home_with(extra: &[(&'static str, &'static str)]) -> Home {
     let text = include_str!("../../web/tests/fixtures/profession.json");
     let fixture: serde_json::Value = serde_json::from_str(text).unwrap();
-    let files: Vec<(&'static str, &'static str)> = fixture["homes"]["filled"]["files"]
+    let mut files: Vec<(&'static str, &'static str)> = fixture["homes"]["filled"]["files"]
         .as_object()
         .unwrap()
         .iter()
@@ -318,6 +322,7 @@ fn filled_home() -> Home {
             )
         })
         .collect();
+    files.extend_from_slice(extra);
     setup(files.leak())
 }
 
@@ -418,6 +423,13 @@ fn profession_page_links_companies() {
     assert!(page.contains("Sample for education:"), "{page}");
 }
 
+/// The native writers lock these files, and Python's do not. An empty lock is
+/// part of the home, so both sides list it.
+const LOCKS: [(&str, &str); 2] = [
+    ("jobs/.profession.yaml.lock", ""),
+    ("jobs/profession/.reports.lock", ""),
+];
+
 /// A home whose public sources are cached, so a `check` reads nothing from
 /// the network. `extra` is added to it.
 fn cached_home(extra: &[(&'static str, &'static str)]) -> Home {
@@ -473,6 +485,7 @@ fn cached_home(extra: &[(&'static str, &'static str)]) -> Home {
         let body = serde_json::json!({"at": 4_102_444_800.0_f64, "value": value}).to_string();
         files.push((&*path.to_str().unwrap().to_owned().leak(), &*body.leak()));
     }
+    files.extend_from_slice(&LOCKS);
     files.extend_from_slice(extra);
     setup(files.leak())
 }
@@ -496,7 +509,7 @@ const CHECK: [&str; 11] = [
 fn profession_saves_like_python() {
     let home = cached_home(&[]);
     oracle::job_case(&home, &CHECK, true, "jobs.profession");
-    let home = filled_home();
+    let home = filled_home_with(&LOCKS);
     let args = [
         "jobs",
         "profession",

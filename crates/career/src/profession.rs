@@ -1853,6 +1853,10 @@ pub fn load(root: &Path, vault: &Context, reference: &str) -> Option<Loaded> {
 
 /// Every saved report loads and prints.
 pub fn all_load(root: &Path, vault: &Context) -> bool {
+    // `saved` makes the folder, and this check writes nothing.
+    if !root.join("jobs/profession").exists() {
+        return true;
+    }
     saved(root)
         .and_then(|(folder, ids)| all_reports(vault, &folder, &ids))
         .is_some_and(|reports| reports.iter().all(|report| printed(report).is_some()))

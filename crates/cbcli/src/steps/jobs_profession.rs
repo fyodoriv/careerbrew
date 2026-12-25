@@ -59,7 +59,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
         };
     }
     let saved = action == "check" || (action == "label" && labels.is_some());
-    let shown = show(ctx, &vault, &reference, pages, listed, rule, terms);
+    let checked = action == "check";
+    let shown = show(ctx, &vault, &reference, pages, listed, rule, checked, terms);
     if shown.is_none() && saved {
         // A second run in Python would read and save again.
         return ctx.python_error(
@@ -80,6 +81,7 @@ fn show(
     pages: Option<super::run_page::Pages>,
     listed: bool,
     rule: &str,
+    checked: bool,
     terms: &[String],
 ) -> Option<Outcome> {
     let report = match profession::load(&ctx.root, vault, reference)? {
@@ -101,7 +103,10 @@ fn show(
         .iter()
         .map(|line| say_text(line, terms))
         .collect();
-    let page = page(&report)?;
+    let mut page = page(&report)?;
+    if checked {
+        as_computed(&mut page, &report)?;
+    }
     super::rust28f::finish_page(ctx, pages, &page, verdicts, &[], terms)
 }
 
@@ -205,6 +210,36 @@ fn label(
             Some(Ok(report.id))
         }
     }
+}
+
+/// `check` prints the report it just made, whose samples are in the order
+/// they were drawn. A saved file reads them back sorted by name.
+fn as_computed(page: &mut Run, report: &Printed) -> Option<()> {
+    let meanings = list(field(field(&report.document, "question")?, "meanings")?)?;
+    let slugs: Vec<String> = meanings
+        .iter()
+        .map(|m| Some(format!("openings:{}", text(field(m, "slug")?)?)))
+        .collect::<Option<_>>()?;
+    let drawn = |rule: &str| {
+        let rest = ["ask-first", "education", "pay", "tools"];
+        slugs.iter().position(|slug| slug == rule).or_else(|| {
+            let at = rest.iter().position(|other| *other == rule)?;
+            Some(slugs.len() + at)
+        })
+    };
+    // The sample tables close the report, one for each rule.
+    let start = page.tables.len().checked_sub(report.samples.len())?;
+    let mut samples: Vec<(usize, Table)> = page
+        .tables
+        .split_off(start)
+        .into_iter()
+        .zip(&report.samples)
+        .map(|(table, sample)| (drawn(&sample.rule).unwrap_or(usize::MAX), table))
+        .collect();
+    samples.sort_by_key(|(at, _)| *at);
+    page.tables
+        .extend(samples.into_iter().map(|(_, table)| table));
+    Some(())
 }
 
 /// `label` with no letters: the rows of one rule, or each rule's count.
