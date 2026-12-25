@@ -1007,7 +1007,7 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
                 PLAIN,
                 (
                     "work/projects.yaml",
-                    "projects:\n  synth:\n    proposed: [{kind: url, ref: synthetic}]\n",
+                    "projects:\n  synth:\n    sources: []\n    proposed: [{kind: url, ref: synthetic}]\n",
                 ),
             ],
         ),
