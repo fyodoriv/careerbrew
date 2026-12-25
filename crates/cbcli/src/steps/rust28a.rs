@@ -928,7 +928,7 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     // read the token it wrote, and take the lock only to make a new one.
     let stored = token::stored_token(&vault)
         .filter(|(_, created)| token::now(&vault) < token::expires(&vault, *created));
-    let state = server::State::new(vault, port, pinned.clone(), dist).forwarding_team_homes();
+    let state = server::State::new(vault, port, pinned.clone(), dist);
     let state = std::sync::Arc::new(state);
     let tok = match pinned.or(stored.map(|(tok, _)| tok)) {
         Some(tok) => tok,

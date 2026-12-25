@@ -2896,8 +2896,12 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
     let path = format!("day/plan-{day}.json");
     let existing = read_json(root, &path, json!({}))?;
     let existing_empty = existing.as_object().is_none_or(Map::is_empty);
-    let start = plan_at(&day, &setting_text(root, "work_start", "09:00")?)?;
-    let end = plan_at(&day, &setting_text(root, "work_end", "17:30")?)?;
+    let hour = |key, default: &str| -> Result<String> {
+        Ok(workflow_setting(root, key)?
+            .map_or_else(|| default.to_owned(), |value| text(Some(&value))))
+    };
+    let start = plan_at(&day, &hour("work_start", "09:00")?)?;
+    let end = plan_at(&day, &hour("work_end", "17:30")?)?;
     let elapsed = TimeDelta::seconds(i64::from(now.second()))
         + TimeDelta::nanoseconds(i64::from(now.nanosecond()));
     let remaining_start = if elapsed.is_zero() {
