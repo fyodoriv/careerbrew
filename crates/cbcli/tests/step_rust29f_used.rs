@@ -302,8 +302,8 @@ const LONG_WRITTEN_TASK: (&str, &str) = (
     "work/tasks.yaml",
     r#"tasks:
 - id: t1
-  title: "Ship  the Globexum parser, then write the caf\xE9 note word word word word\
-    \ word word word word word word word word word word word word word word word"
+  title: Ship  the Globexum parser, then write the café note word word word word word
+    word word word word word word word word word word word word word word
   status: open
   due: '2026-11-27'
   source: user
