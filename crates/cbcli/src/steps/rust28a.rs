@@ -193,14 +193,17 @@ fn refused(why: &str) -> Option<Outcome> {
 }
 
 /// Sealed data and no key: Python's sentence for it.
+pub(super) fn missing_key_text(vault: &Context) -> Option<String> {
+    vault.missing_key_with_sealed_data().then(|| {
+        format!(
+            "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
+            vault.key_file.display()
+        )
+    })
+}
+
 fn missing_key(vault: &Context) -> Option<Outcome> {
-    if !vault.missing_key_with_sealed_data() {
-        return None;
-    }
-    refused(&format!(
-        "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
-        vault.key_file.display()
-    ))
+    refused(&missing_key_text(vault)?)
 }
 
 /// True for a token file that is there and does not read. It is never

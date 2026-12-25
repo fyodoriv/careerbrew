@@ -81,7 +81,8 @@ cb notify check >/dev/null
 last="$(awk '/^--- /{n=NR} {line[NR]=$0} END{for (i=n; i<=NR; i++) print line[i]}' "$FAKE_NOTIFIER_LOG")"
 expect "$last" "--- terminal-notifier" "terminal-notifier shows the pop-up"
 expect "$last" "GitHub: a review is requested from you" "a review request notifies"
-expect "$last" "careerbrew notify open n-" "a click opens that notification in the web app"
+click="$(printf '%s\n' "$last" | tr -d "'" | sed 's/careerbrew-native /careerbrew /')"  # the native program quotes each word
+expect "$click" "careerbrew notify open n-" "a click opens that notification in the web app"
 refute "$last" "token" "the click command carries no token"
 event_seen notify.check
 event_seen notify.act
