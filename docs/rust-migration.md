@@ -4121,11 +4121,18 @@ Any turn:
 
 Only the turn that builds today's log (the log is missing):
 
-- a proposed task, or a task with a recorded impact;
-- a goal list with only passed dates;
+- a proposed task that no agent added;
+- a recorded impact that is not a mapping, which Python cannot read;
 - an accepted, dismissed or answered inbox item while the turn has a question
   to ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
+
+A task an agent added gets its plan proposal, a recorded impact answers the
+impact question of the row it names, and a goal list with only passed dates
+gets a new goal proposal (#1835).
+`jobs_scan_daily: true` still runs in Python, because the scan reads job
+boards. The ledger's older row for these four cases stays open for that one
+only.
 
 One difference from Python remains. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
