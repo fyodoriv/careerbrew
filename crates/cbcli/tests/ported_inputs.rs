@@ -84,6 +84,66 @@ fn checkup_online_with_a_plugin_source_matches_python() {
     assert_same(&h, &["checkup"], true, "checkup plugin source");
 }
 
+/// A collect can move the coverage to a `.5` percent (issue #2122): one of
+/// eight expected items is 12.5%. Both sides round it the same way.
+#[test]
+fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
+    strict(NOW);
+    let h = checkup_home(
+        "handover-checkup-tie",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nladder: tie\ntarget_level: senior\n",
+            ),
+            (
+                "ladders/tie.yaml",
+                "id: tie\nlevels: [senior]\ncompetencies:\n- {id: c1, name: Sample, weight: 1, signals: {keywords: [synthetic]}, expect: {senior: 8}}\n",
+            ),
+        ],
+    );
+    // Every side reads git history from the synthetic index's repository
+    // (`GIT_DIR`), so the commit to collect goes there.
+    let repo = h._dir.path().join("scan");
+    let done = Command::new("git")
+        .arg("--git-dir")
+        .arg(repo.join(".git"))
+        .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
+        .args(["commit", "--quiet", "--no-verify", "--allow-empty"])
+        .args(["-m", "feat: synthetic change"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
+        .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
+        .status()
+        .unwrap();
+    assert!(done.success(), "git commit");
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(
+        h.data.join("work/sources.yaml"),
+        format!(
+            "sources: [{{kind: git, path: {}, authors: [a@example.com]}}]\n",
+            repo.display()
+        ),
+    )
+    .unwrap();
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+    let mut python = observe(&h, &["checkup"], &Side::Python);
+    let mut native = observe(&h, &["checkup"], &Side::Native);
+    // The git cache records when each side saved it.
+    for side in [&mut python, &mut native] {
+        side.files.retain(|file| !file.starts_with("cache/"));
+    }
+    assert_eq!(native, python, "checkup rounding tie");
+    // 12.5% was collected, not the 0% from before the collect.
+    let saved = std::fs::read_to_string(h.data.join("checkup.json")).unwrap();
+    assert!(saved.contains("0.125"), "{saved}");
+}
+
 /// The repo scan reads a staged picture, and an index it cannot read is a
 /// failed row. Each case uses its own throwaway index.
 #[test]
