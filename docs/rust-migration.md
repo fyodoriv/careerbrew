@@ -222,6 +222,8 @@ kind, with and without a kept plan.
 `day next`, `day plan` and `day log` accept the same records and the session
 records, which they never open (`beside_day`).
 Before you add a file there, trace the reads again.
+A file that Python does read is never served when it is broken: `python_reads`
+checks the goal, task, evidence and machine files, and hands over.
 
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.

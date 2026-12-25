@@ -38,7 +38,7 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
 /// A home in daily use (#1995): the focus page, the grade, the update, the
 /// plan and the day log are native beside the records of other features.
 fn the_used_home_is_served() {
-    strict("2026-12-03T10:00:00+00:00");
+    strict("2026-12-03T10:00:00");
     let home = prepare_setup(&Setup {
         id: "used-day",
         cli: &[&["init"]],
@@ -82,6 +82,34 @@ fn unreadable_session_records_are_refused() {
             files: Box::leak(Box::new(files)),
         });
         for args in [&["day", "pm-grade"][..], &["day", "send"]] {
+            assert_refused(&home, args, id);
+        }
+    }
+}
+
+/// Python stops on these files, or answers in another way. The check reads
+/// YAML itself for a goal date: in JSON an unquoted date looks like text.
+fn broken_files_python_reads_are_refused() {
+    strict("2026-11-30T10:00:00");
+    for (id, rel, text) in [
+        (
+            "goal-date",
+            "goals.yaml",
+            "queue: [{id: a, kind: interview, title: t, date: 2026-12-10}]\n",
+        ),
+        ("goal-item", "goals.yaml", "queue: [1, 2]\n"),
+        ("machine-list", "machine.yaml", "[1]\n"),
+        ("machine-number", "machine.yaml", "5\n"),
+        ("tasks-list", "work/tasks.yaml", "[1]\n"),
+        ("evidence-row", "work/evidence.jsonl", "[1]\n"),
+    ] {
+        let files = [(".plaintext", ""), (rel, text)];
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
             assert_refused(&home, args, id);
         }
     }
@@ -293,6 +321,7 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     the_used_home_is_served();
     unreadable_session_records_are_refused();
+    broken_files_python_reads_are_refused();
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
     send_stops_before_writing_when_a_lock_is_blocked();
