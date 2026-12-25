@@ -405,43 +405,44 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
     }
 }
 
+/// A web state with no usable token once handed `open` to Python. The token
+/// is adopted or written natively, as `server._token` does (#1952).
 #[test]
-fn open_and_notify_open_refuse_before_their_first_write() {
-    let refused: [(&'static str, &'static str, &'static str); 3] = [
+fn open_adopts_or_writes_the_token_it_needs() {
+    for (id, path, text, kept) in [
         (
-            "refuse-adopt",
+            "rust28a-token-adopt",
             "day/web.json",
             r#"{"token":"synthetic-old-token-0123456789"}"#,
+            Some("synthetic-old-token-0123456789"),
         ),
         (
-            "refuse-tracked",
+            "rust28a-token-tracked",
             "day/web.json",
             r#"{"pid":999999,"port":1}"#,
+            None,
         ),
-        ("refuse-unreadable", "day/web-token.json", "{}"),
-    ];
-    for (id, path, text) in refused {
-        let files: &'static [(&'static str, &'static str)] =
-            Box::leak(vec![ZONE, PLAIN, (path, text)].into_boxed_slice());
-        let mut h = prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files,
-        });
-        stub_front(&mut h);
-        let before = std::fs::read(h.data.join("day/web-token.json")).ok();
-        if id == "refuse-unreadable" {
-            says(&h, &["open"], "The saved web server");
-            says(&h, &["notify", "open"], "The saved web server");
-        } else {
-            says(&h, &["open"], "day/web.json names a server");
-            says(&h, &["notify", "open"], "day/web.json names a server");
-        }
-        assert_eq!(
-            std::fs::read(h.data.join("day/web-token.json")).ok(),
-            before
-        );
+        ("rust28a-token-unusable", "day/web-token.json", "{}", None),
+    ] {
+        let port = free_port();
+        let setting = Box::leak(format!("serve_port: {port}\n").into_boxed_str());
+        let h = rust_home(id, vec![("settings.yaml", &*setting), PLAIN, (path, text)]);
+        let browser = fake_browser(&h.home);
+        let _server = RustServer(h.data.clone(), port);
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(0), "{id}: {}{}", out.stdout, out.stderr);
+        let saved = std::fs::read_to_string(h.data.join("day/web-token.json")).unwrap();
+        let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        let tok = saved["token"].as_str().unwrap();
+        assert!(tok.len() >= 20 && kept.is_none_or(|old| old == tok), "{id}");
+        assert!(out.links[0].ends_with(&format!("&token={tok}")), "{id}");
+        let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+        assert!(!state.contains("token"), "{id}: {state}");
     }
+}
+
+#[test]
+fn open_and_notify_open_refuse_before_their_first_write() {
     // A named front that does not exist: no server could start, so no token
     // is written.
     let mut h = prepare_setup(&Setup {
@@ -456,15 +457,27 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     says(&h, &["notify", "open", "n1"], "no notification n1");
 }
 
-/// A file that does not read once handed `open` to Python (#1952).
+/// A damaged file refuses, names what to fix and keeps its bytes (#1952).
 #[test]
-fn open_refuses_an_unreadable_file_instead_of_handing_over() {
-    for (id, path, args) in [
-        ("refuse-state", "day/web.json", &["open"][..]),
+fn open_refuses_a_damaged_file_and_names_it() {
+    for (id, path, args, want) in [
+        (
+            "refuse-state",
+            "day/web.json",
+            &["open"][..],
+            "The saved web server",
+        ),
+        (
+            "refuse-token",
+            "day/web-token.json",
+            &["open"][..],
+            "The saved web server",
+        ),
         (
             "refuse-feed",
             "day/notifications.json",
             &["notify", "open", "n1"][..],
+            "day/notifications.json",
         ),
     ] {
         let files: &'static [(&'static str, &'static str)] =
@@ -475,9 +488,72 @@ fn open_refuses_an_unreadable_file_instead_of_handing_over() {
             files,
         });
         stub_front(&mut h);
-        says(&h, args, "The web app cannot open");
-        assert!(!h.data.join("day/web-token.json").exists());
+        says(&h, args, want);
+        assert_eq!(std::fs::read_to_string(h.data.join(path)).unwrap(), "{");
+        if path != "day/web-token.json" {
+            assert!(!h.data.join("day/web-token.json").exists());
+        }
     }
+}
+
+/// `open --report` says what plain `open` says when no server can start.
+#[test]
+fn open_report_with_a_damaged_state_says_what_open_says() {
+    let mut h = prepare_setup(&Setup {
+        id: "refuse-report",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/web.json", "{"),
+            (
+                "out/reports/start-20261130-090000.json",
+                r#"{"id":"start-20261130-090000","run":"start","at":"2026-11-30T09:00:00+00:00","seq":1}"#,
+            ),
+            ("out/reports/start-20261130-090000.html", "<p>page</p>"),
+        ],
+    });
+    stub_front(&mut h);
+    says(&h, &["open", "--report", "latest"], "The saved web server");
+}
+
+/// A home with one plugin that names a terms file, which may be gone.
+fn term_home(id: &'static str, port: u16, terms: Option<&'static str>) -> Home {
+    let setting = Box::leak(format!("serve_port: {port}\n").into_boxed_str());
+    let mut files = vec![
+        ("settings.yaml", &*setting),
+        PLAIN,
+        NATIVE_TOKEN,
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        ),
+        (
+            "plugins/example-plugin/careerbrew-plugin.yaml",
+            "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+        ),
+    ];
+    if let Some(terms) = terms {
+        files.push(("plugins/example-plugin/terms.txt", terms));
+    }
+    rust_home(id, files)
+}
+
+/// Two terms of one length that can overlap once blocked `open` for good.
+#[test]
+fn open_starts_with_plugin_terms_that_can_overlap() {
+    let port = free_port();
+    let h = term_home("rust28a-term-ties", port, Some("kestrel\nlantern\n"));
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}{}", out.stdout, out.stderr);
+}
+
+#[test]
+fn open_with_a_gone_terms_file_says_how_to_repair_it() {
+    let h = term_home("rust28a-term-gone", free_port(), None);
+    says(&h, &["open"], "installed plugin example-plugin");
 }
 
 /// A broken setup: one sentence, exit 2, nothing more.

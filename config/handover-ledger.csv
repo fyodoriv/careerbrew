@@ -643,3 +643,4 @@ work.task,"The due date is not a real date written as YYYY-MM-DD, so pass one.",
 work.task,"The hours are outside 0.05 to 200, so pass --hours in that range.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 day.plan,"A saved task has a text estimate, which Python reads as its number, or as 1 hour when it cannot use it",crates/cbcli/src/steps/rust16.rs::day_plan,state,port,#2047
 open;notify.open,"The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
+open;notify.open,"day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
