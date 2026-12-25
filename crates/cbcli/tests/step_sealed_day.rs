@@ -254,12 +254,14 @@ fn without_checkout(mut result: serde_json::Value) -> serde_json::Value {
 /// the step. The recording runs from a tree with no Git folder, so only that
 /// tag is masked.
 fn run_matches_python() {
-    let h = home(true);
-    let args = ["day", "run"];
-    let want = oracle::answer("day-run", oracle::start(&h, &args), || {
-        oracle::result(&common::observe(&h, &args, &Side::Python))
+    assert_run_same(&home(true), &["day", "run"], "day-run");
+}
+
+fn assert_run_same(h: &Home, args: &[&str], key: &str) {
+    let want = oracle::answer(key, oracle::start(h, args), || {
+        oracle::result(&common::observe(h, args, &Side::Python))
     });
-    let mut got = oracle::result(&common::observe(&h, &args, &Side::Native));
+    let mut got = oracle::result(&common::observe(h, args, &Side::Native));
     let masked: String = got["stdout"]
         .as_str()
         .unwrap()
@@ -372,85 +374,31 @@ fn commands() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
 }
 
 /// The `REFUSED` rows a command serves, because what the row changes does not
-/// change its answer: there it must match Python.
+/// change its answer: there it must match Python. Every other pair hands over,
+/// so a pair that starts or stops being served fails the test.
 fn never_reads(args: &[&str], row: usize) -> bool {
     match args[1] {
-        // Calendars, mail, a source that holds no tickets, the level, the backup
-        // folders, the zone, the day file.
+        // Calendars (0), mail (1), a source that holds no tickets (2), the
+        // level (4), the backup folders (5), the zone (6), the day file (8).
         "inbox" => matches!(row, 0 | 1 | 2 | 4 | 5 | 6 | 8),
-        // The backup folders and the zone.
-        "pm-grade" | "send" => matches!(row, 5 | 6),
+        // The ticket source, the level, the backup folders and the zone.
+        "pm-grade" | "send" => matches!(row, 2 | 4 | 5 | 6),
+        // Only the day plan reads calendars and ticket sources, so `day next`
+        // and `day plan` alone hand over there.
+        "check" | "update" | "render" | "history" | "question" | "run" => matches!(row, 0 | 2),
         _ => false,
     }
 }
 
-fn serves(h: &mut Home, args: &[&str]) -> bool {
-    use std::io::Write as _;
-    common::restore(h);
-    // Without the aliases the comparison never opens a sealed file.
-    let aliases = std::mem::take(&mut h.aliases);
-    let got = common::observe_current(h, args, &Side::Native);
-    h.aliases = aliases;
-    let named = common::named_refusal(&got);
-    if got.code != Some(64) {
-        writeln!(
-            std::io::stderr(),
-            "EXIT {:?} named={named} {args:?}",
-            got.code
-        )
-        .unwrap();
-    }
-    got.code != Some(64) && !named
-}
-
 fn unsupported_homes_are_left_alone() {
-    use std::io::Write as _;
-    // Every served pair first, so one mismatch cannot hide the rest.
     for (n, changes) in REFUSED.iter().enumerate() {
         for (args, file) in commands() {
-            let mut h = home(seeds_day(args, file));
-            common::native_checkout(&mut h);
-            for change in *changes {
-                apply(&h, change);
-            }
-            if serves(&mut h, args) {
-                writeln!(std::io::stderr(), "PAIR row {n} {args:?}").unwrap();
-            }
-        }
-    }
-    strict("2026-10-25T09:00:00");
-    for (args, _) in commands() {
-        let mut h = home(false);
-        common::native_checkout(&mut h);
-        std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
-        apply(&h, &Change::Write(SETTINGS, PARIS));
-        if serves(&mut h, args) {
-            writeln!(std::io::stderr(), "PAIR clock {args:?}").unwrap();
-        }
-    }
-    strict(NOW);
-    std::env::remove_var("CAREERBREW_TEST_ZONE");
-    for (n, changes) in REFUSED.iter().enumerate() {
-        for (args, file) in commands() {
-            // The new PM cases compare decrypted records with live Python.
-            if matches!(
-                (changes, args[1]),
-                (
-                    [Change::Write(SETTINGS, STAFF_SETTINGS)],
-                    "pm-grade" | "send"
-                ) | (
-                    [Change::Write("work/sources.yaml", URL_SOURCES)],
-                    "pm-grade" | "send"
-                )
-            ) {
-                continue;
-            }
             let mut h = home(seeds_day(args, file));
             for change in *changes {
                 apply(&h, change);
             }
-            common::native_checkout(&mut h);
-            if serves(&mut h, args) && args != ["day", "run"] {
+            if never_reads(args, n) {
+                common::native_checkout(&mut h);
                 if matches!(changes, [Change::Cut(_)]) {
                     // The bytes of a cut file are new in each run, so they
                     // cannot sign the case. Without the alias the comparison
@@ -462,6 +410,8 @@ fn unsupported_homes_are_left_alone() {
                     });
                     let got = oracle::result(&common::observe(&h, args, &Side::Native));
                     assert_eq!(got, want, "row {n}: {args:?}");
+                } else if args == ["day", "run"] {
+                    assert_run_same(&h, args, &format!("run-{n}"));
                 } else {
                     oracle::assert_same(&h, args, true, file);
                 }
@@ -512,8 +462,10 @@ fn unsupported_homes_are_left_alone() {
             apply(&h, &Change::Write(SETTINGS, PARIS));
             // These read dates or one instant, not the work hours: they follow
             // Python here too.
-            common::native_checkout(&mut h);
-            if serves(&mut h, args) && args != ["day", "run"] {
+            if matches!(args[1], "inbox" | "pm-grade" | "send")
+                || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
+            {
+                common::native_checkout(&mut h);
                 oracle::assert_same(&h, args, true, now);
             } else {
                 assert_untouched(&h, args, now);
