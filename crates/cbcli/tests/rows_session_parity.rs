@@ -59,8 +59,13 @@ fn plans() -> [(String, Value); 2] {
 fn both_plans_carry_the_shared_rules_and_a_measurable_goal() {
     let [(_, work), (_, indie)] = plans();
     let sessions = work["sessions"].as_str().unwrap();
-    // The work contract is the shared rules, then the copy the sessions
-    // crate holds.
+    // The work contract is the recorded Python text: the shared rules, then
+    // the part the sessions crate holds too.
+    let records: Value =
+        serde_json::from_str(include_str!("common/oracle/step_rust29o.json")).unwrap();
+    let case = &records["cases"]["day_run_labels_every_checkout_natively#0"];
+    let recorded: Value = serde_json::from_str(case["python"]["stdout"].as_str().unwrap()).unwrap();
+    assert_eq!(sessions, recorded["sessions"].as_str().unwrap());
     let shared = sessions
         .strip_suffix(careerbrew_sessions::sessions::CONTRACT)
         .expect("the work contract keeps matching its Rust copy");

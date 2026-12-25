@@ -1,0 +1,880 @@
+{
+  "cases": {
+    "a_failed_probe_asks_once_and_the_start_record_survives#0": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day run --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"4 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [\"/review\", \"/drafts\"], \"probe\": true}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/review\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/drafts\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\", \"slack-draft:team\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); shares browser:sso with /review (stage 2)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\", \"slack-draft:team\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/notes\", \"from\": \"settings\", \"scope\": [\"notes\"], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [\"notes\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/after-review\", \"from\": \"settings\", \"scope\": [\"x\"], \"after\": [\"/review\"], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /review (stage 2)\", \"ready_when\": {\"after\": [\"/review\", \"/careerbrew\"], \"scope_free\": [\"x\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/after-review\", \"/drafts\", \"/notes\", \"/review\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/review\", \"/notes\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/drafts\", \"/after-review\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 5, \"running\": 0, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/drafts\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/notes\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/after-review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}}\n"
+      },
+      "served": true,
+      "start": "cfdc11b86438d91bf9964899fbbf289c430880f9df78378f9a77e6f21813f841"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "day start",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 0;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3127 b6b4cbbda567e0c8",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 4 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (exit 1): /review, /drafts need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/review, /drafts), then run `careerbrew day start` again. Until then they run after every other step.\nwork day start: 0 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true,
+      "start": "46d62153b67dbce283b57a1f2160f69a63843822b1253196e0d049246b55e51a"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#2": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day run --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3127 b6b4cbbda567e0c8",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"2026-10-28T09:00:00+00:00\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"ok\": true, \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\", \"status\": \"ok\", \"value\": \"unknown\"}, {\"check\": \"sed\", \"ok\": true, \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\", \"status\": \"warn\", \"value\": \"GNU\"}, {\"check\": \"bash\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\", \"value\": \"missing\"}, {\"check\": \"python3\", \"ok\": false, \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\", \"status\": \"fail\", \"value\": \"missing\"}, {\"check\": \"push guard\", \"ok\": true, \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\", \"status\": \"warn\", \"value\": \"on\"}, {\"check\": \"installed-command\", \"ok\": true, \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\", \"value\": \"ready\"}, {\"check\": \"command-paths\", \"ok\": true, \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\", \"value\": \"0 missing path(s)\"}, {\"check\": \"plan-steps\", \"ok\": true, \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\", \"value\": \"0 missing legacy step(s)\"}, {\"check\": \"step-files\", \"ok\": false, \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\", \"value\": \"4 unresolved step(s)\"}, {\"check\": \"goal and cron\", \"ok\": true, \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\", \"value\": \"goal hook unknown; 0 active session cron(s)\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"failed\", \"steps\": [\"/review\", \"/drafts\"], \"probe\": true}, \"questions\": [{\"closed\": \"\", \"closedAt\": \"\", \"createdAt\": \"2026-10-28T09:00:00+00:00\", \"id\": \"signin\", \"options\": [], \"pick\": \"\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"step\": \"start\", \"steps\": [\"/review\", \"/drafts\"], \"text\": \"Sign in once in the shared browser for today's sign-in steps (/review, /drafts), then run `careerbrew day start` again. Until then they run after every other step.\", \"day\": \"2026-10-28\", \"age\": \"0 min\"}], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/review\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); needs sign-in, and today's sign-in probe failed; after /notes (stage 2)\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/notes\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/drafts\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\", \"slack-draft:team\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 4, \"why\": \"after /careerbrew, which runs alone (stage 1); needs sign-in, and today's sign-in probe failed; after /notes (stage 2); shares browser:sso with /review (stage 3)\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/notes\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\", \"slack-draft:team\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/notes\", \"from\": \"settings\", \"scope\": [\"notes\"], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [\"notes\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/after-review\", \"from\": \"settings\", \"scope\": [\"x\"], \"after\": [\"/review\"], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 4, \"why\": \"after /careerbrew, which runs alone (stage 1); needs sign-in, and today's sign-in probe failed; after /review (stage 3); after /notes (stage 2)\", \"ready_when\": {\"after\": [\"/review\", \"/careerbrew\", \"/notes\"], \"scope_free\": [\"x\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/after-review\", \"/drafts\", \"/notes\", \"/review\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/notes\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/review\"], \"long_running\": false}, {\"stage\": 4, \"steps\": [\"/drafts\", \"/after-review\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [{\"id\": \"signin\", \"step\": \"start\", \"steps\": [\"/review\", \"/drafts\"], \"source\": \"careerbrew\", \"createdAt\": \"2026-10-28T09:00:00+00:00\", \"day\": \"2026-10-28\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"0 min\", \"recheck\": \"signin\", \"options\": 0}], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 5, \"running\": 0, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/drafts\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/notes\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/after-review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}}\n"
+      },
+      "served": true,
+      "start": "7f98259352efce9dd300aa36d7efcde8795b3b4707afbf274b9301822a5b4344"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#3": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "day render",
+      "python": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"work-day\";done\": 0;event\": \"report.write\";next\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3127 b6b4cbbda567e0c8",
+          "out/reports/latest.html 5262 104a2335f2200a15",
+          "out/reports/latest.json 1184 08f083dc5425d0c7",
+          "out/reports/work-day-20261028-090000.html 5262 104a2335f2200a15",
+          "out/reports/work-day-20261028-090000.json 1184 08f083dc5425d0c7",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-day-20261028-090000.html\nwork-day: ok: work day 2026-10-28: 0 done, 0 running, 5 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow; 0 done, 0 blocker(s), 6 next action(s); next: careerbrew day start (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "e40c1d66ba96f2766c9c2c9423eaae8f2995b72a63b4a688cc2d8d77b59c4dc0"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#4": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "day update /careerbrew --status running",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3519 0f51be6c28955920",
+          "out/reports/latest.html 5262 104a2335f2200a15",
+          "out/reports/latest.json 1184 08f083dc5425d0c7",
+          "out/reports/work-day-20261028-090000.html 5262 104a2335f2200a15",
+          "out/reports/work-day-20261028-090000.json 1184 08f083dc5425d0c7",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "work day: /careerbrew is running (0/5 done); the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "916f73ac92a76fa9d2b72df606e28e01729f472f5c46fb5155e6ba80b22b5eac"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#5": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "day start",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 0;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3519 0f51be6c28955920",
+          "out/reports/latest.html 5262 104a2335f2200a15",
+          "out/reports/latest.json 1184 08f083dc5425d0c7",
+          "out/reports/work-day-20261028-090000.html 5262 104a2335f2200a15",
+          "out/reports/work-day-20261028-090000.json 1184 08f083dc5425d0c7",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 4 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (exit 1): /review, /drafts need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/review, /drafts), then run `careerbrew day start` again. Until then they run after every other step.\nwork day start: 0 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true,
+      "start": "126db763a22e5ee7db21d74901c00daa36f0d78995f315434a960433ce396a06"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#6": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day run --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3519 0f51be6c28955920",
+          "out/reports/latest.html 5262 104a2335f2200a15",
+          "out/reports/latest.json 1184 08f083dc5425d0c7",
+          "out/reports/work-day-20261028-090000.html 5262 104a2335f2200a15",
+          "out/reports/work-day-20261028-090000.json 1184 08f083dc5425d0c7",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"2026-10-28T09:00:00+00:00\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"ok\": true, \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\", \"status\": \"ok\", \"value\": \"unknown\"}, {\"check\": \"sed\", \"ok\": true, \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\", \"status\": \"warn\", \"value\": \"GNU\"}, {\"check\": \"bash\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\", \"value\": \"missing\"}, {\"check\": \"python3\", \"ok\": false, \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\", \"status\": \"fail\", \"value\": \"missing\"}, {\"check\": \"push guard\", \"ok\": true, \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\", \"status\": \"warn\", \"value\": \"on\"}, {\"check\": \"installed-command\", \"ok\": true, \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\", \"value\": \"ready\"}, {\"check\": \"command-paths\", \"ok\": true, \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\", \"value\": \"0 missing path(s)\"}, {\"check\": \"plan-steps\", \"ok\": true, \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\", \"value\": \"0 missing legacy step(s)\"}, {\"check\": \"step-files\", \"ok\": false, \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\", \"value\": \"4 unresolved step(s)\"}, {\"check\": \"goal and cron\", \"ok\": true, \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\", \"value\": \"goal hook unknown; 0 active session cron(s)\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"failed\", \"steps\": [\"/review\", \"/drafts\"], \"probe\": true}, \"questions\": [{\"closed\": \"\", \"closedAt\": \"\", \"createdAt\": \"2026-10-28T09:00:00+00:00\", \"id\": \"signin\", \"options\": [], \"pick\": \"\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"step\": \"start\", \"steps\": [\"/review\", \"/drafts\"], \"text\": \"Sign in once in the shared browser for today's sign-in steps (/review, /drafts), then run `careerbrew day start` again. Until then they run after every other step.\", \"day\": \"2026-10-28\", \"age\": \"0 min\"}], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/review\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); needs sign-in, and today's sign-in probe failed; after /notes (stage 2)\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/notes\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/drafts\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\", \"slack-draft:team\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 4, \"why\": \"after /careerbrew, which runs alone (stage 1); needs sign-in, and today's sign-in probe failed; after /notes (stage 2); shares browser:sso with /review (stage 3)\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/notes\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\", \"slack-draft:team\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/notes\", \"from\": \"settings\", \"scope\": [\"notes\"], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [\"notes\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/after-review\", \"from\": \"settings\", \"scope\": [\"x\"], \"after\": [\"/review\"], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 4, \"why\": \"after /careerbrew, which runs alone (stage 1); needs sign-in, and today's sign-in probe failed; after /review (stage 3); after /notes (stage 2)\", \"ready_when\": {\"after\": [\"/review\", \"/careerbrew\", \"/notes\"], \"scope_free\": [\"x\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/after-review\", \"/drafts\", \"/notes\", \"/review\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/notes\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/review\"], \"long_running\": false}, {\"stage\": 4, \"steps\": [\"/drafts\", \"/after-review\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [{\"id\": \"signin\", \"step\": \"start\", \"steps\": [\"/review\", \"/drafts\"], \"source\": \"careerbrew\", \"createdAt\": \"2026-10-28T09:00:00+00:00\", \"day\": \"2026-10-28\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"0 min\", \"recheck\": \"signin\", \"options\": 0}], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 4, \"running\": 1, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"running\", \"at\": \"2026-10-28T09:00:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/drafts\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/notes\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/after-review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}}\n"
+      },
+      "served": true,
+      "start": "c72df4986490a692a4221b7135d8f0be6d613b55890219d92e37833211e856c8"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#7": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "day start",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+          "checkouts\": 0;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3543 6d37111482767c52",
+          "out/reports/latest.html 5262 104a2335f2200a15",
+          "out/reports/latest.json 1184 08f083dc5425d0c7",
+          "out/reports/work-day-20261028-090000.html 5262 104a2335f2200a15",
+          "out/reports/work-day-20261028-090000.json 1184 08f083dc5425d0c7",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 4 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 0 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in ok; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "126db763a22e5ee7db21d74901c00daa36f0d78995f315434a960433ce396a06"
+    },
+    "a_failed_probe_asks_once_and_the_start_record_survives#8": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day run --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 3543 6d37111482767c52",
+          "out/reports/latest.html 5262 104a2335f2200a15",
+          "out/reports/latest.json 1184 08f083dc5425d0c7",
+          "out/reports/work-day-20261028-090000.html 5262 104a2335f2200a15",
+          "out/reports/work-day-20261028-090000.json 1184 08f083dc5425d0c7",
+          "settings.yaml 288 da20592170c61518",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"2026-10-28T09:00:00+00:00\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"ok\": true, \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\", \"status\": \"ok\", \"value\": \"unknown\"}, {\"check\": \"sed\", \"ok\": true, \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\", \"status\": \"warn\", \"value\": \"GNU\"}, {\"check\": \"bash\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\", \"value\": \"missing\"}, {\"check\": \"python3\", \"ok\": false, \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\", \"status\": \"fail\", \"value\": \"missing\"}, {\"check\": \"push guard\", \"ok\": true, \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\", \"status\": \"warn\", \"value\": \"on\"}, {\"check\": \"installed-command\", \"ok\": true, \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\", \"value\": \"ready\"}, {\"check\": \"command-paths\", \"ok\": true, \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\", \"value\": \"0 missing path(s)\"}, {\"check\": \"plan-steps\", \"ok\": true, \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\", \"value\": \"0 missing legacy step(s)\"}, {\"check\": \"step-files\", \"ok\": false, \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\", \"value\": \"4 unresolved step(s)\"}, {\"check\": \"goal and cron\", \"ok\": true, \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\", \"value\": \"goal hook unknown; 0 active session cron(s)\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"ok\", \"steps\": [\"/review\", \"/drafts\"], \"probe\": true}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/review\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/drafts\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [\"browser:sso\", \"slack-draft:team\"], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); shares browser:sso with /review (stage 2)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [\"browser:sso\", \"slack-draft:team\"], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/notes\", \"from\": \"settings\", \"scope\": [\"notes\"], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1)\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [\"notes\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/after-review\", \"from\": \"settings\", \"scope\": [\"x\"], \"after\": [\"/review\"], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /review (stage 2)\", \"ready_when\": {\"after\": [\"/review\", \"/careerbrew\"], \"scope_free\": [\"x\"], \"resources_free\": [], \"runs_alone\": false, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/after-review\", \"/drafts\", \"/notes\", \"/review\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/review\", \"/notes\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/drafts\", \"/after-review\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 4, \"running\": 1, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"running\", \"at\": \"2026-10-28T09:00:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/drafts\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/notes\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/after-review\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}}\n"
+      },
+      "served": true,
+      "start": "17e5b9283e6423baa5aaddad6e64ce1489400ca153e2eccb2dab1711f2d483fe"
+    },
+    "the_preflight_names_each_trap#0": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-zsh",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2929 30d36338dbbd8668",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"zsh\", \"ok\": true, \"status\": \"warn\", \"safe\": \"zsh does not split $F into words: loop over an array, or `${=F}`, or run the line with bash -c\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"3\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"/synthetic/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "a32257689c0a6683c58985f5114b60b8561cf98df559351c3a9f7222cc46b96b"
+    },
+    "the_preflight_names_each_trap#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-zsh",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2929 30d36338dbbd8668",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  shell zsh: zsh does not split $F into words: loop over an array, or `${=F}`, or run the line with bash -c\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash 3: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  warn  python3 /synthetic/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "7cf17bef65b62e6d512ce49671f987c94be6eed270dc16ed0e450b86e04fbe8b"
+    },
+    "the_preflight_names_each_trap#10": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-odd-sed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2841 3dc54cb50bd82e09",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"bash\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"unknown\", \"ok\": false, \"status\": \"fail\", \"safe\": \"check that sed is installed and its version probe works before using it\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"/synthetic/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "9a5488a5869b6c0c796b7af5e81e9bbe0d8767998f6913e09627a742ca6d8ca3"
+    },
+    "the_preflight_names_each_trap#11": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-odd-sed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2841 3dc54cb50bd82e09",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  trap  sed unknown: check that sed is installed and its version probe works before using it\n  warn  python3 /synthetic/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 3 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "b55758e5fc3c6d8ba0e93ccff145394c6964d9881308990bb65b10737598e2e5"
+    },
+    "the_preflight_names_each_trap#12": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-no-bash",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2897 52fbe47423344cdd",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"bash\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"/synthetic/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "fe686f4045d7c83620c05b4d9c634cc1c27319f36341d2e353d6b789faa26012"
+    },
+    "the_preflight_names_each_trap#13": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-no-bash",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2897 52fbe47423344cdd",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  warn  python3 /synthetic/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "acb959b819706f1716f03fb43fc6939f9a25274c7ec7c6d72f9f0fe75b33022d"
+    },
+    "the_preflight_names_each_trap#2": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-bsd",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2872 68b6c538711836f4",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"bash\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"BSD\", \"ok\": true, \"status\": \"warn\", \"safe\": \"BSD sed needs `sed -i ''`, which GNU sed refuses: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"/synthetic/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "d37cbc6888d3cc47a9322fbcd754b218f75b2d7088d3c329b3fd74c85dfae271"
+    },
+    "the_preflight_names_each_trap#3": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-bsd",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2872 68b6c538711836f4",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed BSD: BSD sed needs `sed -i ''`, which GNU sed refuses: edit files with the Edit tool or Python, or `perl -pi -e`\n  warn  python3 /synthetic/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 3 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "4f43e0978d05c87e7633db0fee628e13fe7c22e5439916689a1f43b88726b430"
+    },
+    "the_preflight_names_each_trap#4": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-no-python",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2806 5ed781ab4e1ce04f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"bash\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"BSD\", \"ok\": true, \"status\": \"warn\", \"safe\": \"BSD sed needs `sed -i ''`, which GNU sed refuses: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "5ed6108b2a7afab14b5b734f816a2497e9bc27a8d1536d3723cba9de31654b0a"
+    },
+    "the_preflight_names_each_trap#5": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-no-python",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2806 5ed781ab4e1ce04f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed BSD: BSD sed needs `sed -i ''`, which GNU sed refuses: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 3 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "195299d2957825f03589cc682349f26c1f03bd97dbaabe7556fb3fbbdc841906"
+    },
+    "the_preflight_names_each_trap#6": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-no-sed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2841 3dc54cb50bd82e09",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"bash\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"unknown\", \"ok\": false, \"status\": \"fail\", \"safe\": \"check that sed is installed and its version probe works before using it\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"/synthetic/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "6c7a807f95a2c5754096f6ea18d964aa3e4060ca51bee9a726d0db0821bc7792"
+    },
+    "the_preflight_names_each_trap#7": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-no-sed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2841 3dc54cb50bd82e09",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  trap  sed unknown: check that sed is installed and its version probe works before using it\n  warn  python3 /synthetic/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 3 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "0370631ba337c477cbbed97520baff4079916aca93b7cf70e89d0ad26728d0fa"
+    },
+    "the_preflight_names_each_trap#8": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "map-trap-broken-sed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2841 3dc54cb50bd82e09",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-10-28T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"bash\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"unknown\", \"ok\": false, \"status\": \"fail\", \"safe\": \"check that sed is installed and its version probe works before using it\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"/synthetic/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true,
+      "start": "dec9e059a46530475b32fc570a1f1391a876b05ac6933e515f534d9f687d3e2f"
+    },
+    "the_preflight_names_each_trap#9": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "map-trap-broken-sed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 3;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-27.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-20.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-23.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-24.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-25.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-26.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-27.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-10-28.json.lock 0 cbf29ce484222325",
+          "day/work-2026-10-28.json 2841 3dc54cb50bd82e09",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  trap  sed unknown: check that sed is installed and its version probe works before using it\n  warn  python3 /synthetic/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 3 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "0f63c456e92ba50afaffc90ee5e1074839510ce0171a3afce6f70d0914dbaf32"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

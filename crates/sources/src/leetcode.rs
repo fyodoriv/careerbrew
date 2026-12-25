@@ -123,6 +123,8 @@ mod tests {
                 let has = |key| headers.iter().any(|(name, _)| *name == key);
                 assert_eq!(has("Cookie"), private);
                 assert_eq!(has("x-csrftoken"), private);
+                let cookie = headers.iter().find(|(name, _)| *name == "Cookie");
+                assert!(cookie.is_none_or(|(_, value)| value.contains(session)));
                 assert!(headers.iter().any(|(name, value)| {
                     *name == "User-Agent" && value == "careerbrew/0.2 (personal study sync)"
                 }));

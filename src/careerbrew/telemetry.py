@@ -349,6 +349,43 @@ def _accept() -> None:
     _patch(telemetry_consent_time=_now_ts(), offset=_log_end())
 
 
+def consent_saving(was: object, answer: object) -> bool:
+    """Before each save of the answer, under the settings lock (#2106). True: a new answer, then call `consent_saved`.
+    A new answer other than no first forgets the last yes and, after a no, restarts the company sink's cursor
+    (`telemetry-hec.json`), so a step that fails leaves no old time with a new yes."""
+    if answer == "no":
+        return True  # a no is always saved: no state file is read before it
+    name = "telemetry.json"
+    try:
+        state = _state()
+        if was == answer == "yes" and state.get("telemetry_consent_time"):
+            return False
+        if was == "no":
+            name = "telemetry-hec.json"
+            if not isinstance(sink := store.read_json(paths.sub(name), {}), dict | None):
+                raise ValueError(name)  # not a map, as the native step
+            if sink and "destination" in sink:
+                sink.update(since=_now_ts(), offset=_log_end())
+                store.write_json_if_changed(paths.sub(name), sink)
+            name = "telemetry.json"
+        if state.pop("telemetry_consent_time", None) is not None:
+            _save(state)
+    except ValueError as e:
+        raise ValueError(f"could not save the answer; check {name}, then retry") from e
+    return True
+
+
+def consent_saved(answer: object) -> None:
+    """After the save of a new answer: a yes starts its time, a no forgets the last one."""
+    try:
+        if answer == "yes" and not _destination_block(endpoint()):
+            _accept()
+        elif answer == "no" and (state := _state()).pop("telemetry_consent_time", None) is not None:
+            _save(state)
+    except ValueError as e:
+        raise ValueError("saved the answer, but not the consent time; check telemetry.json, then retry") from e
+
+
 def set_consent(answer: str) -> str | None:
     """Save the answer (`telemetry on`, `telemetry off`, the question). A new yes covers only what happens after it,
     and then emits the saved install numbers once (task telemetry-outcome-events)."""
@@ -356,11 +393,8 @@ def set_consent(answer: str) -> str | None:
         raise ValueError("use yes or no")
     if answer == "yes" and (why := _destination_block(endpoint())):
         return why
-    was = config._file().get("telemetry_consent")
-    config.set_value("telemetry_consent", answer)
+    config.set_value("telemetry_consent", answer)  # runs the consent step
     if answer == "yes":
-        if was != "yes" or not _state().get("telemetry_consent_time"):
-            _accept()
         _emit_install()
     return None
 
@@ -638,7 +672,21 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
         return {"sent": 0, "status": "fail", "why": type(exc).__name__}
 
 
+def _cursor() -> tuple[Any, Any]:
+    state = _state()
+    return state.get("telemetry_consent_time"), state.get("offset")
+
+
+def _move_cursor(seen: tuple[Any, Any], offset: int) -> tuple[Any, Any]:
+    """Save a send's cursor only if no new yes moved it while the send ran (#2106). Returns what the next save expects."""
+    with config._settings_lock():
+        if _cursor() == seen:
+            _patch(offset=offset)
+    return seen[0], offset
+
+
 def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any]:
+    seen = _cursor()
     items, end = pending()  # read under the lock: a send that just ended has moved the cursor
     if why := blocked():  # the one gate: switch, sink, role, telemetry: false, the answer, the host policy
         return {"sent": 0, "status": "off", "why": why}
@@ -654,9 +702,9 @@ def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any
         _post(body([ev for ev, _ in chunk], api_key), wait)
         sent += len(chunk)
         last = i + BATCH_SIZE >= len(items)
-        _patch(offset=end if last else chunk[-1][1])  # the cursor moves only after a 2xx answer
+        seen = _move_cursor(seen, end if last else chunk[-1][1])  # the cursor moves only after a 2xx answer
     if not items:
-        _patch(offset=end)
+        _move_cursor(seen, end)
     _patch(last_send_day=calendar.now().date().isoformat())
     events.emit("telemetry.send", status="ok", count=sent, story="us-89")
     return {"sent": sent, "status": "ok"}

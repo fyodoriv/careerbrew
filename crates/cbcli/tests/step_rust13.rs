@@ -1387,6 +1387,123 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
+/// Each shape hands over: a null summary, a note impact that is not text on
+/// a day with results, and a marked feed event.
+#[test]
+fn day_inbox_hands_over_summaries_and_marked_rows() {
+    strict(NOW);
+    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
+    const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
+    const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
+        (
+            "inbox-null-summary",
+            vec![
+                PLAIN,
+                HOME_SOURCE,
+                (
+                    ANSWER,
+                    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": null}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-note-impact",
+            vec![
+                PLAIN,
+                ("day/2026-11-20.jsonl", NORMAL_RESULTS),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": 3, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-marked",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"title\": \"Synthetic\", \"marked\": true}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-ask-mark",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"title\": \"Synthetic\", \"ask_mark\": \"not-ask\"}\n",
+                ),
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], false, id);
+    }
+}
+
+/// A done ticket of a home or a plugin Jira source leaves the list, also
+/// with a key that reads as a standard in free text.
+#[test]
+fn day_inbox_expires_done_tickets_like_python() {
+    strict(NOW);
+    const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
+    const TICKET: (&str, &str) = (
+        "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+        r#"{"issues": [{"key": "SHA-12", "fields": {"summary": "Synthetic ticket"}}]}"#,
+    );
+    const DONE: (&str, &str) = (
+        "work/evidence.jsonl",
+        "{\"id\": \"jira:SHA-12\", \"kind\": \"jira\", \"title\": \"Synthetic\", \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
+    );
+    let home_source = vec![PLAIN, ("work/sources.yaml", SOURCE), TICKET, DONE];
+    let plugin_source = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+        ),
+        ("plugins/demo/sources.yaml", SOURCE),
+        TICKET,
+        DONE,
+    ];
+    for (id, files) in [
+        ("inbox-done-ticket", home_source),
+        ("inbox-done-plugin-ticket", plugin_source),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
 /// Negative control: a run on a stored inbox prints another listing than a
 /// run on a fresh one.
 #[test]

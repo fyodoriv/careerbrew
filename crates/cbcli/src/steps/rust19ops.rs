@@ -750,24 +750,55 @@ fn coverage(
 }
 
 fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if !args.list("company").is_empty() {
-        return None;
+    let companies = args.list("company");
+    let fetched = !companies.is_empty();
+    if fetched {
+        if let Err(answer) = super::rust19levels::fetch(args, ctx, terms)? {
+            return Some(answer);
+        }
     }
-    let dir = ctx.root.join("jobs");
-    fs::create_dir_all(&dir).ok()?;
-    let vault = Context::from_env().ok()?;
-    let data = vault
-        .store()
-        .read_json(&dir.join("pay-bands.json"), Canon::Map(vec![]), false)
-        .ok()?;
+    let wanted: Vec<_> = companies
+        .iter()
+        .map(|company| Canon::Str(super::rust19levels::slug_of(company)))
+        .collect();
+    let json_out = args.flag("json");
+    let read = || {
+        let dir = ctx.root.join("jobs");
+        fs::create_dir_all(&dir).ok()?;
+        let vault = Context::from_env().ok()?;
+        let data = vault
+            .store()
+            .read_json(&dir.join("pay-bands.json"), Canon::Map(vec![]), false)
+            .ok()?;
+        show_bands(data, &wanted, json_out, terms)
+    };
+    match read() {
+        Some(text) => Some(out(text, 0)),
+        // A request has left the machine: this answer is never Python's.
+        None if fetched => Some(out(
+            super::say_text("the saved pay bands could not be read", terms),
+            1,
+        )),
+        None => None,
+    }
+}
+
+/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
+/// None for a row that only Python can print.
+pub(super) fn show_bands(
+    data: Canon,
+    wanted: &[Canon],
+    json_out: bool,
+    terms: &[String],
+) -> Option<String> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
-    pairs.retain(|(_, v)| matches!(v, Canon::Map(_)));
+    pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     let bands = Canon::Map(pairs);
-    if args.flag("json") {
-        return Some(out(super::say_text(&json_write(&bands).ok()?, terms), 0));
+    if json_out {
+        return Some(super::say_text(&json_write(&bands).ok()?, terms));
     }
     let value = from_canon(&bands);
     let rows = value.as_object()?;
@@ -783,23 +814,28 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     keys.sort();
     for key in keys {
         let row = &rows[key];
+        let word = |name: &str| match &row[name] {
+            Value::Null => Some("None".to_owned()),
+            Value::String(text) => Some(text.clone()),
+            _ => None,
+        };
         say(&format!(
             "{key} ({}, {})",
-            row["location"].as_str()?,
-            row["family"].as_str()?
+            word("location")?,
+            word("family")?
         ));
-        for item in row["levels"].as_array()? {
-            let number = item["median"].as_f64()?;
-            if !(0.0..1e15).contains(&number) {
-                return None;
-            }
-            let mut pay = format!("{number:.0}");
-            let mut pos = pay.len();
-            while pos > 3 {
-                pos -= 3;
-                pay.insert(pos, ',');
-            }
-            let level = item.get("level").map_or(Some(""), Value::as_str)?;
+        let none = Vec::new();
+        let levels = match &row["levels"] {
+            Value::Null => &none,
+            levels => levels.as_array()?,
+        };
+        for item in levels {
+            let pay = dollars(item["median"].as_f64()?);
+            let level = match item.get("level") {
+                None => "",
+                Some(Value::Null) => "None",
+                Some(level) => level.as_str()?,
+            };
             let name = match &item["name"] {
                 Value::Null => "",
                 v => v.as_str()?,
@@ -811,7 +847,22 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ));
         }
     }
-    Some(out(text, 0))
+    Some(text)
+}
+
+/// Python's `f"{number:,.0f}"`.
+fn dollars(number: f64) -> String {
+    if !number.is_finite() {
+        return format!("{number}").to_lowercase();
+    }
+    let mut pay = format!("{:.0}", number.abs());
+    let mut pos = pay.len();
+    while pos > 3 {
+        pos -= 3;
+        pay.insert(pos, ',');
+    }
+    let sign = if number.is_sign_negative() { "-" } else { "" };
+    format!("{sign}{pay}")
 }
 
 #[cfg(test)]

@@ -107,18 +107,56 @@ fn thread(
 }
 
 fn save_draft(root: &Path, target: &str, text_: &str) -> Result<Option<String>> {
-    let result = drafts::replace(root, target, text_, true, "")?;
-    Ok(if truthy(field(&result, "kept")) {
-        None
+    let result = match drafts::replace(root, target, text_, true, "") {
+        Ok(result) => result,
+        Err(error) => {
+            let message = &error.message;
+            let line = message
+                .split_once("at line ")
+                .and_then(|(_, rest)| rest.split(' ').next()?.parse::<u64>().ok());
+            let status = match error.class {
+                "DraftClaimed" => "claimed",
+                "DraftBusy" => "busy",
+                "DraftMismatch" if line.is_some() => "mismatch",
+                "DraftMismatch" => "not_cleared",
+                _ => return Err(error.into()),
+            };
+            let mut fields = vec![("status", Canon::Str(status.into()))];
+            if let Some(line) = line {
+                fields.push(("line", Canon::Int(line.into())));
+            }
+            emit(root, "draft.replace", fields)?;
+            return Err(error.into());
+        }
+    };
+    let kept = truthy(field(&result, "kept"));
+    let mut fields = vec![("status", Canon::Str("ok".into()))];
+    if kept {
+        fields = vec![("status", Canon::Str("kept".into()))];
     } else {
-        Some(target.to_owned())
-    })
+        let chars = result["sent_chars"].as_u64().unwrap_or_default();
+        fields.push(("chars", Canon::Int(chars.into())));
+    }
+    emit(root, "draft.replace", fields)?;
+    Ok((!kept).then(|| target.to_owned()))
 }
 
 pub fn draft_reply(root: &Path, row: &Value, thread: &[Value]) -> String {
     let target = reply_target(row);
     let result = (|| -> Result<String> {
         let fitted = drafts::fit(thread, None, None, None)?;
+        emit(
+            root,
+            "draft.fit",
+            vec![
+                ("status", Canon::Str(text(field(&fitted, "kind")))),
+                ("stale", Canon::Bool(truthy(field(&fitted, "stale")))),
+                (
+                    "deploy_started",
+                    Canon::Bool(truthy(field(&fitted, "deploy_started"))),
+                ),
+            ],
+        )?;
         match text(field(&fitted, "kind")).as_str() {
             "none" => Ok("no reply draft: your message is the newest in the thread".into()),
             "emoji" => Ok(format!(
@@ -132,7 +170,7 @@ pub fn draft_reply(root: &Path, row: &Value, thread: &[Value]) -> String {
                 match save_draft(root, &target, text_) {
                     Ok(Some(target)) => Ok(format!("reply draft saved: {target}")),
                     Ok(None) => Ok(format!("draft kept: {target} already has one")),
-                    Err(_) => unreachable!(),
+                    Err(error) => Err(error),
                 }
             }
         }

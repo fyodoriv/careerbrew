@@ -5978,7 +5978,7 @@
         ],
         "stdout": "promises: 1 open, 1 overdue\n- p-one due 2026-11-19 OVERDUE: (text hidden) next: research\n"
       },
-      "served": false,
+      "served": true,
       "start": "8819fa05ac53b0fdc220f3b1320614c5a31e4b14ee999b5bc245a584921cb9d9"
     },
     "work_promise_list_refuses_what_it_cannot_match#1": {

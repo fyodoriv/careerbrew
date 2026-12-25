@@ -2766,9 +2766,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         None
     };
-    let home = home_jira(&store, root)?;
-    let from_home = home.is_some();
-    let jira = home.or(jira);
+    let jira = home_jira(&store, root)?.or(jira);
     let notices = notices(&store, root)?;
     readable_work(&store, root)?;
     let goals = watch::wants_goal(&store, ctx, &today)?;
@@ -2882,10 +2880,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
     }
-    let mut assigned = Vec::new();
-    if let Some(config) = jira {
-        assigned = assigned_ticket_candidates(&config, &tracked.join(" "))?;
-    }
     let evidence = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?
@@ -2899,20 +2893,27 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None => true,
             Some(value) => value.as_bool()?,
         };
-    // Python also checks an assigned ticket against what is done elsewhere.
-    // A home where something names the ticket goes there.
-    if expire && from_home && !assigned.is_empty() {
-        let signals = careerbrew_day::done_elsewhere::Signals::load(&evidence, &feed)?;
-        for (_, fields) in &assigned {
-            let data = from_canon(super::rust14::get(&Canon::Map(fields.clone()), "data")?);
-            let ticket = serde_json::json!({"title": data["key"].as_str()?});
-            if !signals.completion(&ticket, &created, &created)?.is_null() {
-                return None;
-            }
-        }
-    }
-    fresh.extend(assigned);
+    // Every file is read and checked before the Jira request, so a refusal
+    // here does not make Python ask Jira a second time. Only an agent task,
+    // a plugin suggestion or an assigned ticket is checked.
+    let checks = jira.is_some()
+        || fresh.iter().any(|(_, fields)| {
+            let kind = fields.iter().find(|(key, _)| *key == ctext("kind"));
+            matches!(
+                kind,
+                Some((_, Canon::Str(kind))) if matches!(kind.as_str(), "agent-task" | "plugin" | "new-task")
+            )
+        });
+    let signals = if expire && checks {
+        Some(careerbrew_day::done_elsewhere::Signals::load(
+            &evidence, &feed,
+        )?)
+    } else {
+        None
+    };
     let (proposed_sources, refs, has_projects) = project_sources(&store, root)?;
+    // The assigned tickets go here, before the project sources.
+    let tickets_at = fresh.len();
     fresh.extend(proposed_sources);
     let gap = top_gap(ctx, &at, &INBOX_SETTINGS, Some(&evidence))?;
     if let (Some(passed), Some(gap)) = (goals, gap) {
@@ -2943,20 +2944,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
     fresh.extend(memory_questions(&store, root)?);
-    let checks = fresh.iter().any(|(_, fields)| {
-        let kind = fields.iter().find(|(key, _)| *key == ctext("kind"));
-        matches!(
-            kind,
-            Some((_, Canon::Str(kind))) if matches!(kind.as_str(), "agent-task" | "plugin" | "new-task")
-        )
-    });
-    let signals = if !expire || !checks {
-        None
-    } else {
-        Some(careerbrew_day::done_elsewhere::Signals::load(
-            &evidence, &feed,
-        )?)
-    };
+    let mut assigned = Vec::new();
+    if let Some(config) = jira {
+        assigned = assigned_ticket_candidates(&config, &tracked.join(" "))?;
+    }
+    fresh.splice(tickets_at..tickets_at, assigned);
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.

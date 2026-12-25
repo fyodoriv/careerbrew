@@ -7133,6 +7133,7 @@ the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
+The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
 
 #### Developer tool parity
 
@@ -8180,7 +8181,7 @@ checkup hands over to Python as before: a run without `--offline` (the
 network evidence collect), a corporate role, a plugin or profile, a projects
 file, a privacy finding or an unfinished scan (a staged visual snapshot), an
 unknown ladder or level, a `checkup.json` that is not a map with a number or
-null `coverage`, a coverage on a rounding tie, and a clock, zone or data
+null `coverage`, and a clock, zone or data
 root Python could read another way. So checkup is narrow native: the plain
 `careerbrew checkup` still runs in Python. Tests:
 `crates/cbcli/tests/step_rust28a_checkup.rs` (no Python on the native side).
@@ -13090,7 +13091,9 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
 `day inbox` in normal use is native since #1835: results of today, a home Jira source, three dismissed feed asks from one place, proposed project sources and muted questions.
-It hands a home to Python when a saved value has another type, when a Jira summary is null, and when evidence or the feed shows an assigned ticket of a home Jira source as done.
+It hands a home to Python when a saved value has another type, and when a Jira summary is null.
+A done assigned ticket leaves the list, and its key is matched as it is, so a project such as `SHA` is not read as a standard (#2181).
+The inbox reads and checks its files before the Jira request.
 A feed event with a stored agent review is native too (#2154).
 The reasons are the `day.inbox` rows of `config/handover-ledger.csv`.
 
@@ -13638,3 +13641,15 @@ They are: job-switch dates as a number or in a compact or week form, a very deep
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+`work promise list` and `day handoff show` read a bare date in a saved promise as text, in memory only (#2109).
+An older writer left such dates, and both commands handed them to Python.
+Neither command writes the ledger.
+A native `teach` read makes no `teach` folder, as in Python (#2152).
+
+### `jobs levels`: where native differs from Python
+
+- A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
+- A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
+- A proxy the native client cannot use: the command is handed to Python before the token is read.
+- A company name with vowel signs in a non-Latin script may get a different slug.

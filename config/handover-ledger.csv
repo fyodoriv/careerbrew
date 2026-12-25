@@ -361,7 +361,6 @@ work.live.start;work.live.cycle;work.feed.cycle,"Show live acquisition hints on 
 work.live.stop;work.live.status,"The live worker record cannot be read, so check the existing worker before trying again.",crates/cbcli/src/steps/rust14.rs::live_stop;crates/cbcli/src/steps/rust14.rs::live_status,state,refuse,
 work.note;day.log,Writing evidence from an existing day log or note cannot complete safely,crates/cbcli/src/steps/rust18.rs::work_note;crates/cbcli/src/steps/rust18.rs::day_log,state,done,#1922
 work.note;day.log,"The evidence log contains an incomplete record, so restore work/evidence.jsonl from a good backup before writing a note or rebuilding the log.",crates/cbcli/src/steps/rust18.rs::work_note;crates/cbcli/src/steps/rust28c_daylog.rs::invalid_log_record,rare,refuse,
-day.log,"The evidence log is a symbolic link, which Python writes the day log through, so replace work/evidence.jsonl with the file itself before rebuilding the log.",crates/cbcli/src/steps/rust28c_daylog.rs::invalid_log_record,rare,refuse,
 work.note;ladder.list;ladder.levels;ladder.import;work.gaps;work.plan;work.standup,"A ladder or evidence record has invalid text fields, so restore a valid copy before opening the report.",crates/cbcli/src/steps/rust18.rs::canon_str;crates/cbcli/src/steps/rust18.rs::work_gaps;crates/cbcli/src/steps/rust18.rs::work_standup,rare,refuse,
 work.plan;work.standup,"Supported saved priorities, project fields or source links outside native summary shape",crates/cbcli/src/steps/rust18.rs::work_plan;crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#1922
 work.priority.*,Team defaults alter project ranking or a supported change cannot be applied to the merged settings,crates/cbcli/src/steps/rust09.rs::run;crates/cbcli/src/steps/rust09.rs::set;crates/cbcli/src/steps/rust09.rs::remove,normal,done,#1896
@@ -637,16 +636,10 @@ day.update;day.check;day.render,Update the day log in a home in daily use (censu
 day.question.add;day.question.recheck;day.question.stamp;day.question.check-text,Keep a day question in a home in daily use (census home used).,crates/cbcli/src/steps/rust15.rs::question_add;crates/cbcli/src/steps/rust15.rs::question_recheck;crates/cbcli/src/steps/rust15.rs::question_stamp;crates/cbcli/src/steps/rust15.rs::question_check_text,normal,done,#1995
 day.end,End the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust15.rs::day_end,normal,done,#1995
 day.start;day.run,Start or run the work day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b_day.rs::day_start;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,normal,done,#1995
-day.start;day.run,"A search start that is not a YYYY-MM-DD date (such as soon), or a goals queue that is not a list, which Python serves.",crates/cbcli/src/steps/rust29o_day_run.rs::job_search,state,port,#1995
 day.inbox,List the inbox in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2059
 day.inbox,"List the inbox with results of today, a home Jira source, a dismissed feed ask, a proposed project source or three skipped questions with one to ask; a shape Python reads but Rust does not (a number as a project name, ref, parent, memory, source kind or dismissed notification key, or a list as a source host)",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
-day.inbox,"A project in work/projects.yaml holds a number or a list where a name, ref, parent, memory or source kind belongs, so write that value as text and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
-day.inbox,"A row of the day log of today in day/ holds an id, title, kind or link that is not text, so fix that row with careerbrew data edit and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
-day.inbox,"day/notifications.json has a dismissed key that is not text, or work/sources.yaml has a host that is a list or a Jira source with no base_url or token, so write those values as text and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
-day.inbox,"work/evidence.jsonl or the work feed shows an assigned ticket of a home Jira source as done, so close that ticket in Jira or add a task that names it and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,refuse,
 day.log,Show the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust18.rs::day_log,normal,done,#1995
 day.next;day.plan,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
-day.end;day.log,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995
@@ -655,6 +648,8 @@ watcher,Run the watch loop with saved goals in a home in daily use (census home 
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,done,#1995
 checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1995
+checkup,"A stale source that the refresh would read, in a terminal or with an installed plugin.",crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
+checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
 work.feed.transcript,Read a transcript into the feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::feed_transcript,normal,done,#1995
@@ -673,7 +668,6 @@ GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a ver
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
 open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2036
-day.inbox,The work feed holds an event with a stored agent review (work feed analyze).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
 GET /api/week,"The days value is not a whole number, so reload the planner.",crates/web/src/plan_views.rs::week,rare,refuse,
 work.task,"The due date is not a real date written as YYYY-MM-DD, so pass one.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 work.task,"The hours are outside 0.05 to 200, so pass --hours in that range.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
@@ -683,5 +677,33 @@ open;notify.open,"day/notifications.json or a notify setting cannot be read, so 
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
+jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19levels.rs::fetch,normal,done,#2127
+linkedin_mcp.serve,Start the read-only LinkedIn server that Agentfile.yaml runs with Python,Agentfile.yaml,normal,done,#2127
+report.html;checkup.sh,"Write a run page from the repo scripts, which start Python",scripts/report-html.sh;scripts/checkup.sh,normal,port,#1835
+work.plan,"A saved task holds text where impact or urgency needs a number, so fix that value in work/tasks.yaml.",crates/cbcli/src/steps/rust18.rs::work_plan,rare,refuse,
+connect,"The Outlook sign-in code shows in your own terminal only, so run careerbrew connect outlook there.",crates/cbcli/src/steps/rust28c_policy.rs::run,state,refuse,
+day.question.add,"The --recheck command has an unclosed quote, so close the quote and add the question again.",crates/cbcli/src/steps/rust28b_day_rest.rs::run,rare,refuse,
+plugin.new,"The plugin folder is inside the data folder, so choose a folder outside it.",crates/cbcli/src/steps/rust28c_plugin.rs::scaffold,state,refuse,
+checkup,A work machine with a backup folder inside cloud storage fails the cloud step,crates/cbcli/src/steps/rust28a_checkup.rs::run,state,done,#2127
+plugin.add,A plugin folder that holds a symlink is refused by name,crates/cbcli/src/steps/plugin_install.rs::run,rare,done,#2127
+plugin.add,"A bad plugin name, a path outside the folder or a wrong agent_reads shape is refused with the fix",crates/cbcli/src/steps/plugin_install.rs::run,rare,done,#2127
+checkup,Project sources that an agent reads itself are labeled and do not fail the step,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,done,#2127
+POST /api/session/open,"No browser can open from the web app, so the answer says to run careerbrew open",crates/web/src/server.rs::session,state,done,#2127
+jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
+jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
+day.log,"The evidence log is a symbolic link, which Python writes the day log through, so replace work/evidence.jsonl with the file itself before rebuilding the log.",crates/cbcli/src/steps/rust28c_daylog.rs::invalid_log_record,rare,refuse,
+day.start;day.run,"A search start that is not a YYYY-MM-DD date (such as soon), or a goals queue that is not a list, which Python serves.",crates/cbcli/src/steps/rust29o_day_run.rs::job_search,state,port,#1995
+day.inbox,"A project in work/projects.yaml holds a number or a list where a name, ref, parent, memory or source kind belongs, so write that value as text and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
+day.inbox,"A row of the day log of today in day/ holds an id, title, kind or link that is not text, so fix that row with careerbrew data edit and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
+day.inbox,"day/notifications.json has a dismissed key that is not text, or work/sources.yaml has a host that is a list or a Jira source with no base_url or token, so write those values as text and list the inbox again.",crates/cbcli/src/steps/rust13.rs::day_inbox,rare,refuse,
+day.inbox,"List the inbox with an assigned Jira ticket that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,state,done,#2208
+day.end;day.log,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
+day.inbox,The work feed holds an event with a stored agent review (work feed analyze).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
+day.inbox,A Jira source assigns a ticket with a null summary.,crates/cbcli/src/steps/rust13.rs::assigned_ticket_candidates,state,port,#1835
+day.inbox,A note in work/evidence.jsonl holds an impact that is not text on a day with results.,crates/day/src/inbox_candidates.rs::note_text,state,port,#1835
+day.inbox,The work feed holds a marked event or an ask mark (work feed mark).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
 day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208
 day.inbox,"List the inbox with a plugin suggestion that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
