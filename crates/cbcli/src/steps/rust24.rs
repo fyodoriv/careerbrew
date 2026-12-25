@@ -2768,6 +2768,21 @@ fn prep_event_day(value: &str) -> Option<String> {
     Some(expanded)
 }
 
+/// Python's words for an event day or time that it surely refuses.
+fn event_day_refusal(value: &str) -> Option<String> {
+    let typed = value.trim_matches(' ');
+    let (day, clock) = typed
+        .split_once('T')
+        .map_or((typed, false), |(day, _)| (day, true));
+    let bad_day = matches!(iso_day(day), Day::Invalid);
+    let bad_time = clock && prep_event_day(day).is_some();
+    (bad_day || bad_time).then_some(())?;
+    Some(format!(
+        "the event day looks like 2026-11-03, not {}",
+        py_repr(value)?
+    ))
+}
+
 /// Set project details, graph links, a prep event day or a quiet date.
 fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let quiet = args.text("quiet_until");
@@ -2803,8 +2818,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let event_on = match event_on {
         None => None,
-        Some("none") => Some(String::new()),
-        Some(value) => Some(prep_event_day(value)?),
+        Some("none") => Some(Ok(String::new())),
+        Some(value) => Some(match prep_event_day(value) {
+            Some(day) => Ok(day),
+            None => Err(event_day_refusal(value)?),
+        }),
     };
     let name = printable_name(args)?;
     let title = args.text("title");
@@ -2888,8 +2906,10 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             put_opt(record, "kind", stored);
         }
-        if let Some(value) = &event_on {
-            put_opt(record, "event_on", value);
+        match &event_on {
+            Some(Ok(value)) => put_opt(record, "event_on", value),
+            Some(Err(message)) => return Some(Change::Error(message.clone())),
+            None => {}
         }
         let prep = matches!(get(record, "kind"), Some(Canon::Str(kind)) if kind == "prep");
         if get(record, "event_on").is_some_and(truthy) && !prep {
@@ -4237,15 +4257,7 @@ fn add_record(
         }
         day
     } else {
-        let typed = event_on.trim_matches(' ');
-        let day = typed.split_once('T').map_or(typed, |(day, _)| day);
-        return match iso_day(day) {
-            Day::Invalid => Some(Err(format!(
-                "the event day looks like 2026-11-03, not {}",
-                py_repr(event_on)?
-            ))),
-            _ => None,
-        };
+        return event_day_refusal(event_on).map(Err);
     };
     let mut unique: Vec<Canon> = Vec::new();
     for link in links {
