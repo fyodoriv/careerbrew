@@ -7255,9 +7255,13 @@ fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
     let open = answer == "yes";
     match super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)? {
         Ok(()) => Some(()),
-        // A no is saved, and nothing is sent without a yes.
-        Err(careerbrew_web::consent::Failed::After) if answer == "no" => Some(()),
-        Err(_) => None,
+        // The question fails no command, but a failed save names the file.
+        Err(failed) => {
+            let text = failed.text();
+            let text = text.as_deref().unwrap_or(super::rust05::SETTING_RETRY);
+            eprintln!("error: {text}");
+            None
+        }
     }
 }
 

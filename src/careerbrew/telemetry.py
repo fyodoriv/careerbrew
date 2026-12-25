@@ -866,6 +866,15 @@ def _ask_lock():
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
+def _save_asked(answer: str, write) -> str | None:
+    """`set_consent` for the question. The question fails no command, but a failed save names the file (#2159)."""
+    try:
+        return set_consent(answer)
+    except (OSError, ValueError) as exc:
+        write(f"error: {exc}\n")
+        raise
+
+
 def _ask_locked(read, write) -> str | None:
     """The question itself, under the ask lock: the answer and the day are read again here."""
     if consent() != "unset":
@@ -882,13 +891,13 @@ def _ask_locked(read, write) -> str | None:
         write(QUESTION)
         answer = (read() or "").strip().lower()
         if answer in ("y", "yes"):
-            if why := set_consent("yes"):
+            if why := _save_asked("yes", write):
                 write(f"{why}\n")
                 return None
             write("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off\n")
             return "yes"
         if answer in ("n", "no"):
-            set_consent("no")
+            _save_asked("no", write)
             write("Telemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on\n")
             return "no"
         if not answer:
