@@ -13368,6 +13368,8 @@ A page that differs from the last fetch rebuilds the strategy and marks prep sta
 A page that does not answer is left out, as in Python.
 A plugin home with such pages, and an address that needs a proxy, still run in Python.
 The check is `-f suites=step_rust25`.
+A fetch run reads every input before the first request, so a hand-over never follows a saved page.
+Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a ladder change that needs a re-plan go to Python at that point.
 
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.

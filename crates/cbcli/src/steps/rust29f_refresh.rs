@@ -533,6 +533,10 @@ fn plan_as(
             return None;
         }
         let held = careerbrew_day::results::load(root, day).ok()?;
+        // A row with no id stops the append, after the events are written.
+        if held.iter().any(|row| !row["id"].is_string()) {
+            return None;
+        }
         for change in &noted {
             let id = change.result("")?["id"].take();
             added += usize::from(!held.iter().any(|row| row["id"] == id));

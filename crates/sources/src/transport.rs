@@ -751,8 +751,10 @@ fn target(source: &str, location: &str) -> Option<String> {
     if location.contains("://") {
         return Some(location.to_owned());
     }
+    // A relative path or `//host/path` is joined, as `urllib` does.
     if !location.starts_with('/') || location.starts_with("//") {
-        return None;
+        let joined = ::url::Url::parse(source).ok()?.join(location).ok()?;
+        return Some(joined.into());
     }
     let (scheme, rest) = source.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
@@ -1231,6 +1233,18 @@ pub fn outlook_bearer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relative_redirect_target_is_joined_to_the_source() {
+        let from = "https://a.example/x/y";
+        for (location, to) in [
+            ("page", "https://a.example/x/page"),
+            ("//b.example/z", "https://b.example/z"),
+            ("/z", "https://a.example/z"),
+        ] {
+            assert_eq!(target(from, location).as_deref(), Some(to), "{location}");
+        }
+    }
     use std::io::ErrorKind;
     use std::net::{TcpListener, TcpStream};
     use std::thread;

@@ -502,7 +502,7 @@ POST /api/jobs/profession,Read O*NET and exchange rates and save a new report wh
 *,"A wrong value of the only positional argument",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"An extra word after all required positional arguments",crates/cbcli/src/args.rs::parse_command,normal,done,#1939
 *,"A word that names no command of a command group, at any terminal width",crates/cbcli/src/lib.rs::unknown_command,normal,done,#1939
-changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::no_page_to_fetch,normal,done,#1939
+changes,"A fetch request with no saved strategy company that has a source page",crates/cbcli/src/steps/rust25.rs::pages_to_fetch,normal,done,#1939
 day.watch;POST /api/watch/on,"A turn on a home where the owner has edited profile.yaml",crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1939
 open,"A saved run page in a data folder whose path needs URL escaping",crates/cbcli/src/steps/rust28a.rs::open_report;crates/cbcli/src/steps/rust28a.rs::file_uri,normal,done,#1939
 notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939

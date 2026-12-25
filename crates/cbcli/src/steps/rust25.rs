@@ -3838,20 +3838,28 @@ fn pages_to_fetch(files: &Files, companies: &Companies) -> Option<Vec<(String, S
         return Some(Vec::new());
     };
     let plan = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+    // `read_json(...) or {}`, then `.get`: Python stops on any other shape.
+    let tiers = match &plan {
+        value if falsy(value) => None,
+        Canon::Map(_) => get(&plan, "tiers"),
+        _ => return None,
+    };
     let mut pipeline = Vec::new();
-    match get(&plan, "tiers") {
+    match tiers {
         None => {}
         Some(value) if falsy(value) => {}
         Some(Canon::Map(tiers)) => {
             for (_, rows) in tiers {
-                if falsy(rows) {
-                    continue;
-                }
-                let Canon::List(rows) = rows else {
-                    return None;
-                };
-                for row in rows {
-                    pipeline.push(text_of(row, "company")?.to_ascii_lowercase());
+                match rows {
+                    Canon::List(rows) => {
+                        for row in rows {
+                            pipeline.push(text_of(row, "company")?.to_ascii_lowercase());
+                        }
+                    }
+                    // Python loops over nothing; null, 0 and false stop it.
+                    Canon::Map(rows) if rows.is_empty() => {}
+                    Canon::Str(rows) if rows.is_empty() => {}
+                    _ => return None,
                 }
             }
         }
@@ -3921,6 +3929,89 @@ fn source_urls() -> Option<std::collections::BTreeMap<String, String>> {
     Some(out)
 }
 
+/// Everything a run with pages to fetch reads or writes, checked before the
+/// first request. A hand-over after it would make Python fetch, save and log
+/// every page a second time, and the saved `changed` flags would be wrong.
+fn ready_to_fetch(
+    ctx: &Ctx,
+    files: &Files,
+    prev: &Canon,
+    ladders: &Ladders,
+    companies: &Companies,
+    targets: &[(String, String)],
+) -> Option<()> {
+    for (path, directory) in [
+        ("research", true),
+        ("research/pages", true),
+        ("changes", true),
+        ("prep", true),
+        ("changes/snapshot.json", false),
+        ("changes/.events.jsonl.lock", false),
+        ("changes/events.jsonl", false),
+        ("prep/stale.json", false),
+    ] {
+        if !ordinary_output(&files.root.join(path), directory) {
+            return None;
+        }
+    }
+    let store = files.vault.store();
+    for (_, url) in targets {
+        let name = careerbrew_day::sha256_hex(url);
+        let record = format!("research/pages/{}.json", name.get(..24)?);
+        let path = files.root.join(record);
+        if !ordinary_output(&path, false) {
+            return None;
+        }
+        let saved = store.read_json(&path, Canon::Map(Vec::new()), true).ok()?;
+        if !matches!(saved, Canon::Null | Canon::Map(_)) {
+            return None;
+        }
+    }
+    if *prev != Canon::Null {
+        // Every page that answers with other text, then every page that
+        // does not answer: together, all the pivots the fetch can lead to.
+        let other: Vec<(String, String)> = targets
+            .iter()
+            .map(|(id, _)| (id.clone(), String::new()))
+            .collect();
+        let mut may = pivots(prev, ladders, companies, &other)?;
+        may.extend(pivots(prev, ladders, companies, &[])?);
+        if may.iter().any(|c| c.kind == "page") {
+            super::rust19::prepare_page_strategy(ctx, files.vault)?;
+        }
+        if !may.is_empty() {
+            clock_ok(files)?;
+            store
+                .read_text(&files.root.join("changes/events.jsonl"), None, false)
+                .ok()?;
+        }
+        if may.iter().any(|c| c.kind == "ladder") {
+            if store.encryption_enabled() {
+                careerbrew_vault::synthetic::key_for_data(
+                    &files.root,
+                    &files.vault.key_file,
+                    false,
+                )
+                .ok()?;
+            }
+            ladder_pivot(ctx, files, ladders)?;
+        }
+        if may.iter().any(|c| !c.names.is_empty()) {
+            let marks = store
+                .read_json(&files.root.join("prep/stale.json"), Canon::Null, false)
+                .ok()?;
+            if !falsy(&marks) && !plain_map(&marks) {
+                return None;
+            }
+        }
+    }
+    // Last: this creates the key, as Python's first sealed write does.
+    if store.encryption_enabled() {
+        careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true).ok()?;
+    }
+    Some(())
+}
+
 /// Fetches each page as `research.page` does: the hash of each one that
 /// answered. A page that does not answer is left out, as in Python. None,
 /// before any fetch, when this machine needs a proxy for an address.
@@ -3979,6 +4070,9 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         return None;
     }
     // Last, so every check of the saved files comes before the fetches.
+    if !targets.is_empty() {
+        ready_to_fetch(ctx, files, &prev, &ladders, &companies, &targets)?;
+    }
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),

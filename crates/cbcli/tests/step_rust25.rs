@@ -1679,6 +1679,130 @@ fn changes_fetches_pipeline_pages_like_python() {
         seen.stdout
     );
     assert_same(&home, &["changes", "--fetch"], true, "changes changed page");
+    // A cited page that stops to answer.
+    std::fs::remove_file(fixtures.join("stripe.com").join("jobs_culture.html")).unwrap();
+    assert_same(&home, &["changes", "--fetch"], true, "changes page gone");
+}
+
+/// A home with a baseline, a Stripe pipeline and recorded pages.
+fn pages_home(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    plain: bool,
+) -> common::Home {
+    let strategy = (
+        "jobs/strategy.json",
+        r#"{"tiers": {"a": [{"company": "Stripe"}], "b": [], "c": {}, "d": ""}}"#,
+    );
+    let files: &[(&str, &str)] = if plain {
+        Box::leak(Box::new([PLAIN, strategy]))
+    } else {
+        Box::leak(Box::new([strategy]))
+    };
+    let mut home = prepare_setup(&Setup { id, cli, files });
+    let fixtures = home._dir.path().join("page-http").join("stripe.com");
+    std::fs::create_dir_all(&fixtures).unwrap();
+    std::fs::write(fixtures.join("jobs.html"), "<h1>Synthetic jobs</h1>").unwrap();
+    std::fs::write(
+        fixtures.join("jobs_culture.html"),
+        "<p>Synthetic culture</p>",
+    )
+    .unwrap();
+    let root = home._dir.path().join("page-http");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        root.to_str().unwrap(),
+    );
+    home
+}
+
+/// Every input a fetch run needs is read before the first request, so a
+/// hand-over never follows a saved page or a `research.page` event.
+#[test]
+fn changes_fetch_hands_over_before_the_first_request() {
+    strict(NOW);
+    let home = pages_home("changes-pages-checks", BASELINE, true);
+    let seen = observe(&home, &["changes", "--fetch"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let data = &home.data;
+    let records = || -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        let mut out: Vec<_> = std::fs::read_dir(data.join("research/pages"))
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().path())
+            .map(|path| (path.clone(), std::fs::read(path).unwrap_or_default()))
+            .collect();
+        out.sort();
+        out
+    };
+    let saved = records();
+    assert_eq!(saved.len(), 2, "{saved:?}");
+    let snapshot = data.join("changes/snapshot.json");
+    let text = std::fs::read_to_string(&snapshot).unwrap();
+    let mut moved: serde_json::Value = serde_json::from_str(&text).unwrap();
+    moved["pages"]["stripe-stripe-jobs"] = "0000000000000000".into();
+    let mut listed = moved.clone();
+    listed["pages"] = serde_json::json!([]);
+    let strategy = data.join("jobs/strategy.json");
+    let second = saved[1].0.clone();
+    let stale = data.join("prep/stale.json");
+    let log = data.join("changes/events.jsonl");
+    std::fs::create_dir_all(data.join("prep")).unwrap();
+    let cases: [(&std::path::Path, String); 6] = [
+        (&second, "{".into()),
+        (&stale, "[1]".into()),
+        (&snapshot, listed.to_string()),
+        (&strategy, r#"{"tiers": {"a": null}}"#.into()),
+        (&strategy, r#"{"tiers": {"a": false}}"#.into()),
+        (&strategy, "[1]".into()),
+    ];
+    for (path, broken) in cases {
+        let old = std::fs::read(path).ok();
+        std::fs::write(&snapshot, moved.to_string()).unwrap();
+        std::fs::write(path, &broken).unwrap();
+        run_broken(&home, &records, &format!("{} {broken}", path.display()));
+        match old {
+            Some(old) => std::fs::write(path, old).unwrap(),
+            None => std::fs::remove_file(path).unwrap(),
+        }
+    }
+    std::fs::write(&snapshot, moved.to_string()).unwrap();
+    std::fs::create_dir_all(&log).unwrap();
+    run_broken(&home, &records, "events log is a folder");
+}
+
+/// One broken home: the native run hands over and saves no page. It runs the
+/// binary on the home as it is, without restoring it.
+fn run_broken(
+    home: &common::Home,
+    records: &dyn Fn() -> Vec<(std::path::PathBuf, Vec<u8>)>,
+    label: &str,
+) {
+    let before = records();
+    let mut cmd = std::process::Command::new(common::BIN);
+    cmd.args(["changes", "--fetch"]);
+    common::base(&mut cmd, home);
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(64), "{label}: {out:?}");
+    assert_eq!(records(), before, "{label}: a page was saved");
+}
+
+/// A sealed home: both sides print the same and save the same snapshot.
+#[test]
+fn changes_fetch_in_a_sealed_home_matches_python() {
+    strict(NOW);
+    let home = pages_home("changes-pages-sealed", SEALED_GOAL, false);
+    let run = |side: Side| {
+        let seen = observe(&home, &["changes", "--fetch"], &side);
+        let key = std::fs::read_to_string(&home.key).unwrap();
+        let raw = std::fs::read(home.data.join("changes/snapshot.json")).unwrap();
+        assert!(raw.starts_with(careerbrew_vault::MAGIC));
+        let plain = careerbrew_vault::open(Some(key.trim()), &raw).unwrap();
+        (seen.code, seen.stdout, plain)
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
 }
 
 /// One refusal case: setup id, setup commands, files, argv, label.

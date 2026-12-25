@@ -281,6 +281,24 @@ fn a_ladder_change_goes_to_python() {
     assert_refused(&h, ARGS, "ladder change");
 }
 
+/// A stored row with no id stops the results append, so that home is handed
+/// over before anything is written.
+#[test]
+fn a_change_beside_a_result_with_no_id_goes_to_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-ladder",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let row = "{\"at\": \"2026-11-30T08:10:00\", \"kind\": \"pivot\", \"title\": \"old\", \"source\": \"changes\", \"origin\": \"user\"}\n";
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("day/2026-11-30.jsonl"), row).unwrap();
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    assert_refused(&h, ARGS, "a result row with no id");
+}
+
 /// A first start that stopped half-way through `init`: some examples are
 /// written and `profile.yaml` is not. The next start writes the rest.
 #[test]
