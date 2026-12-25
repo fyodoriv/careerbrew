@@ -13785,6 +13785,13 @@ An older writer left such dates, and both commands handed them to Python.
 Neither command writes the ledger.
 A native `teach` read makes no `teach` folder, as in Python (#2152).
 
+### Damaged files and the piped Outlook sign-in (#2116, #2128, #2150)
+
+`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
+A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
+`connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
+The damaged inputs of `learn list` and `work feed transcript` are not ported; their ledger rows stay `port`.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
