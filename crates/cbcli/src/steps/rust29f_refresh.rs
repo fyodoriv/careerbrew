@@ -57,6 +57,8 @@ const GAP_KEYS: &[&str] = &[
     "work_end",
     "watch_interval_s",
     "watch_weekends",
+    "telemetry_consent",
+    "telemetry",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings

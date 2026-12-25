@@ -13356,7 +13356,9 @@ A first end also stays native after `day plan` saved that file: the day log read
 its `cli.run` row, with events on or off. `telemetry` commands and `backup`
 send nothing, as in Python. A help page, a hand-over and an error Python
 catches send nothing. The native watcher cycle (`steps/rust29f_refresh.rs`)
-sends too, as `watch._telemetry` does. A handler that writes its `cli.run` row
+sends too, as `watch._telemetry` does. A saved `telemetry_consent` or
+`telemetry` setting no longer hands a quiet watcher turn or a start with a
+refresh to Python (`GAP_KEYS`). A handler that writes its `cli.run` row
 without `events::emit_command` calls `events::ran()` beside it. Tests:
 `a_native_command_makes_the_daily_send` (`ported_inputs.rs`) and
 `a_watcher_turn_makes_the_daily_send` (`watch_loop.rs`).

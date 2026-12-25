@@ -890,11 +890,12 @@ fn a_native_command_makes_the_daily_send() {
             Some(1),
         ),
         // A row `main` writes.
-        (&["day", "inbox"], Some(1)),
+        (&["machine", "show"], Some(1)),
         // A row the handler writes itself.
         (&["config", "show"], Some(1)),
         (&["telemetry", "status"], Some(0)),
-        (&["day", "accept", "no-such-item"], None),
+        // A usage error: Python's parser exits before the send.
+        (&["config", "set"], None),
     ];
     for (args, want) in cases {
         let sides = [false, true].map(|native| {
