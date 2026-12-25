@@ -1107,9 +1107,12 @@ fn a_probe_in_flight_does_not_stop_a_start() {
 #[test]
 fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
     let goal = "queue:\n- {id: g1, kind: interview, title: Onsite, company: Datadog, date: '2026-12-07'}\n";
-    let task = "- {id: t001, title: Refactor a synthetic module, impact: 3, urgency: 3, estimate_h: 2, status: open}\n";
-    let urgent = "- {id: t002, title: Send a synthetic thank-you, impact: 5, urgency: 5, estimate_h: 0.5, due: '2026-12-03', status: open, source: user}\n";
-    for (goals, later, said) in [(goal, "", "study:goal:"), ("queue: []\n", urgent, ":t002")] {
+    let task = "- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 2\n  est: 2\n  source: user\n";
+    let urgent = "- id: t2\n  title: Send a synthetic thank-you\n  status: open\n  impact: 5\n  est: 0.5\n  due: '2026-12-03'\n  source: user\n";
+    for (goals, later, said) in [
+        (goal, "", "study:goal:"),
+        ("queue: []\n", urgent, "task:t2"),
+    ] {
         let home = Home::new();
         let turn = || {
             let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);

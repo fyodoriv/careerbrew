@@ -83,6 +83,17 @@ fn report(name: &'static str, company: &str, url: &str, score: &str) -> (&'stati
     )
 }
 
+/// One report for each `;` name. The plan lists a spent company only when a
+/// report names it.
+fn scored(names: &str) -> Files {
+    let rows = names.split(';').enumerate().map(|(n, company)| {
+        let name = format!("career-ops/reports/{}-s.md", 101 + n);
+        let url = format!("https://jobs.example.com/{n}");
+        report(name.leak(), company, &url, "4.0/5")
+    });
+    rows.collect()
+}
+
 fn chosen(text: &str) -> (&'static str, String) {
     ("jobs/chosen.json", text.to_owned())
 }
@@ -91,7 +102,9 @@ fn chosen(text: &str) -> (&'static str, String) {
 fn a_rejection_or_withdrawal_before_any_interview() {
     let rows = "Northwind|applied|2026-12-01;Northwind|rejected|2026-12-02;\
         Contoso|applied|2026-12-01|dream;Contoso|withdrawn|2026-12-02|dream";
-    run("d835-before", vec![apps(rows)], BOTH);
+    let mut files = scored("Northwind;Contoso");
+    files.push(apps(rows));
+    run("d835-before", files, BOTH);
 }
 
 #[test]
@@ -99,7 +112,9 @@ fn a_rejection_or_withdrawal_after_a_screen() {
     let rows = "Northwind|applied|2026-12-01;Northwind|screen|2026-12-02;\
         Northwind|rejected|2026-12-03;Contoso|applied|2026-12-01|dream;\
         Contoso|screen|2026-12-02|dream;Contoso|withdrawn|2026-12-03|dream";
-    run("d835-after", vec![apps(rows)], BOTH);
+    let mut files = scored("Northwind;Contoso");
+    files.push(apps(rows));
+    run("d835-after", files, BOTH);
 }
 
 #[test]
@@ -128,9 +143,11 @@ fn a_chosen_dream_company_after_a_rejection() {
 fn the_cooldown_runs_from_the_rejection() {
     let rows = "Northwind|applied|2025-10-20;Northwind|screen|2025-11-01;\
         Northwind|rejected|2026-01-10";
-    run("d835-cooldown", vec![apps(rows)], &[STRATEGY]);
+    let mut files = scored("Northwind");
+    files.push(apps(rows));
+    run("d835-cooldown", files.clone(), &[STRATEGY]);
     let later = "2027-01-11T10:00:00";
-    run_at(later, "d835-cooldown-over", vec![apps(rows)], &[STRATEGY]);
+    run_at(later, "d835-cooldown-over", files, &[STRATEGY]);
 }
 
 /// Four companies with a loop in 2024: a new rejection alone, the same in
@@ -150,7 +167,9 @@ fn a_rejection_after_an_old_loop() {
         new("Dco"),
         "Dco|screen|2026-11-25".into(),
     ];
-    run("d835-old-loop", vec![apps(&rows.join(";"))], &[STRATEGY]);
+    let mut files = scored("Aco;Bco;Cco;Dco");
+    files.push(apps(&rows.join(";")));
+    run("d835-old-loop", files, &[STRATEGY]);
 }
 
 /// Only the Notion row with a date is a loop: not a `jobs log` rejection,
@@ -159,7 +178,9 @@ fn a_rejection_after_an_old_loop() {
 fn a_rejection_alone_from_each_source() {
     let rows = "Zzalpha|rejected|2026-06-01|history|notion;\
         Zzbeta|rejected|-|history|notion;Zzgamma|rejected|2026-06-01";
-    run("d835-notion", vec![apps(rows)], &[STRATEGY]);
+    let mut files = scored("Zzalpha;Zzbeta;Zzgamma");
+    files.push(apps(rows));
+    run("d835-notion", files, &[STRATEGY]);
 }
 
 #[test]
@@ -170,7 +191,9 @@ fn a_tracker_rejection_needs_an_interview_in_the_ledger() {
          2 2026-11-24 Evaluated Applied;2 2026-11-28 Applied Responded;\
          2 2026-12-02 Responded Rejected;3 2026-11-26 Applied Discarded",
     );
-    run("d835-ledger", vec![rows, log], BOTH);
+    let mut files = scored("Northwind;Contoso;Fabrikam");
+    files.extend([rows, log]);
+    run("d835-ledger", files, BOTH);
 }
 
 #[test]
@@ -191,7 +214,10 @@ fn every_career_ops_state() {
         .enumerate()
         .map(|(n, state)| format!("C{n}|{state}"))
         .collect();
-    run("d715-states", vec![tracker(&rows.join(";"))], BOTH);
+    let names: Vec<String> = (0..rows.len()).map(|n| format!("C{n}")).collect();
+    let mut files = scored(&names.join(";"));
+    files.push(tracker(&rows.join(";")));
+    run("d715-states", files, BOTH);
 }
 
 #[test]
@@ -235,15 +261,17 @@ fn a_report_row_takes_the_report_company_and_tier() {
     run("d715-report-row", files, BOTH);
 }
 
-/// The spent list names one company per key.
+/// Each report spells a company plainly; its application does not.
 #[test]
 fn spellings_of_one_company() {
-    let names = "Acme;Acme Inc.;  ACME,  LLC. ;acme corp;B, Co, Ltd;b;Bco;Inc;Example Shop";
+    let names = "Acme Inc.;  DEMO,  LLC. ;zeta corp;B, Co, Ltd;Bco;Inc;example  shop";
     let rows: Vec<String> = names
         .split(';')
         .map(|name| format!("{name}|screen|2026-12-01"))
         .collect();
-    run("d715-keys", vec![apps(&rows.join(";"))], &[STRATEGY]);
+    let mut files = scored("Acme;Demo;Zeta;B;Bco;Inc;Example Shop");
+    files.push(apps(&rows.join(";")));
+    run("d715-keys", files, &[STRATEGY]);
 }
 
 /// Report 1 names a closed posting under another spelling of its link. `N/A`

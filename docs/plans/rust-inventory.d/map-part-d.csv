@@ -1,0 +1,2 @@
+crates/cbcli/tests/port_drill_focus.rs,keep-native,rust-00,Ported drill focus cases on the native binary (#2088)
+crates/cbcli/tests/step_map_d_jobs.rs,keep-native,rust-00,Recorded Python answers for job rejections and the career-ops tracker (#2088)

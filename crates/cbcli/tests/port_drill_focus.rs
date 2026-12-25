@@ -8,7 +8,8 @@ use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const AI: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
-const GOAL: &str = "queue:\n- {id: g, kind: job-search, topics: [ai engineering]}\n";
+const GOAL: &str =
+    "queue:\n- {id: g, kind: job-search, title: Synthetic, topics: [ai engineering]}\n";
 
 fn repo() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
