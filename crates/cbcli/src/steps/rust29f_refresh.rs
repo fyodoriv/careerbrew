@@ -73,6 +73,13 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "first_run_checklist",
     "jobs_last_funnel",
     "jobs_weakest_first",
+    // Read by `/work`, the PM send, the run pages or the transcript hook,
+    // not by a turn.
+    "work_steps",
+    "pm_send_via",
+    "pm_email",
+    "run_pages",
+    "feed_tool_sources",
     "indie_roots",
     "indie_repos",
     "indie_agent_time_command",

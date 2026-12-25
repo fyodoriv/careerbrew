@@ -408,3 +408,35 @@ fn a_start_with_extra_knowledge_off_is_like_python() {
         oracle::assert_same(&off(id), args, true, id);
     }
 }
+
+/// Settings that daily use saves and that neither a turn nor a start reads.
+const DAILY_SETTINGS: &[&[&str]] = &[
+    &["init"],
+    &["config", "set", "pm_send_via", "email"],
+    &["config", "set", "pm_email", "pm@example.invalid"],
+    &["config", "set", "work_steps", "/sample-step"],
+    &["config", "set", "feed_tool_sources", "mcp__chat__*=chat"],
+];
+
+#[test]
+fn a_start_with_daily_settings_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-settings",
+        DAILY_SETTINGS,
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "used settings");
+}
+
+/// An active job search saves `jobs/search.json`, which a start reads none of.
+#[test]
+fn a_start_with_an_active_job_search_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-search",
+        &[&["init"], &["jobs", "search-start", "--date", "2026-11-02"]],
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "used job search");
+}
