@@ -602,13 +602,13 @@ pub(super) struct CycleStats {
 }
 
 impl Refresh {
-    /// The cycle's writes, in Python's order. `extra`: the files the
-    /// start's `daylog.save` accepts. Err names the step that failed.
     /// The day the plan was made for.
     pub(super) fn day(&self) -> &str {
         &self.day
     }
 
+    /// The cycle's writes, in Python's order. `extra`: the files the
+    /// start's `daylog.save` accepts. Err names the step that failed.
     pub(super) fn run(
         &self,
         ctx: &Ctx,
