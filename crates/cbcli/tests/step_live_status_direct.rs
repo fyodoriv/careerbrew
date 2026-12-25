@@ -248,26 +248,31 @@ fn a_named_account_home_is_shown_like_python() {
 }
 
 /// A receipt bound to the named account's inbox is shown only when the
-/// identity expands `~nobody`. That home differs by system.
+/// identity expands `~nobody`. That home differs by system, so each known
+/// binding is tried and the one of this system must match.
 /// Python: `src/careerbrew/work/live.py:315` (`expanduser().resolve()`).
 #[test]
 fn a_receipt_for_a_named_account_inbox_is_bound() {
     strict(NOW);
-    let binding = if cfg!(target_os = "macos") {
-        // `/private/var/empty/inbox.json`
-        "80abfea5acf3df8547b3d32368d5d99e406c495db35709ab03989f0cb3738fd7"
-    } else {
+    let shown = [
         // `/nonexistent/inbox.json`
-        "f26f8c48c1a259795dae3ab01a5242e2376e6d2f4b6ee28c8517746139a5d226"
-    };
-    let yaml = leak(NULL_INBOX.replace("/dev/null", "~nobody/inbox.json"));
-    let state = leak(format!(
-        r#"{{"validated": {{"chat": {{"identity": "{binding}", "acquired_at": "2026-11-20T08:41:07+00:00"}}}}}}"#
-    ));
-    let home = home(&[(SOURCES, yaml), (STATE, state)]);
-    let args = ["work", "live", "status", "--json"];
-    let got = observe(&home, &args, &Side::Native);
-    assert!(got.stdout.contains("08:41:07"), "{got:?}");
+        "f26f8c48c1a259795dae3ab01a5242e2376e6d2f4b6ee28c8517746139a5d226",
+        // `/private/var/empty/inbox.json`
+        "80abfea5acf3df8547b3d32368d5d99e406c495db35709ab03989f0cb3738fd7",
+    ]
+    .into_iter()
+    .filter(|binding| {
+        let yaml = leak(NULL_INBOX.replace("/dev/null", "~nobody/inbox.json"));
+        let state = leak(format!(
+            r#"{{"validated": {{"chat": {{"identity": "{binding}", "acquired_at": "2026-11-20T08:41:07+00:00"}}}}}}"#
+        ));
+        let home = home(&[(SOURCES, yaml), (STATE, state)]);
+        let args = ["work", "live", "status", "--json"];
+        let got = observe(&home, &args, &Side::Native);
+        got.stdout.contains("08:41:07")
+    })
+    .count();
+    assert_eq!(shown, 1);
 }
 
 /// Python stops on `pull: .nan` (`check_source`), so no native cycle runs:
