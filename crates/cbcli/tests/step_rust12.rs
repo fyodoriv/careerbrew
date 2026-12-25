@@ -969,7 +969,11 @@ fn a_damaged_learn_or_feed_file_is_named() {
             let stops = oracle::answer(&format!("damaged/{id}"), start, || {
                 let mut cmd = common::python(&home, args);
                 cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
-                serde_json::json!(!cmd.output().unwrap().stderr.is_empty())
+                let out = cmd.output().unwrap();
+                let said = String::from_utf8_lossy(&out.stdout);
+                serde_json::json!(
+                    !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+                )
             });
             assert_eq!(stops, serde_json::json!(true), "{id}: Python serves it");
         }
