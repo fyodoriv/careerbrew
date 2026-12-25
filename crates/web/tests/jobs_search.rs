@@ -296,6 +296,10 @@ fn switch_files_that_python_refuses(recorded: &Value) {
     assert_eq!(ask(&front(recorded, now, &folder)), None, "a folder");
 
     let sealed = home(recorded, case("switch encrypted"));
-    fs::write(sealed.dir.path().join("key"), "not the key").unwrap();
-    assert_eq!(ask(&front(recorded, now, &sealed)), None, "a wrong key");
+    fs::write(sealed.data.join(newest), b"CBV1\ndamaged").unwrap();
+    assert_eq!(
+        ask(&front(recorded, now, &sealed)),
+        None,
+        "a damaged sealed file"
+    );
 }
