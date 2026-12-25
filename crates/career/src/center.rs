@@ -219,6 +219,27 @@ struct Target {
     json: J,
 }
 
+/// Python's `float(text)`: `Some(None)` when it raises. `None` for digits
+/// outside ASCII, which Python also reads.
+fn text_float(text: &str) -> Option<Option<f64>> {
+    let text = crate::py::strip(text);
+    if text.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let between_digits = bytes.iter().enumerate().all(|(i, &b)| {
+        b != b'_'
+            || (i > 0
+                && bytes[i - 1].is_ascii_digit()
+                && bytes.get(i + 1).is_some_and(u8::is_ascii_digit))
+    });
+    Some(if between_digits {
+        text.replace('_', "").parse().ok()
+    } else {
+        None
+    })
+}
+
 /// `target_settings()`: the values in weeks, and the keys that were not valid.
 fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
     let raw = source
@@ -237,8 +258,7 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
             None => Some(default as f64),
             Some(Canon::Int(n)) => Some(search::int_f64(n)?),
             Some(Canon::Float(x)) => Some(*x),
-            // `float("2")` reads text in ways this port does not.
-            Some(Canon::Str(_)) => return None,
+            Some(Canon::Str(text)) => text_float(text)?,
             Some(_) => None,
         };
         *slot = match number.filter(|n| (low as f64..=high as f64).contains(n)) {

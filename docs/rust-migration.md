@@ -11947,6 +11947,17 @@ a cache miss with updated bytes when a report changes.
 The shared Unicode company-name folding also preserves names with accents
 in the saved strategy, application history, and follow-up action IDs.
 
+**Odd job-switch files and text week settings (#1838):** the same route now
+answers for a job-switch file that is broken, has another version, or has a
+wrong company, week or loop-coverage entry, with Python's problem lines.
+It reads a `jobs/target.yaml` week setting in text as Python's `float` does.
+It also leaves out a file whose name is not a real day, which it read before.
+Python still answers for a lone surrogate or very deep JSON, a week number
+past 64 bits, and digits outside ASCII in a week setting.
+`config set jobs_weakest_first` and `jobs_last_funnel` run natively.
+Cases: `crates/web/tests/fixtures/jobs_switch.json` (recorded Python answers),
+`crates/cbcli/tests/port_jobs_center.rs` and `config_set_matches_python`.
+
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.
 **Measurement.** `uv run python tests/oracles/record_jobs_search.py` records

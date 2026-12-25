@@ -165,7 +165,7 @@ fn the_command_center_answers_like_python_or_forwards() {
 
     let switch: Value = serde_json::from_str(include_str!("fixtures/jobs_switch.json")).unwrap();
     let plans = switch["cases"].as_array().unwrap();
-    assert_eq!(plans.len(), 2);
+    assert_eq!(plans.len(), 14);
     for case in plans {
         let name = case["name"].as_str().unwrap();
         let home = home(&switch, case);
@@ -184,9 +184,9 @@ fn the_command_center_answers_like_python_or_forwards() {
     let filled = cases.iter().find(|case| case["name"] == "filled").unwrap();
     for (name, file, text) in [
         (
-            "a switch file",
+            "a switch file only Python can judge",
             "out/reports/job-switch-2026-11-01.json",
-            "{}",
+            r#"{"text": "\ud800"}"#,
         ),
         (
             "a news script",
@@ -206,9 +206,9 @@ fn the_command_center_answers_like_python_or_forwards() {
             "queue: [{kind: job-search, date: 2027-01-01}]\n",
         ),
         (
-            "a target in text",
+            "a target in digits outside ASCII",
             "jobs/target.yaml",
-            "notice_weeks: '2'\n",
+            "notice_weeks: '\u{0662}'\n",
         ),
         (
             "a row with no company",

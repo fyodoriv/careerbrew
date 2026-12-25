@@ -70,7 +70,7 @@ fn the_command_center_cases() {
     job_switch_checks();
     tracker_only_pipeline();
     stale_strategy_and_closed_postings();
-    python_only_views();
+    odd_files();
 }
 
 fn empty_and_timeline() {
@@ -506,7 +506,9 @@ fn stale_strategy_and_closed_postings() {
     assert!(page.contains("Synthetic Labs (posting closed)"), "{page}");
 }
 
-fn python_only_views() {
+/// Files with wrong parts are served; `crates/web/tests/jobs_search.rs`
+/// compares the answers with recorded Python ones.
+fn odd_files() {
     let home = Home::new(&[]);
     let bad = |key: &str, value: Value| {
         let mut one = row("Fine", fit(1, 1, 1, 1));
@@ -534,17 +536,21 @@ fn python_only_views() {
         json!({"version": 2, "companies": []}),
         json!({"version": 1, "loop_coverage": {"behavioral": ["1"]}}),
     ] {
-        home.write(SWITCH, &file.to_string());
-        assert_eq!(home.get(NOW, PATH), None, "{file}");
+        let got = switch(&home, &file);
+        let problems = got["problems"].as_array().unwrap().len()
+            + got["plan_problems"].as_array().unwrap().len();
+        assert!(problems > 0, "{file}");
     }
     home.write(SWITCH, "{not json CANARY");
-    assert_eq!(home.get(NOW, PATH), None);
+    let got = center(&home, NOW)["switch"].clone();
+    let broken = "the file is not a version 1 job-switch object";
+    assert_eq!(got["problems"], json!([broken]));
+    assert!(!got.to_string().contains("CANARY"));
     let home = Home::new(&[("jobs/target.yaml", "loop_weeks: 2\n")]);
     assert!(home.get(NOW, PATH).is_some(), "a number is served");
     let home = Home::new(&[("jobs/target.yaml", "loop_weeks: soon\n")]);
     assert_eq!(
-        home.get(NOW, PATH),
-        None,
-        "a text value in the target settings"
+        center(&home, NOW)["target"]["problems"],
+        json!(["loop_weeks must be a number of weeks from 1 to 12"])
     );
 }
