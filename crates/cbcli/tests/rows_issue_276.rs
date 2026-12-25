@@ -119,8 +119,8 @@ fn done(w: &World, gate: &str) -> bool {
 
 /// `day plan --date`, read back from the plan it keeps.
 fn plan(w: &World, date: &str) -> Value {
-    // The native `day plan` serves a pin with no offset only. The zone is
-    // UTC, so the plain form names the same time.
+    // The zone is UTC, so the plain form names the same time as `+00:00`.
+    // `offset_pin.rs` covers a pin with an offset.
     let now = env::var("CAREERBREW_NOW").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(["day", "plan", "--date", date])
