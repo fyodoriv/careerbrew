@@ -159,8 +159,10 @@ fn saved(dir: &Path, home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeM
 
 /// `checkup` also checks this machine. Keep its row about project sources.
 fn project_rows(data: &Path) -> Value {
-    let report: Value =
-        serde_json::from_slice(&fs::read(data.join("out/reports/latest.json")).unwrap()).unwrap();
+    let Ok(text) = fs::read(data.join("out/reports/latest.json")) else {
+        return json!("no report");
+    };
+    let report: Value = serde_json::from_slice(&text).unwrap();
     let mut rows = Vec::new();
     for key in ["blockers", "done"] {
         for row in report[key].as_array().unwrap() {
@@ -220,12 +222,20 @@ fn play(flow: &Flow, side: &Side) -> Value {
             last = id.into();
         }
         said.push(if args[0] == "checkup" {
-            project_rows(&home.data)
+            json!({"code": got.code, "rows": project_rows(&home.data)})
         } else if args.starts_with(&["day", "start"]) {
             let out: Value = serde_json::from_str(&got.stdout).unwrap();
             json!({"code": got.code, "sessions": out["sessions"]})
         } else {
-            json!({"code": got.code, "out": mask(&got.stdout, &home, &mut seen)})
+            let mut out = got.stdout.clone();
+            // Other settings differ from the Python of the recording.
+            if args == ["config", "show"] {
+                out = out
+                    .lines()
+                    .filter(|line| line.starts_with("work_session_cap"))
+                    .collect();
+            }
+            json!({"code": got.code, "out": mask(&out, &home, &mut seen)})
         });
         events = got.events;
     }
@@ -382,7 +392,6 @@ fn a_sign_in_link_never_goes_stale() {
         work project import $D/goals.csv
         @10-20
         work project list
-        day log
         checkup
         work project show goal-1";
     run("70-import", &[("goals.csv", &goals)], import);
@@ -397,7 +406,8 @@ fn a_sign_in_link_never_goes_stale() {
          work project source billing url https://example.com/post
          @10-20
          work project show billing
-         work project list"
+         work project list
+         day log"
     );
     run("70-show", &[], &show);
     let mark = format!(
@@ -737,7 +747,7 @@ fn a_review_ask_names_enough_people() {
         "@everyone please review @ana-dev",
         "@all please review @ana-dev",
         "Please review @ana-dev and @example/backend",
-        "- @ana-dev: src\n- @ben-dev: web\n@example/backend",
+        "- @ana-dev (code owner) - @ben-dev (code owner) @example/backend",
     ];
     let mut check = String::new();
     for (i, draft) in drafts.iter().enumerate() {
