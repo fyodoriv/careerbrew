@@ -92,6 +92,35 @@ fn a_start_after_a_noted_change_stays_native_like_python() {
     same(&h, ARGS, false, "after a noted change");
 }
 
+/// The row id holds no time, so a second change of one company on the same
+/// day adds no result: `day watch once` counts 0 and keeps the log.
+#[test]
+fn a_second_change_on_one_day_counts_no_new_result_like_python() {
+    strict(NOW);
+    let once: &[&str] = &["day", "watch", "once"];
+    let h = started(Setup {
+        id: "rust29f-company-twice",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    same(&h, once, false, "watch once notes the changes");
+    edit_snapshot(&h, |snapshot| {
+        let companies = snapshot["companies"].as_object_mut().unwrap();
+        let id = companies.keys().next().unwrap().clone();
+        companies.insert(id, "0000000000000000".into());
+    });
+    age_cursors(&h);
+    let again = run(&h, once, &Side::Native, false);
+    assert!(
+        again.stdout.starts_with("cycle: 0 new result(s), "),
+        "{}",
+        again.stdout
+    );
+    same(&h, once, false, "watch once notes the same change again");
+}
+
 /// A changed ladder re-plans: that start is still Python's.
 #[test]
 fn a_ladder_change_goes_to_python() {

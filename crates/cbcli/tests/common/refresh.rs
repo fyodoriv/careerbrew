@@ -124,6 +124,15 @@ pub fn mask_event(row: &str) -> String {
         .join(";")
 }
 
+/// `day watch once` prints the process's CPU time and peak memory after the
+/// count of new results: those two are masked.
+pub fn mask_usage(stdout: String) -> String {
+    match stdout.split_once(", ") {
+        Some((count, _)) if count.starts_with("cycle: ") => format!("{count}, <usage>\n"),
+        _ => stdout,
+    }
+}
+
 /// One run, with `day/watch.lock` held by this test process when `locked`
 /// (to `watch.running()` a watcher is running), then masked.
 pub fn run(h: &Home, args: &[&str], side: &Side, locked: bool) -> Observed {
@@ -165,7 +174,10 @@ pub fn run(h: &Home, args: &[&str], side: &Side, locked: bool) -> Observed {
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: portable(String::from_utf8(output.stdout).unwrap(), &h.aliases),
+        stdout: mask_usage(portable(
+            String::from_utf8(output.stdout).unwrap(),
+            &h.aliases,
+        )),
         files: masked_files(h),
         events,
     }
