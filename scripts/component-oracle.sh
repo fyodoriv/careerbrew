@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rust-tooling: Build only the selected component drivers and their parity test.
 set -euo pipefail
-pin=4976103cb2556284f5ac4264c7f1083169a89c73
+pin=2f4de047c31b9728e35c55faa79cafad381b08a8
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 # Run the real teacher component. Only the first case of the planted
@@ -47,7 +47,7 @@ SH
 mode=${1:-}
 verify=xtask/tests/fixtures/oracle/verify.json
 if [[ $mode == record-verify ]]; then
-    revision=4976103cb2556284f5ac4264c7f1083169a89c73
+    revision=2f4de047c31b9728e35c55faa79cafad381b08a8
     git archive "$revision" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     uv sync --locked --group dev --directory "$scratch" --quiet
     printf '%s\n' "$revision" > "$scratch/revision"

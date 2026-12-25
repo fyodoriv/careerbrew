@@ -25,13 +25,14 @@
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! On a terminal the sign-in link prints first, as `cmd_start` says it. A
-//! start that could ask the one-time telemetry question runs in Python.
+//! On a terminal the sign-in link prints first, as `cmd_start` says it. The
+//! start asks the one-time telemetry question itself, and after a saved yes
+//! the binary sends by itself (#1835).
 //!
 //! Every other run returns None before its first write, and `rust28a`
 //! hands it over to Python:
-//! a refresh `rust29f_refresh` cannot plan, a possible
-//! telemetry question, any other file in the
+//! a refresh `rust29f_refresh` cannot plan, a telemetry
+//! condition it cannot read for certain, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
 //! adopted web token, and no checkout Python
@@ -667,6 +668,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::io::Write::flush(&mut std::io::stdout());
             super::super::rust24::ask_on_start(ctx);
         }
+        super::super::rust24::StartQuestion::Stamp => super::super::rust24::stamp_on_start(ctx),
     }
     emit_fields(
         &root,
