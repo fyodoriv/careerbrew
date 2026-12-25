@@ -869,7 +869,11 @@ fn learn_list_names_what_is_wrong_in_a_project() {
             b"concepts: [{id: 1, section: a}]\n",
             "key concepts[0].id is not a text",
         ),
-        ("concepts.yaml", b"{\n", "is not YAML the app can read (line 2)"),
+        (
+            "concepts.yaml",
+            b"{\n",
+            "is not YAML the app can read (line 2)",
+        ),
         ("model.json", b"", "is not valid JSON (line 1)"),
         (
             "model.json",
