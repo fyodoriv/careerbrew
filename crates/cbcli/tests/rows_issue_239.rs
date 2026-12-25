@@ -25,6 +25,18 @@ fn put(home: &Path, name: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
+/// The data files of a home, named when a command hands over.
+fn listing(dir: &std::path::Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            listing(&path, out);
+        } else {
+            out.push(path.display().to_string());
+        }
+    }
+}
+
 fn ok(home: &Path, args: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(args)
@@ -45,8 +57,13 @@ fn ok(home: &Path, args: &[&str]) -> String {
     assert_eq!(
         out.status.code(),
         Some(0),
-        "{args:?}: {said}{}",
-        String::from_utf8_lossy(&out.stderr)
+        "{args:?}: {said}{} {:?}",
+        String::from_utf8_lossy(&out.stderr),
+        {
+            let mut files = Vec::new();
+            listing(&home.join("data"), &mut files);
+            files
+        }
     );
     said
 }

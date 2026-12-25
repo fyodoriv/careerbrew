@@ -126,10 +126,24 @@ fn done(w: &World, gate: &str) -> bool {
     gate_row(w, gate)["done"].as_bool().unwrap()
 }
 
+/// The data files of a home, named when a command hands over.
+fn listing(dir: &std::path::Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            listing(&path, out);
+        } else {
+            out.push(path.display().to_string());
+        }
+    }
+}
+
 /// `day plan --date`, read back from the plan it keeps.
 fn plan(w: &World, date: &str) -> Value {
     let (code, text) = run(&["day", "plan", "--date", date]);
-    assert_eq!(code, Some(0), "{text}");
+    let mut files = Vec::new();
+    listing(&w.root, &mut files);
+    assert_eq!(code, Some(0), "{text} {files:?}");
     let kept = fs::read_to_string(w.root.join(format!("day/plan-{date}.json"))).unwrap();
     serde_json::from_str(&kept).unwrap()
 }
