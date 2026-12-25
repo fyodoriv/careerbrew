@@ -1,0 +1,535 @@
+{
+  "cases": {
+    "day-end": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"workday.loop\";left\": 0;status\": \"ended\";stopped\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-day\";done\": 0;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"end\";by_clock\": false;event\": \"workday.end\";loops_left\": 0;needs_you\": 0;pm_edited\": false;prs\": 0;questions\": 0;status\": \"ended\";steps_blocked\": 0;steps_done\": 0;steps_failed\": 0;steps_running\": 0;steps_waiting\": 1;v\": \"0.1.0\";",
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/.loops.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 40 c8b98693a1789415",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/loops.json 86 906444fc632f76ce",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+          "day/work-2026-11-20.json",
+          "out/reports/latest.html 4638 143ca58d5d9f3429",
+          "out/reports/latest.json 726 f94858d59341f906",
+          "out/reports/work-day-20261120-090000.html 4638 143ca58d5d9f3429",
+          "out/reports/work-day-20261120-090000.json 726 f94858d59341f906",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <root>/live/data/out/reports/work-day-20261120-090000.html\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "work": {
+          "day": "2026-11-20",
+          "end": {
+            "at": "2026-11-20T09:00+00:00",
+            "by": "owner",
+            "handoff": {
+              "other": 0,
+              "prs": 0,
+              "questions": 0
+            },
+            "loops": {
+              "running": 0,
+              "stopped": 0
+            },
+            "page": "<page>",
+            "pm": {
+              "checks": 0,
+              "edited": false,
+              "lines": 1,
+              "unlinked": 0,
+              "updated_at": "<file time>"
+            }
+          },
+          "handled": {},
+          "rows": [],
+          "wrapup": {
+            "at": "2026-11-20T09:00+00:00",
+            "handoff": {
+              "other": 0,
+              "prs": 0,
+              "questions": 0
+            },
+            "reminded": "not needed"
+          }
+        }
+      },
+      "start": "07875935d82039b78301304fd03251e099c35bd08480f5b95ea129f12d7f773a"
+    },
+    "day_commands_run_natively_in_a_seeded_home#0": {
+      "args": [
+        "day",
+        "check"
+      ],
+      "label": "day check",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
+      },
+      "served": true,
+      "start": "beab2cc4748074e08dac5064f5fbab679e5683058386db9d201c47ac62f975c8"
+    },
+    "day_commands_run_natively_in_a_seeded_home#1": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "day history",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "work day history 2026-11-14 to 2026-11-20: 0 day(s), 0 step(s)\n"
+      },
+      "served": true,
+      "start": "d4ecd1c47939e3c06d2624babd3c3b7efb3a64483b41900e6de2a119837141f0"
+    },
+    "day_commands_run_natively_in_a_seeded_home#10": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "day pm-grade",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "7b8342545ba246d28d9f02b0ec716e8010b0add25b7aa66f766c85756052bc81"
+    },
+    "day_commands_run_natively_in_a_seeded_home#11": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "day send",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "7cf0e04c7c344e4ca3b74f829c41ba35c23be05c6b0da19d48a93938b96b1f85"
+    },
+    "day_commands_run_natively_in_a_seeded_home#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "day next",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "62c53cab695b2ec77a573f8fdb506478d122b8767c6181a9079ebea18f5b4a17"
+    },
+    "day_commands_run_natively_in_a_seeded_home#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "day plan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+          "out/reports/latest.html 4619 ed89d19e968a4894",
+          "out/reports/latest.json 892 69e74662ff73aef8",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "07a8b5210f629041ffefd7a532324dd9ad247432714672a59de18d8b6cc4fd3b"
+    },
+    "day_commands_run_natively_in_a_seeded_home#4": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "day render",
+      "python": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"work-day\";done\": 0;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 4638 143ca58d5d9f3429",
+          "out/reports/latest.json 726 f94858d59341f906",
+          "out/reports/work-day-20261120-090000.html 4638 143ca58d5d9f3429",
+          "out/reports/work-day-20261120-090000.json 726 f94858d59341f906",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-day-20261120-090000.html\nwork-day: ok: work day 2026-11-20: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow; 0 done, 0 blocker(s), 1 next action(s); next: /careerbrew (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "33b23e450ac6bc54837d1965c08a752bf1759efeb465234a3cba6443fdfcf28a"
+    },
+    "day_commands_run_natively_in_a_seeded_home#5": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "day update /careerbrew --status running",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 448 5c29722e185a33bc",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "b1a2dad76ce7f81ab849811efc43e30b7dcafc5fd7b7f7567a78c369d923c355"
+    },
+    "day_commands_run_natively_in_a_seeded_home#6": {
+      "args": [
+        "day",
+        "question",
+        "recheck"
+      ],
+      "label": "day question recheck",
+      "python": {
+        "code": 0,
+        "events": [
+          "agent\": 0;ask\": 0;checked\": 0;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "questions: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
+      },
+      "served": true,
+      "start": "96a4ec751e0c92ff07b30b205fcfac587b8052d7311f83ddb3fd40403f39bd6e"
+    },
+    "day_commands_run_natively_in_a_seeded_home#7": {
+      "args": [
+        "day",
+        "question",
+        "check-text",
+        "Ship it now?"
+      ],
+      "label": "day question check-text Ship it now?",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "error: ask needs exactly one matching question (breaks US-104)\n"
+      },
+      "served": true,
+      "start": "7569624edb8baf67f95d2bcc2a464c9d801d26860302e4971d826aaff138d380"
+    },
+    "day_commands_run_natively_in_a_seeded_home#8": {
+      "args": [
+        "day",
+        "question",
+        "stamp",
+        "q-synthetic",
+        "--evidence",
+        "none"
+      ],
+      "label": "day question stamp q-synthetic --evidence none",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "error: evidence must be an HTTPS link (breaks US-104)\n"
+      },
+      "served": true,
+      "start": "280285f27f9b0e13ff02b2919be1bb221bb69dd4b6d337260e67e6a9987a98c2"
+    },
+    "day_commands_run_natively_in_a_seeded_home#9": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "8bb85001c6ce3b677f67329eb3e8aebdddbd74071f71334028dd1fe56dee2dae"
+    },
+    "day_plan_reads_a_text_estimate_as_python_does#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "day plan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 5;event\": \"report.write\";next\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1042 9e5a3e29ab09accb",
+          "out/reports/day-plan-20261120-090000.html 5406 e8f2e8e8f1ade07e",
+          "out/reports/day-plan-20261120-090000.json 1697 7aa0db6c14187abb",
+          "out/reports/latest.html 5406 e8f2e8e8f1ade07e",
+          "out/reports/latest.json 1697 7aa0db6c14187abb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 338 02deef7663c07cd3"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 5 done, 0 blocker(s), 4 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "116e649912960f8d048ebbedd94475c67ba26b8e07a8abb3dab88c45d982eb87"
+    },
+    "day_plan_reads_a_text_estimate_as_python_does#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "day next",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1042 9e5a3e29ab09accb",
+          "day/suggestions.jsonl 49 ca5560ac8f511f28",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 338 02deef7663c07cd3"
+        ],
+        "stdout": "next: Work on t003 now (510 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "290b7c17e57a9c37a6af3e1f2753750ab05ef6cfdc4be6f27e753f5ecb0a2888"
+    },
+    "day_run_start_and_end_run_natively_in_a_seeded_home#0": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day run",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true,
+      "start": "28d4485cd11befd2ed8fbea6cb449eb818a418aa7eacb7ff180a012cd655a1c2"
+    },
+    "day_run_start_and_end_run_natively_in_a_seeded_home#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "day start",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 2834 adb190d1c238b28a",
+          "settings.yaml 156 56425780adbc1a6e",
+          "work/connectors.yaml 59 223fdc949340255a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/standup.json 79 b03544d4e846330f"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true,
+      "start": "de992ab75a776ae8d4246a6523186b35931b849c41b85c2b4d677ef8eff6b9cc"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

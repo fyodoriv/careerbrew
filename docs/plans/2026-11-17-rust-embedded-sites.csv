@@ -205,6 +205,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/metrics.sh proof print",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/e2e.sh check ""$STORIES""",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/component-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/web-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/replay-source-guard.sh",rust-27
