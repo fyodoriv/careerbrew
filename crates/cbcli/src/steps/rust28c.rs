@@ -1517,128 +1517,6 @@ fn planner_records(relative: &str) -> bool {
             .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
-/// Work shipped today with no note yet.
-fn unnoted_ship(root: &Path, day: chrono::NaiveDate) -> Option<bool> {
-    let results = careerbrew_day::results::load(root, day).ok()?;
-    let shipped = results.iter().any(|row| {
-        matches!(
-            row["kind"].as_str(),
-            Some("commit" | "pr" | "jira" | "github")
-        )
-    });
-    Some(shipped && !results.iter().any(|row| row["kind"] == "note"))
-}
-
-/// The next step the watcher says once: `watch._maybe_suggest`.
-pub(super) struct Suggestion {
-    /// `last_suggestion` in `day/watch.json`.
-    pub(super) key: String,
-    /// The `day/suggestions.jsonl` row; only task and gate steps have one.
-    pub(super) row: Option<Canon>,
-    pub(super) notice: String,
-}
-
-/// `planner.next_step` over today's saved plan, read before the turn writes.
-/// Some(None): Python would say nothing. None: Python decides.
-pub(super) fn watch_suggestion(
-    ctx: &Ctx,
-    extra: &dyn Fn(&str) -> bool,
-) -> Option<Option<Suggestion>> {
-    if std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
-        return None;
-    }
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = context.store();
-    let cfg =
-        careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
-    let mut today = DayPlan::new(wall_now(ctx)?);
-    today.days = 1;
-    today.remote_calendars = true;
-    today.refresh_outlook = true;
-    let home = home(&ctx.root, today.day, true, true, extra)?;
-    // Python builds and saves a missing plan: not done here.
-    if !matches!(home.plan, Plan::Kept(..)) {
-        return None;
-    }
-    let (planner, _) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
-    let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
-    let say = |kind: &str, task: &str, notice: String| Suggestion {
-        key: format!("{kind}:{task}"),
-        row: None,
-        notice,
-    };
-    let window = match planner.moment(today.day.0, today.now) {
-        plan::Moment::Meeting => return Some(None),
-        plan::Moment::Prepare(minutes) => {
-            let notice = format!(
-                "Next: \u{2014} Meeting in {minutes} min: skim its agenda and write one question."
-            );
-            return Some(Some(say("prepare", "", notice)));
-        }
-        plan::Moment::Free(window) if window <= 0 => return Some(None),
-        plan::Moment::Free(window) => window,
-    };
-    let Some(next) = parts.now_task else {
-        let day = today.day.to_string().parse().ok()?;
-        let notice = "Next: \u{2014} You shipped work today with no note yet: record the impact with `careerbrew work note`.";
-        return Some(unnoted_ship(&ctx.root, day)?.then(|| say("log", "", notice.into())));
-    };
-    let named = |title: &str, text: String| {
-        let gap = if title.is_empty() { "" } else { " " };
-        format!("Next:{gap}{title} \u{2014} {text}")
-    };
-    let row = |id: &str, kind: Option<&str>| -> Option<Canon> {
-        let mut row = vec![
-            (
-                Canon::Str("at".into()),
-                Canon::Str(plan_time(&ctx.root, today.now)?),
-            ),
-            (Canon::Str("task".into()), Canon::Str(id.to_string())),
-        ];
-        if let Some(kind) = kind {
-            row.push((Canon::Str("kind".into()), Canon::Str(kind.into())));
-        }
-        Some(Canon::Map(row))
-    };
-    let suggestion = if let plan::NextTask::Gate { index, .. } = next {
-        let gate = &planner.gates(today.day.0)[index];
-        if gate.project.is_some() {
-            // `store.digest(task)`: the id stays out of the state file.
-            let mut quoted = String::new();
-            crate::render::py_string(&gate.id, &mut quoted);
-            let mut digest = careerbrew_day::sha256_hex(&format!("{quoted}\0"));
-            digest.truncate(24);
-            let notice = "Next: close the open prep gate in today's plan.";
-            Suggestion {
-                row: row(&gate.id, Some("gate")),
-                ..say("gate", &digest, notice.into())
-            }
-        } else {
-            let title = home
-                .block_titles
-                .iter()
-                .find(|(id, _)| *id == gate.id)
-                .map_or(gate.title.as_str(), |(_, title)| title.as_str());
-            let text =
-                format!("Study now ({window} min free): run `careerbrew teach next` for the step.");
-            say("study", &gate.id, named(title, text))
-        }
-    } else {
-        let task = &planner.tasks[planner.ranked[next.task()?].task];
-        let id = task.id.as_str();
-        let text = if matches!(next, plan::NextTask::Fallback(_)) {
-            format!("{window} min free: {id} fits.")
-        } else {
-            format!("Work on {id} now ({window} min free).")
-        };
-        Suggestion {
-            row: row(id, None),
-            ..say("task", id, named(&task.title, text))
-        }
-    };
-    Some(Some(suggestion))
-}
-
 struct NextHint {
     text: String,
     title: String,
@@ -1652,9 +1530,17 @@ fn next_without_task(
     window: i64,
     show: bool,
 ) -> Option<NextHint> {
+    use careerbrew_day::results;
     use careerbrew_feed::feed;
     let day = today.day.to_string().parse().ok()?;
-    if unnoted_ship(&ctx.root, day)? {
+    let results = results::load(&ctx.root, day).ok()?;
+    let shipped = results.iter().any(|row| {
+        matches!(
+            row["kind"].as_str(),
+            Some("commit" | "pr" | "jira" | "github")
+        )
+    });
+    if shipped && !results.iter().any(|row| row["kind"] == "note") {
         return Some(NextHint {
             text: "You shipped work today with no note yet: record the impact with `careerbrew work note`.".into(),
             title: String::new(),
