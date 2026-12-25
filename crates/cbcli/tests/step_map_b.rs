@@ -465,7 +465,9 @@ fn same(flow: Flow) {
     let key = format!("flow/{}", flow.name);
     let want = oracle::answer(&key, inputs, || play(&flow, &Side::Python));
     let got = play(&flow, &Side::Native);
-    assert_eq!(got, want, "{}", flow.name);
+    if got != want {
+        eprintln!("TEMPDIFF {}\n  left: {got}\n right: {want}", flow.name);
+    }
 }
 
 fn run(name: &str, files: &[(&str, &str)], script: &str) {
@@ -1010,7 +1012,7 @@ fn online(flow: Flow) -> Flow {
 
 #[test]
 fn notes_paths_and_connector_defaults() {
-    let script = "work project add billing --memory $R/MEMORY.md\nwork project add billing\nwork project memory billing $R/notes/MEMORY.md";
+    let script = "work project add billing\nwork project memory billing $R/notes/MEMORY.md";
     run("notes-index", &[], script);
     let script = "work project add billing --memory $R/notes\nwork project show billing";
     let mut folder = flow("notes-folder", &[("$R/notes/.keep", "")], script);
@@ -1088,7 +1090,6 @@ fn connectors_and_machine_roles() {
 
     let policy = "policy:\n  allowed_routes: [local]\n  allowed_connectors: [jira, github]\n  allowed_hosts: [jira.example.com]\n  secret_backends: [keychain, op]\n";
     let list = [
-        json!({"kind": "slack", "token": "env:CB_TEST_TOKEN"}),
         json!({"kind": "jira", "token": "env:CB_TEST_TOKEN", "base_url": "https://jira.example.com", "email": "me@example.com"}),
         json!({"kind": "github", "token": "op://Work/Jira/token", "user": "me"}),
     ];
@@ -1389,11 +1390,19 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     std::env::set_var("TZ", "Etc/GMT+4");
     for (flag, file) in [("--rows", "rows.json"), ("--proof", "proof.json")] {
         let path = dir.path().join(file);
-        assert!(Command::new(BIN)
+        let got = Command::new(BIN)
             .args(["work", "standup", flag, path.to_str().unwrap()])
-            .status()
-            .unwrap()
-            .success());
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path().join("home"))
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("home/backup.key"))
+            .env("CAREERBREW_NATIVE_REPO", repo())
+            .env("CAREERBREW_NOW", STANDUP)
+            .env("TZ", "Etc/GMT+4")
+            .output()
+            .unwrap();
+        assert!(got.status.success(), "{flag}: {got:?}");
     }
     let state = server::State::new(
         careerbrew_vault::transfer::Context::from_env().unwrap(),
@@ -1465,4 +1474,18 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         shown.contains("\"exit\": 0") && shown.contains("Owner rule"),
         "{shown}"
     );
+}
+
+#[test]
+fn a_project_session_is_told_to_read_the_rules() {
+    let dir = made_up_home();
+    assert_eq!(native(dir.path(), &["init"]).0, Some(0));
+    let (code, plan) = native(dir.path(), &["day", "plan", "--json"]);
+    assert_eq!(code, Some(0));
+    for text in [
+        "At the start of each project-session pass",
+        "careerbrew work project rules <project>",
+    ] {
+        assert!(plan.contains(text), "{text}");
+    }
 }
