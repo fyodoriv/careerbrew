@@ -324,22 +324,11 @@ fn the_priority_commands_edit_one_project_at_a_time() {
         saved_priority(home),
         ["tooling=*/agentbrew", "billing=PROJ-*|acme/billing"]
     );
-    ok(
+    // An owner's task: one an agent adds waits for the owner's accept.
+    put(
         home,
-        NOW,
-        &[
-            "work",
-            "task",
-            "PROJ-9 Add retries",
-            "--why",
-            "a synthetic reason",
-            "--impact",
-            "3",
-            "--urgency",
-            "3",
-            "--hours",
-            "1",
-        ],
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: PROJ-9 Add retries\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n",
     );
     let shown = done(&["show"]);
     for part in ["1. tooling", "2. billing", "1 open task"] {

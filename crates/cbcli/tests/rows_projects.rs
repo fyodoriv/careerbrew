@@ -289,35 +289,22 @@ fn a_stale_project_is_the_first_checkup_row_and_fails() {
 fn next_steps_are_known_task_ids_and_focus_lists_the_stale_source() {
     let temp = home();
     let home = temp.path();
-    ok(
-        home,
-        &[
-            "work",
-            "task",
-            "finish billing migration",
-            "--why",
-            "a synthetic reason",
-            "--impact",
-            "4",
-            "--urgency",
-            "3",
-            "--hours",
-            "2",
-        ],
-    );
+    // An owner's task: one an agent adds waits for the owner's accept.
+    std::fs::create_dir_all(home.join("data/work")).unwrap();
+    std::fs::write(
+        home.join("data/work/tasks.yaml"),
+        "tasks:\n- id: t001\n  title: finish billing migration\n  impact: 4\n  urgency: 3\n  estimate_h: 2\n",
+    )
+    .unwrap();
     ok(home, &["work", "project", "add", "billing"]);
     ok(
         home,
         &["work", "project", "source", "billing", "tracker", "PROJ-1"],
     );
     ok(home, &["work", "project", "next", "billing", "t001"]);
-    let shown = ok(home, &["work", "project", "show", "billing"]);
-    let next: Vec<&str> = shown
-        .lines()
-        .filter_map(|line| line.strip_prefix("  next: "))
-        .map(|line| line.split(' ').next().unwrap())
-        .collect();
-    assert_eq!(next, ["t001"], "{shown}");
+    // `show` hides task lines from an agent, so read the saved record.
+    let saved = read(home, "work/projects.yaml");
+    assert!(saved.contains("tasks:\n    - t001\n"), "{saved}");
     refused(
         home,
         &["work", "project", "next", "billing", "t999"],
