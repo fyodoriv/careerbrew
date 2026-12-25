@@ -253,7 +253,9 @@ fn right_now(
         work_views::make_dirs(ctx, &["work/feed"])?;
     }
     if let Some((canon, tasks)) = &step.built {
-        ctx.store().write_json_if_changed(&path, canon).ok()?;
+        let canon =
+            careerbrew_projects::checks::add_to_plan(canon.clone(), root, &day.to_string())?;
+        ctx.store().write_json_if_changed(&path, &canon).ok()?;
         plan_event(ctx, *tasks, planner.inputs.calendar.day(day.0).len());
     }
     Some(json::obj(vec![
@@ -320,6 +322,18 @@ pub(crate) fn load(
     at: &DateTime<FixedOffset>,
     days: i64,
 ) -> Option<Loaded> {
+    load_at(ctx, || tutor_views::repo(dist), at, days, false)
+}
+
+/// `load` over a checkout the caller names. `notes` also serves a calendar
+/// that gives an error note, for a caller that writes `work/` anyway.
+pub(crate) fn load_at(
+    ctx: &Context,
+    checkout: impl FnOnce() -> Option<std::path::PathBuf>,
+    at: &DateTime<FixedOffset>,
+    days: i64,
+    notes: bool,
+) -> Option<Loaded> {
     let root = &ctx.root;
     // The planner's crates read the data folder of the environment.
     if Context::from_env().ok()?.root != *root
@@ -349,7 +363,7 @@ pub(crate) fn load(
     let mut day_plan = DayPlan::new(at.naive_local().and_utc().timestamp_micros());
     day_plan.days = days;
     day_plan.next_step = false;
-    day_plan.calendar_notes = false;
+    day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
@@ -359,7 +373,7 @@ pub(crate) fn load(
         yesterday: exists(&yesterday)?,
     };
     let repo = if exists(GOALS)? {
-        Some(tutor_views::repo(dist)?)
+        Some(checkout()?)
     } else {
         None
     };

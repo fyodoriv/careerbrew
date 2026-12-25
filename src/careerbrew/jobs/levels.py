@@ -143,16 +143,6 @@ def cached_call(tool: str, arguments: dict[str, Any], ttl_seconds: float, no_cac
 
 # ---------- pay bands ----------
 
-LEVEL_WORDS = {5: ("principal", "staff"), 4: ("staff",), 3: ("senior",)}  # posting seniority -> level names to look for, best first
-# A longer title that holds the level word but names another level: "senior staff" is above staff, and
-# "member of technical staff" (MTS) is an entry level. A name with one of these never matches the word.
-NOT_LEVEL = {
-    "staff": ("senior staff", "sr staff", "principal staff", "technical staff", "mts"),
-    "senior": ("senior staff", "sr staff", "senior principal", "sr principal"),
-    "principal": ("senior principal", "sr principal", "principal staff"),
-}
-ROLE_WORDS = ("software engineer", "engineer", "swe", "developer")
-
 
 def bands_path():
     return paths.sub("jobs", "pay-bands.json")
@@ -197,54 +187,6 @@ def lookup_bands(names: dict[str, str], *, location: str, family: str, no_cache:
     return found
 
 
-_BANDS_CACHE: dict[str, Any] = {}  # module scope, keyed by the bands file's size and mtime: re-read when it changes
-
-
-def _bands() -> dict[str, Any]:
-    path = paths.data_root() / "jobs" / "pay-bands.json"  # read only: never create the jobs folder to look
-    stamp = f"{path}:{path.stat().st_size}:{path.stat().st_mtime_ns}" if path.exists() else ""
-    if _BANDS_CACHE.get("stamp") != stamp:
-        _BANDS_CACHE.update(stamp=stamp, bands=(store.read_json(path, {}) or {}) if stamp else {})
-    return _BANDS_CACHE["bands"]
-
-
 def slug_of(company: str) -> str:
     """levels.fyi's slug for a plain company name: lower case, words joined by hyphens (`Example Co` -> `example-co`)."""
     return "-".join("".join(ch if ch.isalnum() else " " for ch in company.lower()).split())
-
-
-def level_median(company: str, seniority: int) -> float | None:
-    """The yearly median total pay at `company` for a posting of this seniority, from saved levels.fyi bands.
-
-    A staff posting (seniority 4) uses the level levels.fyi names Staff; principal falls back to staff; senior uses
-    Senior. None when the company has no saved band or no level with that name.
-    """
-    bands = _bands()
-    band = bands.get(slug_of(company)) if isinstance(bands, dict) else None
-    if not isinstance(band, dict):
-        return None
-    rows = [lv for lv in band.get("levels") or [] if isinstance(lv, dict) and isinstance(lv.get("median"), int | float) and not isinstance(lv.get("median"), bool)]
-    for word in LEVEL_WORDS.get(seniority, ()):
-        # An exact name ("Staff", "Staff Engineer") wins over a longer one that only holds the word.
-        matches = [(rank, i) for i, lv in enumerate(rows) if (rank := _level_match(lv, word)) is not None]
-        best = min(matches, default=None)
-        if best is not None:
-            return float(rows[best[1]]["median"])
-    return None
-
-
-def _words(text: Any) -> str:
-    return " ".join("".join(ch if ch.isalnum() else " " for ch in str(text or "").lower()).split())
-
-
-def _level_match(lv: dict[str, Any], word: str) -> int | None:
-    """0 when a level's name is exactly the level word (with or without a role word), 1 when it holds the word whole
-    and is not a longer title for another level (`NOT_LEVEL`), else None. Level and name are checked apart."""
-    found = None
-    for name in (_words(lv.get("level")), _words(lv.get("name"))):
-        padded = f" {name} "
-        if f" {word} " not in padded or any(f" {other} " in padded for other in NOT_LEVEL.get(word, ())):
-            continue
-        exact = name == word or any(name == f"{word} {role}" for role in ROLE_WORDS)
-        found = 0 if exact else (found if found == 0 else 1)
-    return found

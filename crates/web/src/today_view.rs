@@ -155,6 +155,35 @@ fn safe_ask_link(link: &str) -> bool {
             .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
 }
 
+/// The oldest open ask that fits `ask_window` minutes and can be opened:
+/// its title, link and minutes. Rows that tie are taken by id.
+fn first_ask(
+    rows: &[Value],
+    at: DateTime<FixedOffset>,
+    ask_window: i64,
+) -> Option<(&str, &str, i64)> {
+    rows.iter()
+        .filter_map(|row| {
+            let review = matches!(
+                row.get("kind").and_then(Value::as_str),
+                Some("review" | "review-request" | "review_request")
+            );
+            let minutes = if review { 10 } else { 5 };
+            let id = row.get("id")?.as_str()?;
+            let title = row.get("title")?.as_str()?;
+            let link = row.get("url")?.as_str()?;
+            let stamp = DateTime::parse_from_rfc3339(row.get("at")?.as_str()?).ok()?;
+            (minutes <= ask_window
+                && !id.is_empty()
+                && !title.trim_matches(is_space).is_empty()
+                && safe_ask_link(link)
+                && stamp <= at)
+                .then_some((stamp, id, title, link, minutes))
+        })
+        .min_by_key(|(stamp, id, _, _, _)| (*stamp, *id))
+        .map(|(_, _, title, link, minutes)| (title, link, minutes))
+}
+
 pub(crate) fn advice(
     ctx: &Context,
     results: &[J],
@@ -178,27 +207,7 @@ pub(crate) fn advice(
     if read_feed {
         let feed = careerbrew_feed::feed::load(&ctx.root).ok()?;
         let rows = careerbrew_feed::feed::open_asks_in(&ctx.root, &feed, false).ok()?;
-        let selected = rows
-            .iter()
-            .filter_map(|row| {
-                let review = matches!(
-                    row.get("kind").and_then(Value::as_str),
-                    Some("review" | "review-request" | "review_request")
-                );
-                let minutes = if review { 10 } else { 5 };
-                let id = row.get("id")?.as_str()?;
-                let title = row.get("title")?.as_str()?;
-                let link = row.get("url")?.as_str()?;
-                let stamp = DateTime::parse_from_rfc3339(row.get("at")?.as_str()?).ok()?;
-                (minutes <= ask_window
-                    && !id.is_empty()
-                    && !title.trim_matches(is_space).is_empty()
-                    && safe_ask_link(link)
-                    && stamp <= at)
-                    .then_some((stamp, id, title, link, minutes))
-            })
-            .min_by_key(|(stamp, id, _, _, _)| (*stamp, *id));
-        if let Some((_, _, title, link, minutes)) = selected {
+        if let Some((title, link, minutes)) = first_ask(&rows, at, ask_window) {
             let instruction = if minutes == 10 {
                 "Start reviewing this request"
             } else {
@@ -426,4 +435,40 @@ pub fn today(ctx: &Context, dist: &Path) -> Option<J> {
         ("summary", summary),
         ("feed_health", health),
     ]))
+}
+
+#[cfg(test)]
+mod open_ask_tests {
+    use super::first_ask;
+    use chrono::DateTime;
+    use serde_json::{json, Value};
+
+    fn row(id: &str, kind: &str, minute: u8, url: &str) -> Value {
+        let at = format!("2026-11-20T09:{minute:02}:00+00:00");
+        json!({"id": id, "kind": kind, "at": at, "title": id, "url": url})
+    }
+
+    #[test]
+    fn only_an_ask_that_fits_and_opens_safely_is_offered() {
+        let at = DateTime::parse_from_rfc3339("2026-11-20T09:30:00+00:00").unwrap();
+        let safe = "https://example.com/a";
+        for url in ["javascript:alert(1)", "https://user:word@example.com/a", ""] {
+            assert_eq!(first_ask(&[row("a", "dm", 1, url)], at, 30), None, "{url}");
+        }
+        assert_eq!(first_ask(&[row("a", "dm", 45, safe)], at, 30), None);
+        let mut untimed = row("a", "dm", 1, safe);
+        untimed["at"] = json!("soon");
+        assert_eq!(first_ask(&[untimed], at, 30), None);
+        for (kind, minutes) in [("review", 10), ("dm", 5)] {
+            let rows = [row("a", kind, 1, safe)];
+            assert_eq!(first_ask(&rows, at, minutes), Some(("a", safe, minutes)));
+            assert_eq!(first_ask(&rows, at, minutes - 1), None, "{kind}");
+        }
+        let rows = [
+            row("c", "dm", 1, safe),
+            row("b", "dm", 1, safe),
+            row("a", "dm", 2, safe),
+        ];
+        assert_eq!(first_ask(&rows, at, 30), Some(("b", safe, 5)));
+    }
 }

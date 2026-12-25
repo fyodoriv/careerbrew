@@ -41,6 +41,9 @@ untouched section, then the weakest section's next concept whose prerequisites a
 and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them
 pass, and `learn replay check` grades it. The PR title is the brief; the diff stays hidden.
+The tests run with `--python PATH` when you pass it.
+Without it, they run with careerbrew's checkout Python, and with none the replay refuses to start.
+The project's own `.venv` is never picked: an editable install there can import your original checkout, and the check would pass with no work done.
 Doing the real change is the strongest test of understanding: it is the `apply` and
 `analyze` levels with the project's own grader.
 

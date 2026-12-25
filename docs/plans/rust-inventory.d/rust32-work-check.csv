@@ -1,0 +1,5 @@
+crates/cbcli/src/steps/rust32.rs,keep-native,rust-00,Native work check commands (US-138)
+crates/projects/src/checks.rs,keep-native,rust-00,Recurring check records and plugin lists (US-138)
+tests/e2e/us-138-work-check.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+crates/projects/tests/checks.rs,keep-native,rust-00,The history trim and write lock of recurring checks (US-138)
+crates/cbcli/tests/step_rust32.rs,keep-native,rust-00,Native cases for the work check commands (US-138)

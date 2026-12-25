@@ -360,9 +360,20 @@ fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
         || report_file(rel)
 }
 
+const OTHER_CHECKOUT: &str = "This `careerbrew` program was built from another checkout, so run `uv sync` in this checkout and run `careerbrew start` again.";
+
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !super::super::rust18::same_repo() || !review_clock_ok() {
+    if !super::super::rust18::same_repo() {
+        args.accept(&["no_refresh", "no_watch", "no_web"]); // Nothing starts.
+        return Some(Outcome {
+            stdout: format!("error: {OTHER_CHECKOUT}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
+    if !review_clock_ok() {
         return None;
     }
     let root: PathBuf = ctx.root.clone();
@@ -416,16 +427,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // On a terminal: what `say` redacts in the link, and Python's telemetry
     // question.
-    let (link_terms, missing_key) = if ctx.terminal() {
-        let missing = no_question()?;
+    let (link_terms, asks) = if ctx.terminal() {
+        let asks = question(ctx)?;
         let terms = if want_web {
             Some(ctx.say_terms()?)
         } else {
             None
         };
-        (terms, missing)
+        (terms, asks)
     } else {
-        (None, false)
+        (
+            None,
+            super::super::rust24::StartQuestion::Skip { missing: false },
+        )
     };
 
     // `runs.start`.
@@ -640,9 +654,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
         }
     }
-    // Python's `key()` reports the Keychain secret it did not find.
-    if missing_key {
-        super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    match asks {
+        // Python's `key()` reports the Keychain secret it did not find.
+        super::super::rust24::StartQuestion::Skip { missing: true } => {
+            super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+        }
+        super::super::rust24::StartQuestion::Skip { missing: false } => {}
+        // The link is on screen before the question, as in Python.
+        super::super::rust24::StartQuestion::Ask => {
+            print!("{link}");
+            link.clear();
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            super::super::rust24::ask_on_start(ctx);
+        }
     }
     emit_fields(
         &root,
@@ -663,24 +687,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `telemetry.ask_on_start()` on a terminal stdout. None when it could ask:
-/// every stream is a terminal, no off switch is set and a key exists (saved
-/// answers, other files and limits are not read, so this hands over more
-/// often than Python asks). Otherwise whether the Keychain held no key.
-fn no_question() -> Option<bool> {
-    use super::super::rust24::{telemetry_env_off, telemetry_key, telemetry_keychain_key};
+/// Python asks only when stdin, stdout and stderr are all terminals.
+fn question(ctx: &Ctx) -> Option<super::super::rust24::StartQuestion> {
     use std::io::IsTerminal;
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        return Some(false);
+        return Some(super::super::rust24::StartQuestion::Skip { missing: false });
     }
-    if !telemetry_env_off()?.is_empty() {
-        return Some(false);
-    }
-    if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
-        return (!telemetry_key()?.0).then_some(false);
-    }
-    let (has_key, missing) = telemetry_keychain_key()?;
-    (!has_key).then_some(missing)
+    super::super::rust24::start_question(ctx)
 }
 
 /// The watcher and web app state files a served home may hold.
@@ -691,6 +704,9 @@ const STATE_FILES: &[&str] = &[
     "day/web.json",
     "day/web.lock",
     "day/web-token.json",
+    "telemetry.json",
+    "telemetry.lock",
+    "telemetry-ask.lock",
 ];
 
 /// The settings keys a served `settings.yaml` may set beyond its example.
@@ -703,6 +719,8 @@ const START_KEYS: &[&str] = &[
     "work_end",
     "watch_interval_s",
     "watch_weekends",
+    "telemetry_consent",
+    "telemetry",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -735,6 +753,9 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             | ("start_watch" | "start_web" | "watch_weekends", Canon::Bool(_))
             | ("work_start" | "work_end", Canon::Str(_)) => true,
             ("web_server", Canon::Str(value)) => matches!(value.as_str(), "python" | "native"),
+            // The saved answer of the one-time question.
+            ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
+            ("telemetry", Canon::Bool(_)) => true,
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {
@@ -988,9 +1009,8 @@ fn start_loop(
 }
 
 /// `server.start_background()`'s checks before any write: Some(true) when
-/// the first token must be written. None refuses (Python runs it): an
-/// expired token with a tracked server of the other kind, an unreadable token
-/// file, a `web.json` token to adopt, a new token with a tracked port, or an
+/// the first token must be written. None refuses (Python runs it): a switch
+/// of a tracked server to Python's, an unreadable token file, a `web.json` token to adopt, a new token with a tracked port, or an
 /// unavailable launcher for a server that must start.
 pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
@@ -1019,12 +1039,14 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let first = match token::stored_token(vault) {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
-                // The start renews it, so no ping can prove the server yet.
-                // A switch of server kind needs that proof: it is Python's,
-                // before any write.
+                // The start renews it, so no ping can prove the server yet:
+                // `running_url` proves it with the new token. Only a switch
+                // to the native server happens here.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
                     let kind = get_pair(&pairs, "kind");
-                    if super::other_server(vault, ctx, kind, sport, spid)? {
+                    if super::other_server(vault, ctx, kind, sport, spid)?
+                        && !super::wanted_native(vault, ctx)?
+                    {
                         return None;
                     }
                     super::background_serve_command(vault, ctx, port16)?;
@@ -1037,10 +1059,7 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
                 }
                 // Python cannot launch the CLI's own server, so the switch to it
                 // happens here; every other switch is Python's, before any write.
-                let proven = super::wanted_native(vault, ctx)?
-                    && sport == port16
-                    && super::starts_on_a_spare_port(vault, ctx, &tok);
-                return proven.then_some(false);
+                return super::wanted_native(vault, ctx)?.then_some(false);
             }
             false
         }

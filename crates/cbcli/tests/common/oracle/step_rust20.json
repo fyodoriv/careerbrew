@@ -44,7 +44,7 @@
         ],
         "stdout": "error: a card needs an answer\n"
       },
-      "served": false,
+      "served": true,
       "start": "afa18e2dfaf13f7ed5b9fdf886deb2d52dcb4f9047115364c7121d8b58a76340"
     },
     "cards_add_matches_python#12": {
@@ -279,6 +279,48 @@
       },
       "served": true,
       "start": "0395acfa145e7ed0f52a3c1ffb60972cf58e70ec52712f646920f992c45990d7"
+    },
+    "cards_add_without_text_matches_python#0": {
+      "args": [
+        "cards",
+        "add",
+        " ",
+        "A"
+      ],
+      "label": "cards.add empty text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.add\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a card needs a question\n"
+      },
+      "served": true,
+      "start": "80baa180bff43cddb0817fe77e62cd1c1ce9f8bffa6346e290c61586aba91847"
+    },
+    "cards_add_without_text_matches_python#1": {
+      "args": [
+        "cards",
+        "add",
+        "Q",
+        ""
+      ],
+      "label": "cards.add empty text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.add\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a card needs an answer\n"
+      },
+      "served": true,
+      "start": "4d41d0face1fbcda7c604074c5a887d6c859b20ee0f4478f04c60a4de486aa1d"
     },
     "cards_explain_queue_matches_python#0": {
       "args": [
@@ -825,7 +867,7 @@
         ],
         "stdout": "error: card kb-b34d21ae5816 is suspended as a leech; rewrite it, then `careerbrew cards unsuspend kb-b34d21ae5816`\n"
       },
-      "served": false,
+      "served": true,
       "start": "7048004252aaf25403f9bda1333fd3c231d9e5969c0acd0987ebb34f505a317f"
     },
     "cards_grade_refuses_what_python_must_run#5": {
@@ -1701,7 +1743,7 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
       },
-      "served": false,
+      "served": true,
       "start": "ad988029c30fe3f3f8f2fc7bf4530db1447b06463d2313465373d564af29f29b"
     },
     "drill_next_matches_python#11": {
@@ -1916,7 +1958,7 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
       },
-      "served": false,
+      "served": true,
       "start": "85f3206912f78a22b73fdd8553370f8b5356ea674b965f8865f84b1acf332072"
     },
     "drill_next_serves_a_senior_target#0": {
@@ -1966,6 +2008,50 @@
       },
       "served": true,
       "start": "22b516ba6aea845a8178ae5cbabd4482077c78fb2830e76e5f606fb22ee05982"
+    },
+    "drill_refuses_a_plugin_default_and_settings_that_are_not_a_map#0": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "drill.next plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 124 91b0bb01f5641cf9",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "f54775df10d836d1c47fd234620464c72620683fd5b9abcfaa5118403b906ec4"
+    },
+    "drill_refuses_a_plugin_default_and_settings_that_are_not_a_map#1": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill.session plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 124 91b0bb01f5641cf9",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true,
+      "start": "631bf6d0449034a859ed637f63ef2341375d0a0da804f9ee4c6c3156bfd2d449"
     },
     "drill_refuses_an_ai_goal_and_a_damaged_goals_file#0": {
       "args": [
@@ -2303,13 +2389,13 @@
       "served": false,
       "start": "1b805269c1e734c92a61e94285f7eee92bf76f649ea34ef921e4e90cb9d19e84"
     },
-    "import_notion_check_matches_python#11": {
+    "import_notion_check_matches_python#12": {
       "args": [
         "import",
         "notion",
         "--check"
       ],
-      "label": "import.notion check with a plugin lock",
+      "label": "import.notion check with a plugin",
       "python": {
         "code": 1,
         "events": [
@@ -2324,14 +2410,67 @@
           "imports/notion/plan.json 82 3a26d6a7d45f56b9",
           "imports/notion/skills.json 86 97eb48477146f785",
           "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
-          "plugins.lock.json 15 3543c48a8ad72717"
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
         ],
         "stdout": "notion import: 0/7 items present (pages 0/1, jobs 0/1, flashcards 0/1, plan 0/1, skills 0/2, stories 0/1, past_job 0/0); blank cards skipped: 1\n"
       },
-      "served": false,
-      "start": "41410f437d9eb728faec094979470a93eaa1039395aea491cce09751929a9564"
+      "served": true,
+      "start": "a05bd7d580af006843070661362eea1ea0923eb763cfac3f70ca878d849d9baa"
     },
-    "import_notion_check_matches_python#12": {
+    "import_notion_check_matches_python#13": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "import.notion with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 389 15876f63aee86959",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "prep/stories.yaml 175 08dde9a471f66607",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "c3dbbcc3abbaca3fa836f380f8cd07aa697f986ba222b36327179aa3a72be27b"
+    },
+    "import_notion_check_matches_python#14": {
       "args": [
         "import",
         "notion",
@@ -2619,6 +2758,43 @@
         "import",
         "notion"
       ],
+      "label": "import.notion sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "imports/notion/flashcards.json 253",
+          "imports/notion/jobs.json 209",
+          "imports/notion/manifest.json 233",
+          "imports/notion/pages.json 189",
+          "imports/notion/plan.json 209",
+          "imports/notion/skills.json 209",
+          "imports/notion/stories.json 189",
+          "jobs/applications.jsonl 253",
+          "jobs/notion-board.json 617",
+          "library/notion/fixed-a-flaky-test-t1.md 105",
+          "library/notion/index.json 1193",
+          "library/notion/learn-graphs-g1cccccc.md 105",
+          "library/notion/my-skills-skills.md 145",
+          "library/notion/synthetic-notes-p1aaaaaa.md 105",
+          "prep/stories.yaml 317",
+          "profile.yaml 401",
+          "tutor/decks/notion.yaml 273",
+          "work/evidence.jsonl 105"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "c39331d24673273bdef7147f4ed622e734287f7c24e7cd90b6c4da8a5e383db5"
+    },
+    "import_notion_matches_python#11": {
+      "args": [
+        "import",
+        "notion"
+      ],
       "label": "import.notion corporate",
       "python": {
         "code": 2,
@@ -2641,7 +2817,7 @@
       "served": true,
       "start": "68f63c2d234c2fd528a411e7a956868a25b7c24d0102ec1054500673e668fc77"
     },
-    "import_notion_matches_python#11": {
+    "import_notion_matches_python#12": {
       "args": [
         "import",
         "notion"
@@ -2687,7 +2863,7 @@
       "served": false,
       "start": "b588f370fed0a0f5d1507d6ec3c31ac892a3c3abad123c1055ccbc46e2ba8582"
     },
-    "import_notion_matches_python#12": {
+    "import_notion_matches_python#13": {
       "args": [
         "import",
         "notion"
@@ -2733,7 +2909,7 @@
       "served": false,
       "start": "1aad30943ae1d9a54dfc36b1dcd706fe1dd21e027b2939afc3d7d314f1bed751"
     },
-    "import_notion_matches_python#13": {
+    "import_notion_matches_python#14": {
       "args": [
         "import",
         "notion"
@@ -2779,7 +2955,7 @@
       "served": false,
       "start": "b3e661e730c283876fff1438d7bf29baf882326b674d6e36ac81566d14e9ff1f"
     },
-    "import_notion_matches_python#14": {
+    "import_notion_matches_python#15": {
       "args": [
         "import",
         "notion"
@@ -2955,7 +3131,46 @@
       "served": true,
       "start": "92300f125a50cea158b4d3fcef9bc5fa7e3b42df959621a2da19cccf91387442"
     },
-    "import_notion_matches_python#8": {
+    "import_notion_matches_python#7": {
+      "args": [
+        "import",
+        "notion"
+      ],
+      "label": "import.notion interrupted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "imports/notion/flashcards.json 112 c33c4094b267ebe8",
+          "imports/notion/jobs.json 95 44d5c8ccd986d31d",
+          "imports/notion/manifest.json 105 52b574fdda908142",
+          "imports/notion/pages.json 79 9b8bb58283fbe36f",
+          "imports/notion/plan.json 82 3a26d6a7d45f56b9",
+          "imports/notion/skills.json 86 97eb48477146f785",
+          "imports/notion/stories.json 73 9f7113ad2ab7d3d1",
+          "jobs/applications.jsonl 124 d8a271a5b34de1ce",
+          "jobs/notion-board.json 389 15876f63aee86959",
+          "library/notion/fixed-a-flaky-test-t1.md 12 84112daa7ed00450",
+          "library/notion/index.json 829 ae25c4812d402bd2",
+          "library/notion/learn-graphs-g1cccccc.md 0 cbf29ce484222325",
+          "library/notion/my-skills-skills.md 43 bc6a630fef19662c",
+          "library/notion/synthetic-notes-p1aaaaaa.md 11 5ec97d5dfe0f2d1a",
+          "prep/stories.yaml 175 08dde9a471f66607",
+          "profile.yaml 233 3550cf100cc02f33",
+          "tutor/card-reviews.jsonl 75 d132e2bea97e617e",
+          "tutor/decks/notion.yaml 128 3159dc0d87745f49",
+          "work/evidence.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
+      },
+      "served": true,
+      "start": "672fc8445c081139b05e26438e14a16b7ff59494bf4c72aaa364502e50e4f786"
+    },
+    "import_notion_matches_python#9": {
       "args": [
         "import",
         "notion"
@@ -2993,43 +3208,6 @@
       },
       "served": true,
       "start": "6bced7e269224e9d5d4bacccdca44f564f59a596c86264883e1d788a819b5725"
-    },
-    "import_notion_matches_python#9": {
-      "args": [
-        "import",
-        "notion"
-      ],
-      "label": "import.notion sealed",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"notion.import\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "imports/notion/flashcards.json 253",
-          "imports/notion/jobs.json 209",
-          "imports/notion/manifest.json 233",
-          "imports/notion/pages.json 189",
-          "imports/notion/plan.json 209",
-          "imports/notion/skills.json 209",
-          "imports/notion/stories.json 189",
-          "jobs/applications.jsonl 253",
-          "jobs/notion-board.json 617",
-          "library/notion/fixed-a-flaky-test-t1.md 105",
-          "library/notion/index.json 1193",
-          "library/notion/learn-graphs-g1cccccc.md 105",
-          "library/notion/my-skills-skills.md 145",
-          "library/notion/synthetic-notes-p1aaaaaa.md 105",
-          "prep/stories.yaml 317",
-          "profile.yaml 401",
-          "tutor/decks/notion.yaml 273",
-          "work/evidence.jsonl 105"
-        ],
-        "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
-      },
-      "served": true,
-      "start": "c39331d24673273bdef7147f4ed622e734287f7c24e7cd90b6c4da8a5e383db5"
     },
     "library_matches_python#0": {
       "args": [
@@ -4024,6 +4202,32 @@
       },
       "start": "fc60da771b8401ff4d3370c5337095720f6f16b5621272fe898f269711f8f6ac"
     },
+    "setup/cards_review_grades_typed_answers_as_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "tutor/decks/mine.yaml": {
+            "sealed": false,
+            "text": "cards:\n- id: mine-caa840fff5\n  question: What is a heap?\n  answer: A tree with order\n  topic: general\n  tags: []\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "cards",
+              "add",
+              "What is a heap?",
+              "A tree with order"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "5404989a60a1821ce1adc1749fda251e988d679e6a3844dd2cbf4faeb1718045"
+    },
     "setup/cards_review_matches_python#0": {
       "answer": {
         "files": {
@@ -4115,32 +4319,6 @@
         }
       },
       "start": "f64251a939ecd7b8f9aa1a984b3af1ddd89a68e9d07017dc510d606a4b28fd28"
-    },
-    "setup/cards_review_refuses_a_readable_stdin#0": {
-      "answer": {
-        "files": {
-          ".plaintext": {
-            "sealed": false,
-            "text": ""
-          },
-          "tutor/decks/mine.yaml": {
-            "sealed": false,
-            "text": "cards:\n- id: mine-caa840fff5\n  question: What is a heap?\n  answer: A tree with order\n  topic: general\n  tags: []\n"
-          }
-        },
-        "inputs": {
-          "args": [
-            [
-              "cards",
-              "add",
-              "What is a heap?",
-              "A tree with order"
-            ]
-          ],
-          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-        }
-      },
-      "start": "ff2c853f8e67b55dfe0616c9f2403d2b85d29af4042492507d2f163d449030ea"
     },
     "setup/cards_stats_matches_python#1": {
       "answer": {
@@ -4471,6 +4649,87 @@
         }
       },
       "start": "055a570e60e2962234f416584082dc1ca3a1b0c9dc82014b4f9dff0056f1d720"
+    },
+    "setup/import_notion_check_matches_python#11": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "imports/notion/flashcards.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"f1\", \"question\": \"What is a queue?\", \"answer\": \"First in, first out.\"}, {\"id\": \"f2\", \"question\": \"  \"}]"
+          },
+          "imports/notion/jobs.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"j1bbbbbbbbbb\", \"title\": \"Examplecorp: engineer\", \"stage\": \"HR stage\", \"markdown\": \"\"}]"
+          },
+          "imports/notion/manifest.json": {
+            "sealed": false,
+            "text": "{\"counts\": {\"pages\": 1, \"jobs\": 1, \"flashcards\": 2, \"plan\": 1, \"skills\": 2, \"stories\": 1, \"past_job\": 0}}"
+          },
+          "imports/notion/pages.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"p1aaaaaaaaaa\", \"title\": \"Synthetic notes\", \"markdown\": \"Some notes.\"}]"
+          },
+          "imports/notion/plan.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"g1cccccccccc\", \"goal\": \"Learn graphs\", \"status\": \"open\", \"markdown\": \"\"}]"
+          },
+          "imports/notion/skills.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"s1\", \"name\": \"Rust\", \"years\": 3}, {\"id\": \"s2\", \"name\": \"Graphs\", \"years\": 1}]"
+          },
+          "imports/notion/stories.json": {
+            "sealed": false,
+            "text": "[{\"id\": \"t1\", \"title\": \"Fixed a flaky test\", \"markdown\": \"It was slow.\"}]"
+          },
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          },
+          "plugins/acme/careerbrew-plugin.yaml": {
+            "sealed": false,
+            "text": "# Synthetic corporate plugin used by tests. A real one lives in a private repo (careerbrew-<org>).\nname: acme\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Acme Corp (synthetic) ladder, job sources, rubric items, and data policy.\nprovides:\n  ladders: ladders/*.yaml\n  job_sources: job-sources.yaml\n  knowledge: knowledge/*.yaml\n  evidence_sources: evidence.yaml\n  rules: rules.md\nsensitive_terms: sensitive-terms.txt\ndetect:\n  env: [ACME_SSO_TOKEN]\npolicy:\n  allowed_routes: [local]\n  require_encrypted_backup: true\n  agent_may_read_business: false\n"
+          },
+          "plugins/acme/evidence.yaml": {
+            "sealed": false,
+            "text": "sources:\n  - {kind: command, run: \"careerbrew-fixture-tickets\"}\n"
+          },
+          "plugins/acme/job-sources.yaml": {
+            "sealed": false,
+            "text": "sources: []\n"
+          },
+          "plugins/acme/knowledge/acme-items.yaml": {
+            "sealed": false,
+            "text": "items:\n  - {id: acme-values-1, topic: behavioral, round: behavioral, rubric: behavioral, teach: Map your story to the company values., prompt: Tell me about a time you raised the bar on quality.}\n"
+          },
+          "plugins/acme/ladders/acme-eng.yaml": {
+            "sealed": false,
+            "text": "id: acme-eng\nname: Acme engineering ladder (synthetic)\nwindow_months: 12\nlevels: [e4, e5]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 3, effort: 1, signals: {tags: [delivery], keywords: [feat]}, expect: {e4: 3, e5: 6}, how_to_close: Ship more scoped features.}\n  - {id: design, name: Design, weight: 3, effort: 2, signals: {tags: [design], keywords: [rfc]}, expect: {e4: 1, e5: 3}, how_to_close: Write RFCs for cross-team changes.}\n  - {id: leadership, name: Leadership, weight: 2, effort: 2, signals: {tags: [leadership], keywords: [mentor]}, expect: {e4: 0, e5: 2}, how_to_close: Mentor an engineer with a written goal.}\n"
+          },
+          "plugins/acme/rules.md": {
+            "sealed": false,
+            "text": "- Use the internal ladder for promotion docs.\n"
+          },
+          "plugins/acme/sensitive-terms.txt": {
+            "sealed": false,
+            "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "plugin",
+              "add",
+              "tests/fixtures/plugin-acme"
+            ]
+          ],
+          "start": "3143d833174c8018970a5dac1299c64fd231f3d42395cc50d41fef6c32fcab9a"
+        }
+      },
+      "start": "0d21fd1c3bacc33c5aeb95ed5e894759c5ad17732d938b6531155da1456c3799"
     },
     "setup/import_notion_check_matches_python#2": {
       "answer": {
@@ -4868,7 +5127,7 @@
       },
       "start": "1a1561188806b7d3293f163f3df20fae5f50d144fb64e14c439a34200278ece0"
     },
-    "setup/import_notion_matches_python#7": {
+    "setup/import_notion_matches_python#8": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -5067,6 +5326,82 @@
         }
       },
       "start": "6ef83d6202d2257e53481eaac62b65f921fd050f3f8c6fb32090ebbfdcd8eca5"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#1": {
+      "answer": {
+        "input": "q\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... session done: 0 card(s); due now 0, reviewed today 0\n"
+        },
+        "reviews": ""
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#2": {
+      "answer": {
+        "input": "\n Q \n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Before launch, build a versioned eval set of realistic inputs with expected outcomes, score it with code checks, human labels and an LLM judge calibrated against those labels, and run it on every prompt or model change. After launch, log traces, sample outputs for review, track user signals, latency and cost, and add each failure back to the eval set.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): session done: 0 card(s); due now 0, reviewed today 0\n"
+        },
+        "reviews": ""
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#3": {
+      "answer": {
+        "input": "\n9\n3\nmy answer\n1\nq\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "event\": \"cards.review\";status\": \"good\";v\": \"0.1.0\";",
+            "event\": \"cards.review\";status\": \"again\";v\": \"0.1.0\";",
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+            "tutor/card-reviews.jsonl 419 49c757874d6072f6",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Before launch, build a versioned eval set of realistic inputs with expected outcomes, score it with code checks, human labels and an LLM judge calibrated against those labels, and run it on every prompt or model change. After launch, log traces, sample outputs for review, track user signals, latency and cost, and add each failure back to the eval set.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): How well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): next review 2026-11-20\n[new] ai  (kb-3b45529cdff1)\nQ: When would you use retrieval-augmented generation (RAG) instead of fine-tuning an LLM, and what do you give up?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Use RAG when the model needs facts that change, are private, or must be cited: retrieve relevant passages at query time and put them in the prompt. Fine-tune to change behaviour, format or style, not to add facts. RAG costs latency, context tokens and depends on retrieval quality; fine-tuning loses freshness and needs retraining and evaluation for every change.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): next review 2026-11-20\n[new] ai  (kb-5a98eb35e5ae)\nQ: How would you describe integrating AI into a project you worked on?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... session done: 2 card(s); due now 0, reviewed today 2\n"
+        },
+        "reviews": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"kb-2ab1ecf056a2\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"ai\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"kb-3b45529cdff1\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"ai\"}\n"
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
+    },
+    "typed/cards_review_grades_typed_answers_as_python#4": {
+      "answer": {
+        "input": "\n",
+        "observed": {
+          "code": 0,
+          "events": [
+            "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "tutor/decks/mine.yaml 113 8367ccf673099915"
+          ],
+          "stdout": "[new] ai  (kb-2ab1ecf056a2)\nQ: How do you evaluate an LLM feature before and after launch?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... A: Before launch, build a versioned eval set of realistic inputs with expected outcomes, score it with code checks, human labels and an LLM judge calibrated against those labels, and run it on every prompt or model change. After launch, log traces, sample outputs for review, track user signals, latency and cost, and add each failure back to the eval set.\nHow well did you recall it? 1 again, 2 hard, 3 good, 4 easy (q quits): \nsession done: 0 card(s); due now 0, reviewed today 0\n"
+        },
+        "reviews": ""
+      },
+      "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
     }
   },
   "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"

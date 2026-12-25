@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
 from collections import deque
 from dataclasses import dataclass
 from os.path import abspath
@@ -160,52 +157,6 @@ def primary_agent_roots(state: dict[str, Any] | None = None) -> dict[str, Path]:
         if root.is_dir() or record.get("detected") is True:
             roots[name] = root
     return roots
-
-
-def _local_auth_status(binary: str, executable: str) -> Literal["signed in", "needs login", "unknown"]:
-    """Reduce one local status response to an enum; never retain account output."""
-    args = ["auth", "status", "--json"] if binary == "claude" else ["login", "status"]
-    try:
-        done = subprocess.run([executable, *args], capture_output=True, text=True, timeout=2, stdin=subprocess.DEVNULL, check=False)  # noqa: S603
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-    if binary == "claude":
-        try:
-            data = json.loads(done.stdout)
-        except (ValueError, TypeError):
-            return "unknown"
-        logged_in = data.get("loggedIn") if isinstance(data, dict) else None
-        if logged_in is True and done.returncode == 0:
-            return "signed in"
-        if logged_in is False and done.returncode == 1:
-            return "needs login"
-        return "unknown"
-    if done.returncode == 0:
-        return "signed in"
-    if done.returncode == 1 and any(line.strip() == "Not logged in" for line in (done.stdout + "\n" + done.stderr).splitlines()):
-        return "needs login"
-    return "unknown"
-
-
-def agent_runtime_rows(state: dict[str, Any] | None = None) -> list[tuple[bool, str, str]]:
-    """Per-doctor-invocation probes only; optional clients never trigger auth checks."""
-    required = primary_agent_roots(state)
-    rows = []
-    for agent in PRIMARY_AGENTS:
-        binary = "claude" if agent == "claude-code" else agent
-        executable = shutil.which(binary)
-        if agent not in required:
-            text = f"{binary} CLI installed; auth not checked (agent not configured)" if executable else f"{binary} CLI not installed (optional; agent not configured)"
-            rows.append((True, text, ""))
-        elif not executable:
-            rows.append((False, f"{binary} CLI missing for configured agent", f"install {binary} and add it to PATH"))
-        else:
-            status = _local_auth_status(binary, executable)
-            login = "claude auth login" if binary == "claude" else "codex login"
-            retry = "claude auth status --json" if binary == "claude" else "codex login status"
-            fix = "" if status == "signed in" else login if status == "needs login" else f"retry `{retry}` locally and repair the CLI before claiming agent readiness"
-            rows.append((status == "signed in", f"{binary} CLI installed; local auth: {status}", fix))
-    return rows
 
 
 def command_report_ready(report: Any, sources: list[str], required_agents: set[str]) -> bool:

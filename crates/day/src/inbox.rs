@@ -34,7 +34,8 @@ const TEXT_MAX: usize = 500;
 pub enum Stop {
     /// An input this port cannot read like Python: Python runs it.
     Refuse(&'static str),
-    /// Python raises this class with this message, before any write.
+    /// Python raises this class with this message. No record is written; a
+    /// gone project's research log is, as in Python.
     Raise {
         class: &'static str,
         message: String,
@@ -633,37 +634,33 @@ fn projects_of(file: &Canon) -> R<Pairs> {
     }
 }
 
-/// `priorities.is_web`, for the addresses both readers split the same way.
-fn web(url: &str) -> R<bool> {
-    let url = url.trim();
+/// `priorities.is_web`: an http(s) address whose host `urlsplit` can name.
+pub(crate) fn web(url: &str) -> R<bool> {
+    // `urlsplit` drops these anywhere in the text.
+    let url = url.trim().replace(['\t', '\r', '\n'], "");
     let Some((scheme, rest)) = url.split_once("://") else {
         return Ok(false);
     };
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return Ok(false);
     }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let unusual = Stop::Refuse("a web address with an unusual host");
-    if authority.contains(['@', ' ', '\t', '\n']) {
-        return Err(unusual);
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // A character that reads as one of these after `NFKC` is a `ValueError`.
+    let lookalike = |c: char| "／？＃＠：﹕﹖﹟﹫︓︖⁇⁈⁉℀℁℅℆︰⩴".contains(c);
+    if netloc.chars().any(lookalike) || netloc.contains('[') != netloc.contains(']') {
+        return Ok(false);
     }
-    if let Some(address) = authority.strip_prefix('[') {
-        let (host, port) = address.split_once(']').ok_or_else(|| unusual.clone())?;
-        if host.parse::<std::net::Ipv6Addr>().is_err()
-            || (!port.is_empty()
-                && !port
-                    .strip_prefix(':')
-                    .is_some_and(|p| p.parse::<u16>().is_ok()))
-        {
-            return Err(unusual);
-        }
-        return Ok(true);
-    }
-    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
-    if host.contains(['[', ']']) || (!port.is_empty() && port.parse::<u16>().is_err()) {
-        return Err(unusual);
-    }
-    Ok(!host.is_empty())
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let Some((before, bracketed)) = host.split_once('[') else {
+        return Ok(!host.split(':').next().unwrap_or("").is_empty());
+    };
+    let Some((inside, after)) = bracketed.split_once(']') else {
+        return Ok(false);
+    };
+    let address = inside.split('%').next().unwrap_or("");
+    Ok(before.is_empty()
+        && (after.is_empty() || after.starts_with(':'))
+        && address.parse::<std::net::Ipv6Addr>().is_ok())
 }
 
 fn web_bases(store: &Store, root: &Path) -> R<(String, String)> {
@@ -1372,7 +1369,8 @@ fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<St
             .iter()
             .find(|line| line.trim_start().starts_with("- "))?;
         let padding = &next[..next.len() - next.trim_start().len()];
-        let new = pyyaml::safe_dump(&Canon::List(vec![rule.clone()]))?;
+        // Python writes this file with `allow_unicode` off.
+        let new = pyyaml::safe_dump_ascii_width(&Canon::List(vec![rule.clone()]), 80)?;
         let inserted = new
             .split_inclusive('\n')
             .map(|line| format!("{padding}{line}"))
@@ -1397,7 +1395,7 @@ fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<St
     {
         return Some(kept);
     }
-    pyyaml::safe_dump(&map(vec![("rules", Canon::List(rules))]))
+    pyyaml::safe_dump_ascii_width(&map(vec![("rules", Canon::List(rules))]), 80)
 }
 
 /// The new state of one decision, built under the data locks.
@@ -1416,6 +1414,8 @@ pub struct Plan<'s> {
     locks: Vec<(PathBuf, careerbrew_vault::lock::Held)>,
     tasks_changed: bool,
     projects_changed: bool,
+    /// A new text file the decision creates before it saves a record.
+    note: Option<(PathBuf, String)>,
     source_rule: Option<AddSource>,
 }
 
@@ -1435,6 +1435,7 @@ impl<'s> Plan<'s> {
             locks: Vec::new(),
             tasks_changed: false,
             projects_changed: false,
+            note: None,
             source_rule: None,
         };
         plan.lock(root.join("day/inbox.lock"))?;
@@ -1608,7 +1609,11 @@ impl<'s> Plan<'s> {
             .tasks()?
             .iter_mut()
             .find(|t| cstr(t, "id") == Some(id))
-            .ok_or(Stop::Refuse("a suggestion for a task that is gone"))?;
+            // Python's `KeyError`, printed with its quotes.
+            .ok_or_else(|| Stop::Raise {
+                class: "KeyError",
+                message: format!("'unknown task {id} (see `careerbrew work plan`)'"),
+            })?;
         if seen_title.is_some_and(|seen| cstr(task, "title") != Some(seen)) {
             return Err(Stop::Raise {
                 class: "InboxChanged",
@@ -1633,7 +1638,7 @@ impl<'s> Plan<'s> {
     /// accept path, which does nothing for a source added by hand meanwhile.
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
-        if let Some(add) = self.source_rule.filter(|_| skip_known) {
+        if let Some(add) = self.source_rule {
             // Python looks for the saved source before it locks the file.
             let peeked;
             let saved = match &self.projects {
@@ -1653,7 +1658,7 @@ impl<'s> Plan<'s> {
                         cstr(source, "kind") == Some(kind) && cstr(source, "ref") == Some(reference)
                     })
                 });
-            if !known {
+            if !known || !skip_known {
                 add(self.projects()?, name, kind, reference)?;
                 self.projects_changed = true;
                 self.events.push(event(
@@ -1794,8 +1799,13 @@ impl<'s> Plan<'s> {
         // Python takes no lock here, so a refusal leaves no new lock file.
         // Under the lock the ask is read again, before the task is added.
         current()?;
-        self.lock(feed::feed_dir(&root).join(".lock"))?;
-        current()?;
+        // The first feed write makes the lock file, and Python's accept
+        // makes none, so hold it only when a writer has made it.
+        let lock = feed::feed_dir(&root).join(".lock");
+        if std::fs::symlink_metadata(&lock).is_ok() {
+            self.lock(lock)?;
+            current()?;
+        }
         self.add_task(ctext(title), why, None)
     }
 
@@ -1891,8 +1901,7 @@ impl<'s> Plan<'s> {
                 let why = py_str(get(&self.items[at], "why"), "")?;
                 self.accept_feed_task(&d, &why)?;
             }
-            "feed-rule" if web || action == Action::AcceptNotification => self.accept_feed_rule(&d)?,
-            "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
+            "feed-rule" => self.accept_feed_rule(&d)?,
             "task-done" => {
                 let id = need("task")?;
                 let seen = if web { self.title_on_disk(&id)? } else { None };
@@ -2036,17 +2045,10 @@ impl<'s> Plan<'s> {
             .collect();
         if !bad.is_empty() {
             // Python prints the list's `repr`.
-            if bad.iter().any(|c| {
-                !c.chars()
-                    .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
-            }) {
-                return Err(Stop::Refuse(
-                    "an unknown competency with unusual characters",
-                ));
-            }
+            let bad: Vec<String> = bad.iter().map(|c| (*c).to_owned()).collect();
             return inbox_error(format!(
-                "unknown competencies ['{}']; use {}",
-                bad.join("', '"),
+                "unknown competencies {}; use {}",
+                careerbrew_career::py::list_repr(&bad),
                 known.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
@@ -2060,26 +2062,92 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
-    /// `projects.set_memory` for a plain file path.
+    /// `projects.set_memory`: a folder gets a research log inside it, and an
+    /// agent memory index is refused.
     fn set_memory(&mut self, name: &str, memory: &str) -> R<()> {
-        let path = Path::new(memory);
-        if memory.starts_with('~')
-            || memory.ends_with('/')
-            || path.is_dir()
-            || path.file_name().is_none_or(|n| n == "MEMORY.md")
-        {
-            return Err(Stop::Refuse(
-                "a memory answer that is a folder, `~` or MEMORY.md",
-            ));
+        // Python loads the projects, checks the path, then looks up the name.
+        self.projects()?;
+        let under_home = match memory.strip_prefix('~') {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                let home = std::env::var("HOME")
+                    .map_err(|_| Stop::Refuse("a `~` answer with no home folder"))?;
+                Some(format!("{home}{rest}"))
+            }
+            Some(_) => return Err(Stop::Refuse("another account's `~` folder")),
+            None => None,
+        };
+        // `Path(...)` drops `./` and doubled slashes.
+        let path: PathBuf = Path::new(under_home.as_deref().unwrap_or(memory))
+            .components()
+            .filter(|part| !matches!(part, std::path::Component::CurDir))
+            .collect();
+        let log_name = format!("{name}-research-log.md");
+        let shown = |path: PathBuf| {
+            path.to_str()
+                .map(str::to_owned)
+                .ok_or(Stop::Refuse("a memory path that is not text"))
+        };
+        if path.file_name().is_some_and(|n| n == "MEMORY.md") {
+            let log = path.parent().unwrap_or(Path::new("")).join(&log_name);
+            let log = shown(log)?;
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!(
+                    "{memory} is an agent memory index; notes would bloat it (fix: use {log}, and add this one line to the index: - [{name} research log]({log_name}) \u{2014} dated notes from careerbrew)"
+                ),
+            });
         }
+        let stored = if memory.ends_with('/') || path.is_dir() {
+            let log = path.join(&log_name);
+            if !log.exists() {
+                let text = format!(
+                    "# {name} research log\n\nDated notes written by careerbrew (work project absorb and checkup).\n"
+                );
+                self.note = Some((log.clone(), text));
+            }
+            shown(log)?
+        } else {
+            memory.to_owned()
+        };
         let every = self.projects()?;
-        let project = every
+        if let Some(project) = every
             .iter_mut()
             .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
-            .ok_or(Stop::Refuse("a question about a project that is gone"))?;
-        set(&mut project.1, "memory", ctext(memory))?;
-        self.projects_changed = true;
-        Ok(())
+        {
+            set(&mut project.1, "memory", ctext(stored))?;
+            self.projects_changed = true;
+            return Ok(());
+        }
+        let mut have = every
+            .iter()
+            .filter_map(|(k, _)| match k {
+                Canon::Str(k) => Some(k.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        have.sort_unstable();
+        let have = if have.is_empty() {
+            "none yet".to_owned()
+        } else {
+            have.join(", ")
+        };
+        // Python has made the research log by the time it misses the project.
+        if let Some((path, text)) = self.note.take() {
+            path.parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .ok()
+                .and_then(|()| self.store.write_text(&path, &text).ok())
+                .ok_or_else(|| Stop::Raise {
+                    class: "OSError",
+                    message: format!("cannot write the research log {}", path.display()),
+                })?;
+        }
+        Err(Stop::Raise {
+            class: "ProjectError",
+            message: format!(
+                "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
+            ),
+        })
     }
 
     /// Every changed file's new text, then the inbox's.
@@ -2089,6 +2157,9 @@ impl<'s> Plan<'s> {
             pyyaml::safe_dump(&value).ok_or(Stop::Refuse("a value this YAML writer cannot write"))
         };
         let mut files = Vec::new();
+        if let Some((path, text)) = &self.note {
+            files.push((path.clone(), text.clone(), ""));
+        }
         if let Some(tasks) = self.tasks.as_ref().filter(|_| self.tasks_changed) {
             let text = dump(map(vec![("tasks", Canon::List(tasks.clone()))]))?;
             files.push((self.root.join("work/tasks.yaml"), text, "work.task"));
@@ -2127,6 +2198,9 @@ impl<'s> Plan<'s> {
             });
         };
         for (path, text, name) in files {
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder).map_err(|error| error.kind())?;
+            }
             self.store.write_text(path, text).map_err(write_kind)?;
             saved(name, emit);
         }
@@ -2168,6 +2242,7 @@ impl<'s> Plan<'s> {
     fn forget_changes(&mut self) {
         self.tasks_changed = false;
         self.projects_changed = false;
+        self.note = None;
         self.evidence.clear();
         self.feed_edit = None;
         self.goal = None;
@@ -2381,6 +2456,7 @@ pub fn decide_group<'s>(
     accept: bool,
     shown: &[String],
     emit: &mut dyn FnMut(&Event),
+    source_rule: Option<AddSource>,
 ) -> R<(Group, Result<(), ErrorKind>)> {
     decide_group_checked(
         store,
@@ -2392,6 +2468,7 @@ pub fn decide_group<'s>(
         |_| Ok(()),
         |_| Ok(()),
         emit,
+        source_rule,
     )
 }
 
@@ -2407,8 +2484,10 @@ pub fn decide_group_checked<'s>(
     check: impl FnOnce(&[&Canon]) -> R<()>,
     validate: impl FnOnce(&Plan<'_>) -> R<()>,
     emit: &mut dyn FnMut(&Event),
+    source_rule: Option<AddSource>,
 ) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root)?;
+    plan.source_rule = source_rule;
     let (now, utc) = clock()?;
     plan.now = now;
     let mut members = Vec::new();

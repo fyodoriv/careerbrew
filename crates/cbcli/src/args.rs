@@ -11,7 +11,9 @@ use crate::registry::{Json, Registry};
 use std::collections::BTreeMap;
 
 mod measurement;
+mod unread;
 pub(crate) use measurement::accepts_measurement;
+pub(crate) use unread::unread;
 
 /// One parsed value. A flag that was not given holds its registry default
 /// (`Missing` when there is none), as argparse's namespace does.
@@ -29,12 +31,26 @@ pub enum Value {
 /// The parsed arguments of one command, by argparse destination name.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Parsed {
-    pub values: BTreeMap<String, Value>,
+    // Private: `get` is the only way to read, so every read is seen.
+    values: BTreeMap<String, Value>,
+    /// The arguments the user typed, by destination name.
+    supplied: BTreeMap<String, unread::Supplied>,
+    read: unread::Reads,
 }
 
 impl Parsed {
     pub fn get(&self, name: &str) -> &Value {
+        self.read.mark(name);
         self.values.get(name).unwrap_or(&Value::Missing)
+    }
+
+    /// Say that this return does not need these arguments, so the unread
+    /// check (`unread`) passes them. Call it at that return only: the other
+    /// paths stay checked.
+    pub fn accept(&self, names: &[&str]) {
+        for name in names {
+            self.read.mark(name);
+        }
     }
 
     /// True for a given `--flag`.
@@ -174,6 +190,87 @@ fn default_of(spec: &Spec) -> Option<Value> {
     })
 }
 
+/// Whether `flag` of `name` takes a value word.
+pub(crate) fn takes_value(reg: &Registry, name: &str, flag: &str) -> bool {
+    reg.rows
+        .iter()
+        .find(|row| row.get("name").and_then(Json::as_str) == Some(name))
+        .and_then(specs)
+        .is_some_and(|specs| {
+            specs
+                .iter()
+                .any(|s| s.flag == Some(flag) && s.kind != "flag")
+        })
+}
+
+/// Text whose Python `repr` is the text in quotes.
+fn plain_word(word: &str) -> bool {
+    !word.is_empty()
+        && word
+            .chars()
+            .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '\\'))
+}
+
+/// argparse's message for one wrong value of a flag. None for a value
+/// whose `repr` needs escapes, and for a kind it words another way.
+fn bad_value(spec: &Spec, flag: &str, word: &str) -> Option<String> {
+    if !plain_word(word) {
+        return None;
+    }
+    match &spec.choices {
+        // Numbers as choices are `type=int` in Python: it converts first,
+        // then names the number it read.
+        Some(choices) if choices.iter().all(|choice| is_int(choice)) => {
+            let listed = choices.join(", ");
+            match word.parse::<i64>() {
+                Err(_) if !is_int(word) => {
+                    Some(format!("argument {flag}: invalid int value: '{word}'"))
+                }
+                Ok(number) if !choices.contains(&number.to_string().as_str()) => Some(format!(
+                    "argument {flag}: invalid choice: '{number}' (choose from {listed})"
+                )),
+                _ => None,
+            }
+        }
+        Some(choices) if spec.kind != "int" && !choices.contains(&word) => {
+            // CPython 3.12.16 prints the choices without quotes.
+            Some(format!(
+                "argument {flag}: invalid choice: '{word}' (choose from {})",
+                choices.join(", ")
+            ))
+        }
+        None if spec.kind == "int" && !is_int(word) => {
+            Some(format!("argument {flag}: invalid int value: '{word}'"))
+        }
+        _ => None,
+    }
+}
+
+/// The start of the one message that argparse's top parser words.
+pub(crate) const UNRECOGNIZED: &str = "unrecognized arguments: ";
+
+/// Whether every word so far is a value its positional takes.
+fn reads_all(positionals: &[&Spec], words: &[&str]) -> bool {
+    positionals
+        .iter()
+        .zip(words)
+        .all(|(spec, word)| value_of(spec, word).is_some())
+}
+
+/// Whether argparse would only set this word aside: a leaf command, and
+/// printable text its message shows as it is.
+fn sets_aside(reg: &Registry, name: &str, word: &str) -> bool {
+    let parent = format!("{name}.");
+    !matches!(name, "data.set" | "ops.run" | "start")
+        && word.chars().all(|c| (' '..='~').contains(&c))
+        && !word.is_empty()
+        && !reg.rows.iter().any(|row| {
+            row.get("name")
+                .and_then(Json::as_str)
+                .is_some_and(|other| other.starts_with(&parent))
+        })
+}
+
 /// Parses `rest` (the words after the command's own words) for the
 /// registry command `name`.
 pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
@@ -233,6 +330,7 @@ pub(crate) fn parse_command(
     let mut positionals_closed = false;
     let mut words: Vec<&str> = Vec::new();
     let mut given: Vec<&str> = Vec::new();
+    let mut extras: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < rest.len() {
         // After the script name, argparse gives the child every word.
@@ -250,15 +348,59 @@ pub(crate) fn parse_command(
                 Some((flag, value)) => (flag, Some(value)),
                 None => (arg, None),
             };
-            let spec = specs.iter().find(|s| s.flag == Some(flag))?;
+            let spec = match specs.iter().find(|s| s.flag == Some(flag)) {
+                Some(spec) => spec,
+                None => {
+                    let mut near = specs
+                        .iter()
+                        .filter(|s| s.flag.is_some_and(|f| f.starts_with(flag)));
+                    let Some(spec) = near.next() else {
+                        // A word after it may be its value or a positional.
+                        let alone = attached.is_some()
+                            || rest.get(i + 1).is_none_or(|next| next.starts_with("--"));
+                        if "--help".starts_with(flag) || !alone || !sets_aside(reg, name, arg) {
+                            return None;
+                        }
+                        extras.push(arg);
+                        i += 1;
+                        continue;
+                    };
+                    if let Some(second) = near.next() {
+                        let mut all = vec![spec.flag?, second.flag?];
+                        all.extend(near.filter_map(|s| s.flag));
+                        // `--help` is an option of every parser too.
+                        if "--help".starts_with(flag) || !plain_word(arg) || !tail.is_empty() {
+                            return None;
+                        }
+                        return Some(Err(format!(
+                            "ambiguous option: {arg} could match {}",
+                            all.join(", ")
+                        )));
+                    }
+                    if "--help".starts_with(flag) {
+                        return None;
+                    }
+                    spec
+                }
+            };
+            let flag = spec.flag?;
             // Once argparse reaches a trailing list, it cannot resume it
             // after an option, even if the list took zero words.
             positionals_closed |= inner_optional
                 || (trailing_list && !words.is_empty() && words.len() >= inner.len());
             given.push(spec.flag?);
             if spec.kind == "flag" {
-                if attached.is_some() {
-                    return None;
+                if let Some(value) = attached {
+                    if reg.exclusive.get(name).is_some()
+                        || !plain_word(value)
+                        || !tail.is_empty()
+                        || !reads_all(&positionals, &words)
+                    {
+                        return None;
+                    }
+                    return Some(Err(format!(
+                        "argument {flag}: ignored explicit argument '{value}'"
+                    )));
                 }
                 values.insert(spec.name.to_owned(), Value::Flag(true));
                 i += 1;
@@ -269,14 +411,28 @@ pub(crate) fn parse_command(
             let word = match attached {
                 Some(word) => word,
                 None => {
-                    let word = rest.get(i)?.as_str();
+                    let next = rest.get(i).map(String::as_str);
+                    // The end of the line or another long option.
+                    if next.is_none_or(|word| word.starts_with("--") && word != "--") {
+                        if spec.many
+                            || reg.exclusive.get(name).is_some()
+                            || !reads_all(&positionals, &words)
+                            || !tail.is_empty()
+                        {
+                            return None;
+                        }
+                        return Some(Err(format!("argument {flag}: expected one argument")));
+                    }
                     i += 1;
-                    word
+                    next?
                 }
             };
             let signed_limit = matches!(name, "report.list" | "jobs.interview-gaps")
                 && flag == "--top"
                 && spec.kind == "int";
+            let standup_stream = name == "work.standup"
+                && matches!(flag, "--rows" | "--talk" | "--extra" | "--proof")
+                && word == "-";
             let stdin_word = word == "-"
                 && matches!(
                     (name, flag),
@@ -285,7 +441,7 @@ pub(crate) fn parse_command(
                         | ("work.review-ask", "--check")
                         | ("work.proofs.save", "--file")
                 );
-            if word.starts_with('-') && !signed_limit && !stdin_word {
+            if word.starts_with('-') && !signed_limit && !standup_stream && !stdin_word {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"
@@ -301,7 +457,18 @@ pub(crate) fn parse_command(
             let value = if accepts_prd_exponent {
                 Value::Number(word.to_owned())
             } else {
-                value_of(spec, word)?
+                match value_of(spec, word) {
+                    Some(value) => value,
+                    // An exclusive group could report its conflict first.
+                    // argparse converts an earlier positional word first,
+                    // so a wrong one is the error it reports.
+                    None if reg.exclusive.get(name).is_none()
+                        && reads_all(&positionals, &words) =>
+                    {
+                        return bad_value(spec, flag, word).map(Err)
+                    }
+                    None => return None,
+                }
             };
             if spec.many {
                 let (Some(Value::List(items)), Value::Text(text)) =
@@ -350,30 +517,76 @@ pub(crate) fn parse_command(
         words.extend(tail.iter().map(String::as_str));
     }
     let mut words = words.into_iter();
+    let mut supplied = BTreeMap::new();
+    for spec in &specs {
+        if let Some(flag) = spec.flag.filter(|flag| given.contains(flag)) {
+            let option = unread::Supplied::option(flag, spec.kind == "flag");
+            supplied.insert(spec.name.to_owned(), option);
+        }
+    }
     for spec in &positionals {
         if spec.many {
             let rest: Vec<String> = words.by_ref().map(str::to_owned).collect();
-            if spec.required && rest.is_empty() {
-                return None;
-            }
             for word in &rest {
                 value_of(spec, word)?;
             }
+            if !rest.is_empty() {
+                supplied.insert(spec.name.to_owned(), unread::Supplied::word(spec.name));
+            }
             values.insert(spec.name.to_owned(), Value::List(rest));
         } else if let Some(word) = words.next() {
-            values.insert(spec.name.to_owned(), value_of(spec, word)?);
-        } else if spec.required {
-            return None;
+            let Some(value) = value_of(spec, word) else {
+                // argparse names it by the metavar the usage shows, or by
+                // its destination when the usage lists the choices.
+                if reg.exclusive.get(name).is_some() || positionals.len() != 1 {
+                    return None;
+                }
+                let usage = reg.help(&name.replace('.', " "))?.split_once("\n\n")?.0;
+                let listed = spec
+                    .choices
+                    .as_ref()
+                    .map(|choices| format!("{{{}}}", choices.join(",")));
+                let named = usage
+                    .split(|c: char| c.is_whitespace() || "[]".contains(c))
+                    .any(|word| word == spec.name || listed.as_deref() == Some(word));
+                if !named {
+                    return None;
+                }
+                return bad_value(spec, spec.name, word).map(Err);
+            };
+            supplied.insert(spec.name.to_owned(), unread::Supplied::word(spec.name));
+            values.insert(spec.name.to_owned(), value);
         }
     }
-    if words.next().is_some() {
-        return None;
-    }
-    for spec in specs.iter().filter(|s| s.flag.is_some() && s.required) {
-        if !given.contains(&spec.flag?) {
+    // A command whose positionals are absent, or all required single words,
+    // sets every further plain word aside, in order with the unknown options
+    // only when there is one kind of them.
+    let spare: Vec<&str> = words.collect();
+    if !spare.is_empty() {
+        if !positionals.iter().all(|s| s.required && !s.many)
+            || !tail.is_empty()
+            || !extras.is_empty()
+            || !spare.iter().all(|word| sets_aside(reg, name, word))
+        {
             return None;
         }
+        extras = spare;
     }
+    // argparse names every missing argument, in the parser's order.
+    let missing: Vec<&str> = specs
+        .iter()
+        .filter(|s| s.required)
+        .filter(|s| match s.flag {
+            Some(flag) => !given.contains(&flag),
+            None => match values.get(s.name) {
+                Some(Value::List(items)) => items.is_empty(),
+                Some(Value::Missing) => true,
+                _ => false,
+            },
+        })
+        .map(|s| s.flag.unwrap_or(s.name))
+        .collect();
+    let mut required_group = None;
     if let Some(groups) = reg.exclusive.get(name) {
         for group in groups.as_array()? {
             let flags = group
@@ -393,12 +606,39 @@ pub(crate) fn parse_command(
                 )),
                 None => None,
             };
-            if let Some(message) = error {
-                return Some(Err(message));
+            match error {
+                Some(message) if message.starts_with("argument ") => return Some(Err(message)),
+                Some(message) => required_group = required_group.or(Some(message)),
+                None => {}
             }
         }
     }
-    Some(Ok(Parsed { values }))
+    if !missing.is_empty() {
+        // A positional with a metavar is named by it: Python words that.
+        let usage = reg.help(&name.replace('.', " "))?.split_once("\n\n")?.0;
+        let shown = |name: &&str| {
+            name.starts_with('-')
+                || usage
+                    .split(|c: char| c.is_whitespace() || "[]".contains(c))
+                    .any(|word| word == *name)
+        };
+        return missing.iter().all(shown).then(|| {
+            Err(format!(
+                "the following arguments are required: {}",
+                missing.join(", ")
+            ))
+        });
+    }
+    match required_group {
+        Some(message) => Some(Err(message)),
+        None if !extras.is_empty() && !tail.is_empty() => None,
+        None if !extras.is_empty() => Some(Err(format!("{UNRECOGNIZED}{}", extras.join(" ")))),
+        None => Some(Ok(Parsed {
+            values,
+            supplied,
+            read: Default::default(),
+        })),
+    }
 }
 
 #[cfg(test)]
@@ -550,15 +790,16 @@ mod tests {
     #[test]
     fn refuses_every_uncertain_form() {
         let r = reg();
+        // A unique prefix names its flag, as in argparse.
+        let near = parse(&r, "work.priority.set", &words("acme --ran=2")).unwrap();
+        assert_eq!(near.int("rank"), Some(2));
         for argv in [
             "acme --rank two",
             "acme --rank=two",
             "acme --rank=",
             "acme --rank=2=3",
-            "acme --ran=2",
             "acme --match=one extra",
             "acme --match=--help",
-            "acme --ran 2",
             "acme --rank -2x",
             "acme extra",
             "--rank 2",

@@ -29,7 +29,7 @@ impl Review {
 /// `review.measure(at)`: every metric in measure order, None for no data.
 pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
     let mut out = Metrics::new();
-    out.extend(learning(r, clock, repo)?);
+    out.extend(learning(r, vault, clock, repo)?);
     out.push((
         "practice_pass_rate",
         practice_pass_rate(&application_rows(r)?)?,

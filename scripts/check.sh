@@ -234,7 +234,7 @@ if [ -f Cargo.toml ]; then
       "") cargo test --all ;;
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
-      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
+      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast ;;
       # Linux only: nextest runs the test files side by side (#1240).
     xtask-nextest)
       cargo build --workspace --bins &&
@@ -253,7 +253,7 @@ if [ -f Cargo.toml ]; then
         local filter=(new_user)
         if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
         cargo build -p careerbrew-xtask --bins &&
-          cargo test --workspace --exclude careerbrew-xtask -- "${filter[@]}"
+          cargo test --workspace --exclude careerbrew-xtask --no-fail-fast -- "${filter[@]}"
         ;;
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
     esac

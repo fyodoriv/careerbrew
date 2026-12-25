@@ -47,14 +47,17 @@ fn masked(stdout: &str) -> String {
 }
 
 /// A sealed home, so the stored record is compared by its length and the
-/// random id does not show.
+/// random id does not show. The answer is recorded with the id masked, so two
+/// recordings are equal.
 fn same_request(home: &Home, args: &[&str]) {
-    let want = oracle::control(home, args);
-    let got = observe(home, args, &Side::Native);
-    assert_eq!(got.code, want.code, "{args:?}: {}", got.stdout);
-    assert_eq!(masked(&got.stdout), masked(&want.stdout), "{args:?}");
-    assert_eq!(got.files, want.files, "{args:?}");
-    assert_eq!(got.events, want.events, "{args:?}");
+    let seen = |side: &Side| {
+        let mut seen = observe(home, args, side);
+        seen.stdout = masked(&seen.stdout);
+        oracle::result(&seen)
+    };
+    let key = oracle::next_case();
+    let want = oracle::answer(&key, oracle::start(home, args), || seen(&Side::Python));
+    assert_eq!(seen(&Side::Native), want, "{args:?}");
 }
 
 #[test]
@@ -335,10 +338,12 @@ fn published(home: &Home, file: &str, side: &Side) -> serde_json::Value {
         })
         .collect();
     let skips = std::fs::read_to_string(home.data.join("tutor/public-skipped.json")).ok();
+    let private = std::fs::read_to_string(home.data.join("tutor/private-explanations.yaml")).ok();
     serde_json::json!({
         "result": oracle::result(&got),
         "deck": files,
         "skips": skips,
+        "private": private,
         "input": std::path::Path::new(file).exists(),
     })
 }
@@ -361,6 +366,87 @@ fn cards_publish_of_good_cards_matches_python() {
     let got = published(&home, &file, &Side::Native);
     assert_eq!(got, want);
     assert_eq!(got["result"]["code"], 0, "{got}");
+}
+
+/// Markdown, other scripts, private explanations that share one question, and
+/// a saved explanation: the order and the bytes are Python's.
+#[test]
+fn cards_publish_of_marked_and_private_cards_matches_python() {
+    let home = home(
+        "inputs-publish-private",
+        &[
+            PLAIN,
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "tutor/private-explanations.yaml",
+                "cards:\n- id: me-old\n  question: a saved synthetic question?\n  answer: kept\n  topic: backend dev\n",
+            ),
+        ],
+    );
+    let marked = card()
+        .replace("synthetic widget", "synthetic *widget* & gadget!")
+        .replace("synthetic synthetic synthetic ", "**Zörblatt** — `a << 2` ")
+        .replace(
+            "does a synthetic queue widget do?",
+            "does a *synthetic* queue — do?",
+        );
+    let private = |source: &str| {
+        card()
+            .replace("0123456789ab", source)
+            .replace("    source_id:", "    private: true\n    source_id:")
+    };
+    let text = format!(
+        "cards:\n{marked}{}{}",
+        private("bbbb00000000"),
+        private("aaaa00000000")
+    );
+    let file = path(&home, "in/cards.yaml");
+    plant(&home, "in/cards.yaml", &text);
+    let want = oracle::answer(
+        "publish private",
+        oracle::start(&home, &["cards", "publish", &file]),
+        || published(&home, &file, &Side::Python),
+    );
+    let got = published(&home, &file, &Side::Native);
+    assert_eq!(got, want);
+    assert_eq!(got["result"]["code"], 0, "{got}");
+}
+
+/// A company from the application log and a word the owner keeps out of
+/// public text both stop the publish, with Python's lines.
+#[test]
+fn cards_publish_of_named_cards_matches_python() {
+    let home = home(
+        "inputs-publish-named",
+        &[
+            PLAIN,
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("sensitive-terms.txt", "zorblatt\n"),
+            (
+                "jobs/applications.jsonl",
+                "{\"company\": \"Quibblefrost Inc.\"}\n",
+            ),
+        ],
+    );
+    let named = card().replace(
+        "does a synthetic queue widget do?",
+        "does Quibblefrost queue for Zorblatt?",
+    );
+    let why = card().replace(
+        "What does a synthetic queue widget do?",
+        "Why Frostquibble?",
+    );
+    let text = format!("cards:\n{named}{why}");
+    let file = path(&home, "in/cards.yaml");
+    plant(&home, "in/cards.yaml", &text);
+    let want = oracle::answer(
+        "publish named",
+        oracle::start(&home, &["cards", "publish", &file]),
+        || published(&home, &file, &Side::Python),
+    );
+    let got = published(&home, &file, &Side::Native);
+    assert_eq!(got, want);
+    assert_eq!(got["result"]["code"], 1, "{got}");
 }
 
 fn plant(home: &Home, rel: &str, text: &str) {

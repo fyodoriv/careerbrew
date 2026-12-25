@@ -30,6 +30,14 @@ fn scratch(files: &'static [(&'static str, &'static str)]) -> Home {
     with_env(&mut h, "CAREERBREW_PEER_ROOT", root.to_str().unwrap());
     h
 }
+/// The lesson is refused with Python's exit code (`peer_inputs.rs` compares
+/// the message).
+fn refused(home: &Home, args: &[&str], label: &str) {
+    let done = observe(home, args, &Side::Native);
+    assert_eq!(done.code, Some(2), "{label}");
+    assert!(done.stdout.is_empty(), "{label}");
+}
+
 #[test]
 fn route302_export() {
     let h = scratch(&[(FILE, FIRST), ("peer/experiments.jsonl", TRIALS)]);
@@ -50,7 +58,7 @@ fn route302_export() {
         ("peer/experiments.jsonl", TRIALS),
         ("sensitive-terms.txt", "result\n"),
     ]);
-    assert_refused(&protected, args, "redaction");
+    refused(&protected, args, "redaction");
 }
 #[test]
 fn route302_import() {
@@ -78,7 +86,7 @@ fn route302_import() {
         ("machine.yaml", "role: personal\n"),
         ("sensitive-terms.txt", "step_minutes\n"),
     ]);
-    assert_refused(&unsafe_metric, args, "sensitive metric");
+    refused(&unsafe_metric, args, "sensitive metric");
     assert_eq!(
         std::fs::read_to_string(unsafe_metric.data.join(FILE)).unwrap(),
         FIRST
@@ -90,7 +98,7 @@ fn route302_import() {
     let args_inside = &["peer", "import", "--file", inside.to_str().unwrap()];
     assert_same(&h, args_inside, true, "inside data");
     let corp = scratch(&[(FILE, FIRST), ("machine.yaml", "role: corporate\n")]);
-    assert_refused(&corp, args, "corporate");
+    refused(&corp, args, "corporate");
     std::fs::write(&source, "not a trial").unwrap();
     assert_same(&h, args, true, "malformed");
     for unsafe_text in [
@@ -99,7 +107,7 @@ fn route302_import() {
         "mail name@example.com",
     ] {
         std::fs::write(&source, NEW.replace("verify the result", unsafe_text)).unwrap();
-        assert_refused(&h, args, "unsafe");
+        refused(&h, args, "unsafe");
         assert_eq!(std::fs::read_to_string(h.data.join(FILE)).unwrap(), FIRST);
     }
 }

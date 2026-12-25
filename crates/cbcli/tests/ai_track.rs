@@ -138,9 +138,9 @@ fn the_goal_list_names_the_goal_that_drives_lessons() {
         "--minutes",
         "45",
     ];
-    // On a work machine Python still serves a goal change.
+    // A work machine replans natively, its saved time zone included.
     let (said, native) = compare_live(&home, set, false, "goals set at work");
-    assert!(!native, "native now serves this: check it here too");
+    assert!(native, "goals set at work fell back to Python");
     let said = said.stdout;
     assert!(
         said.contains("Your lessons already follow the new goal."),
@@ -156,7 +156,6 @@ fn only_the_owner_removes_a_goal() {
     let setup = Setup {
         id: "goals-remove",
         cli: &[],
-        // A saved `timezone` sends the day re-plan to Python.
         files: &[(".plaintext", ""), ("goals.yaml", TWO_GOALS)],
     };
     let agent = prepare_setup(&setup);

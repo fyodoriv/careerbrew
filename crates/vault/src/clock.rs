@@ -19,6 +19,11 @@ pub fn read() -> Result<String, VarError> {
     std::env::var(VAR)
 }
 
+/// The variable's exact bytes, to hand on to a child process.
+pub fn raw() -> Option<std::ffi::OsString> {
+    std::env::var_os(VAR)
+}
+
 /// The pin's text; None when it is unset or empty.
 pub fn text() -> Option<String> {
     read().ok().filter(|value| !value.is_empty())

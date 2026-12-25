@@ -229,7 +229,9 @@ fn ensure_session(state: &mut Value, loop_id: &str, session_record: &str) -> Res
     Ok(())
 }
 
-fn loop_id_ok(value: &str) -> bool {
+pub fn loop_id_ok(value: &str) -> bool {
+    // Python's regex accepts a final newline after the tool ID.
+    let value = value.strip_suffix('\n').unwrap_or(value);
     Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
         .expect("loop id")
         .is_match(value)
@@ -310,60 +312,110 @@ pub fn stop(root: &Path, loop_id: &str, session_record: &str, missing_ok: bool) 
     Ok(json!({"id": loop_id, "stopped": n}))
 }
 
-/// Keep the watcher idle and its state stable until the off record is saved.
-/// A live process needs Python's signal and wait path. Never signal a stored PID here.
-struct IdleWatcher {
-    _probe: File,
-    _state_lock: File,
+/// The day watcher to stop. An idle one stays locked out until the off record
+/// is saved. A live one is told and waited for, as Python's `day_watch.stop` does.
+struct Watcher {
+    idle: Option<(File, File)>,
     state: Value,
 }
 
-impl IdleWatcher {
+fn open_day_file(root: &Path, name: &str) -> Result<File> {
+    Ok(OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(root.join(name))?)
+}
+
+/// `watch.read_state()`: an older record gets the version 2 fields.
+fn watcher_state(root: &Path) -> Result<Value> {
+    let mut state = read_json(root, "day/watch.json", json!({}))?;
+    if !state.is_object() {
+        return Err(error("NotPorted", "invalid watcher state"));
+    }
+    let version = match state.get("version") {
+        None => 1,
+        Some(v) => v
+            .as_i64()
+            .ok_or_else(|| error("NotPorted", "invalid watcher version"))?,
+    };
+    if version < 2 {
+        let fields = state.as_object_mut().expect("checked object");
+        fields.entry("reloads").or_insert(json!(0));
+        fields.entry("cpu_history").or_insert(json!([]));
+        state["version"] = json!(2);
+    }
+    Ok(state)
+}
+
+/// How long `day_watch.stop` waits for a signalled watcher.
+const WATCHER_STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+impl Watcher {
     fn prepare(root: &Path) -> Result<Self> {
-        let open = |name: &str| {
-            OpenOptions::new()
-                .read(true)
-                .append(true)
-                .create(true)
-                .open(root.join(name))
-        };
-        let probe = open("day/watch.lock")?;
-        match probe.try_lock_shared() {
-            Ok(()) => {}
-            Err(std::fs::TryLockError::WouldBlock) => {
-                return Err(error("WatcherBusy", "active day watcher"));
+        if root.join(LOOP_LOCK).is_dir() {
+            return Err(error("NotPorted", "the watcher loop file is a folder"));
+        }
+        let probe = open_day_file(root, "day/watch.lock")?;
+        let idle = match probe.try_lock_shared() {
+            Ok(()) => {
+                let state_lock = open_day_file(root, "day/watch.state.lock")?;
+                state_lock.lock()?;
+                Some((probe, state_lock))
             }
+            Err(std::fs::TryLockError::WouldBlock) => None,
             Err(e) => return Err(error("NotPorted", e.to_string())),
-        }
-        let state_lock = open("day/watch.state.lock")?;
-        state_lock.lock()?;
-        let mut state = read_json(root, "day/watch.json", json!({}))?;
-        if !state.is_object() || state.get("pid").is_some_and(truthy) {
-            return Err(error("NotPorted", "day watcher needs a signal"));
-        }
-        let version = match state.get("version") {
-            None => 1,
-            Some(v) => v
-                .as_i64()
-                .ok_or_else(|| error("NotPorted", "invalid watcher version"))?,
         };
-        if version < 2 {
-            let fields = state.as_object_mut().expect("checked object");
-            fields.entry("reloads").or_insert(json!(0));
-            fields.entry("cpu_history").or_insert(json!([]));
-            state["version"] = json!(2);
-        }
-        Ok(Self {
-            _probe: probe,
-            _state_lock: state_lock,
-            state,
-        })
+        let state = watcher_state(root)?;
+        Ok(Self { idle, state })
     }
 
     fn stop(mut self, root: &Path) -> Result<()> {
-        self.state["state"] = json!("off");
-        write_json(root, "day/watch.json", &self.state)
+        if self.idle.is_some() {
+            self.state["state"] = json!("off");
+            return write_json(root, "day/watch.json", &self.state);
+        }
+        {
+            // The live watcher updates its state under this lock too.
+            let state_lock = open_day_file(root, "day/watch.state.lock")?;
+            state_lock.lock()?;
+            let mut state = watcher_state(root)?;
+            state["state"] = json!("off");
+            write_json(root, "day/watch.json", &state)?;
+        }
+        signal_loop(root, |pid| {
+            // SAFETY: kill only sends a signal; `pid` is positive, so no group.
+            let _ = unsafe { libc::kill(pid, libc::SIGTERM) };
+        });
+        let deadline = std::time::Instant::now() + WATCHER_STOP_WAIT;
+        while day_watcher_running(root)? && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Ok(())
     }
+}
+
+/// Refuses, before any write, a state that `end_loops` cannot stop.
+pub fn can_end_loops(root: &Path) -> Result<()> {
+    let state = load(root)?;
+    let owned = |kind: &str| {
+        state["loops"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|lp| lp["kind"] == kind && !field(lp, "stopped").is_some_and(truthy))
+    };
+    if owned("live-feed") && !read_json(root, "work/live/state.json", json!({}))?.is_object() {
+        return Err(error("NotPorted", "invalid live state"));
+    }
+    // A pass records a running watcher itself, so check its record either way.
+    if root.join("day/watch.json").exists() {
+        watcher_state(root)?;
+    }
+    if root.join(LOOP_LOCK).is_dir() {
+        return Err(error("NotPorted", "the watcher loop file is a folder"));
+    }
+    Ok(())
 }
 
 /// End of day: stop every loop careerbrew owns, and list the ones only the agent can stop.
@@ -384,7 +436,7 @@ pub fn end_loops_checked(root: &Path, validate: impl FnOnce(&Value) -> bool) -> 
                 .collect::<Vec<_>>();
             // Decide whether this invocation owns shutdown before mutating the records.
             let watcher = if owned.iter().any(|lp| lp["kind"] == "day-watcher") {
-                Some(IdleWatcher::prepare(root)?)
+                Some(Watcher::prepare(root)?)
             } else {
                 None
             };
@@ -627,6 +679,9 @@ pub fn day_watcher_running(root: &Path) -> Result<bool> {
 
 // ---------- one pass ----------
 
+/// Runs one step's review-ask cycle within its seconds.
+pub type ReviewRunner<'a> = &'a mut dyn FnMut(&Value, f64) -> bool;
+
 /// The supplied facts of one pass: the plan's steps and the live-feed cycle's result.
 #[derive(Clone)]
 pub struct PassInputs<'a> {
@@ -751,6 +806,8 @@ pub fn run_pass_with<'a>(
 pub struct PassFinish<'a> {
     pub wall: &'a mut dyn FnMut() -> DateTime<FixedOffset>,
     pub tick: &'a mut dyn FnMut() -> Result<Value>,
+    /// The review-ask cycle of one step: False when its inventory fails.
+    pub review: Option<ReviewRunner<'a>>,
 }
 
 pub(crate) fn run_pass_inner<'a>(
@@ -771,6 +828,7 @@ pub(crate) fn run_pass_inner<'a>(
         PassFinish {
             wall: &mut now,
             tick: &mut || end::tick(root, now(), true),
+            review: None,
         },
     )
 }
@@ -782,7 +840,7 @@ fn execute_pass<'a>(
     runner: Runner,
     restart: bool,
     repeat_dispatch: bool,
-    finish: PassFinish<'_>,
+    mut finish: PassFinish<'_>,
 ) -> Result<Value> {
     let Some(held) = try_pass_lock(root)? else {
         return skipped_pass(root);
@@ -855,10 +913,19 @@ fn execute_pass<'a>(
                 }
             }
             if !review.is_empty() {
-                return Err(error(
-                    "NotPorted",
-                    "the review-ask cycle is not part of the rust-16 component",
-                ));
+                let Some(ask) = finish.review.as_mut() else {
+                    return Err(error(
+                        "NotPorted",
+                        "the review-ask cycle is not part of the rust-16 component",
+                    ));
+                };
+                let ok = ask(s, (minutes * 60) as f64);
+                if !ok && row["result"] != "failed" {
+                    row["result"] = json!("failed");
+                    row["why"] = json!("review inventory unavailable or incomplete");
+                } else if ok && row["result"] == "" {
+                    row["result"] = json!("ok");
+                }
             }
         }
         results.push(row);

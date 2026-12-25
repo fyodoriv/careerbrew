@@ -207,8 +207,8 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .append(true)
         .open(day.join("web.lock"))
         .ok()?;
-    // Let Python wait if another process holds the lock. No token has changed.
-    lock.try_lock().ok()?;
+    // Wait for another holder, as Python's lock does.
+    lock.lock().ok()?;
     let settings = token::settings(&vault)?;
     let days = match get(&settings, "web_token_max_days") {
         None => token::DEFAULT_TOKEN_DAYS,
@@ -3811,13 +3811,61 @@ fn plugin_hashes(plugins: &[Installed]) -> Option<Vec<(String, String)>> {
 /// `changes.check(fetch=False)` for the supported offline inputs. With a
 /// plugin it serves a first run and an unchanged snapshot; Python runs the
 /// pivot of a change.
-fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
-    if args.flag("fetch") {
-        return None;
+/// Whether `changes.current(fetch=True)` downloads nothing: no company of the
+/// saved job strategy has a source.
+fn no_page_to_fetch(files: &Files, companies: &Companies) -> Option<bool> {
+    let store = files.vault.store();
+    let path = files.root.join("jobs/strategy.json");
+    let Some(text) = store.read_text(&path, None, false).ok()? else {
+        return Some(true);
+    };
+    let plan = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+    let mut pipeline = Vec::new();
+    match get(&plan, "tiers") {
+        None => {}
+        Some(value) if falsy(value) => {}
+        Some(Canon::Map(tiers)) => {
+            for (_, rows) in tiers {
+                let Canon::List(rows) = rows else {
+                    return None;
+                };
+                for row in rows {
+                    let name = text_of(row, "company")?;
+                    pipeline.push(name.to_ascii_lowercase());
+                }
+            }
+        }
+        Some(_) => return None,
     }
+    for (id, data) in &companies.records {
+        let name = match get(data, "name") {
+            None => "",
+            Some(Canon::Str(name)) if name.is_ascii() => name,
+            Some(_) => return None,
+        };
+        if !pipeline.contains(&name.to_ascii_lowercase()) && !pipeline.contains(id) {
+            continue;
+        }
+        if get(data, "sources").is_some_and(|sources| !falsy(sources)) {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// A company's name; `casefold` of another alphabet is Python's.
+fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
+    text(value, key).filter(|name| name.is_ascii())
+}
+
+fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
+    // A page to download goes to Python, which fetches and hashes it.
+    if args.flag("fetch") && !no_page_to_fetch(files, &companies)? {
+        return None;
+    }
     let trees = plugin_hashes(&plugins)?;
     let none: Vec<(String, String)> = Vec::new();
     let now: [(&str, &[(String, String)]); 4] = [

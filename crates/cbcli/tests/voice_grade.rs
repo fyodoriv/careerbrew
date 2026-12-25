@@ -159,6 +159,7 @@ fn only_confirmed_grades_reach_the_attempt_log() {
     assert_eq!(out["met"], json!([]));
     assert_eq!(out["recorded"], false);
     assert!(engine::attempts(&root).unwrap().is_empty());
+    assert!(engine::cards(&root).unwrap().is_empty());
     assert_eq!(
         voice::record_command(ITEM, &[], Some(30)),
         r#"careerbrew drill answer arrays-two-pointers-1 --met "" --seconds 30"#
@@ -172,5 +173,9 @@ fn only_confirmed_grades_reach_the_attempt_log() {
     let attempts = engine::attempts(&root).unwrap();
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0]["item"], ITEM);
+    // Only the confirmed grade scheduled a review and a readiness row.
+    assert_eq!(engine::cards(&root).unwrap().len(), 1);
+    let readiness = fs::read_to_string(root.join("tutor/readiness.jsonl")).unwrap();
+    assert_eq!(readiness.lines().count(), 1);
     web_confirmation(&fresh("web"));
 }

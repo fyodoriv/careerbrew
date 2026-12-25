@@ -162,7 +162,7 @@ fn a_missing_selected_team_uses_pythons_pm_grade_defaults() {
     let settings = "timezone: America/New_York\nselected_team: nosuch\n";
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
     for args in READS {
-        if args[1] == "pm-grade" {
+        if matches!(args[1], "pm-grade" | "send") {
             assert_same(&h, args, true, "saved team is missing");
         } else {
             common::assert_refused_unwritten(&h, args, "saved team is missing");
@@ -219,7 +219,7 @@ fn a_lock_entry_without_an_origin_stays_pythons_history() {
 }
 
 #[test]
-fn an_escaped_outlook_source_stays_pythons() {
+fn an_escaped_outlook_source_is_read_like_python() {
     let manifest = format!("{HEAD}provides:\n  evidence_sources: s.yaml\n");
     let source = "connectors:\n- {kind: \"\\x6futlook\", name: a, token: env:DEMO}\n";
     let h = written_home(&[
@@ -229,12 +229,14 @@ fn an_escaped_outlook_source_stays_pythons() {
         ("plugins/demo/s.yaml", source),
     ]);
     for args in SERVED {
-        common::assert_refused(&h, args, "escaped outlook");
+        // The grade and the send of a day not yet saved stay Python's.
+        let plan = matches!(args[1], "next" | "plan");
+        assert_same(&h, args, plan, "escaped outlook");
     }
 }
 
 #[test]
-fn a_source_pattern_that_matches_a_folder_stays_pythons_plan() {
+fn a_plugin_outlook_source_without_credentials_stays_pythons_plan() {
     let manifest = format!("{HEAD}provides:\n  evidence_sources: sources\n");
     let source = "sources:\n- {kind: outlook, name: a}\n";
     let h = written_home(&[
@@ -243,7 +245,7 @@ fn a_source_pattern_that_matches_a_folder_stays_pythons_plan() {
         (MANIFEST, &manifest),
         ("plugins/demo/sources/a.yaml", source),
     ]);
-    all_refuse(&h, PLANNER, "source folder");
+    all_refuse(&h, PLANNER, "Outlook source without credentials");
 }
 
 #[test]
@@ -283,6 +285,26 @@ fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
         common::with_env(&mut h, "CAREERBREW_NOW", SATURDAY);
     }
     h
+}
+
+#[test]
+fn wrap_with_a_business_grant_matches_python() {
+    let manifest = format!(
+        "{HEAD}team_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\npolicy:\n  agent_may_read_business: true\n"
+    );
+    let home = written_home(&[LOCK, TEAMS, (MANIFEST, &manifest), SETTINGS]);
+    for args in [
+        &["day", "wrap", "--json"][..],
+        &["day", "wrap", "--hold"],
+        &["day", "wrap", "--at", "16:30"],
+    ] {
+        assert_same(
+            &home,
+            args,
+            true,
+            "team wrap with an explicit business grant",
+        );
+    }
 }
 
 #[test]
@@ -387,29 +409,12 @@ fn a_task_home_with_a_plugin_is_planned_natively() {
     }
 }
 
-fn planner_refuses(h: &Home, label: &str) {
-    for args in SERVED {
-        common::assert_refused(h, args, label);
-        let planned = fs::read_dir(h.data.join("day"))
-            .into_iter()
-            .flatten()
-            .any(|e| {
-                e.unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("plan-")
-            });
-        assert!(!planned, "{label}: {args:?}");
-        refuses(h, args, label);
-    }
-}
-
 fn team_matches(default: &str, personal: &str) {
     let home = team_home(default, personal, true);
     for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
         assert_same(&home, args, true, default);
     }
-    refuses(&home, &["day", "send"], default);
+    assert_same(&home, &["day", "send"], true, default);
 }
 
 #[test]
@@ -470,23 +475,37 @@ fn a_teams_project_priority_matches_python() {
 fn a_team_email_preview_uses_the_saved_draft_and_settings() {
     let home = team_home(
         "pm_report_title: Team update",
-        "pm_email: owner@example.com\n",
+        "pm_email: owner@example.com\npm_send_via: email\n",
         true,
     );
     let draft = home._dir.path().join("snap/data/day/pm-2026-12-03.md");
     fs::create_dir_all(draft.parent().unwrap()).unwrap();
     fs::write(draft, "Today:\n- Shipped a synthetic fix.\n").unwrap();
-    let (want, _) = common::compare_live(
-        &home,
-        &["day", "send", "--via", "email"],
-        true,
-        "a saved team PM draft becomes a mailto link",
-    );
-    assert!(
-        want.stdout.contains("owner%40example.com") || want.stdout.contains("owner@example.com"),
-        "{want:?}"
-    );
-    assert!(want.stdout.contains("Team%20update"));
+    for args in [&["day", "send", "--via", "email"][..], &["day", "send"][..]] {
+        let (want, _) = common::compare_live(
+            &home,
+            args,
+            true,
+            "a saved team PM draft becomes a mailto link",
+        );
+        assert!(
+            want.stdout.contains("owner%40example.com")
+                || want.stdout.contains("owner@example.com"),
+            "{want:?}"
+        );
+        assert!(want.stdout.contains("Team%20update"));
+    }
+}
+
+#[test]
+fn standup_uses_the_teams_saved_window() {
+    let home = team_home("standup_time: '08:30'", "", false);
+    let args = &["work", "standup"];
+    let (want, _) = common::compare_live(&home, args, true, "team standup time");
+    assert!(want.stdout.contains("08:30"), "{want:?}");
+    let personal = team_home("standup_time: '08:30'", "standup_time: '09:15'\n", false);
+    let (want, _) = common::compare_live(&personal, args, true, "personal standup time");
+    assert!(want.stdout.contains("09:15"), "{want:?}");
 }
 
 #[test]
@@ -566,12 +585,15 @@ fn grading_with_inherited_project_priorities_matches_pythons_grade_events() {
 }
 
 #[test]
-fn a_replaced_ladder_stays_pythons_plan() {
+fn a_replaced_ladder_plans_and_grades_as_python_does() {
     let base =
         fs::read_to_string(common::repo().join("knowledge/ladders/generic-swe.yaml")).unwrap();
     let h = task_home(
         "provides:\n  ladders: ladders\n",
         &[("ladders/generic-swe.yaml", base.as_str())],
     );
-    planner_refuses(&h, "replaced ladder");
+    for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
+        assert_same(&h, args, true, "replaced ladder");
+    }
+    common::assert_refused_unwritten(&h, &["day", "send"], "replaced ladder send");
 }

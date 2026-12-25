@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
-pin=afb7e2521e34af5455be8ce4c67edbfc6a34fa6a
+pin=b6665fb42587aa69a087f8030477b9df701f933d
 tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
@@ -181,6 +181,7 @@ record_twice() {
     for suite in "${suites[@]}"; do
         cmp -s "$scratch/first/$suite.json" "$fixtures/$suite.json" || {
             echo "$suite: the two recordings differ" >&2
+            diff <(jq -S . "$scratch/first/$suite.json") <(jq -S . "$fixtures/$suite.json") | head -c 3000 >&2
             exit 1
         }
         echo "$suite: two identical recordings"

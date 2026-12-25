@@ -13,7 +13,7 @@
 //! None means "not this shape": the front forwards the request to Python.
 //! It is returned only before anything was written: for a value whose
 //! Python text (`str(x)`) or number check this module does not decide, for
-//! an action outside `RUN`, when the binary is missing, and when the binary
+//! an action outside `RUN`, and when the binary
 //! refuses with exit 64 (it writes nothing then).
 
 use crate::json::{self, J};
@@ -319,6 +319,11 @@ fn argv_for(
                 }
             }
             None => {
+                // Python shlex-splits these into script arguments, flags
+                // included (#698).
+                if name == "ops.run" && arg_name == "args" {
+                    return Err(None);
+                }
                 if texts.iter().any(|t| t.starts_with('-')) {
                     return Err(refused(format!("{arg_name} cannot start with '-'")));
                 }
@@ -402,26 +407,40 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
     run_native(&name, argv)
 }
 
+/// The answer when `careerbrew-native` cannot be started: nothing ran.
+pub const NO_PROGRAM: &str =
+    "The careerbrew program beside the web server cannot start, so reinstall careerbrew.";
+
+/// The answer when a started action ends by a signal: it may have written.
+pub const STOPPED: &str =
+    "The action stopped before it finished, so check what it changed before you run it again.";
+
 /// Run the action in the native binary and answer as `actions.run`.
 fn run_native(name: &str, argv: Argv) -> Option<Answer> {
-    let bin = native_bin()?;
+    let Some(bin) = native_bin() else {
+        return Some(Err((500, NO_PROGRAM.into())));
+    };
     let mut native = name.split('.').map(str::to_owned).collect::<Vec<_>>();
     native.extend(argv.positional);
     native.extend(argv.native_options);
-    let done = Command::new(bin)
+    let Ok(done) = Command::new(bin)
         .args(&native)
         .env("CAREERBREW_NATIVE_VIA", "ui")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
-        .ok()?;
+    else {
+        return Some(Err((500, NO_PROGRAM.into())));
+    };
     // The child ran the action unless it says it cannot: from here on the
     // request must not run a second time.
     if done.status.code() != Some(UNSUPPORTED) {
         careerbrew_vault::write_mark::mark();
     }
-    let code = done.status.code()?;
+    let Some(code) = done.status.code() else {
+        return Some(Err((500, STOPPED.into())));
+    };
     if code == UNSUPPORTED {
         return None;
     }
@@ -580,6 +599,64 @@ mod dispatch_contract {
             terminal >= 20 && confirm >= 33,
             "{terminal} terminal, {confirm} confirmation"
         );
+    }
+
+    #[test]
+    fn request_fields_are_checked_before_an_action_runs() {
+        let refusals = [
+            ("config.set", json!({}), "key is required for config.set"),
+            (
+                "config.set",
+                json!({"key": "--purge-data", "value": "1"}),
+                "key cannot start with '-'",
+            ),
+            (
+                "config.show",
+                json!({"nope": 1}),
+                "unknown field(s) ['nope'] for config.show",
+            ),
+            (
+                "machine.set",
+                json!({"role": "boss"}),
+                "role must be one of ['personal', 'corporate']",
+            ),
+            (
+                "plugin.add",
+                json!({"source": ["a", "b"]}),
+                "source takes one value",
+            ),
+            ("day.log", json!({"show": "yes"}), "show is on or off"),
+            (
+                "interview",
+                json!({"company": "acme", "level": "3;x"}),
+                "level must be a whole number",
+            ),
+        ];
+        for (name, values, message) in refusals {
+            assert_eq!(
+                post(
+                    &format!("/api/actions/{name}"),
+                    &json!({"values": values, "confirm": true})
+                ),
+                Some(Err((400, message.to_owned()))),
+                "{name}"
+            );
+        }
+        // Values the native reader cannot take go to Python, never to a
+        // refusal: a flag-like option text, and script arguments.
+        for (name, values) in [
+            ("day.send", json!({"text": "- shipped"})),
+            ("ops.run", json!({"script": "scan", "args": ["--dry-run"]})),
+        ] {
+            assert_eq!(
+                post(
+                    &format!("/api/actions/{name}"),
+                    &json!({"values": values, "confirm": true})
+                ),
+                None,
+                "{name}"
+            );
+        }
     }
 
     #[test]

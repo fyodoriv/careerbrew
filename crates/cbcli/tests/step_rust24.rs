@@ -2505,19 +2505,19 @@ fn cards_publish_refuses_what_it_cannot_prove() {
     });
     plant(&redact, CARDS_FILE, &text);
     let path = cards_path(&redact);
-    refused(
+    same(
         &redact,
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish personal match",
     );
     let args = ["cards", "publish", &path, "--dry-run"];
-    let verdict = observe(&redact, &args, &Side::Python);
-    assert_eq!(verdict.code, Some(1));
-    assert!(verdict.stdout.contains("personal data ("));
     let native = observe(&redact, &args, &Side::Native);
-    assert_eq!(native.code, Some(64));
-    assert!(native.stdout.is_empty() && native.events.is_empty());
-    assert!(!redact.data.join("tutor").exists());
+    assert_eq!(native.code, Some(1));
+    assert!(
+        native.stdout.contains("personal data ("),
+        "{}",
+        native.stdout
+    );
 
     let corporate = prepare_setup(&Setup {
         id: "cards-corporate",
@@ -2531,16 +2531,23 @@ fn cards_publish_refuses_what_it_cannot_prove() {
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish corporate role",
     );
-    // A YAML anchor: the reader is not checked on it.
     let anchored = cards_home(
         "cards-anchor",
         "- question: &q \"What is a synthetic anchor?\"\n  answer: *q\n",
     );
     let path = cards_path(&anchored);
-    refused(
+    same(
         &anchored,
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish yaml anchor",
+    );
+    // A merge key is read only by Python's loader.
+    let merged = cards_home("cards-merge", "- {<<: {question: q}, answer: a}\n");
+    let path = cards_path(&merged);
+    refused(
+        &merged,
+        &["cards", "publish", &path, "--dry-run"],
+        "cards.publish merge key",
     );
 }
 
@@ -3089,22 +3096,33 @@ fn drill_progress_matches_python() {
     );
 }
 
+/// A history with one file of the three, and generated gap items.
 #[test]
-fn drill_progress_refuses_what_it_cannot_prove() {
+fn drill_progress_with_a_partial_history_matches_python() {
     strict(NOW);
     let tried = empty_home("drill-attempts");
     plant(&tried, "tutor/attempts.jsonl", "");
-    refused(
+    plant(
+        &tried,
+        "tutor/gap-items.yaml",
+        "items:\n- {id: gap-rust-1, topic: Rust, question: q, rubric: concept}\n",
+    );
+    same(
         &tried,
         &["drill", "progress"],
-        "drill.progress with an attempts file",
+        "drill.progress with a partial history",
     );
+}
+
+#[test]
+fn drill_progress_on_a_corporate_machine_matches_python() {
+    strict(NOW);
     let corporate = prepare_setup(&Setup {
         id: "drill-corporate",
         cli: &[&["machine", "set", "corporate"]],
         files: &[ZONE],
     });
-    refused(
+    same(
         &corporate,
         &["drill", "progress"],
         "drill.progress on a corporate machine",
@@ -3632,6 +3650,16 @@ fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
     }
 }
 
+fn assert_unreadable(got: &Observed) {
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout
+            .starts_with("error: Telemetry cannot read its files"),
+        "{got:?}"
+    );
+    assert!(got.events.is_empty(), "{got:?}");
+}
+
 #[test]
 fn corporate_guard_never_trusts_a_duplicate_role() {
     strict(NOW);
@@ -3642,11 +3670,10 @@ fn corporate_guard_never_trusts_a_duplicate_role() {
         let h = machine_telemetry_home(machine);
         let args = ["telemetry", "on"];
         let got = observe_env(&h, &args, &Side::Native, TRACK_NO_KEY);
-        assert_eq!(got.code, Some(64));
-        assert!(got.stdout.is_empty() && got.events.is_empty());
+        assert_unreadable(&got);
         let console = observe_env(&h, &args, &Side::Console, TRACK_NO_KEY);
         assert_eq!(console.code, Some(2));
-        assert!(console.stdout.contains("no known role"));
+        assert!(console.stdout.contains("check machine.yaml"));
     }
 }
 
@@ -3682,13 +3709,7 @@ fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
     ] {
         let home = machine_telemetry_home(machine);
         let args = ["telemetry", "on"];
-        assert!(!same_env(
-            &home,
-            &args,
-            TRACK_NO_KEY,
-            false,
-            "ambiguous role"
-        ));
+        assert_unreadable(&observe_env(&home, &args, &Side::Native, TRACK_NO_KEY));
         assert_eq!(
             observe_env(&home, &args, &Side::Python, TRACK_NO_KEY).code,
             Some(0)
@@ -3788,37 +3809,23 @@ fn telemetry_status_matches_python() {
 fn telemetry_status_reads_the_keychain_like_python() {
     strict(NOW);
     let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
-    for (id, answer, missing) in [
-        ("tel-kc-none", "exit 44", true),
-        ("tel-kc-key", "printf 'phc_%s\\n' synthetic0key", false),
-        ("tel-kc-odd", "echo not-a-key", false),
+    for (id, answer) in [
+        ("tel-kc-none", "exit 44"),
+        ("tel-kc-key", "printf 'phc_%s\\n' synthetic0key"),
+        ("tel-kc-odd", "echo not-a-key"),
     ] {
         // Python looks twice after a yes, and once when the answer blocks.
-        for (settings, state_json, python_looks, yes) in [
-            (YES, state(YES_TIME), 2, true),
-            ("{}\n", state(""), 1, false),
-        ] {
+        for (settings, state_json, python_looks) in
+            [(YES, state(YES_TIME), 2), ("{}\n", state(""), 1)]
+        {
             let log = tempfile::NamedTempFile::new().unwrap();
             let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
             let mut h = telemetry_home(id, settings, state_json);
             fake_tools(&mut h, &[("security", &body)]);
-            // A missing key after a yes leaves pending rows: Python runs it.
-            let serves = !(missing && yes);
-            if serves {
-                same_env(&h, &["telemetry", "status"], track, true, id);
-                // Python, then one lookup by the binary and the console script.
-                let asked = std::fs::read_to_string(log.path()).unwrap();
-                assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
-            } else {
-                // The console script would log its own refusal, and that row
-                // counts as pending: check the refusal alone.
-                let got = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
-                assert_eq!(got.code, Some(64), "{id}: {got:?}");
-                assert!(
-                    got.stdout.is_empty() && got.events.is_empty(),
-                    "{id}: {got:?}"
-                );
-            }
+            same_env(&h, &["telemetry", "status"], track, true, id);
+            // Python, then one lookup by the binary and the console script.
+            let asked = std::fs::read_to_string(log.path()).unwrap();
+            assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
         }
     }
     // No `security` tool at all.
@@ -3955,18 +3962,18 @@ fn telemetry_status_writes_a_random_install_id() {
 fn telemetry_status_refuses_what_it_cannot_prove() {
     strict(NOW);
     let unset = telemetry_home("tel-refuse", "{}\n", state(""));
-    // An endpoint override Python parses.
-    assert!(!same_env(
+    // An endpoint override.
+    same_env(
         &unset,
         &["telemetry", "status"],
         &[
             ("CAREERBREW_POSTHOG_KEY", ""),
-            ("CAREERBREW_TELEMETRY_URL", "https://example.test")
+            ("CAREERBREW_TELEMETRY_URL", "https://example.test"),
         ],
-        false,
-        "telemetry.status endpoint"
-    ));
-    // A yes with no time: Python stamps the wall clock.
+        true,
+        "telemetry.status endpoint",
+    );
+    // A yes with no time gets one, so nothing from before it is pending.
     let stamp = telemetry_home("tel-stamp", YES, state(""));
     let direct = observe_env(
         &stamp,
@@ -3974,7 +3981,8 @@ fn telemetry_status_refuses_what_it_cannot_prove() {
         &Side::Native,
         TRACK_NO_KEY,
     );
-    assert_eq!(direct.code, Some(64), "telemetry.status consent stamp");
+    assert_eq!(direct.code, Some(0), "telemetry.status consent stamp");
+    assert!(direct.stdout.contains("pending: 0 event(s)"), "{direct:?}");
     // A profile that is not a map.
     let terms = prepare_setup(&Setup {
         id: "tel-terms",
@@ -4028,33 +4036,82 @@ fn telemetry_on_matches_python() {
         true,
         "telemetry.on install sent",
     );
+    let emit = telemetry_home(
+        "on-emit",
+        YES,
+        state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
+    );
+    same_env(
+        &emit,
+        &["telemetry", "on"],
+        TRACK_NO_KEY,
+        true,
+        "telemetry.on install event",
+    );
 }
 
 #[test]
-fn telemetry_on_refuses_before_any_write() {
+fn telemetry_on_reads_the_keychain_like_python() {
     strict(NOW);
-    for (home, extra, label) in [
-        // The install event would leave now.
-        (
-            telemetry_home(
-                "on-emit",
-                YES,
-                state(", \"install\": {\"duration_ms\": 5, \"ok\": true}, \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\""),
-            ),
-            TRACK_NO_KEY,
-            "telemetry.on install event",
-        ),
-        // A key from the Keychain.
-        (telemetry_home("on-keychain", YES, state(YES_TIME)), &[("DO_NOT_TRACK", "0")][..], "telemetry.on keychain"),
+    let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
+    for (id, answer) in [
+        ("on-kc-key", "printf 'phc_%s\\n' synthetic0key"),
+        ("on-kc-none", "exit 44"),
     ] {
-        let mut before = Vec::new();
-        restore(&home);
-        walk(&home.data, &home.data, &mut before);
-        before.sort();
-        let direct = observe_env(&home, &["telemetry", "on"], &Side::Native, extra);
-        assert_eq!(direct.code, Some(64), "{label}");
-        assert_eq!(direct.files, before, "{label}: wrote before refusing");
+        let mut h = telemetry_home(id, YES, state(YES_TIME));
+        fake_tools(&mut h, &[("security", answer)]);
+        same_env(&h, &["telemetry", "on"], track, true, id);
     }
+}
+
+/// Only events after the yes, from the fixed list, on whole lines count.
+#[test]
+fn telemetry_status_counts_pending_events_like_python() {
+    strict(NOW);
+    const LOG: &str = concat!(
+        "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:00Z\",\"command\":\"status\"}\n",
+        "{\"event\":\"cli.run\",\"ts\":\"2001-01-01T00:00:00Z\"}\n",
+        "{\"event\":\"not.listed\",\"ts\":\"2099-01-01T00:00:00Z\"}\n",
+        "not json\n",
+        "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:01Z\"}\n",
+        "{\"event\":\"cli.run\",\"ts\":\"2099-01-01T00:00:02Z\"}",
+    );
+    let h = prepare_setup(&Setup {
+        id: "tel-pending",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+            ("logs/events.jsonl", LOG),
+        ]),
+    });
+    same_env(
+        &h,
+        &["telemetry", "status"],
+        TRACK_KEY,
+        true,
+        "telemetry.status pending",
+    );
+    for args in [
+        &["telemetry", "send", "--dry-run"][..],
+        &["telemetry", "send", "--dry-run", "--json"],
+    ] {
+        same_env(&h, args, TRACK_KEY, true, "telemetry.send dry run");
+    }
+    // A dead collector: the events stay queued.
+    let dead = [
+        TRACK_KEY[0],
+        TRACK_KEY[1],
+        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
+    ];
+    same_env(
+        &h,
+        &["telemetry", "send"],
+        &dead,
+        true,
+        "telemetry.send dead",
+    );
 }
 
 /// Terms these commands print. `stale after` matches the flag name across
@@ -4571,34 +4628,24 @@ fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
 }
 
 #[test]
-fn plugin_resources_defer_drill_progress_and_count_for_the_checklist() {
+fn plugin_resources_count_for_drill_progress_and_the_checklist() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-plugin-resources",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, PLAIN],
     });
-    assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
+    same(
+        &home,
+        &["drill", "progress"],
+        "drill.progress with plugin knowledge",
+    );
     // The plugin lists one evidence source, so "Connect a work tool" is done.
     same(
         &home,
         &["checklist"],
         "checklist with plugin evidence sources",
     );
-}
-
-fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
-    restore(home);
-    let mut before = Vec::new();
-    walk(&home.data, &home.data, &mut before);
-    before.sort();
-    let got = observe_current(home, args, &Side::Native);
-    assert_eq!(got.code, Some(64), "{reason}: {got:?}");
-    assert!(
-        got.stdout.is_empty() && got.events.is_empty(),
-        "{reason}: {got:?}"
-    );
-    assert_eq!(got.files, before, "{reason}");
 }
 
 /// Python's `sum` corrects rounding errors and a plain sum does not. Two huge
@@ -5244,25 +5291,22 @@ fn a_made_up_link_label_leaves_out_the_query() {
 }
 
 #[test]
-fn day_inbox_with_a_port_in_a_task_link_stays_with_python() {
+fn day_inbox_with_a_port_in_a_task_link_matches_python() {
     strict(NOW);
-    const STORED: &str = "{\"items\": []}";
     let home = prepare_setup(&Setup {
         id: "inbox-link-port",
         cli: &[],
         files: &[
             ZONE,
             PLAIN,
-            ("day/inbox.json", STORED),
+            ("day/inbox.json", "{\"items\": []}"),
             (
                 "work/tasks.yaml",
                 "tasks:\n- id: t1\n  title: Synthetic linked task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n  links:\n  - url: https://example.com:8080/page\n",
             ),
         ],
     });
-    assert_refused(&home, &["day", "inbox"], "a link with a port");
-    let now = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
-    assert_eq!(now, STORED, "the inbox was written");
+    assert_same(&home, &["day", "inbox"], true, "a link with a port");
 }
 
 /// Saved the way careerbrew writes it: an open, a done, a dropped and a
@@ -5705,4 +5749,173 @@ fn a_terminal_absorbs_a_note_by_the_project_named_in_its_content() {
         &["work", "project", "absorb", path],
         "match a project from the file text",
     );
+}
+
+/// A started replay task holds a git clone, whose index differs between two
+/// runs. So compare everything but the clone's `.git` folder, live.
+#[test]
+fn learn_replay_start_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "replay-start",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().join("sample");
+    std::fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        base(&mut cmd, &home);
+        assert!(cmd
+            .current_dir(&repo)
+            .args(["-c", "user.name=Fixture"])
+            .args(["-c", "user.email=fixture@example.invalid"])
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    };
+    git(&["init", "--template=", "-q", "-b", "main"]);
+    git(&["commit", "--allow-empty", "-qm", "chore: start"]);
+    std::fs::create_dir(repo.join("tests")).unwrap();
+    std::fs::write(repo.join("add.py"), "A = 1\n").unwrap();
+    std::fs::write(repo.join("tests/test_add.py"), "B = 2\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "feat: add numbers (#7)"]);
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+        "--python",
+        "true",
+    ];
+    let outcome = |side: &Side| {
+        let mut seen = observe(&home, &args, side);
+        seen.files.retain(|line| !line.contains("/.git/"));
+        seen
+    };
+    let want = outcome(&Side::Python);
+    assert_eq!(want.code, Some(0));
+    assert_eq!(outcome(&Side::Native), want);
+}
+
+#[test]
+fn learn_start_reads_the_repo_folder_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "start-repo-folder",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    // A relative folder that is not there is named by its absolute path.
+    same(
+        &home,
+        &["learn", "start", "alpha", "--repo", "./gone"],
+        "learn.start missing relative folder",
+    );
+    // `[` in the folder's own path is not a pattern.
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().join("app [old]");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("README.md"), "# Synthetic\n").unwrap();
+    let args = ["learn", "start", "alpha", "--repo", repo.to_str().unwrap()];
+    same(&home, &args, "learn.start bracket folder");
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+}
+
+/// A damaged private file stops `cards publish` before it writes anything.
+#[test]
+fn a_damaged_private_file_stops_publish_before_the_first_write() {
+    strict(NOW);
+    let public = tempfile::tempdir().unwrap();
+    let mut home = cards_home(
+        "cards-private-damaged",
+        &card(
+            "How would you explain a synthetic retry loop?",
+            "  private: true\n  source_id: synth02\n",
+        ),
+    );
+    plant(
+        &home,
+        "tutor/private-explanations.yaml",
+        "cards:\n- question: no id here\n",
+    );
+    plant(
+        &home,
+        "tutor/explanation-flags.json",
+        r#"{"me-synth02": {"note": "unclear", "at": "2026-11-20T09:00:00+00:00"}}"#,
+    );
+    with_env(
+        &mut home,
+        "CAREERBREW_PUBLIC_CARDS",
+        public.path().to_str().unwrap(),
+    );
+    let path = cards_path(&home);
+    assert_refused_unwritten(&home, &["cards", "publish", &path], "damaged private file");
+}
+
+/// Runs one side up to its first prompt, presses Ctrl-C, and returns the
+/// output and the exit code.
+fn interrupted(home: &Home, args: &[&str], side: &Side, prompt: &str) -> (String, Option<i32>) {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    restore(home);
+    let mut command = if matches!(side, Side::Python) {
+        let mut command = python(home, args);
+        command.env("CAREERBREW_NATIVE", "off");
+        command
+    } else {
+        let mut command = Command::new(BIN);
+        command.args(args);
+        base(&mut command, home);
+        command
+    };
+    // The input stays open: only the signal can end the wait.
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let mut seen = Vec::new();
+    let mut chunk = [0; 1024];
+    while !String::from_utf8_lossy(&seen).contains(prompt) {
+        let read = out.read(&mut chunk).unwrap();
+        assert!(read > 0, "{}", String::from_utf8_lossy(&seen));
+        seen.extend_from_slice(&chunk[..read]);
+    }
+    let sent = Command::new("/bin/kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    out.read_to_end(&mut seen).unwrap();
+    let code = child.wait().unwrap().code();
+    (String::from_utf8(seen).unwrap(), code)
+}
+
+#[test]
+fn ctrl_c_ends_a_session_as_python_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "ctrl-c",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    for (args, prompt, code) in [
+        (["drill", "session"], "press Enter to grade", 130),
+        (["cards", "review"], "see the answer", 0),
+    ] {
+        let want = interrupted(&home, &args, &Side::Python, prompt);
+        assert_eq!(want.1, Some(code), "{args:?}: {}", want.0);
+        let got = interrupted(&home, &args, &Side::Native, prompt);
+        assert_eq!(got, want, "{args:?}");
+    }
 }

@@ -633,6 +633,36 @@ fn action(kind: &str, text: &str) -> J {
     json::obj(vec![("kind", json::s(kind)), ("do", json::s(text))])
 }
 
+#[cfg(test)]
+mod backend_tests {
+    use super::task_backend;
+
+    #[test]
+    fn the_task_backend_follows_the_agentbrew_order() {
+        let repo = tempfile::tempdir().unwrap();
+        for (file, text, kind, declared) in [
+            ("README.md", "# Work\n", "tasks-md", "default"),
+            ("TASKS.md", "# Tasks\n", "tasks-md", "TASKS.md"),
+            (
+                ".tasksmd.json",
+                "{\"backend\": \"jira\"}",
+                "jira",
+                ".tasksmd.json",
+            ),
+            (
+                "Agentfile.yaml",
+                "task_backend: github-issues\n",
+                "github-issues",
+                "Agentfile.yaml",
+            ),
+        ] {
+            std::fs::write(repo.path().join(file), text).unwrap();
+            let found = task_backend(repo.path()).unwrap();
+            assert_eq!((&*found.kind, &*found.declared), (kind, declared), "{file}");
+        }
+    }
+}
+
 #[derive(Default)]
 struct Task {
     line: usize,
