@@ -187,6 +187,7 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         (Off::Hand, Yes::TelemetryOn),
         (Off::Hand, Yes::ConfigSet),
         (Off::Hand, Yes::SettingsPage),
+        (Off::Hand, Yes::Hand),
     ];
     let mut wrong = Vec::new();
     for native in [false, true] {
@@ -200,6 +201,10 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
                 Off::Hand => save_by_hand(&h, "no"),
             }
             log_row(&h, "review");
+            // No save step saw these two edits: one command must see the no.
+            if matches!((off, yes), (Off::Hand, Yes::Hand)) {
+                run(native, &["machine", "show"]);
+            }
             match yes {
                 Yes::TelemetryOn => run(native, &["telemetry", "on"]),
                 Yes::ConfigSet => run(native, &["config", "set", "telemetry_consent", "yes"]),
@@ -251,6 +256,22 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
         log_row(&h, "changes");
         call(true, &["telemetry", "send"]);
         check(&case, &mut wrong);
+    }
+    // The company sink's cursor, with a no and a yes both typed by hand.
+    for native in [false, true] {
+        restore(&h);
+        add_sink(&url);
+        run(true, &["telemetry", "on"]);
+        save_by_hand(&h, "no");
+        log_row(&h, "review");
+        run(native, &["machine", "show"]);
+        save_by_hand(&h, "yes");
+        log_row(&h, "changes");
+        call(true, &["telemetry", "send"]);
+        check(
+            &format!("company sink, native {native}, by hand"),
+            &mut wrong,
+        );
     }
     // A first try fails on a damaged state file; the person repairs the file
     // and tries again. The old time and cursor must not survive that.
