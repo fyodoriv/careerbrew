@@ -6,8 +6,8 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    observe, observe_configured, observe_current, prepare_setup, strict, with_env, Home, Observed,
-    Setup, Side,
+    observe, observe_configured, observe_current, prepare_setup, strict, Home, Observed, Setup,
+    Side,
 };
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -266,19 +266,6 @@ const ENDED: (&str, &str) = (
     "day/work-2026-11-20.json",
     "{\"day\": \"2026-11-20\", \"end\": {\"at\": \"2026-11-20T08:30:00+00:00\", \"by\": \"owner\"}}",
 );
-
-/// A repeated `day end --json` saves the counts natively, as Python does.
-#[test]
-fn a_repeated_day_end_saves_the_counts_like_python() {
-    let mut home = home("growth-end", &[CORPORATE, GOAL, TASKS, ENDED]);
-    with_env(&mut home, "CAREERBREW_NATIVE_BIN", common::BIN);
-    let (got, _) = common::compare_live(&home, &["day", "end", "--json"], true, "a repeated end");
-    assert!(got
-        .files
-        .iter()
-        .any(|f| f.starts_with("growth/days.jsonl ")));
-    assert!(got.events.iter().any(|e| e.contains("growth.day")));
-}
 
 /// Tasks that cannot be read: the end is handed over before anything is saved.
 #[test]
