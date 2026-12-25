@@ -1,6 +1,5 @@
 command,file,damage,outcome,issue
 cards.review,records/tutor/card-reviews.jsonl,at: second 60,py=2 rust=0 output+events,#2118
-checkup,-,none,py=1 rust=1 output+files[records/checkup.json] detail=d5194faff5a8e74f,#2122
 day.pm-grade,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=2 output+events,#2121
 day.pm-grade,records/day/pm-edits.jsonl,huge number,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
@@ -36,6 +35,8 @@ day.watch,records/day/watch.json,version: empty list,py=1 rust=0 output+events,#
 day.watch,records/day/watch.json,version: empty map,py=1 rust=0 output+events,#2119
 day.watch,records/day/watch.json,version: null,py=1 rust=0 output+events,#2119
 day.watch,records/day/watch.json,version: text,py=2 rust=0 output+events,#2119
+day.plan,records/day/calendars.yaml,calendars[0].me: number,py=1 rust=0 output+events,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: text,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#2217
 indie.run,records/indie/measures.jsonl,a map,py=2 rust=0 output+events,#2120
 indie.run,records/indie/measures.jsonl,bet: empty list,py=1 rust=0 output+events,#2120
 indie.run,records/indie/measures.jsonl,bet: empty map,py=1 rust=0 output+events,#2120
@@ -147,7 +148,6 @@ learn.list,records/learn/alpha/srs/decks/concepts.yaml,a number,py=1 rust=0 outp
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,a text,py=1 rust=0 output+events,#2086
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: false,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: huge number,py=1 rust=0 output+events,#2116
-learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: map in place of a list,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: null,py=1 rust=0 output+events,#2086
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: number,py=1 rust=0 output+events,#2086
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,cards: text,py=1 rust=0 output+events,#2086
