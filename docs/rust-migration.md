@@ -6188,7 +6188,14 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. The server also writes its stored web
   token to the child's stdin, and the child then gives the owner's view, as
-  `OWNER_UI` does (issue #1838); an expired token grants nothing. The variable alone grants nothing, so an
+  `OWNER_UI` does (issue #1838); an expired token grants nothing. A server
+  with a pinned token stores a current one in `day/web-token.json` before an
+  action that needs the owner: one that changes data, and also a read action
+  that a page runs, such as `indie.dashboard`. Requests still need the pinned
+  token (issue #2069). The server keeps its pinned token to itself. The native
+  program writes `day/web-token.json` and `day/web.json` with mode 0600, and
+  `open`, `start` and `serve` narrow a wider mode that another writer left
+  (issue #2063). The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
   sign-in code still asks stdout itself. After its checks, only a run
   the CLI refuses with exit 64 still goes to Python. The child gets the argv
@@ -7031,6 +7038,14 @@ Python test infrastructure that can disappear when its Python callers go.
 Keep a Python test if the normal home still uses its route, an initialized
 home still falls back, or a story script needs the file.
 
+The first pass over the wrong answer rows that #1812 left open (#2047) added
+Rust tests for seven files: the AI course, the exercise cache, the corporate
+content checks, the standup republish, the Pro data sample, the study material
+and the new teach cards. Their rows are `covered`. The exercise diagnostics row
+gained tests but stays `partly`: `runner::child` reaches the timeout with a one
+second limit, but the whole diagnostic comes from `runner::run`, which has a
+fixed 600 s limit.
+
 The audit found more than 80 gaps, so this change keeps every Python test.
 Take the remaining work in the order used by the map:
 
@@ -7053,6 +7068,8 @@ The second open-row pass (#2064) closed four rows with tests only:
 `test_issue_377_closed_today`. `test_issue_431` stays open: its Rust tests start
 the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
+
+The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 
 #### Developer tool parity
 
@@ -10852,6 +10869,7 @@ native control, a path mismatch or a single failure in isolated replay.
 
 A pinned `CAREERBREW_NOW` without a zone is local time.
 A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
+A planner read such as `day plan` takes a pin with an offset only when the local zone has that offset all that day; any other offset stays with Python (#2111).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
 `work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
@@ -13461,6 +13479,19 @@ A first end also stays native after `day plan` saved that file: the day log read
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
 
+## The daily send (#1947)
+
+`main` makes Python's `telemetry.maybe_send()` after any command that reached
+its `cli.run` row, with events on or off. `telemetry` commands and `backup`
+send nothing, as in Python. A help page, a hand-over and an error Python
+catches send nothing. The native watcher cycle (`steps/rust29f_refresh.rs`)
+sends too, as `watch._telemetry` does. A saved `telemetry_consent` or
+`telemetry` setting no longer hands a quiet watcher turn or a start with a
+refresh to Python (`GAP_KEYS` and the planner's `UNREAD`). A handler that writes its `cli.run` row
+without `events::emit_command` calls `events::ran()` beside it. Tests:
+`a_native_command_makes_the_daily_send` (`ported_inputs.rs`) and
+`a_watcher_turn_makes_the_daily_send` (`watch_loop.rs`).
+
 ## Company data changes in the start's refresh (#1835)
 
 An update of careerbrew can change the shipped company data.
@@ -13495,7 +13526,8 @@ Broken state files (a page record, `prep/stale.json`, the events log, a snapshot
 
 A bare start on a terminal handed over to Python after every saved yes, so
 each start of a user who said yes needed Python. The binary already runs the
-daily send after `start`, so the start now stays native. A yes that
+daily send after `start`, so the start now stays native (since #1947 the
+send follows every native command; see "The daily send (#1947)"). A yes that
 `config set` saved has no time yet: the start stamps one, as
 `telemetry.consent()` does, so nothing from before it is sent. Settings, a
 role or a telemetry state that cannot be read still hand over. The parity
@@ -13531,3 +13563,17 @@ A home with projects, promises, evidence, a work feed or configured sources stil
 - Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## Four saved inputs (#1835, #1995)
+
+Four inputs no longer hand over to Python.
+`GET /api/jobs/search` reads broken and odd job-switch files, and a week setting that holds text.
+`config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
+`work live status` shows a saved direct cycle.
+Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.
+They are: job-switch dates as a number or in a compact or week form, a very deep or huge job-switch file, week settings with digits outside ASCII, and, next to a direct cycle, saved cycle rows, other time forms and a relative, missing or linked inbox.
+
+- Hypothesis: these 4 inputs need no Python and get the same answers.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
+- Success: 0 differences from Python in the recorded cases.
+- Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
+- Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
