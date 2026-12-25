@@ -16,7 +16,7 @@ during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
 This train includes the registry flag check and the new teaching catalog.
 
 **Measurement.** Use `part=record-steps` for two recordings and a byte
-comparison. The hosted `native-cli` part replays all suites before
+comparison. The hosted `native-cli-replay` job replays all suites before
 environment setup in a clean checkout. Count step test files that can start
 Python in their default run, including calls through the common harness.
 
@@ -131,7 +131,7 @@ in each test. For a case that needs another time, set `CAREERBREW_NOW`
 with `common::with_env` on its home. Changing the process clock can
 invalidate another test's input digest during replay.
 
-The hosted `native-cli` part runs `scripts/step-oracle.sh replay --trace`. It
+The hosted `native-cli-replay` job runs `scripts/step-oracle.sh replay --trace`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
@@ -209,13 +209,29 @@ Backups lie outside the data folder, so the home holds none. A command that need
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
 The first count on 24 December 2026 was 26 commands. It was 34 after the
-home got records under the ids that the census arguments use. `serve`, `open`
-and `notify.open` have open ledger rows under #1952, and the other 31 under
+home got records under the ids that the census arguments use. The rows of
+`serve`, `open` and `notify.open` closed under #1952; the other 31 went to
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`work focus`, `day pm-grade` and `day send` accept the records whose content
+does not change their answer (`unread_record` in
+`crates/cbcli/src/steps/rust28c.rs`).
+Python never opens most of them.
+It does read `tutor/synced-solved.json` and `tutor/exercise-attempts.jsonl` for
+a goal with an exercise activity, and `jobs/search.json` for a job-search goal
+with a saved job-switch plan.
+A file that Python reads is never served when it is broken: `python_reads`
+checks it and hands over.
+Session and day-work files are not in `python_reads`: `session_record` checks
+them.
+Before you add a file there, trace the reads again.
+
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
+For `serve`, `open` and `notify.open` the census also supplies a built web app,
+a free port and a fake browser, and fails unless each one really starts:
+a refusal to start would count as native too (#1952).
 
 **Checkup with a stale source.** The online `checkup` refreshes stale project
 sources first. In a terminal, or with any plugin, that reads each source
@@ -4129,6 +4145,8 @@ Any turn:
 - a setting or example file the cycle does not serve, such as
   `jobs_scan_daily: true`;
 - any file the native day log or `day next` does not serve;
+- a goal with an unquoted date, passed or not, because `day next` does not
+  serve it (#1995);
 - a company data change that this turn notes, or a `pivot` row already in
   today's results (#1835).
 
@@ -4136,7 +4154,6 @@ Only the turn that builds today's log (the log is missing):
 
 - a proposed task that no agent added, or whose id is not `t` and digits, or
   with no text title or `why`;
-- a passed goal with an unquoted date;
 - a recorded impact that is not a mapping, which Python cannot read;
 - a recorded impact with a result, when its `evidence` is not a list of text or
   its task has no text title;
@@ -7796,9 +7813,10 @@ written without a point, as Python writes it.
 Prep gates (#1256): `day plan`, `day next` and `work focus` also read
 `work/projects.yaml`. The open gates of events up to the next workday take
 the first free minutes (`planner.load_gates`), and a project's own ratio
-sets its tasks' estimates. A project with a source is refused (exit 64),
-because `day next` also reports stale sources. The day log and PM commands
-still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+sets its tasks' estimates. The focus page, the day log and the PM commands
+list stale sources as Python does. A URL source with no `reference` mark hands
+over only while a plugin is installed, because the plugin's host list and
+readers decide it (`stale_sources` in `rust28c_daylog.rs`). Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
 
 A `projects.yaml` that a person edited reads as Python reads it: a false
 `archived_at` is not an archive, the start text of `event_on` is used only on
@@ -8659,7 +8677,7 @@ narrow case and refuses (exit 64) every other:
 | --- | --- | --- |
 | learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
 | peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
-| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show |
+| day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show; a `machine.yaml` role other than `personal` (these lines name a personal machine) |
 | indie.run | the usual run (wide since 2026-12-01, `steps/rust28b2_indie.rs`): the scan of `indie_roots` (two levels, `git remote get-url origin`), every bet state, logged days and the UCB score, readings and the pivot hold, each bet's `git log` and `TASKS.md`, the goal, the run page or the text lines with `run_pages` off; and a word for `work_session_cap` with no records: `ValueError`, exit 2 | a corporate machine role (Python's `machine.guard` refuses, #849); `--json`; a scan that would add a bet or move a bet's path (it writes `bets.yaml`); `indie_session_model` or `indie_session_effort` set; a setting, bet or record of an odd type; a root, folder or bet path that is not plain ASCII and absolute; a `TASKS.md` that is not UTF-8 or holds a rare line break; a commit stamp that is not strict ISO |
 | work.collect | no plugin, connectors or evidence file, and the first source in `work/sources.yaml` has no `kind`: `KeyError`, exit 2 | every source run, evidence write and run page |
 
