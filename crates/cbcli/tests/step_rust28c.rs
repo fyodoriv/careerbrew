@@ -235,7 +235,7 @@ fn shapes_python_reads_are_served() {
         (
             "owner-false",
             "day/calendars.yaml",
-            "calendars: [{kind: ics, name: a, path: none.ics, me: false}]\n",
+            "calendars: [{kind: ics, name: a, path: /nonexistent/none.ics, me: false}]\n",
         ),
         (
             "note-word",
@@ -254,16 +254,16 @@ fn shapes_python_reads_are_served() {
             cli: &[],
             files: Box::leak(Box::new(files)),
         });
-        // `work focus` reads today's plan, and Python stops on an empty one.
-        let focus: &[&[&str]] = if id == "plan-without-schedule" {
-            &[]
-        } else {
-            &[&["work", "focus"]]
+        let forms: &[&[&str]] = match id {
+            // A link can name a repo in the PM line, so the grade and the
+            // update leave a home with task links to Python.
+            "links-text" => &[&["work", "focus"]],
+            // `work focus` reads today's plan, and Python stops on an empty
+            // one.
+            "plan-without-schedule" => &[&["day", "pm-grade"], &["day", "send"]],
+            _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
-        for args in focus
-            .iter()
-            .chain(&[&["day", "pm-grade"][..], &["day", "send"]])
-        {
+        for args in forms {
             assert!(assert_same(&home, args, true, id));
         }
     }
