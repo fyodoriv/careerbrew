@@ -6024,6 +6024,9 @@ So an `init` home, the census's used home and a home with a local calendar
 re-plan in Rust. A file the shared rule does not name still hands over; the
 wider measurement is #2168. A run with `--fetch` builds the plan once, before
 the first request.
+A ladder or level name may hold any printable ASCII text, such as spaces and
+brackets, as in Python. A name with `/` or of more than 100 characters stays
+with Python.
 
 #### Project rules under the writer lock (#1582, #303)
 

@@ -2955,12 +2955,12 @@ fn prepare_replan(
 ) -> Option<LadderPivot> {
     use careerbrew_career::promo;
 
-    if ![ladder, level].iter().all(|id| {
-        !id.is_empty()
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    }) {
+    // Both names become part of the document's file name. A name with `/`,
+    // or a very long one, stays with Python. The caller keeps to ASCII.
+    if [ladder, level]
+        .iter()
+        .any(|id| id.is_empty() || id.len() > 100 || id.contains('/'))
+    {
         return None;
     }
     let document = format!("out/promo-{ladder}-{level}.md");
