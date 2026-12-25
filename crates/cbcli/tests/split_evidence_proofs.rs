@@ -1,0 +1,291 @@
+//! `machine split-plugin-evidence` (issue #102) on the native program only.
+//! Ports the asserts of tests/unit/test_split_plugin_evidence.py. Synthetic data only.
+
+use serde_json::{json, Value};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
+const NOW: &str = "2027-01-04T09:00:00+00:00";
+
+const SHARED: &str = "{kind: gh, host: github.example.com}";
+const REPO_A: &str = "{kind: git, path: /srv/repos/svc-a, authors: [owner@example.com]}";
+// No authors: the home path makes it one person's.
+const HAND_PICKED: &str = "{kind: git, path: '~/work/hand-picked'}";
+const JIRA: &str = "{kind: jira, base_url: 'https://gateway.example.com/jira', jql: 'project = ZZ AND assignee = currentUser()', email: owner@example.com, token: 'keychain:careerbrew.p-old.jira'}";
+const SLACK: &str = "{kind: slack, token: 'keychain:careerbrew.slack'}";
+const COMMAND: &str = "{kind: command, run: bin/export, user: owner}";
+
+const NOTHING: &str =
+    "nothing to move: no plugin folder here holds per-person sources or connectors\n";
+const DRY: &str = "dry run: nothing written; rerun without --dry-run to move them\n";
+const CHECK: &str =
+    "the company plugin evidence file holds no per-person values (emails, logins, home paths)";
+const NEXT: &str = "next: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n";
+
+fn yaml(text: &str) -> Value {
+    let canon = careerbrew_vault::json_yaml::yaml_read(text).unwrap();
+    careerbrew_setup::value::from_canon(&canon)
+}
+
+fn list(rows: &[&str]) -> Value {
+    yaml(&format!("[{}]", rows.join(", ")))
+}
+
+struct Home(tempfile::TempDir);
+
+impl Home {
+    fn new() -> Self {
+        let home = Self(tempfile::tempdir().unwrap());
+        fs::create_dir_all(home.data().join("work")).unwrap();
+        fs::create_dir_all(home.0.path().join("home")).unwrap();
+        fs::write(home.data().join(".plaintext"), "").unwrap();
+        let settings = "timezone: UTC\nrun_pages: false\nweb_token_max_days: 36500\n";
+        fs::write(home.data().join("settings.yaml"), settings).unwrap();
+        home
+    }
+
+    fn data(&self) -> PathBuf {
+        self.0.path().join("data")
+    }
+
+    fn source(&self) -> PathBuf {
+        self.0.path().join("zqfixture-source")
+    }
+
+    /// Installs a plugin from a local folder that holds these evidence rows.
+    fn plugin(&self, sources: &[&str], connectors: &[&str]) {
+        let folder = self.source();
+        fs::create_dir_all(&folder).unwrap();
+        let manifest =
+            "name: zqfixture\nversion: 0.1.0\nprovides: {evidence_sources: evidence.yaml}\n";
+        fs::write(folder.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        let evidence = format!(
+            "sources: [{}]\nconnectors: [{}]\n",
+            sources.join(", "),
+            connectors.join(", ")
+        );
+        fs::write(folder.join("evidence.yaml"), evidence).unwrap();
+        self.run(&["plugin", "add", folder.to_str().unwrap()], 0);
+    }
+
+    fn run(&self, args: &[&str], code: i32) -> String {
+        let out = Command::new(BIN)
+            .args(args)
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", self.0.path().join("home"))
+            .env("CAREERBREW_HOME", self.data())
+            .env("CAREERBREW_KEY_FILE", self.0.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", NOW)
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", "UTC")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn split(&self, code: i32) -> String {
+        self.run(&["machine", "split-plugin-evidence"], code)
+    }
+
+    fn dry(&self) -> String {
+        self.run(&["machine", "split-plugin-evidence", "--dry-run"], 0)
+    }
+
+    fn mine(&self, kind: &str) -> Value {
+        let path = self.data().join(format!("work/{kind}.yaml"));
+        yaml(&fs::read_to_string(path).unwrap())[kind].clone()
+    }
+
+    fn shared(&self) -> Value {
+        yaml(&fs::read_to_string(self.source().join("evidence.yaml")).unwrap())
+    }
+
+    /// The `machine ready` row for per-person values.
+    fn ready_row(&self) -> String {
+        let out = self.run(&["machine", "ready"], 1);
+        let row = out.lines().find(|line| line.contains("per-person values"));
+        row.unwrap_or_else(|| panic!("no row: {out}")).to_owned()
+    }
+
+    fn no_private_files(&self) {
+        assert!(!self.data().join("work/sources.yaml").exists());
+        assert!(!self.data().join("work/connectors.yaml").exists());
+    }
+}
+
+/// The lines after the plugin rows: private counts, then the total.
+fn counts(sources: (u8, u8), connectors: (u8, u8), total: (u8, u8)) -> String {
+    format!(
+        "your work/sources.yaml: {} -> {} source(s); work/connectors.yaml: {} -> {} connector(s)\nevidence sources work collect reads: {} -> {}\n",
+        sources.0, sources.1, connectors.0, connectors.1, total.0, total.1
+    )
+}
+
+fn row(before: u8, after: u8, verb: &str, sources: u8, connectors: u8) -> String {
+    format!("plugin zqfixture evidence.yaml: {before} evidence entries -> {after} shared ({verb} {sources} source(s), {connectors} connector(s))\n")
+}
+
+#[test]
+fn moves_per_person_entries_as_they_are_and_keeps_shared_ones() {
+    let home = Home::new();
+    let mine = home.data().join("work/connectors.yaml");
+    fs::write(mine, format!("connectors: [{SLACK}]\n")).unwrap();
+    home.plugin(&[REPO_A, HAND_PICKED, SHARED], &[JIRA]);
+
+    let out = home.split(0);
+
+    let expected = row(4, 1, "moved", 2, 1) + &counts((0, 2), (1, 2), (5, 5));
+    assert_eq!(out, format!("{expected}ok    {CHECK}\n{NEXT}"));
+    assert_eq!(home.mine("sources"), list(&[REPO_A, HAND_PICKED]));
+    assert_eq!(home.mine("connectors"), list(&[SLACK, JIRA]));
+    let left = home.shared();
+    assert_eq!(left["sources"], list(&[SHARED]));
+    assert_eq!(left["connectors"], json!([]));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+    let ready = home.ready_row();
+    assert_eq!(ready.split_whitespace().next(), Some("ok"), "{ready}");
+}
+
+#[test]
+fn dry_run_writes_nothing() {
+    let home = Home::new();
+    home.plugin(&[REPO_A, SHARED], &[JIRA]);
+    let before = fs::read(home.source().join("evidence.yaml")).unwrap();
+
+    let out = home.dry();
+
+    let expected = row(3, 1, "would move", 1, 1) + &counts((0, 1), (0, 1), (3, 3));
+    assert_eq!(out, expected + DRY);
+    assert_eq!(
+        fs::read(home.source().join("evidence.yaml")).unwrap(),
+        before
+    );
+    home.no_private_files();
+    let ready = home.ready_row();
+    assert_eq!(ready.split_whitespace().next(), Some("FAIL"), "{ready}");
+}
+
+#[test]
+fn a_rerun_moves_nothing_and_never_duplicates() {
+    let home = Home::new();
+    let mine = home.data().join("work/sources.yaml");
+    fs::write(mine, format!("sources: [{REPO_A}]\n")).unwrap();
+    home.plugin(&[REPO_A, HAND_PICKED], &[]);
+
+    let first = home.split(0);
+    let again = home.split(0);
+
+    let expected = row(2, 0, "moved", 2, 0) + &counts((1, 2), (0, 0), (3, 2));
+    assert_eq!(first, format!("{expected}ok    {CHECK}\n{NEXT}"));
+    let expected = NOTHING.to_owned() + &counts((2, 2), (0, 0), (2, 2));
+    assert_eq!(again, format!("{expected}ok    {CHECK}\n"));
+    assert_eq!(home.mine("sources"), list(&[REPO_A, HAND_PICKED]));
+}
+
+#[test]
+fn a_plugin_without_its_folder_here_is_skipped_with_the_fix() {
+    let home = Home::new();
+    home.plugin(&[REPO_A], &[]);
+    fs::rename(home.source(), home.0.path().join("moved-away")).unwrap();
+
+    let out = home.split(1);
+
+    let skip = "skip  plugin zqfixture evidence.yaml: no plugin folder on this machine to edit (installed from a git URL, or the folder moved): run `careerbrew plugin add <its folder>` once, then rerun\n";
+    let expected = skip.to_owned() + NOTHING + &counts((0, 0), (0, 0), (1, 1));
+    let left = "  -> still in plugin:zqfixture:evidence.yaml\n";
+    assert_eq!(out, format!("{expected}FAIL  {CHECK}{left}"));
+    home.no_private_files();
+}
+
+#[test]
+fn command_sources_stay_in_the_plugin() {
+    let home = Home::new();
+    home.plugin(&[COMMAND, REPO_A], &[]);
+
+    let out = home.split(1);
+
+    let expected = row(2, 1, "moved", 1, 0) + &counts((0, 1), (0, 0), (2, 2));
+    let left = "  -> still in plugin:zqfixture:evidence.yaml\n";
+    assert_eq!(out, format!("{expected}FAIL  {CHECK}{left}{NEXT}"));
+    assert_eq!(home.shared()["sources"], list(&[COMMAND]));
+    assert_eq!(home.mine("sources"), list(&[REPO_A]));
+}
+
+#[test]
+fn cli_prints_the_counts_and_readiness_names_the_command() {
+    let home = Home::new();
+    home.plugin(&[REPO_A, HAND_PICKED, SHARED], &[JIRA]);
+    let ready = home.ready_row();
+    assert_eq!(ready.split_whitespace().next(), Some("FAIL"), "{ready}");
+    assert!(
+        ready.contains("careerbrew machine split-plugin-evidence"),
+        "{ready}"
+    );
+
+    let dry = home.dry();
+    let real = home.split(0);
+    let again = home.split(0);
+
+    let expected = row(4, 1, "would move", 2, 1) + &counts((0, 2), (0, 1), (4, 4));
+    assert_eq!(dry, expected + DRY);
+    let expected = row(4, 1, "moved", 2, 1) + &counts((0, 2), (0, 1), (4, 4));
+    assert_eq!(real, format!("{expected}ok    {CHECK}\n{NEXT}"));
+    let expected = NOTHING.to_owned() + &counts((2, 2), (1, 1), (4, 4));
+    assert_eq!(again, format!("{expected}ok    {CHECK}\n"));
+    for out in [ready, dry, real, again] {
+        assert!(!out.contains("owner@example.com"), "{out}");
+    }
+}
+
+/// The only test here that sets process variables: the web handler reads them.
+/// Every other run clears its child's environment.
+#[test]
+fn web_app_runs_it_only_after_confirm() {
+    let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
+    let action = registry["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "machine.split-plugin-evidence")
+        .unwrap();
+    assert!(action["confirm"].is_string(), "{action}");
+    assert_eq!(action["ui"], true);
+
+    let home = Home::new();
+    // A web action runs natively only for the owner of a stored web token.
+    fs::create_dir_all(home.data().join("day")).unwrap();
+    fs::write(
+        home.data().join("day/web-token.json"),
+        r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
+    )
+    .unwrap();
+    std::env::set_var("HOME", home.0.path().join("home"));
+    std::env::set_var("CAREERBREW_HOME", home.data());
+    std::env::set_var("CAREERBREW_KEY_FILE", home.0.path().join("backup.key"));
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    std::env::set_var("CAREERBREW_NOW", NOW);
+    std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
+    let post = |body: Value| {
+        let path = "/api/actions/machine.split-plugin-evidence";
+        careerbrew_web::actions_run::post(path, &body).expect("forwarded to Python")
+    };
+
+    let refused = post(json!({"values": {"dry_run": true}}))
+        .map(|_| ())
+        .unwrap_err();
+    assert_eq!(refused.0, 400, "{refused:?}");
+    assert!(refused.1.ends_with(": confirm to run it"), "{refused:?}");
+
+    let answer = post(json!({"values": {"dry_run": true}, "confirm": true}));
+    let answer = careerbrew_web::json::dumps(&answer.unwrap());
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["exit"], 0, "{answer}");
+    let output = answer["output"].as_str().unwrap();
+    assert!(output.contains("nothing to move"), "{output}");
+}
