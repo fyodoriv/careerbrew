@@ -13350,11 +13350,23 @@ A first end also stays native after `day plan` saved that file: the day log read
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
 
+## The daily send (#1947)
+
+`main` makes Python's `telemetry.maybe_send()` after any command that reached
+its `cli.run` row, with events on or off. `telemetry` commands and `backup`
+send nothing, as in Python. A help page, a hand-over and an error Python
+catches send nothing. The native watcher cycle (`steps/rust29f_refresh.rs`)
+sends too, as `watch._telemetry` does. A handler that writes its `cli.run` row
+without `events::emit_command` calls `events::ran()` beside it. Tests:
+`a_native_command_makes_the_daily_send` (`ported_inputs.rs`) and
+`a_watcher_turn_makes_the_daily_send` (`watch_loop.rs`).
+
 ## Terminal start after a telemetry yes (#1835)
 
 A bare start on a terminal handed over to Python after every saved yes, so
 each start of a user who said yes needed Python. The binary already runs the
-daily send after `start`, so the start now stays native. A yes that
+daily send after `start`, so the start now stays native (since #1947 the
+send follows every native command; see "The daily send (#1947)"). A yes that
 `config set` saved has no time yet: the start stamps one, as
 `telemetry.consent()` does, so nothing from before it is sent. Settings, a
 role or a telemetry state that cannot be read still hand over. The parity

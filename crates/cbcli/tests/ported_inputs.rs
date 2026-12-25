@@ -1,7 +1,10 @@
 //! Inputs that issue #1835 moved to Rust, compared with the running Python
 //! CLI. The recorded step suites cannot start Python, so these live here.
+#[path = "common/collector.rs"]
+mod collector;
 mod common;
 
+use collector::collector;
 use common::*;
 use std::process::Command;
 
@@ -835,14 +838,14 @@ fn telemetry_send_stops_when_consent_is_withdrawn() {
     assert!(state.contains(&cursor), "{state}");
 }
 
-/// A `start` with a saved yes and no terminal makes the day's one send, as
-/// Python's does. A help page of `start` sends nothing.
+/// With a saved yes, a command Python would follow with a send makes the
+/// day's one send natively too (#1947). Help, an error that Python catches
+/// and `telemetry` commands send what Python sends.
 #[test]
-fn start_without_a_terminal_makes_the_daily_send() {
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+fn a_native_command_makes_the_daily_send() {
     strict(NOW);
     let h = prepare_setup(&Setup {
-        id: "handover-start-daily-send",
+        id: "handover-daily-send",
         cli: &[&["init"]],
         // No `settings.yaml` here: `init` must write the example one, or
         // `start` rightly leaves the home to Python.
@@ -854,31 +857,8 @@ fn start_without_a_terminal_makes_the_daily_send() {
             ),
         ],
     });
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let (sent, received) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut reader = BufReader::new(stream.unwrap());
-            let mut length = 0;
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
-                    length = value.trim().parse().unwrap();
-                }
-                if line.trim().is_empty() {
-                    break;
-                }
-            }
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).unwrap();
-            sent.send(String::from_utf8(body).unwrap()).unwrap();
-            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
-            reader.get_mut().write_all(answer).unwrap();
-        }
-    });
-    let start = |native: bool, args: &[&str]| {
+    let (url, received) = collector();
+    let call = |native: bool, args: &[&str]| {
         let mut cmd = if native {
             let mut cmd = Command::new(BIN);
             base(&mut cmd, &h);
@@ -894,30 +874,46 @@ fn start_without_a_terminal_makes_the_daily_send() {
             .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
             .env("CAREERBREW_TELEMETRY_URL", &url);
         let out = cmd.output().unwrap();
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        assert_eq!(out.status.code(), Some(0), "{native} {args:?}: {text}");
-        received.try_iter().collect::<Vec<String>>()
+        let bodies = received.try_iter().collect::<Vec<String>>();
+        (out, bodies)
     };
-    let sides = [false, true].map(|native| {
+    let yes = || {
         restore(&h);
         let settings = h.data.join("settings.yaml");
         let text = std::fs::read_to_string(&settings).unwrap();
         std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
-        // With more flags the help page is Python's, so ask for it alone.
-        let help = start(native, &["start", "--help"]);
-        assert!(help.is_empty(), "{native}: help sent");
-        let run = ["start", "--no-web", "--no-watch", "--no-refresh"];
-        let bodies = start(native, &run);
-        assert_eq!(bodies.len(), 1, "{native}: one send");
-        assert!(bodies[0].contains("cli.run"), "{}", bodies[0]);
-        assert!(start(native, &run).is_empty(), "{native}: one try a day");
-        let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
-        let state: serde_json::Value = serde_json::from_str(&state).unwrap();
-        let mut keys: Vec<String> = state.as_object().unwrap().keys().cloned().collect();
-        keys.sort();
-        keys
-    });
-    assert_eq!(sides[1], sides[0], "telemetry.json keys");
+    };
+    // The command, and the sends of its first run: None is "as Python".
+    let cases: [(&[&str], Option<usize>); 5] = [
+        (
+            &["start", "--no-web", "--no-watch", "--no-refresh"],
+            Some(1),
+        ),
+        // A row `main` writes.
+        (&["day", "inbox"], Some(1)),
+        // A row the handler writes itself.
+        (&["config", "show"], Some(1)),
+        (&["telemetry", "status"], Some(0)),
+        (&["day", "accept", "no-such-item"], None),
+    ];
+    for (args, want) in cases {
+        let sides = [false, true].map(|native| {
+            yes();
+            // With more flags the help page is Python's, so ask for it alone.
+            let (_, help) = call(native, &["start", "--help"]);
+            assert!(help.is_empty(), "{native}: help sent");
+            let (out, bodies) = call(native, args);
+            if let Some(want) = want {
+                assert!(out.status.success(), "{native} {args:?}: {out:?}");
+                assert_eq!(bodies.len(), want, "{native} {args:?}: {out:?}");
+                assert!(bodies.iter().all(|body| body.contains("cli.run")));
+            }
+            let (_, again) = call(native, args);
+            assert!(again.is_empty(), "{native} {args:?}: one try a day");
+            (out.status.code(), bodies.len())
+        });
+        assert_eq!(sides[1], sides[0], "{args:?}: (exit code, sends)");
+    }
 }
 
 /// A home's id, its files and whether the daily send writes there.

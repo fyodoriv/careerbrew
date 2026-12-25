@@ -1600,6 +1600,7 @@ fn collect(
     let code = i32::from(errors > 0);
     // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
     let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
+    crate::events::ran();
     emit(
         ctx,
         "cli.run",

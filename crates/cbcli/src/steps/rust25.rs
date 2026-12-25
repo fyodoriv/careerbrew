@@ -3266,6 +3266,7 @@ chart: {}",
 /// `cli.main`'s run row, with `saves` (time_saved.COMMAND_ACTION).
 fn promo_run_event(ctx: &Ctx, started: std::time::Instant, code: i32) {
     use super::rust28c::F;
+    crate::events::ran();
     super::rust28c::emit(
         ctx,
         "cli.run",

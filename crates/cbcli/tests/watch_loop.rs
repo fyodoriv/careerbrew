@@ -1,6 +1,9 @@
 //! The native day watcher loop (#1421). The expected answers are Python's,
 //! recorded by `tests/oracles/day_watch_loop.py`. Every home is synthetic,
 //! and the only "Python" is a script that counts its starts.
+#[path = "common/collector.rs"]
+mod collector;
+
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use serde_json::Value;
 use std::fs;
@@ -1015,4 +1018,40 @@ fn concurrent_status_probes_do_not_report_a_watcher() {
         }
     });
     assert!(home.state()["pid"].is_null());
+}
+
+/// A watcher turn makes the day's one send with a saved yes, and none
+/// without it, as Python's cycle does (#1947).
+#[test]
+fn a_watcher_turn_makes_the_daily_send() {
+    let (url, received) = collector::collector();
+    for (answer, sends) in [("yes", 1), ("no", 0)] {
+        let home = Home::new();
+        let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
+        home.write(
+            "settings.yaml",
+            &format!("{settings}telemetry_consent: '{answer}'\n"),
+        );
+        home.write(
+            "telemetry.json",
+            "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+        );
+        // A row that is pending however the turn's own rows are dated.
+        home.write(
+            "logs/events.jsonl",
+            "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00+00:00\"}\n",
+        );
+        for _ in 0..2 {
+            let out = home
+                .command(&["__day-watch", "--interval=1", "--turns=1"])
+                .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+                .env("CAREERBREW_TELEMETRY_URL", &url)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{answer}: {out:?}");
+        }
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{answer}");
+        assert_eq!(home.cycles(), 2, "{answer}");
+        assert_eq!(received.try_iter().count(), sends, "{answer}");
+    }
 }
