@@ -13998,3 +13998,10 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 - **Success**: native exit 0 and the handoff as the first item under Done on the run page, with the recorded Python page, files and events.
 - **Pivot**: more than 200 new lines.
 - **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
+
+### Project notes after a plugin command (#2189)
+
+Work collect checks the project note destinations before it starts a plugin
+command. It stores the evidence with its original field types. The note writer
+reads date-only and local timestamps and converts evidence fields to text as
+Python does when it matches projects and writes notes.

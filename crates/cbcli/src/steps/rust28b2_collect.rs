@@ -1003,6 +1003,25 @@ fn notes_file_ok(root: &Path, memory: &str) -> bool {
     }
 }
 
+fn note_destination_ok(root: &Path, every: &Value, name: &str) -> Option<()> {
+    if truthy(every.get(name).and_then(|p| p.get("archived_at"))) {
+        return Some(());
+    }
+    let memory = careerbrew_projects::projects::notes_path(every, name);
+    if memory.is_empty()
+        || Path::new(&memory)
+            .file_name()
+            .is_some_and(|n| n == "MEMORY.md")
+    {
+        return Some(());
+    }
+    // An unread edit changes the projects file. Rust and Python would
+    // write its YAML keys and lists in a different order.
+    (notes_file_ok(root, &memory)
+        && !careerbrew_memory::memory_sync::unread_edit(root, &memory).ok()?)
+    .then_some(())
+}
+
 /// The inputs `memory_sync.sync_out` reads when it may write (a terminal and
 /// `project_memory_sync` on), checked before any write: the projects, the
 /// priority patterns, and every recent work item (`rows`: the stored and
@@ -1014,6 +1033,7 @@ fn memory_inputs_ok(
     settings: &serde_json::Map<String, Value>,
     rows: &[&Canon],
     feed: &[(String, Canon)],
+    command_can_run: bool,
 ) -> Option<()> {
     match settings.get("project_priority") {
         None | Some(Value::Null) => {}
@@ -1037,6 +1057,16 @@ fn memory_inputs_ok(
         }
     }
     if projects.is_empty() {
+        return Some(());
+    }
+    if command_can_run {
+        // A command can return an item for any project. Check every possible
+        // note destination before giving the command a chance to write.
+        for name in projects.keys() {
+            note_destination_ok(root, &every, name)?;
+        }
+        careerbrew_projects::project_priority::entries(root).ok()?;
+        careerbrew_memory::read_json(root, "work/memory-sync.json", serde_json::json!({})).ok()?;
         return Some(());
     }
     let feed_items: Vec<&Canon> = feed
@@ -1073,26 +1103,7 @@ fn memory_inputs_ok(
         }
         let item = item_of(row)?;
         for name in careerbrew_memory::memory_sync::targets(&item, &every, &globs) {
-            if truthy(projects.get(&name).and_then(|p| p.get("archived_at"))) {
-                continue;
-            }
-            let memory = careerbrew_projects::projects::notes_path(&every, &name);
-            if memory.is_empty()
-                || Path::new(&memory)
-                    .file_name()
-                    .is_some_and(|name| name == "MEMORY.md")
-            {
-                continue;
-            }
-            if !notes_file_ok(root, &memory) {
-                return None;
-            }
-            // An edit careerbrew has not read yet is parsed into the
-            // projects file first; the native writer orders its keys
-            // and lists another way than `yaml.safe_dump`.
-            if careerbrew_memory::memory_sync::unread_edit(root, &memory).ok()? {
-                return None;
-            }
+            note_destination_ok(root, &every, &name)?;
         }
     }
     Some(())
@@ -1286,7 +1297,18 @@ fn collect(
             .unwrap_or(0)
             .max(0)
             .checked_add(1)?;
-        Some((folder, kept, seq))
+        let stamp = careerbrew_feed::now_iso();
+        if stamp.len() != 25 {
+            return None;
+        }
+        let id = new_id(&kept, &folder, &stamp, seq)?;
+        Some(ReportPlan {
+            folder,
+            kept,
+            stamp,
+            seq,
+            id,
+        })
     } else {
         None
     };
@@ -1317,6 +1339,12 @@ fn collect(
     }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
+    let command_can_run = wanted
+        .iter()
+        .any(|want| matches!(want, Want::Command(source) if source.argv.is_some()));
+    if memory_sync && allowed && command_can_run {
+        memory_inputs_ok(root, &settings, &[], &[], true)?;
+    }
     let mut found: Vec<Canon> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();
@@ -1381,37 +1409,20 @@ fn collect(
             ));
         }
     }
-    if memory_sync && allowed {
+    if memory_sync && allowed && !command_can_run {
         let rows: Vec<&Canon> = have
             .iter()
             .map(|(_, row)| row)
             .chain(found.iter())
             .collect();
-        memory_inputs_ok(root, &settings, &rows, &feed)?;
+        memory_inputs_ok(root, &settings, &rows, &feed, false)?;
     }
 
-    let report = if let Some((folder, kept, seq)) = report {
-        let stamp = careerbrew_feed::now_iso();
-        if stamp.len() != 25 {
-            return None;
-        }
-        let id = new_id(&kept, &folder, &stamp, seq)?;
-        Some(ReportPlan {
-            folder,
-            kept,
-            stamp,
-            seq,
-            id,
-        })
-    } else {
-        None
-    };
-    let errors = i64::try_from(reasons.len()).ok()?;
+    let errors = reasons.len() as i64;
     let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
     ids.sort_unstable();
     ids.dedup();
-    let existing = i64::try_from(ids.len()).ok()?;
-    existing.checked_add(i64::try_from(found.len()).ok()?)?;
+    let existing = ids.len() as i64;
 
     // No refusal after this point. Keep the OS reason without a path.
     before_writes();

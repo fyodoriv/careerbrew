@@ -1563,6 +1563,12 @@ fn work_collect_keeps_a_command_row_with_a_numeric_url() {
         notes.contains("2026-11-19 external: Synthetic design review <42>"),
         "{notes}"
     );
+
+    add_data(&h, "notes/synth.md", "# Notes\n\nAn unread owner edit.\n");
+    let handed_over = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(handed_over.code, Some(64), "{handed_over:?}");
+    assert!(!h.data.join("plugins/synth/calls").exists());
+    assert!(!h.data.join("work/evidence.jsonl").exists());
 }
 
 /// #2162: plugin commands run last. A source listed after a command that
