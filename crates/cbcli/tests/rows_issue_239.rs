@@ -14,7 +14,7 @@ fn home() -> tempfile::TempDir {
     put(
         temp.path(),
         "settings.yaml",
-        "timezone: Etc/UTC\nproject_priority:\n- billing=acme/billing|*billing*\n",
+        "timezone: Etc/UTC\nrun_pages: false\nproject_priority:\n- billing=acme/billing|*billing*\n",
     );
     temp
 }

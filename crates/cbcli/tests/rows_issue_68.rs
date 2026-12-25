@@ -331,6 +331,8 @@ fn the_priority_commands_edit_one_project_at_a_time() {
             "work",
             "task",
             "PROJ-9 Add retries",
+            "--why",
+            "a synthetic reason",
             "--impact",
             "3",
             "--urgency",

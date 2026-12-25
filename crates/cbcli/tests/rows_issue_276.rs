@@ -48,11 +48,20 @@ fn world() -> World {
     env::remove_var("CAREERBREW_NATIVE_REPO");
     env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
     fs::write(root.join(".plaintext"), "").unwrap();
-    fs::write(
-        root.join("settings.yaml"),
-        "timezone: Etc/UTC\nrun_pages: false\n",
-    )
-    .unwrap();
+    // What `careerbrew init` writes: `day plan` is served only from such a home.
+    for (name, text) in [
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nrun_pages: false\nwork_checkouts: []\n",
+        ),
+        ("day/calendars.yaml", "calendars: []\n"),
+        ("mail.yaml", "accounts: []\n"),
+        ("work/sources.yaml", "sources: []\n"),
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
     World {
         _dir: dir,
         base,

@@ -295,6 +295,8 @@ fn next_steps_are_known_task_ids_and_focus_lists_the_stale_source() {
             "work",
             "task",
             "finish billing migration",
+            "--why",
+            "a synthetic reason",
             "--impact",
             "4",
             "--urgency",
