@@ -3799,7 +3799,7 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
         for (key, value) in map {
             match key.as_str() {
                 "timezone" => {}
-                "ladder" | "target_level" if promotion => {}
+                "ladder" | "target_level" | "selected_team" if promotion => {}
                 "work_start" | "work_end" => {
                     let text = value.as_str()?;
                     if !clock_form(text) {
@@ -3930,7 +3930,10 @@ pub(super) fn prepare_promotion_plan(
     let plan = plan?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = &ctx.root;
-    planner_home(root, root, &rel, extra)?;
+    let plugins = planner_plugins(ctx)?;
+    planner_home(root, root, &rel, &|rel| {
+        extra(rel) || (plugins && plugin_file(rel))
+    })?;
     let path = root.join(rel);
     match path.symlink_metadata() {
         Ok(meta) if meta.is_file() => {}

@@ -2369,6 +2369,60 @@ fn changes_ladder_replan_refuses_before_writing() {
     }
 }
 
+// ---------- changes: a plugin change ----------
+
+const ACME_ADD: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];
+const TEAMS: &str = "synth:\n  ladder: acme-eng\n  target_level: e5\n";
+
+/// A plugin change after the baseline, as one setup: `cli` runs in Python.
+fn plugin_change(id: &'static str, cli: &'static [&'static [&'static str]]) -> common::Home {
+    let mut home = prepare_setup(&Setup {
+        id,
+        cli,
+        files: &[PLAIN],
+    });
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    home
+}
+
+/// A team file in the installed plugin, and that team selected.
+fn select_team(home: &common::Home, teams: &str) {
+    let data = home._dir.path().join("snap/data");
+    let manifest = data.join("plugins/acme/careerbrew-plugin.yaml");
+    let text = std::fs::read_to_string(&manifest).unwrap() + "team_settings: teams.yaml\n";
+    std::fs::write(&manifest, text).unwrap();
+    std::fs::write(data.join("plugins/acme/teams.yaml"), teams).unwrap();
+    std::fs::write(data.join("settings.yaml"), "selected_team: synth\n").unwrap();
+}
+
+/// An added, removed or changed plugin re-assesses the promotion case.
+#[test]
+fn changes_plugin_pivot_matches_python() {
+    strict(NOW);
+    let added = plugin_change("changes-plugin-added", &[&["changes"], ACME_ADD]);
+    assert_same(&added, &["changes"], true, "an added plugin");
+    let removed = plugin_change(
+        "changes-plugin-removed",
+        &[ACME_ADD, &["changes"], &["plugin", "remove", "acme"]],
+    );
+    assert_same(&removed, &["changes"], true, "a removed plugin");
+
+    let changed = plugin_change("changes-plugin-edited", &[ACME_ADD, &["changes"]]);
+    let data = changed._dir.path().join("snap/data");
+    std::fs::write(data.join("plugins/acme/note.txt"), "synthetic change\n").unwrap();
+    assert_same(&changed, &["changes"], true, "a changed plugin folder");
+
+    let team = plugin_change("changes-plugin-team", &[ACME_ADD, &["changes"]]);
+    select_team(&team, TEAMS);
+    assert_same(&team, &["changes"], true, "a changed plugin with a team");
+
+    // The planner reads a team's work hours, so Python runs that replan.
+    let hours = plugin_change("changes-plugin-hours", &[ACME_ADD, &["changes"]]);
+    select_team(&hours, "synth:\n  ladder: acme-eng\n  work_end: '12:00'\n");
+    common::assert_refused_unwritten(&hours, &["changes"], "a team with work hours");
+}
+
 // ---------- changes: ladder replanning in a sealed home ----------
 
 /// Seals plaintext fixtures of a prepared home with its key, so the run
@@ -2606,7 +2660,8 @@ fn plugin_reads_match_and_a_changed_plugin_defers() {
         files: &[PLAIN],
     });
     assert_same(&changed, &["changes"], true, "unchanged plugin snapshot");
-    // Another stored hash for the plugin's ladder: a change, so Python pivots.
+    // Another stored hash for the plugin's ladder: a change. A model writes
+    // the summary of this replan, so Python pivots.
     let path = changed._dir.path().join("snap/data/changes/snapshot.json");
     let mut snapshot: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();

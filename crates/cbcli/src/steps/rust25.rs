@@ -2798,8 +2798,8 @@ struct LadderPivot {
 /// Resolve the ladder error or prepare both promotion writes before saving
 /// the new snapshot. None hands the whole invocation to Python.
 fn ladder_pivot(ctx: &Ctx, files: &Files, ladders: &Ladders) -> Option<LadderPivot> {
-    // `config.workflow_settings()`: `read_yaml(settings, {}) or {}`. No
-    // plugin is installed here, so no team layer adds a value.
+    // `config.workflow_settings()`: `read_yaml(settings, {}) or {}` over
+    // the team layers.
     let settings = files.yaml("settings.yaml")?;
     let settings = if falsy(&settings) {
         Canon::Map(Vec::new())
@@ -2816,7 +2816,19 @@ fn ladder_pivot(ctx: &Ctx, files: &Files, ladders: &Ladders) -> Option<LadderPiv
     ) {
         return None;
     }
-    let pick = |key: &str, default: &'static str| match get(&settings, key) {
+    // The planner reads work hours and more from a team, so only a team
+    // ladder and level are served.
+    let team = if ctx.plugins_present() {
+        ctx.team_layers()?
+    } else {
+        Default::default()
+    };
+    if team.keys().any(|key| key != "ladder" && key != "target_level") {
+        return None;
+    }
+    let pick = |key: &str, default: &'static str| match get(&settings, key)
+        .or_else(|| team.get(key).map(|(value, _)| value))
+    {
         None => Some(default),
         Some(Canon::Str(text)) => Some(text.as_str()),
         Some(_) => None,
@@ -3537,17 +3549,19 @@ const COMPANY: &str = "companie";
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
 
-/// Sections follow `changes.check`: ladders, companies, then pages. In each,
+/// Sections follow `changes.check`: ladders, plugins, companies, then pages. In each,
 /// new and changed entries follow knowledge order, then removals follow
 /// snapshot order.
 fn pivots<'a>(
     prev: &'a Canon,
     ladders: &'a Ladders,
     companies: &'a Companies,
+    trees: &'a [(String, String)],
 ) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
-    let sections: [Section<'a>; 3] = [
+    let sections: [Section<'a>; 4] = [
         ("ladders", "ladder", &ladders.hashes),
+        ("plugins", "plugin", trees),
         ("companies", COMPANY, &companies.hashes),
         // Without `--fetch` no page is read now.
         ("pages", "page", &[]),
@@ -3585,6 +3599,11 @@ fn pivots<'a>(
                         continue;
                     }
                 }
+                "plugin" => {
+                    if trees.iter().any(|(name, _)| name == id) {
+                        continue;
+                    }
+                }
                 COMPANY => {
                     if companies.records.contains_key(id) {
                         continue;
@@ -3619,6 +3638,11 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
+/// `changes.pivot` re-assesses the promotion case for these two kinds.
+fn replans(kind: &str) -> bool {
+    matches!(kind, "ladder" | "plugin")
+}
+
 /// No handover after a write. Resolve all dependencies before updating the
 /// snapshot, then follow Python's mark order and append one batch of rows.
 fn apply_pivots(
@@ -3638,7 +3662,7 @@ fn apply_pivots(
         None
     };
     clock_ok(files)?;
-    let ladder = if changes.iter().any(|c| c.kind == "ladder") {
+    let ladder = if changes.iter().any(|c| replans(c.kind)) {
         // A sealed replan reads settings with the key: a lost key refuses
         // here, before any read can create one.
         if files.vault.store().encryption_enabled() {
@@ -3700,7 +3724,7 @@ fn apply_pivots(
                 };
                 format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources")
             }
-            "ladder" => ladder.as_ref()?.action.clone(),
+            kind if replans(kind) => ladder.as_ref()?.action.clone(),
             _ => "noted".to_owned(),
         };
         stdout.push_str(&super::say_text(
@@ -3720,7 +3744,7 @@ fn apply_pivots(
             ..
         } in changes
         {
-            if kind == "ladder" {
+            if replans(kind) {
                 if let Some(replan) = ladder.as_ref().and_then(|pivot| pivot.replan.as_ref()) {
                     careerbrew_career::promo::write_doc(&replan.assessment).map_err(|_| {
                         careerbrew_vault::atomic::StoreError::Codec("promotion document")
@@ -3811,9 +3835,7 @@ fn plugin_hashes(plugins: &[Installed]) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
-/// `changes.check(fetch=False)` for the supported offline inputs. With a
-/// plugin it serves a first run and an unchanged snapshot; Python runs the
-/// pivot of a change.
+/// `changes.check(fetch=False)` for the supported offline inputs.
 /// Whether `changes.current(fetch=True)` downloads nothing: no company of the
 /// saved job strategy has a source.
 fn no_page_to_fetch(files: &Files, companies: &Companies) -> Option<bool> {
@@ -3888,13 +3910,13 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &trees)? {
+        if !plain_map(&prev) {
             return None;
         }
-        pivots(&prev, &ladders, &companies)?
+        pivots(&prev, &ladders, &companies, &trees)?
     };
-    // A pivot with a plugin re-plans from plugin files: Python runs it.
-    if !plugins.is_empty() && !changes.is_empty() {
+    // A page pivot rebuilds the job strategy, which reads plugin files.
+    if !plugins.is_empty() && changes.iter().any(|c| c.kind == "page") {
         return None;
     }
     let snapshot = Canon::Map(
@@ -4025,7 +4047,7 @@ pub(crate) fn snapshot_check(
         if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &trees)? {
             return None;
         }
-        for pivot in pivots(&prev, &ladders, &companies)? {
+        for pivot in pivots(&prev, &ladders, &companies, &trees)? {
             if pivot.kind != COMPANY {
                 return None;
             }
