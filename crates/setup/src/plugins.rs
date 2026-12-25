@@ -742,10 +742,8 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
                 .collect();
         }
     }
-    let first = head
-        .first()
-        .map(|word| word.rsplit('/').next().unwrap_or(""))
-        .unwrap_or("");
+    // The whole word, as Python: `.venv/bin/python` names its interpreter.
+    let first = head.first().map_or("", String::as_str);
     let bare = matches!(first, "python" | "python3")
         || first.strip_prefix("python3.").is_some_and(|version| {
             !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
