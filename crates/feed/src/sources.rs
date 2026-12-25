@@ -1012,7 +1012,7 @@ mod late_tests {
 mod pull_tests {
     use super::*;
     use crate::synthetic::SyntheticComponents;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Barrier, Mutex, MutexGuard, PoisonError};
 
     /// One test at a time: the store reads its home from the environment.
@@ -1047,16 +1047,43 @@ mod pull_tests {
         let config =
             ["slack", "pagerduty", "outlook"].map(|kind| json!({"kind": kind, "origin": kind}));
         // Each read waits for the other two: reads in a row would all time out.
+        // They then end in reverse order. A shared id shows the store order:
+        // the source that the configuration lists later writes later.
         let barrier = Barrier::new(3);
+        let turn = AtomicUsize::new(0);
         let read: Reader = Arc::new(move |_, cfg| {
             barrier.wait();
-            let id = format!("{}:1", cfg["kind"].as_str().unwrap_or_default());
-            Ok(vec![item(cfg, &id)])
+            let kind = cfg["kind"].as_str().unwrap_or_default();
+            let (rank, shared): (usize, &[&str]) = match kind {
+                "outlook" => (0, &["shared:b"]),
+                "pagerduty" => (1, &["shared:a", "shared:b"]),
+                _ => (2, &["shared:a"]),
+            };
+            while turn.load(Ordering::SeqCst) != rank {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            turn.fetch_add(1, Ordering::SeqCst);
+            let own = format!("{kind}:1");
+            let ids = std::iter::once(own.as_str()).chain(shared.iter().copied());
+            Ok(ids.map(|id| item(cfg, id)).collect())
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");
         assert_eq!(stats["sources"], 3);
-        assert_eq!(stats["new"], 3, "{stats}");
+        assert_eq!((&stats["new"], &stats["updated"]), (&json!(5), &json!(2)));
+        let rows = crate::feed::load(&root).unwrap();
+        for (id, origin) in [
+            ("slack:1", "slack"),
+            ("pagerduty:1", "pagerduty"),
+            ("outlook:1", "outlook"),
+        ] {
+            let row = rows.iter().find(|row| row["id"] == id).unwrap();
+            assert_eq!(row["origin"], origin);
+        }
+        for (id, last) in [("shared:a", "pagerduty"), ("shared:b", "outlook")] {
+            let row = rows.iter().find(|row| row["id"] == id).unwrap();
+            assert_eq!(row["title"], last);
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1110,16 +1137,29 @@ mod pull_tests {
             if origin == "first" {
                 first_done.store(true, Ordering::SeqCst);
             }
-            // Both outlook sources send one id: the later write wins.
-            let id = format!("{}:1", cfg["kind"].as_str().unwrap_or_default());
-            Ok(vec![item(cfg, &id)])
+            // A shared id shows the store order: the later write wins.
+            let shared: &[&str] = match origin {
+                "first" => &["shared:a"],
+                "second" => &["shared:a", "shared:b"],
+                _ => &["shared:b"],
+            };
+            let own = format!("{origin}:1");
+            let ids = std::iter::once(own.as_str()).chain(shared.iter().copied());
+            Ok(ids.map(|id| item(cfg, id)).collect())
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");
-        assert_eq!((&stats["new"], &stats["updated"]), (&json!(2), &json!(1)));
+        assert_eq!((&stats["new"], &stats["updated"]), (&json!(5), &json!(2)));
         let rows = crate::feed::load(&root).unwrap();
-        let outlook = rows.iter().find(|row| row["id"] == "outlook:1").unwrap();
-        assert_eq!(outlook["title"], "second");
+        for origin in ["first", "second", "third"] {
+            let id = format!("{origin}:1");
+            let row = rows.iter().find(|row| row["id"] == id.as_str()).unwrap();
+            assert_eq!(row["origin"], origin);
+        }
+        for (id, last) in [("shared:a", "second"), ("shared:b", "third")] {
+            let row = rows.iter().find(|row| row["id"] == id).unwrap();
+            assert_eq!(row["title"], last);
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 }

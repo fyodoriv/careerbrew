@@ -6852,6 +6852,14 @@ files in `tests/unit`, including three pytest support files. Run
 index has exactly one row and each row names an indexed file. Untracked
 scratch files do not affect the check. The hosted `checks` part runs it.
 
+The [proof lines](plans/unit-test-proofs.csv) have the columns
+`file,function,rust_test`: one line for each Python test function and the Rust
+test that proves it. A method is `Class.name`. One Rust test may prove several
+functions, and one function may need several lines. The check fails when a
+`covered` row has a test function with no line, when a line names a Python
+function or a Rust test that does not exist, or when a Rust name has no test
+attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
+
 The `rust_test` column names Rust source paths and test functions. For
 `covered` rows, every Python assertion has a Rust test that fails for the
 same bug, and `missing` records a shared assertion. For `partly`
