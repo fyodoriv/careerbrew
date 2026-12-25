@@ -27,7 +27,7 @@
             "billing: stale after 7d\n  STALE  chat     #billing-eng  never checked  read by agent\n         why stale: the agent reads it (plugin agent_reads) (fix: read it with the agent's own tools, then careerbrew work project check billing #billing-eng --status \"<one line>\")\n"
           ],
           [
-            1,
+            null,
             "[[\"done\",\"project sources fresh (0 stale; 1 more the agent reads itself (agent_reads))\"]]"
           ],
           [
@@ -1159,7 +1159,7 @@
         },
         "said": [
           [
-            1,
+            null,
             "[[\"blockers\",\"project notes paths (billing point at a MEMORY.md index)\"]]"
           ]
         ]
