@@ -318,6 +318,7 @@ What the suite does not check:
 - stderr is not compared.
 - When Rust answers, only files are compared: an empty folder that one side makes is not a difference.
 - `day.pm-grade` and `day.send` take 1 copy in 8. They share the code and the files of `work.focus`, which takes every copy.
+- `day.next` takes 1 copy in 8. It shares the planner and the files of `day.plan`, which takes every copy.
 - `open` and `notify.open` start the web app and do not end, so the suite does not run them.
 - `checkup` takes about a minute, so it gets 24 copies spread over its files.
 - A file that a command reads and the used home does not hold has a small valid copy in `broken_inputs/samples.json`. Only its damaged copies are written: native hands over a home with a file it does not know. A test fails when a sample is missing.

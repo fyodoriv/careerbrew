@@ -169,6 +169,18 @@ const CASES: &[Case] = &[
         only: "",
     },
     Case {
+        name: "day.next",
+        args: &["day", "next"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.plan",
+        args: &["day", "plan"],
+        files: &[],
+        only: "",
+    },
+    Case {
         name: "indie.run",
         args: &["indie", "run"],
         files: &[],
@@ -464,6 +476,8 @@ commands! {
     day_render: "day.render",
     day_update: "day.update",
     day_check: "day.check",
+    day_next: "day.next",
+    day_plan: "day.plan",
     indie_run: "indie.run",
     day_check_goal_date: "day.check goal date",
     changes: "changes",
