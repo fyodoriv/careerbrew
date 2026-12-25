@@ -3133,6 +3133,36 @@ fn day_inbox_expires_on_a_review_with_no_time() {
     assert_same(&home, &["day", "inbox"], true, "inbox-review-no-time");
 }
 
+/// Times that are not text with a zone are read as Python reads them: bad
+/// text and a number count as after the ask, and a time with no zone is local.
+#[test]
+fn day_inbox_reads_other_signal_times_as_python_does() {
+    strict(NOW);
+    const ASK: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": \"Review sample/demo#7\", \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\", \"at\": \"2026-11-19T09:00:00+00:00\"}\n";
+    const ZONE: (&str, &str) = ("settings.yaml", "timezone: America/Toronto\n");
+    for (id, at) in [
+        ("inbox-review-bad-time", r#""soon""#),
+        ("inbox-review-number-time", "5"),
+        ("inbox-review-local-time", r#""2099-01-01T00:00:00""#),
+        ("inbox-review-old-local-time", r#""2000-01-01T00:00:00""#),
+    ] {
+        let review = format!("{{\"id\": \"e1\", \"thread\": \"one\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\", \"at\": {at}}}\n");
+        let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            ZONE,
+            PLUGIN_LOCK,
+            PLUGIN_MANIFEST,
+            ("day/suggestions.jsonl", ASK),
+            ("work/feed/events.jsonl", Box::leak(review.into_boxed_str())),
+        ]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
 /// An item the owner brought back stays open although it is done elsewhere,
 /// and a "maybe done" mark goes away when no signal supports it.
 #[test]
