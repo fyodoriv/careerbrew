@@ -275,6 +275,16 @@ fn cases() -> Vec<Case> {
             ),
         with_recorded_calendar(case("outlook-recorded", Same)
             .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))),
+        // A weekly and an all-day local event merge with the Graph events.
+        with_recorded_calendar(case("outlook-recurring", Same)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))
+            .file(
+                "cal.ics",
+                ics(&[
+                    format!("{}\nRRULE:FREQ=WEEKLY;COUNT=4", timed("20261113", "0900", "0930")),
+                    "DTSTART;VALUE=DATE:20261123\nDTEND;VALUE=DATE:20261124".to_owned(),
+                ]),
+            )),
         outlook_device_case(),
         // A source with no token value still hands over for Python's error.
         case("outlook-source", Python)

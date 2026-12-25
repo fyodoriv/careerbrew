@@ -2611,6 +2611,28 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | hidden words, encryption, job-hunt refusal, word scan | `tests/e2e/us-136-growth-privacy.sh` | `cli.run` |
 
+## US-137: See what a work day costs in tokens
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer who runs `/work` all day, **I want** to see how many tokens each work day used, **so that** I can tell whether a change to the work day made it cheaper.
+- **Acceptance criteria**:
+  - Given local Claude Code and Codex chats, when I run `careerbrew work tokens`, then each `/work` day shows new input, cached input, output and calls for the main session, each step and each project session, and the steps done (test: `counts_the_main_session_each_step_and_each_project_session_once`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given chats that hold any text, when the command answers, then the answer holds numbers, dates, step names and fixed labels only, and nothing is sent anywhere (test: `no_chat_text_reaches_an_answer`).
+  - Given no `/work` chat, when I run it, then it says there is no data and gives no median (test: `no_chats_is_no_data`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a change date, when I pass `--change-day`, then it compares the medians of up to 5 work days before and after it (test: `medians_leave_the_change_day_out_and_take_five_days_a_side`).
+  - Given a development chat that only mentions or runs `careerbrew day` commands, when I run the command, then it is not a `/work` day: only the `/work` command or the work skill starts one (test: `counts_the_main_session_each_step_and_each_project_session_once`, `the_work_skill_starts_a_work_day`).
+  - Given a clock change between a chat and today, when the command answers, then each call falls on its own local date (test: `each_time_takes_the_offset_of_its_own_date`).
+  - Given a change date older than the `--days` window, when I pass `--change-day`, then the command reads far enough back, or says that the date is outside the last 90 days (test: `the_window_reaches_the_change_date_or_refuses_it`, `tests/e2e/us-137-work-tokens.sh`).
+  - Given a personal or a corporate machine, when I run it, then it works the same way (test: `tests/e2e/us-137-work-tokens.sh`).
+- **Metric**: median new tokens (new input plus output) of a `/work` day (`careerbrew work tokens --change-day <date> --json`, `change.change_percent`). **Target**: at most -20% with no step skipped.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the Actions view runs it)
+
+| Case | Test | Log event |
+|---|---|---|
+| count, no data, web fallback, bad arguments, both roles | `tests/e2e/us-137-work-tokens.sh` | `cli.run` |
+
 ## US-481: Decide what happens to every open item in one project
 
 - **Host contract**: dual-host-shared-memory
@@ -2647,3 +2669,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | A plugin sink replaces PostHog; the body shape and refusals hold | `tests/e2e/us-282-telemetry-sink.sh` | `telemetry.send` |
+
+## US-138: Keep my recurring checks from going unseen
+
+- **Mode**: job helper
+- **As** an engineer who runs the same checks every week, **I want** careerbrew to keep when each one last ran, what it found and what is still pending, **so that** an overdue check does not go unseen.
+- **Acceptance criteria**:
+  - Given a check I defined, when I record a run, then the list shows the last day, the result, the pending items, the next due day and its state (`never`, `overdue`, `due`, `ok`), with overdue rows first (e2e below; test: `a_state_follows_the_next_due_day`).
+  - Given a check with many runs, when I record one more, then the last 20 are kept, encrypted like my other work records, and two sessions that write at once lose nothing; a run older than all 20 is refused, not called recorded (test: `a_check_keeps_its_last_runs_and_every_writer_at_once`; e2e below).
+  - Given a plugin that provides `checks`, when its entry has `last_known`, then that run counts only until my first `done` (test: `last_known_counts_only_until_the_first_done`).
+  - Given a plugin entry with any other key, such as a command, when the list is read, then the entry is skipped and counted: a checks file is data only (test: `a_plugin_entry_is_data_only`).
+  - Given an agent without my terminal, when it lists checks, then it sees names, states, days and counts, never a result or a pending item (test: `a_hidden_row_holds_no_result_and_no_pending_text`).
+  - Given a sensitive term in a check, when a terminal or an agent reads it, `--json` too, then the term is hidden; web views keep it, and a refused web action gives the reason and exit code (e2e below).
+  - Given a check that is overdue, due or never run, when I plan the day or the day log is rebuilt, then both name it (`recurring_checks` in the plan record), for the plan's date; `day next` and `work focus` keep it, and `/api/checks` gives the rows (e2e below).
+- **Metric**: checks overdue for more than 7 days (`careerbrew work check list --due --json`). **Target**: 0.
+- **Skill**: `skills/careerbrew-work-companion`
+- **Web views**: none
+- **Host contract**: dual-host-shared-memory
+
+| Case | Test | Log event |
+|---|---|---|
+| add, record, list, agent view, plugin list, day plan, day log, web API | `tests/e2e/us-138-work-check.sh` | `cli.run` |

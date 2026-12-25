@@ -1618,6 +1618,7 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;
     let out = if args.flag("list") {
+        args.accept(&["date", "show"]); // The list has dates only.
         let days = if there {
             log_history(&dir)?
         } else {

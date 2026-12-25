@@ -3739,6 +3739,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
+            // Due checks are added to the plan after it is built.
+            || rel == careerbrew_projects::checks::FILE
             || rel == plan
             // Earlier run pages are output: the planner reads none.
             || rel.starts_with("out/reports/")
@@ -3931,10 +3933,8 @@ pub(super) fn prepare_promotion_plan(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         _ => return None,
     }
-    Some((
-        path,
-        empty_plan(&plan.today, plan.free_minutes(Some(plan.now))),
-    ))
+    let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+    Some((path, with_waiting(ctx, &plan.today, text)?))
 }
 
 /// What a stored plan file means to `next_step`: Some(true) when it is
@@ -3969,6 +3969,17 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
         Some(Canon::List(items)) if items.is_empty() => Some(true),
         _ => None,
     }
+}
+
+/// An empty plan's text with the checks that wait on `day` (US-138).
+fn with_waiting(ctx: &Ctx, day: &str, text: String) -> Option<String> {
+    let due = due_checks(ctx, day);
+    if due.is_empty() {
+        return Some(text);
+    }
+    let record = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+    let record = careerbrew_projects::checks::in_plan(record, &due)?;
+    careerbrew_vault::json_yaml::json_write(&record).ok()
 }
 
 /// Read source types without creating a data key or making a network call.
@@ -4049,6 +4060,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
         let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+        let text = with_waiting(ctx, &plan.today, text)?;
         if store.write_text_if_changed(&path, &text).is_err() {
             return Some(fail("could not save the plan", "US-24"));
         }
@@ -4076,6 +4088,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             titles,
             pages,
         } = super::rust28c::task_plan(ctx, requested.as_deref())?;
+        let due = due_checks(ctx, &day);
+        let record = careerbrew_projects::checks::in_plan(record, &due)?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -4116,6 +4130,12 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         for error in errors {
             line.push_str(&format!("  calendar error {}\n", error.as_str()?));
         }
+        for row in &due {
+            line.push_str(&format!(
+                "  {}\n",
+                careerbrew_projects::checks::due_line(row)
+            ));
+        }
         // The page, its terms and its time, checked before the first write.
         let root = ctx.root.as_path();
         let page = if !pages {
@@ -4123,7 +4143,9 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         } else if careerbrew_day::page::writable(root) {
             // The page carries the run's time: pin it as `plan_ctx` does.
             pin_clock(root)?;
-            let run = careerbrew_day::page::day_plan(&data)?;
+            let mut run = careerbrew_day::page::day_plan(&data)?;
+            run.next.extend(check_items(&due));
+            run.next.truncate(careerbrew_day::page::MAX_NEXT);
             Some((run, ctx.say_terms()?, careerbrew_workday::now()))
         } else {
             return None;
@@ -4161,7 +4183,11 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         return None;
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
-    let record = careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?;
+    let due = due_checks(ctx, &day);
+    let record = careerbrew_projects::checks::in_plan(
+        careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?,
+        &due,
+    )?;
     // The page's terms and time, read and checked before the first write.
     let pages = if plan.run_pages_off {
         None
@@ -4175,20 +4201,58 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     plan_event(ctx, DAY_PLAN_EVENT, "");
     if let Some((terms, now)) = pages {
-        let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
+        let mut run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
+        run.next.extend(check_items(&due));
+        run.next.truncate(careerbrew_day::page::MAX_NEXT);
         let Some(text) = finish_page(root, &run, &terms, now) else {
             return Some(fail("could not write the plan page", "US-24"));
         };
         return Some(plan_output(ctx, started, text));
     }
-    Some(plan_output(
-        ctx,
-        started,
-        format!(
-            "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
-            focus(free)
-        ),
-    ))
+    let mut line = format!(
+        "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
+        focus(free)
+    );
+    for row in &due {
+        line.push_str(&format!(
+            "  {}\n",
+            careerbrew_projects::checks::due_line(row)
+        ));
+    }
+    Some(plan_output(ctx, started, line))
+}
+
+/// The checks that wait on the plan's day (US-138). A list that cannot be read
+/// adds nothing here; the day log and `work check list` say so.
+fn due_checks(ctx: &Ctx, day: &str) -> Vec<careerbrew_projects::checks::Row> {
+    day.parse()
+        .ok()
+        .and_then(|day| careerbrew_projects::checks::due(&ctx.root, day).ok())
+        .unwrap_or_default()
+}
+
+/// Python's `_same_plan` plus the waiting checks: a new run of a check must
+/// reach the saved plan.
+fn same_checks(a: &Canon, b: &Canon) -> bool {
+    let of = |plan: &Canon| {
+        careerbrew_setup::value::from_canon(plan)
+            .get("recurring_checks")
+            .cloned()
+    };
+    of(a) == of(b)
+}
+
+/// One next action per waiting check, for the run page.
+fn check_items(due: &[careerbrew_projects::checks::Row]) -> Vec<careerbrew_day::page::Item> {
+    due.iter()
+        .enumerate()
+        .map(|(n, row)| careerbrew_day::page::Item {
+            id: format!("check-{}", n + 1),
+            label: careerbrew_projects::checks::due_line(row),
+            command: "careerbrew work check list --due".into(),
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// Keep the stored blocks when the only change is when they would start.
@@ -4199,7 +4263,8 @@ fn replace_plan(
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
     let saved = store.read_json(path, Canon::Null, false).ok()?;
-    Some(if careerbrew_day::planner::same_plan(&saved, plan)? {
+    let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
+    Some(if same {
         Ok(())
     } else {
         store.write_json(path, plan)

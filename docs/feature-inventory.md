@@ -485,6 +485,18 @@ The scan reads later inbox pages and names each account where the scan stopped e
 - **Native review inputs** — Configured GitHub connector reads with the connector's host policy.
 - **Stories** — `US-90`
 
+<a name="checks"></a>
+### Recurring checks
+
+**Work · Rank 30.** Actions, `careerbrew work check list`, `/careerbrew`. [Workflow guide](plugins.md).
+
+**Setup (1/5)** — One line per check: a name and an interval. A company plugin can ship the list.
+
+Records when each check last ran, what it found and what is pending. Waiting checks show in the day plan, the day log and `/api/checks`.
+
+- **Actions** — `work.check.add`, `work.check.done`, `work.check.list`
+- **Stories** — `US-138`
+
 <a name="task"></a>
 ### Task ranking, focus and impact
 
@@ -557,8 +569,8 @@ Use the session ID from the agent tool. The first character must be an
 ASCII letter or digit. The ID can also contain dots, underscores, colons
 and hyphens, up to 64 characters in total.
 
-- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`
-- **Stories** — `US-107`
+- **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`, `work.tokens`
+- **Stories** — `US-107`, `US-137`
 
 <a name="exercises"></a>
 ### Coding exercises
