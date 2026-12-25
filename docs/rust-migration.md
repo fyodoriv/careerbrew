@@ -13958,3 +13958,10 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+### Recorded feed and project inputs (#2247)
+
+`step_feed_read`, `step_feed_retriage`, `step_project_input_parity`,
+`step_team_feed` and `step_ops_live` use the pinned Python answers.
+Feed and project terminal comparisons use a Rust terminal in replay.
+The ops suite uses placeholders for paths under its synthetic checkout.

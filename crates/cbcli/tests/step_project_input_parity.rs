@@ -1,6 +1,13 @@
 //! Synthetic CLI parity for stale PM records and authorized local source reads.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
+
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
+use terminal::{assert_same_tty, observe_tty};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");

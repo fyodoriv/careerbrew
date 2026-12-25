@@ -1,6 +1,9 @@
-//! `ops` inputs compared with a live Python: their output names the
-//! synthetic checkout, a random folder that a recorded answer cannot hold.
+//! Recorded parity for ops in synthetic checkouts.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -13,6 +16,10 @@ fn setup(files: &'static [(&'static str, &'static str)]) -> Home {
     });
     native_checkout(&mut home);
     let checkout = home.data.join("checkout");
+    home.aliases
+        .push((checkout.display().to_string(), "<checkout>"));
+    home.aliases
+        .push((home.data.display().to_string(), "<data>"));
     with_env(
         &mut home,
         "CAREERBREW_CAREER_OPS_DIR",
