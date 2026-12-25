@@ -612,6 +612,12 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 ("day/pm-resets.json", "{\"sample\": 5}".to_owned()),
             ],
         ),
+        // The key is not on this machine: the file is whole, so the turn
+        // must not call it damaged. Python says to restore the key.
+        (
+            "a sealed task list with no key",
+            vec![("work/tasks.yaml", "CBV1\nsample\n".to_owned())],
+        ),
         (
             "daily job scan with a broken record",
             vec![

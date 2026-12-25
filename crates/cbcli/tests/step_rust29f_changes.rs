@@ -591,15 +591,26 @@ fn a_work_turn_serves_daily_settings_like_python() {
     };
     let results = shipped(1) + &shipped(2);
     let id = "rust29f-daily-settings";
-    let h = started(Setup {
-        id,
-        cli: &[ARGS],
-        files: &[PLAIN],
-    });
+    // Pop-ups are on and both tools are installed: `auto` would pick alerter,
+    // so the turn's event shows that `notify_backend` is honored.
+    let mut h = home(
+        Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    native_checkout(&mut h);
+    fake_tools(&mut h, &[("alerter", "exit 1")]);
+    // By default the merged pull request would expire this proposal.
+    let tasks = proposed("Merge sample/demo#1");
+    let merged = "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"m1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"status\": \"merged\", \"title\": \"sample/demo#1\", \"url\": \"https://example.invalid/pr/1\"}\n";
     plant(
         &h,
         &[
-            ("work/tasks.yaml", TASKS),
+            ("work/tasks.yaml", tasks.as_str()),
+            ("work/feed/events.jsonl", merged),
             ("day/2026-11-30.jsonl", results.as_str()),
             ("settings.yaml", settings),
         ],
@@ -612,6 +623,15 @@ fn a_work_turn_serves_daily_settings_like_python() {
     same_turn(&h, id);
     let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
     assert_eq!(inbox.matches("\"question\"").count(), 1, "{inbox}");
+    assert!(inbox.contains("agent-task-"), "{inbox}");
+    assert!(!inbox.contains("\"expired\""), "{inbox}");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events
+            .lines()
+            .any(|row| row.contains("notify.check") && row.contains("terminal-notifier")),
+        "{events}"
+    );
 }
 
 /// Three dismissed goals rank a new goal below the impact question, until a
