@@ -214,6 +214,19 @@ and `notify.open` have open ledger rows under #1952, and the other 31 under
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`work focus`, `day pm-grade` and `day send` accept the records whose content
+does not change their answer (`unread_record` in
+`crates/cbcli/src/steps/rust28c.rs`).
+Python never opens most of them.
+It does read `tutor/synced-solved.json` and `tutor/exercise-attempts.jsonl` for
+a goal with an exercise activity, and `jobs/search.json` for a job-search goal
+with a saved job-switch plan.
+A file that Python reads is never served when it is broken: `python_reads`
+checks it and hands over.
+Session and day-work files are not in `python_reads`: `session_record` checks
+them.
+Before you add a file there, trace the reads again.
+
 An exit 2 counts as native, so seed a record for each id that a census case
 names, or the case measures only the answer for a missing record.
 
@@ -7762,9 +7775,10 @@ written without a point, as Python writes it.
 Prep gates (#1256): `day plan`, `day next` and `work focus` also read
 `work/projects.yaml`. The open gates of events up to the next workday take
 the first free minutes (`planner.load_gates`), and a project's own ratio
-sets its tasks' estimates. A project with a source is refused (exit 64),
-because `day next` also reports stale sources. The day log and PM commands
-still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+sets its tasks' estimates. The focus page, the day log and the PM commands
+list stale sources as Python does. A URL source with no `reference` mark hands
+over only while a plugin is installed, because the plugin's host list and
+readers decide it (`stale_sources` in `rust28c_daylog.rs`). Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
 
 A `projects.yaml` that a person edited reads as Python reads it: a false
 `archived_at` is not an archive, the start text of `event_on` is used only on

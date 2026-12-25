@@ -272,6 +272,20 @@ pub(super) fn claim_ok(claim: &Canon) -> bool {
             .is_some()
 }
 
+/// The session store as Python's `_load` accepts it: the same row checks
+/// each command that reads it uses.
+pub(super) fn sessions_ok(root: &Path) -> bool {
+    careerbrew_sessions::sessions::load(root).is_ok()
+        && read_json(root, "work/sessions.json").is_some_and(|store| {
+            let rows = |key: &str| match get(&store, key) {
+                None => Some(&[][..]),
+                value => list(value),
+            };
+            rows("sessions").is_some_and(|rows| rows.iter().all(session_ok))
+                && rows("claims").is_some_and(|rows| rows.iter().all(claim_ok))
+        })
+}
+
 /// Python's `find`: the newest open session with this id, else the newest
 /// open session of this project.
 fn find<'a>(sessions: &'a [Canon], target: &str) -> Option<&'a Canon> {
