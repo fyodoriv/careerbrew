@@ -306,16 +306,19 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
-    if let Err(step) = cycle.run(ctx, &store, &extra) {
-        log(&format!(
-            "watcher: the {step} step failed; the next turn tries again"
-        ));
-        return Some(0);
-    }
+    let stats = match cycle.run(ctx, &store, &extra) {
+        Ok(stats) => stats,
+        Err(step) => {
+            log(&format!(
+                "watcher: the {step} step failed; the next turn tries again"
+            ));
+            return Some(0);
+        }
+    };
     if maybe_plan(ctx, &store, &today, &plan).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    Some(cycle.added() as u64)
+    Some(stats.added as u64)
 }
 
 /// Why the turn does not serve the saved files: Some names a file in a form
@@ -644,12 +647,15 @@ fn work_turn(
         crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
     }
     crate::steps::rust28c::next_step(ctx, &extra, false)?;
-    if let Err(step) = cycle.run(ctx, &store, &extra) {
-        log(&format!(
-            "watcher: the {step} step failed; the next turn tries again"
-        ));
-        return Some(0);
-    }
+    let stats = match cycle.run(ctx, &store, &extra) {
+        Ok(stats) => stats,
+        Err(step) => {
+            log(&format!(
+                "watcher: the {step} step failed; the next turn tries again"
+            ));
+            return Some(0);
+        }
+    };
     // A promise in a message learned just now makes the project file.
     let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
@@ -658,7 +664,7 @@ fn work_turn(
     if suggest(ctx, &store, &learned, &terms).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
-    Some(cycle.added() as u64)
+    Some(stats.added as u64)
 }
 
 /// `watch._maybe_plan` where no plan is saved by the cycle: `planner.build`,
@@ -792,9 +798,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
         Ok(stats) => (
             format!(
                 "cycle: {} new result(s), {} ms CPU, {:?} MB peak memory",
-                cycle.added(),
-                stats.cpu_ms,
-                stats.rss_mb
+                stats.added, stats.cpu_ms, stats.rss_mb
             ),
             0,
         ),

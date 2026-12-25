@@ -235,6 +235,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "backup and sync file list",
     ),
     (
+        "crates/cbcli/src/steps/rust05.rs",
+        [0, 0, 0, 1, 0],
+        "asks whether a plugin is installed before it names a broken one",
+    ),
+    (
         "crates/cbcli/src/steps/rust07.rs",
         [3, 1, 1, 4, 4],
         "init and refresh preconditions, including the raw single-plugin lock entry",

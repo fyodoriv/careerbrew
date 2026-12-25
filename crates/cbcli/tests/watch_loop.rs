@@ -523,24 +523,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
-            "three skipped questions beside one to ask",
-            vec![
-                ("work/tasks.yaml", tasks("  status: done\n")),
-                (
-                    "day/2026-12-03.jsonl",
-                    record()["work_turns"]["shipped"]["inputs"][1]["text"]
-                        .as_str()
-                        .unwrap()
-                        .to_owned(),
-                ),
-                (
-                    "day/inbox.json",
-                    r#"{"items": [{"id": "a", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "b", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}, {"id": "c", "type": "question", "kind": "impact", "status": "dismissed", "data": {}}]}"#
-                        .to_owned(),
-                ),
-            ],
-        ),
-        (
             "an evidence row with no time",
             vec![
                 ("work/tasks.yaml", open.clone()),
@@ -703,6 +685,43 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 "{name}: {file}"
             );
         }
+    }
+}
+
+/// Three skipped questions of one kind and source mute it in a watcher turn,
+/// as `signals.is_muted` does. Two skipped ones do not.
+#[test]
+fn a_turn_mutes_a_question_skipped_three_times() {
+    let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (skipped, asked) in [(3, 0), (2, 1)] {
+        let dismissed: Vec<Value> = (0..skipped)
+            .map(|n| {
+                serde_json::json!({"id": format!("old-{n}"), "type": "question", "kind": "impact",
+                    "status": "dismissed", "data": {"source": "pr"},
+                    "decided_at": "2026-12-02T10:00:00-05:00"})
+            })
+            .collect();
+        let home = Home::new();
+        home.write("day/2026-12-03.jsonl", &shipped_log);
+        home.write(
+            "day/inbox.json",
+            &serde_json::json!({ "items": dismissed }).to_string(),
+        );
+        home.turn();
+        assert!(home.python_starts().is_empty(), "{skipped} skipped");
+        assert_eq!(home.cycles(), 1, "{skipped} skipped");
+        let saved = fs::read_to_string(home.data().join("day/inbox.json")).unwrap();
+        let inbox: Value = serde_json::from_str(&saved).unwrap();
+        let open = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "impact" && item["status"] == "open")
+            .count();
+        assert_eq!(open, asked, "{skipped} skipped");
     }
 }
 

@@ -1,6 +1,7 @@
 //! Background agent events of `tests/unit/test_issue_272.py` (#272, #2075).
 //! Synthetic data only.
 
+use careerbrew_sessions::agents;
 use careerbrew_vault::{atomic::StoreError, store::Store};
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
@@ -203,15 +204,17 @@ fn a_running_event_after_done_runs_again() {
     assert_eq!(run["started_at"], run["at"]);
 }
 
-/// The inputs the native writer refuses itself. A bad agent name goes to
-/// Python (exit 64), so it is not proven here.
 #[test]
-fn a_bad_title_link_or_project_is_refused_and_writes_nothing() {
+fn a_bad_name_status_title_link_or_project_is_refused_and_writes_nothing() {
     let temp = home();
     let path = temp.path();
     let long_title = "x".repeat(201);
     let long_project = "p".repeat(81);
     for (rest, fix) in [
+        (vec!["", "x"], "bad agent name ''"),
+        (vec!["a b", "x"], "bad agent name 'a b'"),
+        (vec!["bot", "x", "--run", "r r"], "bad run name 'r r'"),
+        (vec!["bot", "x", "--status", "paused"], "invalid choice"),
         (vec!["bot", "  "], "title is empty"),
         (vec!["bot", &long_title], "limit is 200"),
         (
@@ -228,6 +231,12 @@ fn a_bad_title_link_or_project_is_refused_and_writes_nothing() {
         assert!(text.contains(fix), "{args:?}: {text}");
         assert!(!path.join("data/work/agents/events.jsonl").exists());
     }
+    // The argument reader stops a bad status first; the record rule names it too.
+    let at = careerbrew_vault::clock::aware_at("2026-10-21T14:00:00+00:00").unwrap();
+    let data = path.join("data");
+    let refusal = agents::record_at(&data, "bot", "x", "paused", "", "", "", at).unwrap_err();
+    assert!(refusal.message.contains("bad status"), "{refusal:?}");
+    assert!(!data.join("work/agents/events.jsonl").exists());
 }
 
 #[test]

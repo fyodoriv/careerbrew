@@ -23,6 +23,21 @@ pub type Key = (String, String);
 pub struct Counts {
     pub accepted: u32,
     pub dismissed: u32,
+    /// The dismissals in a row at the end, and when the last decision was.
+    pub run: u32,
+    pub last: Option<DateTime<FixedOffset>>,
+    pub question: bool,
+}
+
+/// `is_muted`: the last three questions of this key were skipped, the last
+/// one under 14 days ago.
+pub fn muted(counts: Option<&Counts>, now: DateTime<Utc>) -> bool {
+    counts.is_some_and(|c| {
+        c.question
+            && c.run >= 3
+            && c.last
+                .is_some_and(|at| now.fixed_offset() - at < Duration::days(14))
+    })
 }
 
 /// Where an inbox item comes from.
@@ -125,18 +140,24 @@ pub fn inbox_counts(
     rows.sort_by_key(|row| row.0);
     let mut out: BTreeMap<Key, Counts> = BTreeMap::new();
     let mut groups = BTreeSet::new();
-    for (_, k, item) in rows {
+    for (at, k, item) in rows {
         if let Some(group) = get(item, "decided_group").filter(|v| truthy(v)) {
             if !groups.insert(py_str(Some(group), "")?) {
                 continue;
             }
         }
-        let counts = out.entry(k).or_default();
+        let counts = out.entry(k).or_insert_with(|| Counts {
+            question: cstr(item, "type") == Some("question"),
+            ..Counts::default()
+        });
         if cstr(item, "status") == Some("dismissed") {
             counts.dismissed += 1;
+            counts.run += 1;
         } else {
             counts.accepted += 1;
+            counts.run = 0;
         }
+        counts.last = Some(at);
     }
     Ok(out)
 }
@@ -160,6 +181,7 @@ mod tests {
         let counts = |accepted, dismissed| Counts {
             accepted,
             dismissed,
+            ..Counts::default()
         };
         assert_eq!(weight_of(None), 1.0);
         assert_eq!(weight_of(Some(&counts(3, 0))), 1.0);

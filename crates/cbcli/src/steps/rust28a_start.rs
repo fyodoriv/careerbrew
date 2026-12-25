@@ -369,6 +369,7 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
         || matches!(rel, "changes/events.jsonl" | "changes/.events.jsonl.lock")
         || refresh::pivot_results(root, rel)
+        || refresh::replan_file(rel)
         || rel == ".settings.yaml.lock"
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)
@@ -513,14 +514,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let planned = saved.planned();
     let overdue = saved.overdue();
     let (mut done, watch_at) = opening_steps(&ready);
-    if let Some(cycle) = &cycle {
-        let mut item = Item::new(
+    if cycle.is_some() {
+        // The count is known after the cycle's writes.
+        done.push(Item::new(
             "refresh",
             "Refreshed your sources",
             "careerbrew day watch once",
-        );
-        item.evidence = format!("{} new item(s)", cycle.added());
-        done.push(item);
+        ));
     }
     let mut log_item = Item::new("day-log", "Rebuilt today's log", "careerbrew day log");
     log_item.evidence = format!(
@@ -601,8 +601,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(ended) => return ended,
     };
     if let Some(plan) = &cycle {
-        if let Err(step) = plan.run(ctx, &store, &extra) {
-            return crash(ctx, step);
+        let stats = match plan.run(ctx, &store, &extra) {
+            Ok(stats) => stats,
+            Err(step) => return crash(ctx, step),
+        };
+        for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
+            item.evidence = format!("{} new item(s)", stats.added);
         }
     }
     // After a refresh the log is saved again from the home as it is now

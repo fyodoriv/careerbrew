@@ -21,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+#[path = "inbox_candidates.rs"]
+pub mod candidates;
+
 #[allow(dead_code)]
 #[path = "../../cbcli/src/pyyaml.rs"]
 mod pyyaml;

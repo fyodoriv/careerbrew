@@ -156,27 +156,31 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             let read_notes = || {
                 if local_doc {
-                    return Some((
+                    return Some(Ok((
                         std::path::Path::new(&norm)
                             .file_name()?
                             .to_str()?
                             .to_owned(),
                         local_notes(&store, &ctx.root, &norm)?,
-                    ));
+                    )));
                 }
                 if reading.reader(kind, &norm)? != "careerbrew" {
                     return None;
                 }
                 fetched
                     .get_or_init(|| match kind {
-                        "repo" => Some((norm.clone(), read_repo_notes(&vault, &norm)?)),
-                        "url" => super::rust24::github_item_notes(&vault, &norm),
-                        "tracker" | "chat" | "doc" => {
-                            let read =
-                                super::rust24::project_network_read(&vault, kind, &norm, None)?
-                                    .ok()?;
-                            Some((read.title, read.notes))
-                        }
+                        "repo" => Some(match super::rust24::repo_pulls(&vault, &norm)? {
+                            Ok(pulls) => Ok((norm.clone(), pull_notes(&pulls)?)),
+                            Err(reason) => Err(reason),
+                        }),
+                        "url" => Some(
+                            super::rust24::github_item_notes(&vault, &norm)?
+                                .map(|item| (item.title, item.notes)),
+                        ),
+                        "tracker" | "chat" | "doc" => Some(
+                            super::rust24::project_network_read(&vault, kind, &norm, None)?
+                                .map(|read| (read.title, read.notes)),
+                        ),
                         _ => None,
                     })
                     .clone()
@@ -210,7 +214,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let doc = local_doc.then_some(norm.as_str());
-        usable_memory(ctx, memory, doc)?;
+        usable_notes(ctx, &memory.path, doc)?;
         super::rust16::pin_clock(&ctx.root)?;
         return Some(save_memory(ctx, &store, doc, plan));
     }
@@ -329,7 +333,7 @@ fn add_and_check(
     stamp: &str,
     terminal: bool,
     unavailable: String,
-    read_notes: impl FnOnce() -> Option<(String, Vec<String>)>,
+    read_notes: impl FnOnce() -> Option<Result<(String, Vec<String>), String>>,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -391,7 +395,27 @@ fn add_and_check(
         });
     }
     let (notes, memory) = if terminal {
-        let (title, notes) = read_notes()?;
+        let (title, notes) = match read_notes()? {
+            Ok(read) => read,
+            // `research.absorb` records the reason: `mark_unreadable`.
+            Err(reason) => {
+                let kept = reason.chars().take(200).collect::<String>();
+                for source in list.iter_mut() {
+                    let Canon::Map(pairs) = source else {
+                        return None;
+                    };
+                    if get(pairs, "ref") == Some(&Canon::Str(norm.into())) {
+                        put(pairs, "stale_reason", Canon::Str(kept.clone()));
+                    }
+                }
+                return Some(Plan::Save {
+                    yaml: save_yaml(&every)?,
+                    out: lines(&reason),
+                    events,
+                    memory: None,
+                });
+            }
+        };
         let count = notes.len();
         let memory = if notes.is_empty() || memory_path.is_empty() {
             None
@@ -462,8 +486,8 @@ fn add_and_check(
     })
 }
 
-fn usable_memory(ctx: &Ctx, memory: &MemoryWrite, doc: Option<&str>) -> Option<()> {
-    let path = crate::events::expand_user(&memory.path, std::env::var("HOME").ok())?;
+pub(super) fn usable_notes(ctx: &Ctx, notes: &str, doc: Option<&str>) -> Option<()> {
+    let path = crate::events::expand_user(notes, std::env::var("HOME").ok())?;
     let path = ctx.root.join(path);
     let usable = if path.starts_with(&ctx.root) {
         super::record_state::usable(&ctx.root, &path)
@@ -508,7 +532,7 @@ fn save_memory(
             else {
                 return Err(changed());
             };
-            usable_memory(ctx, &memory, doc).ok_or_else(changed)?;
+            usable_notes(ctx, &memory.path, doc).ok_or_else(changed)?;
             if let Some(yaml) = &memory.added_source {
                 store.write_text(&file, yaml).map_err(|_| write_error())?;
                 emit_json(
@@ -556,11 +580,8 @@ fn save_memory(
     }
 }
 
-fn read_repo_notes(
-    vault: &careerbrew_vault::transfer::Context,
-    reference: &str,
-) -> Option<Vec<String>> {
-    let pulls = super::rust24::repo_pulls(vault, reference)?.ok()?;
+/// The note lines `research.read` makes of a list of pull requests.
+pub(super) fn pull_notes(pulls: &[serde_json::Value]) -> Option<Vec<String>> {
     let merged = |pull: &serde_json::Value| {
         pull.get("merged_at")
             .and_then(serde_json::Value::as_str)
@@ -591,7 +612,11 @@ fn read_repo_notes(
 }
 
 /// Keep the file body out of events and command output.
-fn local_notes(store: &Store, root: &std::path::Path, norm: &str) -> Option<Vec<String>> {
+pub(super) fn local_notes(
+    store: &Store,
+    root: &std::path::Path,
+    norm: &str,
+) -> Option<Vec<String>> {
     const MAX_BYTES: u64 = 1024 * 1024;
     const MAX_NOTES: usize = 8;
     let file = std::path::Path::new(norm);
@@ -656,7 +681,8 @@ pub(super) fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
 }
 
 /// Normalize and merge the source rows in stored order before adding one.
-fn normalize_for_add(every: &mut [(String, Canon)]) -> Option<()> {
+/// With `keep_unread`, a ref the normalizer cannot read stays as saved.
+pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool) -> Option<()> {
     for (_, record) in every {
         let Canon::Map(fields) = record else {
             return None;
@@ -674,7 +700,11 @@ fn normalize_for_add(every: &mut [(String, Canon)]) -> Option<()> {
             let saved = if marked && kind != "tracker" {
                 reference.to_owned()
             } else {
-                refs::source_ref(kind, reference)?.unwrap_or_else(|()| reference.to_owned())
+                match refs::source_ref(kind, reference) {
+                    Some(found) => found.unwrap_or_else(|()| reference.to_owned()),
+                    None if keep_unread => reference.to_owned(),
+                    None => return None,
+                }
             };
             if let Some((_, _, earlier)) = normalized
                 .iter_mut()
@@ -782,7 +812,7 @@ pub(super) fn accepted_source(
             _ => Err(unread()),
         })
         .collect::<careerbrew_day::inbox::R<Vec<_>>>()?;
-    normalize_for_add(&mut every).ok_or_else(unread)?;
+    normalize_for_add(&mut every, false).ok_or_else(unread)?;
     if let Some(message) = unknown_text(&every, name).ok_or_else(unread)? {
         return Err(raise(message));
     }
@@ -845,7 +875,7 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let plan = || -> Option<Plan> {
         let mut every = load_projects(&store, &ctx.root)?;
         let old = every.clone();
-        normalize_for_add(&mut every)?;
+        normalize_for_add(&mut every, false)?;
         if let Some(message) = unknown_text(&every, name)? {
             return (old == every).then_some(Plan::Error {
                 message,
@@ -972,7 +1002,7 @@ fn matched(
 }
 
 /// `calendar.now().astimezone(UTC).isoformat(timespec="seconds")`.
-fn utc_now(ctx: &Ctx, store: &Store) -> Option<String> {
+pub(super) fn utc_now(ctx: &Ctx, store: &Store) -> Option<String> {
     use chrono::TimeZone;
     let settings: Pairs = match store
         .read_yaml(
