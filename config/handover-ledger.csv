@@ -640,3 +640,4 @@ open;notify.open,"Start the web app in a home in daily use (census home used).",
 day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2036
 GET /api/week,"The days value is not a whole number, so reload the planner.",crates/web/src/plan_views.rs::week,rare,refuse,
 work.task,"The due date is not a date, so pass it as YYYY-MM-DD.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
+day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
