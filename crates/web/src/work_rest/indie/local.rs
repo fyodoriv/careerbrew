@@ -319,13 +319,14 @@ pub(super) fn red_pull_request(ctx: &Context, path: &Path) -> Option<Option<i64>
     };
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let transport = Transport::from_env();
-    if transport.requires_proxy_handoff() {
+    // Only the proxy that applies to GitHub over https counts.
+    if transport.urllib_cannot_reach("api.github.com:443") {
         super::PROXY_STOP.set(true);
         return None;
     }
     let read = || {
         let token = secret(super::string(source, "token")?).ok()?;
-        let result = transport.within(Duration::from_secs(5)).post_json(
+        let result = transport.within(Duration::from_secs(5)).post_json_as_urllib(
             "https://api.github.com/graphql",
             &[("Authorization", format!("Bearer {token}"))],
             &serde_json::json!({

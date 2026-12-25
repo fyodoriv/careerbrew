@@ -97,8 +97,9 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) =
-                    request(url, &all, None, *deadline, allowed, None, review, false)?;
+                let (code, reason, body) = request(
+                    url, &all, None, *deadline, allowed, None, review, false, false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -112,8 +113,17 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) =
-                    request(url, &[], None, *deadline, allowed, None, false, false)?;
+                let (code, reason, body) = request(
+                    url,
+                    &[],
+                    None,
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    false,
+                    false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -129,7 +139,7 @@ impl Transport {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let (code, reason, body) =
-                    request(url, &[], None, *deadline, allowed, None, false, true)?;
+                    request(url, &[], None, *deadline, allowed, None, false, true, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -144,8 +154,9 @@ impl Transport {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
-                let (code, reason, body) =
-                    request(url, &headers, None, *deadline, allowed, None, false, false)?;
+                let (code, reason, body) = request(
+                    url, &headers, None, *deadline, allowed, None, false, false, false,
+                )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -195,6 +206,7 @@ impl Transport {
                     Some(page),
                     false,
                     false,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -208,6 +220,12 @@ impl Transport {
     pub fn requires_proxy_handoff(&self) -> bool {
         matches!(self, Self::Network { .. })
             && (proxy_for("https", None).is_err() || proxy_for("http", None).is_err())
+    }
+
+    /// True when `post_json_as_urllib` cannot use the proxy that applies to
+    /// this https `host:port`. `NO_PROXY` and the system exceptions apply.
+    pub fn urllib_cannot_reach(&self, authority: &str) -> bool {
+        matches!(self, Self::Network { .. }) && urllib_proxy("https", authority).is_err()
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -239,6 +257,30 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
+        self.post(url, headers, text, allowed, false)
+    }
+
+    /// `post_json` through the proxy `urllib` takes: `ALL_PROXY` alone names
+    /// no proxy for an https address, so the request goes direct.
+    pub fn post_json_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &Value,
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        let data = self.post(url, headers, &body.to_string(), allowed, true)?;
+        Ok(serde_json::from_slice(&data)?)
+    }
+
+    fn post(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+        urllib: bool,
+    ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::posted(root, url, allowed),
             Self::Network { deadline } => {
@@ -256,6 +298,7 @@ impl Transport {
                     None,
                     false,
                     false,
+                    urllib,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -299,6 +342,7 @@ impl Transport {
                     *deadline,
                     allowed,
                     None,
+                    false,
                     false,
                     false,
                 )?;
@@ -595,6 +639,24 @@ fn proxy_for(scheme: &str, target: Option<&str>) -> std::result::Result<Option<u
         .transpose()
 }
 
+/// `proxy_for` as `urllib` reads `ALL_PROXY`: it registers only an `all`
+/// handler for it, so with no variable for this scheme the request goes direct.
+fn urllib_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    if all_proxy_only(scheme, &|name| std::env::var(name).ok()) {
+        return Ok(None);
+    }
+    proxy_for(scheme, Some(authority))
+}
+
+fn all_proxy_only(scheme: &str, env: &dyn Fn(&str) -> Option<String>) -> bool {
+    let set = |name: String| {
+        env(&name)
+            .or_else(|| env(&name.to_ascii_uppercase()))
+            .is_some_and(|value| !value.is_empty())
+    };
+    set("all_proxy".to_owned()) && !set(format!("{scheme}_proxy"))
+}
+
 /// What names a proxy for this host: a variable's name (never its value), or
 /// the system settings. This client uses no proxy, so such a request is
 /// refused and never goes around it.
@@ -777,6 +839,7 @@ fn request(
     public: Option<PublicPage>,
     no_redirect: bool,
     plain_http: bool,
+    urllib: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -791,7 +854,12 @@ fn request(
         let proxy = if public.is_some() {
             None
         } else {
-            proxy_for(&parsed.scheme, Some(&authority)).map_err(|()| {
+            let rule = if urllib {
+                urllib_proxy(&parsed.scheme, &authority)
+            } else {
+                proxy_for(&parsed.scheme, Some(&authority))
+            };
+            rule.map_err(|()| {
                 SourceError::connector("the configured proxy needs the Python transport")
             })?
         };
@@ -1310,6 +1378,23 @@ mod tests {
     }
 
     const NET: Transport = Transport::Network { deadline: None };
+
+    #[test]
+    fn all_proxy_alone_is_read_directly_as_urllib_does() {
+        for (name, value, only) in [
+            ("ALL_PROXY", "socks5://proxy:1", true),
+            ("all_proxy", "http://proxy:1", true),
+            ("HTTPS_PROXY", "socks5://proxy:1", false),
+            ("ALL_PROXY", "", false),
+        ] {
+            let env = |asked: &str| (asked == name).then(|| value.to_owned());
+            assert_eq!(all_proxy_only("https", &env), only, "{name}={value}");
+        }
+        let both = |asked: &str| {
+            matches!(asked, "ALL_PROXY" | "https_proxy").then(|| "http://proxy:1".to_owned())
+        };
+        assert!(!all_proxy_only("https", &both));
+    }
 
     fn token() -> Vec<(&'static str, String)> {
         vec![("Authorization", "Bearer synthetic".to_owned())]
