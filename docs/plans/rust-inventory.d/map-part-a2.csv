@@ -1,0 +1,6 @@
+crates/cbcli/tests/map_vault_writers.rs,keep-native,rust-00,Unit test map Part A second batch (#2088)
+crates/cbcli/tests/step_map_feed.rs,keep-native,rust-00,Unit test map Part A second batch (#2088)
+crates/cbcli/tests/step_map_promise.rs,keep-native,rust-00,Unit test map Part A second batch (#2088)
+crates/cbcli/tests/step_map_steps.rs,keep-native,rust-00,Unit test map Part A second batch (#2088)
+crates/cbcli/tests/step_map_update.rs,keep-native,rust-00,Unit test map Part A second batch (#2088)
+crates/cbcli/tests/step_map_vault.rs,keep-native,rust-00,Unit test map Part A second batch (#2088)
