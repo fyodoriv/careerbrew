@@ -294,6 +294,16 @@ fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         Some(_) => false,
     };
 
+    // Python walks the long-term goals; an empty `long_term:` stops it too.
+    let goals = store
+        .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
+        .ok()?;
+    let goals_read = match field(&goals, "long_term") {
+        None => true,
+        Some(Canon::List(goals)) => goals.iter().all(|goal| matches!(goal, Canon::Map(_))),
+        Some(_) => false,
+    };
+
     // Python builds a plan again; the turn counts the saved one.
     let path = root.join(format!("day/plan-{today}.json"));
     let plan_read = !path.exists() || {
@@ -305,9 +315,15 @@ fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
 
     let scan_read = crate::steps::rust19ops::watch_scan_readable(ctx, store);
 
-    (results_read && originals_read && tasks_read && checked_read && plan_read && scan_read)
+    (results_read
+        && originals_read
+        && tasks_read
+        && goals_read
+        && checked_read
+        && plan_read
+        && scan_read)
         .then_some(())?;
-    records_read(root, store)?;
+    records_read(ctx, store)?;
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
 }
 
@@ -339,6 +355,46 @@ fn rule_values(rule: &Canon) -> bool {
             })
 }
 
+/// Python's evidence source adds each evidence row of today to today's
+/// results; the native source does not, so they must hold it already.
+fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
+    let field = crate::steps::rust14::get;
+    let now = crate::steps::rust18::py_now(ctx)?;
+    let today = now.date_naive();
+    let held = store
+        .read_jsonl(&ctx.root.join(format!("day/{today}.jsonl")), false)
+        .ok()?;
+    for row in rows {
+        let Some(Canon::Str(at)) = field(row, "at") else {
+            return None;
+        };
+        let at = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+        let at = at.with_timezone(now.offset());
+        // An hour each way covers a clock change between the two times.
+        let near = [-1, 1]
+            .iter()
+            .any(|hours| (at + chrono::Duration::hours(*hours)).date_naive() == today);
+        // The fields by which Python replaces a stored row.
+        let same = |held: &Canon| {
+            field(held, "id") == field(row, "id")
+                && [("kind", "other"), ("title", "")]
+                    .into_iter()
+                    .all(|(name, default)| {
+                        let or = |from| field(from, name).cloned();
+                        let default = || Canon::Str(default.into());
+                        or(held).unwrap_or_else(default) == or(row).unwrap_or_else(default)
+                    })
+                && ["draft", "state", "merged_at", "feed_source"]
+                    .into_iter()
+                    .all(|name| field(held, name) == field(row, name))
+        };
+        if near && !held.iter().any(same) {
+            return None;
+        }
+    }
+    Some(())
+}
+
 /// The kept work records a turn serves: each one absent, or in the shape
 /// Python writes. A broken one hands the turn over before its first write.
 const WORK_RECORDS: [&str; 6] = [
@@ -350,7 +406,8 @@ const WORK_RECORDS: [&str; 6] = [
     "day/signal-resets.json",
 ];
 
-fn records_read(root: &Path, store: &Store<'_>) -> Option<()> {
+fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+    let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
     let there = |rel: &str| root.join(rel).exists();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
@@ -373,6 +430,7 @@ fn records_read(root: &Path, store: &Store<'_>) -> Option<()> {
                     }
             })
             .then_some(())?;
+        evidence_held(ctx, store, &rows)?;
         kept = rows;
     }
     if there("work/feed/events.jsonl") {
@@ -565,6 +623,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // The daily scan keeps its own record and career-ops its own data.
         || rel == "jobs/daily-scan.json"
         || rel.starts_with("career-ops/")
+        // The weekly numbers keep their machine id and review rows.
+        || matches!(rel, "metrics-share.json" | "review.jsonl" | ".review.jsonl.lock")
 }
 
 /// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.

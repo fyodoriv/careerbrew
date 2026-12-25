@@ -265,9 +265,8 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
-const RECEIPT: &str = r#"mkdir -p "$CAREER_OPS_ROOT" 2>>"$HOME/npm.log"
-echo "$*" >>"$CAREER_OPS_ROOT/asked" 2>>"$HOME/npm.log"
-echo "root=$CAREER_OPS_ROOT wrote=$?" >>"$HOME/npm.log"
+const RECEIPT: &str = r#"mkdir -p "$CAREER_OPS_ROOT"
+echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
 echo '{"version":"careerops.scan.receipt@1","scanned":3,"found":5,"filtered":2,"duplicates":1,"added":2,"errors":[],"failed_boards":["x"]}'"#;
 
@@ -307,16 +306,6 @@ fn a_work_turn_runs_the_daily_scan_like_python() {
             state.insert("state".into(), "on".into());
         });
         age_cursors(&h);
-        let probe = one_turn(&h, &Side::Native);
-        eprintln!(
-            "{id} npm: {:?} {:?}",
-            std::fs::read_to_string(h.home.join("npm.log")),
-            probe
-                .files
-                .iter()
-                .filter(|f| f.contains("career"))
-                .collect::<Vec<_>>()
-        );
         same_turn(&h, id);
         let first = one_turn(&h, &Side::Native);
         assert!(
@@ -336,7 +325,7 @@ fn a_work_turn_runs_the_daily_scan_like_python() {
     }
 }
 
-const EVIDENCE: &str = "{\"at\": \"2026-11-30T08:20:00-05:00\", \"id\": \"note:kept\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [\"delivery\"], \"title\": \"Shipped a sample change\"}\n";
+const EVIDENCE: &str = "{\"at\": \"2026-11-27T08:20:00-05:00\", \"id\": \"note:kept\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [\"delivery\"], \"title\": \"Shipped a sample change\"}\n";
 const EVENTS: &str = "{\"at\": \"2026-11-30T08:00:00Z\", \"evidence\": false, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\", \"to_me\": true, \"triage\": \"act\", \"url\": \"https://example.invalid/pr/1\"}\n";
 const NOTIFICATIONS: &str = "{\"items\": [{\"id\": \"n-1\", \"key\": \"feed:e1\", \"kind\": \"ask\", \"source\": \"chat\", \"headline\": \"Synthetic ask\", \"why\": \"sample\", \"next\": \"Reply\", \"status\": \"new\", \"priority\": 3, \"count\": 1}]}\n";
 
@@ -396,7 +385,17 @@ fn a_work_turn_writes_the_weekly_numbers_like_python() {
     });
     let out = h.home.join("weekly");
     with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
-    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    // A kept machine id, so both sides write the same one.
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "metrics-share.json",
+                "{\"machine_id\": \"0123456789abcdef\"}",
+            ),
+        ],
+    );
     let settings = h.data.join("settings.yaml");
     let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
     text.push_str("metrics_share: true\n");

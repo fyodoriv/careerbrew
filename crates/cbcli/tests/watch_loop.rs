@@ -416,6 +416,32 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "an empty long-term goal line",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("goals.yaml", "long_term:\nqueue: []\n".to_owned()),
+                // With today's log and plan, the turn rebuilds nothing.
+                ("day/log-2026-12-03.md", "# Day\n".to_owned()),
+                (
+                    "day/plan-2026-12-03.json",
+                    r#"{"schedule": [], "meetings": []}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
+            "long-term goals that are a number",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("goals.yaml", "long_term: 5\nqueue: []\n".to_owned()),
+                // With today's log and plan, the turn rebuilds nothing.
+                ("day/log-2026-12-03.md", "# Day\n".to_owned()),
+                (
+                    "day/plan-2026-12-03.json",
+                    r#"{"schedule": [], "meetings": []}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
             "a mail check time that is no time",
             vec![
                 ("work/tasks.yaml", open.clone()),
@@ -481,6 +507,17 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("work/evidence.jsonl", "{\"id\": \"a\", \"title\": \"t\"}\n".to_owned()),
+            ],
+        ),
+        (
+            "evidence of today that the results do not hold",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"a\", \"at\": \"2026-12-03T09:00:00-05:00\", \"title\": \"t\"}\n"
+                        .to_owned(),
+                ),
             ],
         ),
         (
@@ -572,6 +609,11 @@ fn a_work_home_with_shapes_python_reads_needs_no_python() {
     home.write(
         "day/cursors.json",
         r#"{"mail": {"last_good": "2026-12-02T09:00:00"}}"#,
+    );
+    // What a turn that wrote the weekly numbers leaves behind.
+    home.write(
+        "metrics-share.json",
+        r#"{"machine_id": "0123456789abcdef"}"#,
     );
     home.turn();
     assert_eq!(home.python_starts(), Vec::<String>::new());
