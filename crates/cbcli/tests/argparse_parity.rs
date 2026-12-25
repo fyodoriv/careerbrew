@@ -59,12 +59,60 @@ const NAMED: &[(&str, &[&str])] = &[
     ("work.promise.step", &["promise-aaaa1111", "review", "x"]),
     ("jobs.log", &["Synthetic Co", "practice", "lunch"]),
     ("machine.set", &["--label", "--", "personal"]),
+    ("work.priority.set", &["p", "--rank", "+3"]),
+    ("drill.session", &["--count", "1_000"]),
+    ("cards.review", &["--count", " 4"]),
+    ("indie.review", &["--weeks=04"]),
+    ("indie.review", &["--weeks="]),
+    ("day.history", &["--days", "0"]),
+    ("day.history", &["--days", "abc"]),
+    ("telemetry.users", &["--days", "366"]),
+    ("indie.measure", &["b", "--value", "-3"]),
+    ("indie.bet", &["b", "--success", "-1", "--pivot", "-5"]),
+    ("ops.run", &["", "--", "1_000"]),
+    ("config.unset", &["--x y"]),
+    ("jobs.profession", &["office", "--f"]),
+    ("interview", &["--level", "-1", "--help"]),
+    ("cards.explain-queue", &[]),
 ];
 
 const WORDS: &[&str] = &[
-    "x", "7", "0", "-1", "+3", " 4", "1_000", "007", "1e3", ".5", "2.50", "-.5", "nan", "a b", "",
-    "-", "--", "-h", "--help", "--he", "-x", "--zz", "--zz=1", "--=1", "-=1", "-h=1", "-hx", "=v",
-    "q'uote", "true", "-a b",
+    "x",
+    "7",
+    "0",
+    "-1",
+    "+3",
+    " 4",
+    "1_000",
+    "007",
+    "1e3",
+    ".5",
+    "2.50",
+    "-.5",
+    "nan",
+    "a b",
+    "",
+    "-",
+    "--",
+    "-h",
+    "--help",
+    "--he",
+    "-x",
+    "--zz",
+    "--zz=1",
+    "--=1",
+    "-=1",
+    "-h=1",
+    "-hx",
+    "=v",
+    "q'uote",
+    "true",
+    "-a b",
+    "--x y",
+    "\u{661}\u{662}",
+    "04",
+    "-3",
+    "366",
 ];
 
 struct Rng(u64);
@@ -101,7 +149,7 @@ fn list(rng: &mut Rng, flags: &[(&str, bool)], choices: &[&str]) -> Vec<String> 
         }
         let (flag, takes) = flags[rng.below(flags.len())];
         let flag = match rng.below(4) {
-            0 => &flag[..3 + rng.below(flag.len() - 2)],
+            0 => &flag[..2 + rng.below(flag.len() - 1)],
             _ => flag,
         };
         if rng.below(4) == 0 {
@@ -119,6 +167,8 @@ fn list(rng: &mut Rng, flags: &[(&str, bool)], choices: &[&str]) -> Vec<String> 
 fn same(native: &Value, python: &J) -> bool {
     match (native, python) {
         (Value::Missing, J::Null) => true,
+        // The registry leaves out a default of 0.
+        (Value::Missing, J::Number(b)) => b.as_i64() == Some(0),
         (Value::List(items), J::Null) => items.is_empty(),
         (Value::Flag(a), J::Bool(b)) => a == b,
         (Value::Int(a), J::Number(b)) => b.as_i64() == Some(*a),
@@ -211,7 +261,8 @@ fn every_command_reads_its_arguments_as_argparse_does() {
                 want.get("ok")
                     .is_some_and(|ok| names.iter().all(|n| same(parsed.get(n), &ok[n])))
             }
-            Read::Error(message) if native_only(message) => true,
+            // Only where Python takes the words.
+            Read::Error(message) if native_only(message) => want.get("ok").is_some(),
             Read::Error(message) => {
                 counts[1] += 1;
                 want.get("error").and_then(J::as_str) == Some(message)

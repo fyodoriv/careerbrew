@@ -13195,6 +13195,8 @@ Help from this path is the 80-column page at any terminal width.
 One rule is native only.
 A number that is below zero, not finite or too large stops with a usage error before any write.
 `report list --top` and `jobs interview-gaps --top` still take a negative number.
+`indie measure --value` and `indie bet --success` and `--pivot` take one too.
+argparse's own errors and the help page come before this refusal.
 
 `crates/cbcli/tests/argparse_parity.rs` compares 200 generated argument lists for every command with Python's parser.
 The `actions` command and the routes outside `steps` keep their own readers.

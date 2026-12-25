@@ -344,7 +344,12 @@ pub(crate) fn parse_command(
                         // A word after it may be its value or a positional.
                         let alone = attached.is_some()
                             || rest.get(i + 1).is_none_or(|next| next.starts_with("--"));
-                        if "--help".starts_with(flag) || !alone || !sets_aside(reg, name, arg) {
+                        // A word with a space may be a positional.
+                        if "--help".starts_with(flag)
+                            || !alone
+                            || arg.contains(' ')
+                            || !sets_aside(reg, name, arg)
+                        {
                             return None;
                         }
                         extras.push(arg);

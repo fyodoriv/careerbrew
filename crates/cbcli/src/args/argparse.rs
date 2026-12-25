@@ -5,6 +5,7 @@
 //!
 //! It differs on purpose in one place. A number that no command means (below
 //! zero, not finite, or too large) stops with a usage error before any write.
+//! argparse's own errors and the help page still come first.
 
 use super::measurement::{ascii_digits, option_like, FLOAT, INT};
 use super::{default_of, is_number, specs, Parsed, Registry, Spec, Value, UNRECOGNIZED};
@@ -28,13 +29,17 @@ pub enum Read {
 /// `cli.main` words unknown words after `data set` without showing them.
 pub(crate) const DATA_SET: &str = "invalid data set arguments";
 
-/// `args.parse_command`, and the rest of argparse for what it leaves open.
-/// None only for a command the registry cannot describe.
+/// `args.parse_command` for the forms it reads, and all of argparse for the
+/// rest, its errors included. None only for a command the registry cannot
+/// describe.
 pub fn read(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
+    // Two commands check `--days` while parsing, and a script's `--` can go
+    // with the script name.
+    let whole = matches!(name, "telemetry.users" | "day.history")
+        || (name == "ops.run" && rest.iter().any(|word| word == "--"));
     match super::parse_command(reg, name, rest) {
-        Some(Ok(parsed)) => Some(Read::Parsed(parsed)),
-        Some(Err(message)) => Some(Read::Error(message)),
-        None => full(reg, name, rest),
+        Some(Ok(parsed)) if !whole => Some(Read::Parsed(parsed)),
+        _ => full(reg, name, rest),
     }
 }
 
@@ -50,6 +55,8 @@ enum Nargs {
 enum Stop {
     Error(String),
     Help,
+    /// The native-only refusal. It waits for the checks argparse makes.
+    Own(String),
 }
 
 /// One option an argument word may name: the action (None: unknown), the
@@ -72,6 +79,7 @@ struct Parser<'a> {
     given: BTreeSet<usize>,
     positionals: Vec<usize>,
     extras: Vec<String>,
+    refused: Option<String>,
 }
 
 fn full(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
@@ -101,12 +109,13 @@ fn full(reg: &Registry, name: &str, rest: &[String]) -> Option<Read> {
         given: BTreeSet::new(),
         positionals,
         extras: Vec::new(),
+        refused: None,
     };
     Some(match parser.run(rest) {
         Ok(()) => Read::Parsed(Parsed {
             values: parser.values,
         }),
-        Err(Stop::Error(message)) => Read::Error(message),
+        Err(Stop::Error(message) | Stop::Own(message)) => Read::Error(message),
         Err(Stop::Help) => Read::Help,
     })
 }
@@ -353,7 +362,13 @@ impl<'a> Parser<'a> {
         if spec.kind != "flag" {
             for word in args {
                 // A script's own words are not checked.
-                read.push(self.value(at, word)?);
+                match self.value(at, word) {
+                    Ok(value) => read.push(value),
+                    Err(Stop::Own(message)) => {
+                        self.refused.get_or_insert(message);
+                    }
+                    Err(stop) => return Err(stop),
+                }
             }
         }
         if spec.flag.is_some() || !args.is_empty() {
@@ -416,6 +431,10 @@ impl<'a> Parser<'a> {
             .collect()
     }
 
+    fn own(&self, at: usize, message: &str) -> Stop {
+        Stop::Own(format!("argument {}: {message}", self.title(at)))
+    }
+
     /// `_get_value` and `_check_value`.
     fn value(&self, at: usize, word: &str) -> Result<Value, Stop> {
         let spec = &self.specs[at];
@@ -431,7 +450,15 @@ impl<'a> Parser<'a> {
             return self.days(at, word);
         }
         let number = ascii_digits(strip(word));
-        match spec.kind {
+        // Numbers as choices are `type=int` in Python: it reads the number,
+        // then checks it.
+        let numbered = spec.choices.as_ref().is_some_and(|choices| {
+            choices
+                .iter()
+                .all(|choice| choice.bytes().all(|b| b.is_ascii_digit()))
+        });
+        let kind = if numbered { "int" } else { spec.kind };
+        match kind {
             "int" => {
                 let digits = number.bytes().filter(u8::is_ascii_digit).count();
                 if digits > 4300 || !INT.is_match(&number) {
@@ -440,7 +467,7 @@ impl<'a> Parser<'a> {
                 }
                 let plain = number.replace('_', "");
                 let Ok(value) = plain.parse::<i64>() else {
-                    return Err(self.fail(at, "use a smaller plain number"));
+                    return Err(self.own(at, "use a smaller plain number"));
                 };
                 if let Some(choices) = &spec.choices {
                     let shown = value.to_string();
@@ -452,9 +479,13 @@ impl<'a> Parser<'a> {
                 let signed = matches!(self.name, "report.list" | "jobs.interview-gaps")
                     && spec.flag == Some("--top");
                 if value < 0 && !signed {
-                    return Err(self.fail(at, "use 0 or a larger number"));
+                    return Err(self.own(at, "use 0 or a larger number"));
                 }
-                Ok(Value::Int(value))
+                Ok(if spec.kind == "int" {
+                    Value::Int(value)
+                } else {
+                    Value::Text(value.to_string())
+                })
             }
             "number" => {
                 if !FLOAT.is_match(&number) {
@@ -462,8 +493,16 @@ impl<'a> Parser<'a> {
                     return Err(self.fail(at, &message));
                 }
                 let value = number.replace('_', "").parse::<f64>().ok();
-                let Some(value) = value.filter(|value| value.is_finite() && *value >= 0.0) else {
-                    return Err(self.fail(at, "use 0 or a larger number"));
+                // A bet's metric can fall below zero.
+                let signed = matches!(
+                    (self.name, spec.flag),
+                    ("indie.measure", Some("--value"))
+                        | ("indie.bet", Some("--success" | "--pivot"))
+                );
+                let Some(value) =
+                    value.filter(|value| value.is_finite() && (*value >= 0.0 || signed))
+                else {
+                    return Err(self.own(at, "use 0 or a larger number"));
                 };
                 Ok(Value::Number(if is_number(word) {
                     word.to_owned()
@@ -524,7 +563,10 @@ impl<'a> Parser<'a> {
             }
         }
         match self.extras.as_slice() {
-            [] => Ok(()),
+            [] => match &self.refused {
+                Some(message) => Err(Stop::Error(message.clone())),
+                None => Ok(()),
+            },
             _ if self.name == "data.set" => Err(Stop::Error(DATA_SET.to_owned())),
             extras => Err(Stop::Error(format!("{UNRECOGNIZED}{}", extras.join(" ")))),
         }
