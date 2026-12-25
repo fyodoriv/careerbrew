@@ -748,6 +748,7 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts, business);
     }
     make_dirs(&ctx.root, &["work"])?;
+    args.accept(&["active", "all"]); // There is no project to filter.
     if args.flag("json") {
         return said("[]\n".to_owned(), 0);
     }
@@ -3882,6 +3883,7 @@ fn publish_write(
     let result = match publish(true) {
         Ok(result) => result,
         Err(error) if error.class == "PublishError" => {
+            args.accept(&["keep"]); // Nothing is published.
             make_dirs(&ctx.root, &["tutor"])?;
             return said(format!("{}\n", error.message), 1);
         }
@@ -3889,6 +3891,7 @@ fn publish_write(
     };
     make_dirs(&ctx.root, &["tutor"])?;
     if dry_run {
+        args.accept(&["keep"]); // Nothing is published.
         let count = |key: &str| result[key].as_u64().unwrap_or_default();
         return said(
             format!(
@@ -3961,6 +3964,7 @@ fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let rows = match rows {
         Ok(rows) => rows,
         Err(class) => {
+            args.accept(&["dry_run", "keep"]); // There are no cards.
             make_dirs(&ctx.root, &["tutor"])?;
             super::rust04::error_row(ctx, "cards.publish", class);
             return Some(Outcome {
