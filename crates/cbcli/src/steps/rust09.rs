@@ -1198,6 +1198,16 @@ mod no_sources {
 
     pub(super) fn feed_pull(ctx: &Ctx) -> Option<Outcome> {
         nothing(ctx)?;
+        none_pulled(ctx)
+    }
+
+    /// Whether the repository ships no evidence sources of its own.
+    pub(super) fn no_base_sources() -> Option<bool> {
+        absent(&repo_root()?.join("knowledge/evidence_sources"))
+    }
+
+    /// `work feed pull` when no source has a feed reader.
+    pub(super) fn none_pulled(ctx: &Ctx) -> Option<Outcome> {
         work::emit(
             ctx,
             "work.feed.pull",
@@ -1507,8 +1517,16 @@ pub(super) mod populated {
                 }
             }
         }
-        if configs.is_empty() || std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some() {
+        if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some() {
             return None;
+        }
+        // Python reads only the kinds with a feed reader: a git or a command
+        // source beside them does not matter (#1995).
+        if configs.is_empty() {
+            if !super::no_sources::no_base_sources()? {
+                return None;
+            }
+            return super::no_sources::none_pulled(ctx);
         }
         for cfg in &configs {
             if careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
