@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! rust-24 native handlers: parity with the Python CLI in synthetic homes
 //! for "time.baseline", "checklist", "work.project.list",
 //! "work.project.rules", "work.project.rules-set", "work.project.remove",
@@ -3447,11 +3449,7 @@ fn signals_refuses_what_it_cannot_prove() {
             )
         ),
     );
-    refused(
-        &odd,
-        &["signals"],
-        "signals with a stamp outside the subset",
-    );
+    same(&odd, &["signals"], "signals with a stamp without seconds");
 }
 
 #[test]

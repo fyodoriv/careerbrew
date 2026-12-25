@@ -86,9 +86,9 @@ where
     Z::Offset: std::fmt::Display,
 {
     // The local day: a goal set in the evening can have tomorrow's UTC date.
-    let start = match DateTime::parse_from_rfc3339(since) {
-        Ok(at) => at.with_timezone(&zone).date_naive(),
-        Err(_) => start_day(since)?,
+    let start = match careerbrew_vault::clock::aware_at(since) {
+        Some(at) => at.with_timezone(&zone).date_naive(),
+        None => start_day(since)?,
     };
     let day = start.pred_opt()?;
     let finished = tasks.iter().filter(|t| recent(t, day, &zone)).count();
@@ -332,8 +332,8 @@ where
     Z::Offset: std::fmt::Display,
 {
     let at = text(field(task, "done_at"));
-    DateTime::parse_from_rfc3339(&at).map_or_else(
-        |_| at.chars().take(10).collect(),
+    careerbrew_vault::clock::aware_at(&at).map_or_else(
+        || at.chars().take(10).collect(),
         |at| at.with_timezone(zone).format("%Y-%m-%d").to_string(),
     )
 }
@@ -411,7 +411,7 @@ fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
     let seconds = read_jsonl(root, "teach/steps.jsonl")?
         .iter()
         .filter(|row| {
-            DateTime::parse_from_rfc3339(&text(field(row, "at"))).is_ok_and(|at| {
+            careerbrew_vault::clock::aware_at(&text(field(row, "at"))).is_some_and(|at| {
                 at.with_timezone(&zone).date_naive() == now.with_timezone(&zone).date_naive()
             })
         })

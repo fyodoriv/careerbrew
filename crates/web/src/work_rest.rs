@@ -192,7 +192,7 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
         .iter()
         .take(limit)
         .map(|row| {
-            let stamp = DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let stamp = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
             let mut fields = Vec::new();
             for key in ["id", "source", "kind", "at", "title"] {
                 fields.push((

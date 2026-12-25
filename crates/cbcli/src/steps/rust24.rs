@@ -1730,15 +1730,10 @@ impl NetworkTarget {
 }
 
 fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(value)
-        .or_else(|_| chrono::DateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f%z"))
-        .ok()
-        .map(|time| time.to_utc())
-        .or_else(|| {
-            chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
-                .ok()
-                .map(|time| time.and_utc())
-        })
+    // A naive time is UTC.
+    let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
+    let ahead = offset.map_or(0, |zone| zone.local_minus_utc());
+    Some(naive.and_utc() - chrono::Duration::seconds(ahead.into()))
 }
 
 fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
@@ -5041,7 +5036,10 @@ fn proven_item(row: &Canon) -> bool {
             Some(Canon::Str(at)) => {
                 let at = at.trim();
                 let year = at.len() >= 4 && at.bytes().take(4).all(|byte| byte.is_ascii_digit());
-                !year || careerbrew_vault::clock::parse(at).is_ok()
+                // Python cuts the day out of this text, so only a date
+                // written `YYYY-MM-DD` is proven here.
+                let dashed = at.get(4..5) == Some("-") && at.get(7..8) == Some("-");
+                !year || (dashed && careerbrew_vault::clock::parse(at).is_ok())
             }
             _ => true,
         }
@@ -5599,57 +5597,11 @@ fn text_or(value: Option<&Canon>, default: &str) -> Option<String> {
     }
 }
 
-/// `datetime.fromisoformat(text)` as UTC microseconds (a naive time is
-/// UTC), for `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SS[.ffffff][Z|+HH:MM]`;
-/// None for any other form.
+/// `datetime.fromisoformat(text)` as UTC microseconds (a naive time is UTC).
 fn iso_micros(text: &str) -> Option<i128> {
-    if !text.is_ascii() {
-        return None;
-    }
-    let num = |part: &str| -> Option<i64> {
-        if !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()) {
-            part.parse().ok()
-        } else {
-            None
-        }
-    };
-    let b = text.as_bytes();
-    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
-        return None;
-    }
-    let year = num(&text[..4])?;
-    if year < 1 {
-        return None;
-    }
-    let month = u32::try_from(num(&text[5..7])?).ok()?;
-    let day = u32::try_from(num(&text[8..10])?).ok()?;
-    let days = civil_days(year, month, day)?;
-    let mut micros = i128::from(days) * DAY_US;
-    if b.len() == 10 {
-        return Some(micros);
-    }
-    if b.len() < 19 || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
-        return None;
-    }
-    let (hour, minute, second) = (
-        num(&text[11..13])?,
-        num(&text[14..16])?,
-        num(&text[17..19])?,
-    );
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
-    micros += i128::from(hour * 3600 + minute * 60 + second) * 1_000_000;
-    let mut rest = &text[19..];
-    if let Some(frac) = rest.strip_prefix('.') {
-        let digits = frac.get(..6)?;
-        micros += i128::from(num(digits)?);
-        rest = &frac[6..];
-    }
-    match rest {
-        "" | "Z" => Some(micros),
-        zone => Some(micros - i128::from(offset_secs(zone)?) * 1_000_000),
-    }
+    let (naive, offset) = careerbrew_vault::clock::parse(text).ok()?;
+    let ahead = offset.map_or(0, |zone| zone.local_minus_utc());
+    Some(i128::from(naive.and_utc().timestamp_micros()) - i128::from(ahead) * 1_000_000)
 }
 
 /// `_when(i.get("decided_at") or i.get("created_at"))`: the earliest time
@@ -7027,7 +6979,7 @@ fn record_week(
     let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time") else {
         return None;
     };
-    let accepted = chrono::DateTime::parse_from_rfc3339(yes).ok()?;
+    let accepted = careerbrew_vault::clock::aware_at(yes)?;
     let monday = start
         .and_hms_opt(0, 0, 0)?
         .and_local_timezone(*clock.at.offset())

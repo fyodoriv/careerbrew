@@ -384,13 +384,13 @@ pub(super) fn outcome_times(
         };
         if outcome_subject(subject) {
             let strict = stamp.len() >= 20
-                && chrono::DateTime::parse_from_rfc3339(stamp).is_ok()
+                && careerbrew_vault::clock::aware_at(stamp).is_some()
                 && stamp.as_bytes()[10] == b'T'
                 && !stamp.contains(['t', 'z', ' ']);
             if !strict {
                 return None;
             }
-            times.push(chrono::DateTime::parse_from_rfc3339(stamp).ok()?);
+            times.push(careerbrew_vault::clock::aware_at(stamp)?);
         }
     }
     Some(times)

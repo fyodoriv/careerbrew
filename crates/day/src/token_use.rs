@@ -227,7 +227,7 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn day(&mut self, line: &Value) -> Option<NaiveDate> {
-        let at = DateTime::parse_from_rfc3339(line["timestamp"].as_str()?).ok()?;
+        let at = careerbrew_vault::clock::aware_at(line["timestamp"].as_str()?)?;
         let at = at.with_timezone(&self.input.zone);
         let fixed = at.fixed_offset();
         self.chat.first = Some(self.chat.first.map_or(fixed, |first| first.min(fixed)));

@@ -1,6 +1,9 @@
 //! Which drill a new learner gets first, and after a review. One test owns
 //! this process's environment and synthetic homes (#2047).
 
+// Named exception to clippy.toml: a test builds a fixed time from a literal (#2095).
+#![allow(clippy::disallowed_methods)]
+
 use careerbrew_tutor::engine;
 use chrono::DateTime;
 use serde_json::Value;

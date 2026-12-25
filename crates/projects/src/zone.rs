@@ -52,12 +52,10 @@ pub fn local_zone(root: &Path) -> chrono_tz::Tz {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::DateTime;
-
     #[test]
     fn colon_only_tz_uses_the_machine_zone_even_on_a_utc_runner() {
         let zone = resolve_system_zone(":", || "America/Toronto".to_owned());
-        let at = DateTime::parse_from_rfc3339("2026-11-20T08:00:00Z").unwrap();
+        let at = careerbrew_vault::clock::aware_at("2026-11-20T08:00:00Z").unwrap();
         assert_eq!(at.with_timezone(&zone).format("%H:%M").to_string(), "03:00");
     }
 }

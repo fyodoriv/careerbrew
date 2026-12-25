@@ -221,6 +221,16 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
+`learn list` hands over a card deck that Python cannot count. `work feed
+transcript` hands over a damaged team roster or feed lock before it stores
+anything (#2086).
+It reads each transcript line, each reply of a mapped tool and each saved-output
+file it names by one rule, and hands over on: a text Python reads and serde does
+not (`NaN`, `Infinity`, `1e400`, a lone surrogate), a `type` that is a list or a
+map, a number past `9.2e18`, a line break only Python splits on, and, on a
+line, a tool call part that is not a map.
+An event field of another wrong type is not checked.
+
 The work-day plan commands (`day check`, `update`, `render`, `history` and
 `question`) share one list of files that `plan.build` never opens
 (`other_record` in `crates/cbcli/src/steps/rust15.rs`). Add a new feature's
@@ -5833,17 +5843,16 @@ To roll back the attention case, restore the `same_section` check for
   [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
-With `CAREERBREW_LLM=off`, the native `changes` command can rebuild the
-promotion document and today's plan after a ladder change. It uses the
+The native `changes` command rebuilds the
+promotion document and today's plan after a ladder or plugin change. It uses the
 selected built-in or user ladder and existing evidence. It saves the document
 and one `promo_coverage` row per ladder change. It emits `work.promo` and
 `day.plan` in the same order as Python. It writes the plan only when the plan
 bytes change. A repeat with no ladder changes writes no plan or metrics.
 
-This route covers homes without tasks, calendar feeds, goals, redaction
-inputs or estimate calibration. Plaintext homes are covered here and sealed
-homes in the next section. Other inputs, including model routes and installed
-plugins, return to Python before the snapshot is written.
+Plaintext homes are covered here and sealed homes in the next section.
+Tasks, goals, plugins and model routes are covered by the
+[next port](#plugin-changes-page-fetches-and-full-replans-in-changes-1835).
 The rust-24 component resource batch measures its registered reports and
 metrics workload separately. To roll back this capability, return `None`
 from the assessable arm in `ladder_pivot`.
@@ -5884,6 +5893,31 @@ home also refuses the inputs the plaintext route refuses: tasks, goals,
 redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
+
+#### Plugin changes and full replans in `changes` (#1835)
+
+- **Hypothesis**: At 3dfebeb06 the native `changes` command hands 2 input
+  kinds to Python: a changed plugin, and a replan with tasks, goals, plugins
+  or a model. Rust can serve both.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_replan`.
+  Each case runs Python and Rust on made-up homes and compares exit code,
+  output, saved files and, with a fake model server, the model request.
+- **Success**: 2/2 input kinds served and 0 differences from Python.
+- **Pivot**: Keep a kind on Python after 1 difference, or when it needs more
+  than 600 changed lines of source.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py) at `3dfebeb06`.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+Some parts still return to Python before the first write: a plugin home with
+source pages, a home the native planner cannot read, and damaged saved files.
+Each has a row in `config/handover-ledger.csv`.
+
+Beside the files of the promotion case, a re-plan takes the shared rule of the
+day commands (`shared_home_file` in `rust15.rs`, which holds `other_record`).
+So an `init` home, the census's used home and a home with a local calendar
+re-plan in Rust. A file the shared rule does not name still hands over; the
+wider measurement is #2168. A run with `--fetch` builds the plan once, before
+the first request.
 
 #### Project rules under the writer lock (#1582, #303)
 
@@ -13570,7 +13604,7 @@ The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
 One difference: the native run reads the stored snapshot before the fetch, Python after it.
-Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a ladder change that needs a re-plan go to Python at that point.
+Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a re-plan the native planner cannot read go to Python at that point.
 
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
