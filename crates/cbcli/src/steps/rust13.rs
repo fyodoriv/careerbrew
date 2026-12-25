@@ -2406,9 +2406,8 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
-/// Any of them present sends the command to Python. `{day}` is today.
-const INBOX_ABSENT: [&str; 4] = [
-    "day/{day}.jsonl",
+/// Any of them present sends the command to Python.
+const INBOX_ABSENT: [&str; 3] = [
     "work/feed-rules.yaml",
     "work/connectors.yaml",
     "day/signal-resets.json",
@@ -2434,37 +2433,42 @@ const INBOX_SETTINGS: [&str; 14] = [
     "work_steps",
 ];
 
-/// `evidence.sources_list` in the home gives the inbox no assigned ticket.
-/// Plugin sources are read apart.
-fn no_home_tickets(store: &Store<'_>, root: &Path) -> Option<()> {
+/// The first Jira source of `work/sources.yaml`, which `evidence.sources_list`
+/// gives before any plugin source. None refuses a shape Python may read.
+fn home_jira(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
     let data = store
         .read_yaml(&root.join("work/sources.yaml"), Canon::Null, false)
         .ok()?;
     if !careerbrew_day::inbox::truthy(&data) {
-        return Some(());
+        return Some(None);
     }
     if !matches!(data, Canon::Map(_)) {
         return None;
     }
     match super::rust14::get(&data, "sources") {
-        None => Some(()),
-        Some(Canon::Map(sources)) if sources.is_empty() => Some(()),
-        Some(Canon::List(sources)) => sources
-            .iter()
-            .all(|source| cstr(source, "kind").is_some_and(|kind| kind != "jira"))
-            .then_some(()),
+        None => Some(None),
+        Some(Canon::Map(sources)) if sources.is_empty() => Some(None),
+        Some(Canon::List(sources)) => {
+            let mut jira = None;
+            for source in sources {
+                if cstr(source, "kind")? == "jira" && jira.is_none() {
+                    jira = Some(source.clone());
+                }
+            }
+            Some(jira)
+        }
         Some(_) => None,
     }
 }
 
-/// `signals.feed_rule_proposals` also counts the dismissed notification of a
-/// feed ask. None refuses such a home.
-fn no_dismissed_ask(store: &Store<'_>, root: &Path) -> Option<()> {
+/// The saved notifications, for `signals.feed_rule_proposals`. None refuses a
+/// shape Python may read in another way.
+fn notices(store: &Store<'_>, root: &Path) -> Option<Vec<Value>> {
     let data = store
         .read_json(&root.join("day/notifications.json"), Canon::Null, false)
         .ok()?;
     if data == Canon::Null {
-        return Some(());
+        return Some(Vec::new());
     }
     let Canon::List(items) = super::rust14::get(&data, "items")? else {
         return None;
@@ -2473,10 +2477,14 @@ fn no_dismissed_ask(store: &Store<'_>, root: &Path) -> Option<()> {
         .iter()
         .all(|item| {
             matches!(item, Canon::Map(_))
-                && (cstr(item, "status") != Some("dismissed")
-                    || cstr(item, "key").is_some_and(|key| !key.starts_with("feed:")))
+                && (cstr(item, "status") != Some("dismissed") || cstr(item, "key").is_some())
         })
-        .then_some(())
+        .then(|| {
+            items
+                .iter()
+                .map(careerbrew_setup::value::from_canon)
+                .collect()
+        })
 }
 
 /// One saved project as `inbox.candidates` reads it, archived or not.
@@ -2496,14 +2504,8 @@ fn readable_project(project: &Canon) -> Option<()> {
     {
         return None;
     }
-    if get(project, "archived_at").is_some_and(truthy) {
-        return Some(());
-    }
-    match get(project, "proposed") {
-        None => Some(()),
-        Some(Canon::List(proposed)) if proposed.is_empty() => Some(()),
-        Some(_) => None,
-    }
+    let listed = matches!(get(project, "proposed"), None | Some(Canon::List(_)));
+    (listed || get(project, "archived_at").is_some_and(truthy)).then_some(())
 }
 
 /// The names in `work/projects.yaml`, in file order, when every project has
@@ -2583,8 +2585,39 @@ fn project_root<'a>(every: &'a serde_json::Map<String, Value>, name: &'a str) ->
     }
 }
 
+type ProjectSources = (
+    Vec<(String, Pairs)>,
+    std::collections::BTreeSet<String>,
+    bool,
+);
+
+/// The proposed sources of each project, in file order, the refs of every
+/// project source, and whether a project is saved.
+fn project_sources(store: &Store<'_>, root: &Path) -> Option<ProjectSources> {
+    let names = project_names(store, root)?;
+    let mut proposed = Vec::new();
+    let mut refs = std::collections::BTreeSet::new();
+    if names.is_empty() {
+        return Some((proposed, refs, false));
+    }
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    for name in &names {
+        let project = every.get(name)?;
+        for source in project["sources"].as_array()? {
+            refs.insert(source["ref"].as_str()?.to_owned());
+        }
+        if careerbrew_day::truthy(project.get("archived_at")) {
+            continue;
+        }
+        for found in project["proposed"].as_array().into_iter().flatten() {
+            proposed.push(inbox::candidates::source_item(name, found).ok()?);
+        }
+    }
+    Some((proposed, refs, true))
+}
+
 /// The notes question of each project tree with no memory file. None refuses
-/// a shape Python stops on, and a proposed source, which Python words.
+/// a shape Python stops on.
 fn memory_questions(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
     // Python asks in file order, which the loaded value does not keep.
     let names = project_names(store, root)?;
@@ -2773,7 +2806,9 @@ fn complete_proposals(
         let Canon::Map(fields) = item else {
             return None;
         };
-        fields.retain(|(key, _)| *key != ctext("maybe_done"));
+        if signal.get("maybe_done").is_none() {
+            fields.retain(|(key, _)| *key != ctext("maybe_done"));
+        }
         if let Some(reason) = signal.get("expired") {
             set_key(fields, "status", ctext("expired"));
             set_key(fields, "expired", to_canon(reason));
@@ -2823,7 +2858,8 @@ fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(Stri
         let key = issue["key"].as_str()?;
         if !tracked.contains(key) {
             let summary = match issue["fields"].get("summary") {
-                None | Some(serde_json::Value::Null) => "",
+                None => "",
+                // Python writes a null summary as `None` in the title.
                 Some(summary) => summary.as_str()?,
             };
             candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
@@ -2844,9 +2880,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let day = at.date_naive();
     let today = day.to_string();
     for rel in INBOX_ABSENT {
-        if !absent(&root.join(rel.replace("{day}", &today)))
-            && !super::rust15::initial_list_ok(root, rel)
-        {
+        if !absent(&root.join(rel)) && !super::rust15::initial_list_ok(root, rel) {
             return None;
         }
     }
@@ -2873,8 +2907,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         None
     };
-    no_home_tickets(&store, root)?;
-    no_dismissed_ask(&store, root)?;
+    let jira = home_jira(&store, root)?.or(jira);
+    let notices = notices(&store, root)?;
     readable_work(&store, root)?;
     let goals = watch::wants_goal(&store, ctx, &today)?;
     let (before, stored) = inbox_items(&store, &path)?;
@@ -2889,22 +2923,33 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Open tasks with no competency: (id, title, who added it).
     let mut unmapped = Vec::new();
     let mut tracked = Vec::new();
+    let results = store
+        .read_jsonl(&root.join(careerbrew_day::results::relative(day)), false)
+        .ok()?
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect::<Vec<_>>();
+    let results = inbox::candidates::done_today(&results).ok()?;
+    let mut finished = Vec::new();
+    let mut recorded = watch::Recorded::default();
     // The inbox reads no link and rewrites no task, so an old one is fine here.
     for task in task_list(&store, &root.join("work/tasks.yaml"), true)? {
         let task = Canon::Map(task);
-        watch::readable_record(&task)?;
+        recorded.add(&task)?;
         // No `status` is an open task, as in `priorities.is_open`.
         let status = match super::rust14::get(&task, "status") {
             None => "open",
             Some(_) => cstr(&task, "status")?,
         };
         if status != "proposed" {
-            // An open task gives a suggestion only against today's results
-            // or an assigned ticket, and `INBOX_ABSENT` ruled both out.
             // Python joins the open titles, so each one must be text.
             if status == "open" {
                 let title = cstr(&task, "title")?;
                 tracked.push(title.to_owned());
+                if !results.is_empty() {
+                    let tid = cstr(&task, "id")?;
+                    finished.extend(inbox::candidates::task_done(tid, title, &results).ok()?);
+                }
                 if unmapped_task(&task)? {
                     let tid = cstr(&task, "id")?;
                     if !ids.insert(tid.to_owned()) {
@@ -2936,6 +2981,33 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
+    // Python lists the finished tasks, then the reviewed asks, then the rest.
+    let reviewed_at = finished.len();
+    fresh.splice(0..0, finished);
+    use careerbrew_setup::value::from_canon;
+    let feed = store
+        .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
+        .ok()?
+        .iter()
+        .map(from_canon)
+        .collect::<Vec<_>>();
+    if feed.iter().any(|r| {
+        r["id"].as_str().is_none()
+            || ["ask_mark", "marked"]
+                .iter()
+                .any(|key| r.get(*key).is_some())
+            || r.get("agent_analysis").is_some_and(|review| {
+                !(review["needs_user"].is_boolean()
+                    && review["summary"].is_string()
+                    && review["project"].is_string())
+            })
+    }) {
+        return None;
+    }
+    let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
+    let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
+    fresh.splice(reviewed_at..reviewed_at, reviewed);
+    fresh.extend(inbox::candidates::feed_rules(&feed, &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
@@ -2949,16 +3021,22 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
     }
-    if let Some(config) = jira {
-        fresh.extend(assigned_ticket_candidates(&config, &tracked.join(" "))?);
-    }
-    use careerbrew_setup::value::from_canon;
     let evidence = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?
         .iter()
         .map(from_canon)
         .collect::<Vec<_>>();
+    // Every file is read and checked before the Jira request, so a refusal
+    // here does not make Python ask Jira a second time.
+    let loaded = careerbrew_day::done_elsewhere::Signals::load(&evidence, &feed);
+    if (jira.is_some() || !proposed.is_empty()) && loaded.is_none() {
+        return None;
+    }
+    let (proposed_sources, refs, has_projects) = project_sources(&store, root)?;
+    // The assigned tickets go here, before the project sources.
+    let tickets_at = fresh.len();
+    fresh.extend(proposed_sources);
     let gap = top_gap(ctx, &at, &INBOX_SETTINGS, Some(&evidence))?;
     if let (Some(passed), Some(gap)) = (goals, gap) {
         let (id, text, mut why, data) = goal_item(gap, when.to_string())?;
@@ -2978,29 +3056,34 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     // `inbox.candidates` asks these after the goal.
+    if !results.is_empty() {
+        let notes = inbox::candidates::note_text(&evidence).ok()?;
+        let answered =
+            |title: &str, link: &str| recorded.answers(&serde_json::json!({"url": link}), title);
+        let asked =
+            inbox::candidates::result_questions(&results, &notes, answered, &refs, has_projects);
+        fresh.extend(asked.ok()?);
+    }
     fresh.extend(competency_questions(ctx, &unmapped)?);
     fresh.extend(memory_questions(&store, root)?);
-    let feed = store
-        .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
-    if feed.iter().any(|r| {
-        r["id"].as_str().is_none()
-            || ["agent_analysis", "ask_mark", "marked"]
-                .iter()
-                .any(|key| r.get(*key).is_some())
-    }) {
-        return None;
+    let mut assigned = Vec::new();
+    if let Some(config) = jira {
+        assigned = assigned_ticket_candidates(&config, &tracked.join(" "))?;
     }
-    let signals = if proposed.is_empty() {
-        None
-    } else {
-        Some(careerbrew_day::done_elsewhere::Signals::load(
-            &evidence, &feed,
-        )?)
-    };
+    // Python also checks an assigned ticket against what is done elsewhere.
+    // A home where something names the ticket goes there. The key is matched
+    // as it is: a project key such as `SHA` reads as a standard in free text.
+    if !assigned.is_empty() {
+        let signals = loaded.as_ref()?;
+        for (_, fields) in &assigned {
+            let data = from_canon(super::rust14::get(&Canon::Map(fields.clone()), "data")?);
+            if signals.names_ticket(data["key"].as_str()?) {
+                return None;
+            }
+        }
+    }
+    fresh.splice(tickets_at..tickets_at, assigned);
+    let signals = loaded.filter(|_| !proposed.is_empty());
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
@@ -3090,35 +3173,43 @@ struct Refresh {
     maybe: usize,
 }
 
+/// `signals._resets`: the decisions the owner had forgotten, by signal. None
+/// refuses a file Python stops on.
+pub(super) fn signal_resets(store: &Store, root: &Path) -> Option<Option<Canon>> {
+    let data = store
+        .read_json(&root.join("day/signal-resets.json"), Canon::Null, false)
+        .ok()?;
+    match &data {
+        empty if !inbox::truthy(empty) => Some(None),
+        Canon::Map(_) => match super::rust14::get(&data, "resets") {
+            None => Some(None),
+            Some(map @ Canon::Map(_)) => Some(Some(map.clone())),
+            Some(_) => None,
+        },
+        _ => None,
+    }
+}
+
 /// `inbox._merge` of `stored` with the `fresh` candidates, less the check
 /// of what is done elsewhere. None refuses what Python could order or
 /// update another way.
 fn merge_fresh(
     stored: Vec<Canon>,
     fresh: &[(String, Pairs)],
+    resets: Option<&Canon>,
     created: &str,
     utc: chrono::DateTime<chrono::Utc>,
 ) -> Option<Vec<Canon>> {
     use careerbrew_day::signals;
-    let counts = signals::inbox_counts(&stored, None, utc).ok()?;
+    let counts = signals::inbox_counts(&stored, resets, utc).ok()?;
     let mut ordered = Vec::new();
     for (id, fields) in fresh {
         let key = signals::key(&Canon::Map(fields.clone())).ok()?;
-        ordered.push((signals::weight_of(counts.get(&key)), id, fields));
+        let muted = signals::muted(counts.get(&key), utc);
+        ordered.push((signals::weight_of(counts.get(&key)), id, fields, muted));
     }
     ordered.sort_by(|left, right| right.0.total_cmp(&left.0));
     let mut items = Vec::new();
-    let asks = fresh
-        .iter()
-        .any(|(_, f)| cstr(&Canon::Map(f.clone()), "type") == Some("question"));
-    // Three skipped questions of one kind mute it, which Python decides.
-    let skipped = stored
-        .iter()
-        .filter(|i| cstr(i, "type") == Some("question") && cstr(i, "status") == Some("dismissed"))
-        .count();
-    if asks && skipped >= 3 {
-        return None;
-    }
     for item in stored {
         let id = cstr(&item, "id")?;
         let status = cstr(&item, "status")?;
@@ -3140,10 +3231,10 @@ fn merge_fresh(
         .iter()
         .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some("question"))
         .count();
-    for (_, id, fields) in ordered {
+    for (_, id, fields, muted) in ordered {
         let new = !items.iter().any(|i| cstr(i, "id") == Some(id));
         if new && cstr(&Canon::Map(fields.clone()), "type") == Some("question") {
-            if asked >= QUESTIONS_PER_DAY {
+            if asked >= QUESTIONS_PER_DAY || muted {
                 continue;
             }
             asked += 1;
@@ -3162,7 +3253,7 @@ fn merge_inbox(
     args: &Parsed,
     (terms, show, view, utc): (&[String], bool, OpenView, chrono::DateTime<chrono::Utc>),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, created, utc)?;
+    let mut items = merge_fresh(stored, fresh, None, created, utc)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
@@ -3486,8 +3577,8 @@ fn plain_date(text: &str) -> bool {
 }
 
 /// `priorities.load()` (copied from `rust09`,
-/// which keeps it private): the tasks when the file is absent, or its text
-/// is exactly what `safe_dump` writes for the value it reads, a mapping
+/// which keeps it private): the tasks when the file is absent, or both
+/// sides read its text alike (`safe_dump` text, or `plain_document`), a mapping
 /// whose `tasks` is a list of mappings, each with an `id` and no old `link`
 /// (which `_migrate` would rewrite).
 /// `old_link` takes a text `link` from an earlier version, for a caller that
@@ -3498,7 +3589,9 @@ fn task_list(store: &Store, path: &Path, old_link: bool) -> Option<Vec<Pairs>> {
         return Some(Vec::new());
     };
     let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
-    if crate::pyyaml::safe_dump(&value)? != raw {
+    if crate::pyyaml::safe_dump(&value)? != raw
+        && !careerbrew_vault::json_yaml::plain_document(&raw, &value)
+    {
         return None;
     }
     let Canon::Map(top) = value else {

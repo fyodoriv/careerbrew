@@ -241,6 +241,21 @@ fn iso_stamp(text: &str) -> bool {
         && digits(tail + 1..tail + 3)
         && b[tail + 3] == b':'
         && digits(tail + 4..tail + 6)
+        && real_time(text)
+}
+
+/// The date and the time exist. Python refuses second 60 or month 13.
+fn real_time(text: &str) -> bool {
+    let at = |range: std::ops::Range<usize>| text.get(range).and_then(|t| t.parse::<u32>().ok());
+    let real = || {
+        let year = i32::try_from(at(0..4)?).ok().filter(|year| *year > 0)?;
+        chrono::NaiveDate::from_ymd_opt(year, at(5..7)?, at(8..10)?)?.and_hms_opt(
+            at(11..13)?,
+            at(14..16)?,
+            at(17..19)?,
+        )
+    };
+    real().is_some()
 }
 
 /// `re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-") or "card"`.

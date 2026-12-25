@@ -7,9 +7,16 @@ use std::{
     process::{Command, ExitCode},
 };
 
+/// The program's own lookup, so that the count and the printed text agree.
+#[allow(dead_code)]
+#[path = "../../crates/web/src/refusal.rs"]
+mod refusal;
+
 const LEDGER: &str = "config/handover-ledger.csv";
+const ROUTES: &str = "config/native-routes.txt";
 const HEADER: &str = "command,input,where,class,decision,issue";
 const BASE: &str = "refs/remotes/origin/main";
+const CENSUS: &str = "config/python-need.csv";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -154,12 +161,56 @@ fn print_refusals(rows: &[Row]) {
     }
 }
 
+/// The `refuse` rows with a command whose refusal would not print the row's
+/// sentence: no command of that name, or a `*` row with no reason for it.
+fn unreached<'a>(rows: &'a [Row], routes: &str) -> Vec<&'a Row> {
+    let routes: Vec<&str> = routes
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    let reaches = |row: &Row, pattern: &str| {
+        if pattern == "*" {
+            return refusal::GENERAL
+                .iter()
+                .any(|(_, part)| row.input.contains(part));
+        }
+        pattern == "OTHER *"
+            || pattern.starts_with("GET /api/")
+            || pattern.starts_with("POST /api/")
+            || routes.iter().any(|route| refusal::names(pattern, route))
+    };
+    rows.iter()
+        .filter(|row| row.decision == Decision::Refuse)
+        .filter(|row| !row.command.split(';').all(|pattern| reaches(row, pattern)))
+        .collect()
+}
+
+/// The shape of each row of the Python need count. The count itself takes
+/// about 20 minutes, so a broken row must fail here first (#2204).
+fn census_rows(text: &str) -> Result<(), String> {
+    for (number, line) in text.lines().enumerate().skip(1) {
+        let fields = line.split(',').collect::<Vec<_>>();
+        let [command, home, "native" | "python", reason] = fields[..] else {
+            return Err(format!(
+                "{CENSUS}: line {}: not command,home,native|python,reason",
+                number + 1
+            ));
+        };
+        if command.is_empty() || home.is_empty() || reason.is_empty() {
+            return Err(format!("{CENSUS}: line {}: an empty field", number + 1));
+        }
+    }
+    Ok(())
+}
+
 fn check(refusals: bool) -> Result<(), String> {
     let rows = read(File::open(LEDGER).map_err(|error| error.to_string())?)?;
     if refusals {
         print_refusals(&rows);
         return Ok(());
     }
+    census_rows(&std::fs::read_to_string(CENSUS).map_err(|error| format!("{CENSUS}: {error}"))?)?;
     let mut normal = 0;
     let mut rare = 0;
     let mut state = 0;
@@ -182,14 +233,30 @@ fn check(refusals: bool) -> Result<(), String> {
         rows.len(),
         rows.len() - port - refuse
     );
-    Ok(())
+    let routes = std::fs::read_to_string(ROUTES).map_err(|error| format!("{ROUTES}: {error}"))?;
+    let unreached = unreached(&rows, &routes);
+    println!(
+        "handover-ledger: {} refuse rows whose sentence does not reach the person",
+        unreached.len()
+    );
+    match unreached.first() {
+        None => Ok(()),
+        Some(row) => Err(format!(
+            "no refusal prints the sentence of '{}' / '{}'; name a command of {ROUTES} or an API route",
+            row.command, row.input
+        )),
+    }
 }
 
 pub(crate) fn command(refusals: bool) -> ExitCode {
     match check(refusals) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{LEDGER}: {error}");
+            if error.starts_with(CENSUS) {
+                eprintln!("{error}");
+            } else {
+                eprintln!("{LEDGER}: {error}");
+            }
             ExitCode::FAILURE
         }
     }
@@ -208,6 +275,41 @@ mod tests {
         let rows = read(text.as_bytes()).unwrap();
         assert_eq!(open(&rows), 1);
         assert_eq!(rows[1].input, "The file is damaged, so restore it.");
+    }
+
+    #[test]
+    fn a_refuse_row_that_names_no_command_is_counted() {
+        let rows = read(
+            format!(
+                "{HEADER}\nday.end;cards.*,\"Broken, so fix it.\",a.rs:1,rare,refuse,\n\
+                 day.gone,\"Gone, so fix it.\",a.rs:1,rare,refuse,\n\
+                 *,\"Unmapped, so fix it.\",a.rs:1,rare,refuse,\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        let routes = "# names\nday.end native\ncards.publish native\n";
+        let found: Vec<&str> = unreached(&rows, routes)
+            .iter()
+            .map(|row| row.command.as_str())
+            .collect();
+        assert_eq!(found, ["day.gone", "*"]);
+    }
+
+    #[test]
+    fn a_census_row_needs_all_four_fields() {
+        let table = |row: &str| format!("command,home,result,reason\n{row}\n");
+        assert_eq!(census_rows(&table("a.b,init,native,handled")), Ok(()));
+        for row in [
+            "a.b,init,native,",
+            "a.b,init,,handled",
+            ",init,native,handled",
+            "a.b,init,rust,handled",
+            "a.b,init,native",
+        ] {
+            let error = census_rows(&table(row)).unwrap_err();
+            assert!(error.contains("line 2"), "{row}: {error}");
+        }
     }
 
     #[test]

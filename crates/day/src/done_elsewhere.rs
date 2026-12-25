@@ -20,6 +20,14 @@ static MERGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(merge|land|
 
 type Refs = BTreeSet<String>;
 
+/// `_sig` keeps a link only when it is a web address.
+fn link(url: String) -> String {
+    match crate::inbox::web(&url) {
+        Ok(true) => url,
+        _ => String::new(),
+    }
+}
+
 fn url_refs(raw: &str, found: &mut Refs) -> Option<()> {
     if raw.is_empty() {
         return Some(());
@@ -142,7 +150,7 @@ impl Signals {
                 verb,
                 what,
                 at,
-                url,
+                url: link(url),
                 refs: keys,
             });
         }
@@ -197,7 +205,7 @@ impl Signals {
                         verb: "ci",
                         what: format!("CI green ({src})"),
                         at,
-                        url,
+                        url: link(url),
                         refs: keys,
                     },
                 ));
@@ -209,7 +217,7 @@ impl Signals {
                 verb,
                 what,
                 at,
-                url,
+                url: link(url),
                 refs: keys,
             });
         }
@@ -220,6 +228,12 @@ impl Signals {
             }
         }
         Some(Self(all))
+    }
+
+    /// Whether a signal names this ticket key.
+    pub fn names_ticket(&self, key: &str) -> bool {
+        let key = format!("key:{key}");
+        self.0.iter().any(|signal| signal.refs.contains(&key))
     }
 
     pub fn completion(&self, task: &Value, created: &str, now: &str) -> Option<Value> {

@@ -140,6 +140,7 @@ __pycache__/
 /crates/day/src/*
 !/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
+!/crates/day/src/inbox_candidates.rs
 !/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
 !/crates/day/src/log_parts.rs
@@ -310,6 +311,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
@@ -383,6 +385,7 @@ __pycache__/
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
 !/crates/cbcli/tests/python_need/home.rs
+!/crates/cbcli/tests/python_need/seeded.rs
 !/crates/cbcli/tests/python_need/writers.rs
 !/crates/cbcli/tests/python_need/used-files.txt
 !/crates/cbcli/tests/python_need/used.json
@@ -421,6 +424,7 @@ __pycache__/
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs
+!/crates/cbcli/tests/step_seeded_state.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/

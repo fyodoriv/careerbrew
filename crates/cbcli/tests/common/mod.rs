@@ -904,7 +904,7 @@ fn check_tty_refusal(direct: Observed, label: &str) {
         direct
             .stdout
             .lines()
-            .all(|line| line.starts_with("native: unsupported"))
+            .all(|line| line.starts_with("native: unsupported") || line.starts_with("refused: "))
             && direct.events.is_empty(),
         "{label}: {direct:?}"
     );

@@ -434,7 +434,8 @@ fn digits(text: &str, lo: u32, hi: u32) -> bool {
 }
 
 /// A `CAREERBREW_NOW` that `datetime.fromisoformat` reads for sure:
-/// `YYYY-MM-DDTHH:MM[:SS][+HH:MM]` (days up to 28, so every month has it).
+/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` (days up to 28, so every month has it). The
+/// shared clock has added the seconds to a pin to the minute.
 fn simple_now(text: &str) -> bool {
     if !text.is_ascii() {
         return false;
@@ -454,7 +455,7 @@ fn simple_now(text: &str) -> bool {
     let b = stamp.as_bytes();
     let long = b.len() == 19 && b[16] == b':' && digits(&stamp[17..19], 0, 59);
     zone_ok
-        && (b.len() == 16 || long)
+        && long
         && b[4] == b'-'
         && b[7] == b'-'
         && b[10] == b'T'
@@ -965,6 +966,10 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         );
     }
+    // Python refuses a second line with its own sentence.
+    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+        return writer_early_error(ctx, "an update is one line of at most 200 characters");
+    }
     let value = match label(text, "an update", 200)? {
         Err(message) => return writer_early_error(ctx, &message),
         Ok(value) if value.is_empty() => {
@@ -1200,7 +1205,10 @@ pub(super) fn repo_pulls(
         return None;
     }
     let api = api.trim_end_matches('/');
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = match env_token(config.get("token")?.as_str()?)? {
+        Ok(token) => token,
+        Err(reason) => return Some(Err(reason)),
+    };
     let transport = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(30));
     let parsed = careerbrew_sources::http::parse_url(api).ok()?;
@@ -1257,7 +1265,7 @@ pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<(Str
     }
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     careerbrew_sources::http::check_host(reference, allowed.as_deref()).ok()?;
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = env_token(config.get("token")?.as_str()?)?.ok()?;
     let (endpoint, label) = if kind == "pull" {
         ("pulls", "PR")
     } else {
@@ -1291,6 +1299,17 @@ pub(super) fn github_item_notes(vault: &Context, reference: &str) -> Option<(Str
         title.to_owned(),
         vec![format!("{label} #{number} {state}: {short}")],
     ))
+}
+
+/// A project reader's `env:` token, after the plugin policy `secret_backends`
+/// check. `Err` holds Python's sentence for a refused backend. None hands the
+/// run to Python.
+fn env_token(reference: &str) -> Option<Result<String, String>> {
+    let kind = careerbrew_sources::secret_backend(reference).ok()?;
+    if let Err(error) = careerbrew_sources::transport::check_backend(kind) {
+        return (error.class == "SecretError").then_some(Err(error.message));
+    }
+    careerbrew_sources::resolve(reference).ok().map(Ok)
 }
 
 fn user_connector(vault: &Context, kind: &str) -> Option<Option<serde_json::Value>> {
@@ -1387,7 +1406,10 @@ pub(super) fn project_network_read(
     let Some(config) = user_connector(vault, connector)? else {
         return Some(Err(no_connector(connector)));
     };
-    let token = careerbrew_sources::resolve(config.get("token")?.as_str()?).ok()?;
+    let token = match env_token(config.get("token")?.as_str()?)? {
+        Ok(token) => token,
+        Err(reason) => return Some(Err(reason)),
+    };
     let auth = if kind == "tracker" {
         jira_auth(config.get("email").map_or(Some(""), Value::as_str)?, &token)
     } else {
@@ -4439,20 +4461,14 @@ fn pinned_utc(settings: &Pairs) -> Option<i64> {
     if !simple_now(&pinned) {
         return None;
     }
-    let long = if pinned.len() == 16 || pinned.len() == 22 {
-        let (head, zone) = pinned.split_at(16);
-        format!("{head}:00{zone}")
-    } else {
-        pinned.clone()
-    };
-    if long.len() == 25 {
-        return Some(local_secs(&long[..19])? - offset_secs(&long[19..])?);
+    if pinned.len() == 25 {
+        return Some(local_secs(&pinned[..19])? - offset_secs(&pinned[19..])?);
     }
     match get(settings, "timezone") {
         Some(Canon::Str(zone)) if zone == "UTC" || zone == "Etc/UTC" => {}
         _ => return None,
     }
-    local_secs(&long)
+    local_secs(&pinned)
 }
 
 /// Days since 1970-01-01 of a valid proleptic Gregorian day.
@@ -6235,16 +6251,12 @@ fn yaml_or_null(store: &Store, path: &Path) -> Option<Canon> {
 
 /// Let Python stamp a saved yes only when PostHog is available.
 fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Option<&'static str> {
-    match get(settings, "telemetry_consent") {
-        Some(Canon::Str(answer)) if answer == "yes" => {
-            return (restricted || get(state, "telemetry_consent_time").is_some_and(truthy))
-                .then_some("yes");
-        }
-        Some(Canon::Str(answer)) if answer == "no" => return Some("no"),
-        _ => {}
-    }
-    if matches!(get(settings, "telemetry"), Some(Canon::Bool(false))) {
+    if careerbrew_web::consent::says_no(settings) {
         return Some("no");
+    }
+    if matches!(get(settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes") {
+        return (restricted || get(state, "telemetry_consent_time").is_some_and(truthy))
+            .then_some("yes");
     }
     Some(if restricted { "no" } else { "unset" })
 }
@@ -6756,7 +6768,33 @@ fn send_key() -> Option<(Option<String>, bool)> {
 /// `telemetry.maybe_send()`: at most one try a day, only after a yes and with
 /// a key, three seconds in all. It never fails the command.
 pub(super) fn daily_send(ctx: &Ctx) {
+    let _ = heed_no(ctx);
     let _ = daily(ctx);
+}
+
+/// A no typed by hand runs no save step, so each command takes the step for
+/// a saved no, as `maybe_send` does (#2115).
+fn heed_no(ctx: &Ctx) -> Option<()> {
+    let vault = vault_context()?;
+    let store = vault.store();
+    let says_no = || {
+        let settings = editable_settings(&ctx.root, &store)?;
+        Some(careerbrew_web::consent::says_no(&settings))
+    };
+    if says_no()? {
+        let path = ctx.root.join("settings.yaml");
+        let lock = careerbrew_vault::lock::lock_path(&path);
+        // A busy lock never holds up a command: the next one takes the step.
+        careerbrew_vault::lock::try_with_exact_lock(&lock, || {
+            if says_no()? {
+                let save = || true;
+                careerbrew_web::consent::around(&store, &ctx.root, "no", "", false, save).ok()?;
+            }
+            Some(())
+        })
+        .ok()???;
+    }
+    Some(())
 }
 
 fn daily(ctx: &Ctx) -> Option<()> {
@@ -7086,8 +7124,10 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let saved = plain_map(&settings)?;
+    if careerbrew_web::consent::says_no(saved) {
+        return Some(skip);
+    }
     match get(saved, "telemetry_consent") {
-        Some(Canon::Str(answer)) if answer == "no" => return Some(skip),
         Some(Canon::Str(answer)) if answer == "yes" => {
             let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
             if destination_refusal(ctx)?.is_some()
@@ -7099,9 +7139,6 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
             return Some(StartQuestion::Stamp);
         }
         _ => {}
-    }
-    if get(saved, "telemetry") == Some(&Canon::Bool(false)) {
-        return Some(skip);
     }
     match posthog_refusal(ctx)? {
         None => {}
@@ -7154,10 +7191,10 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
-    if matches!(
-        get(plain_map(&settings)?, "telemetry_consent"),
-        Some(Canon::Str(answer)) if answer == "yes" || answer == "no"
-    ) {
+    let saved = plain_map(&settings)?;
+    if careerbrew_web::consent::says_no(saved)
+        || matches!(get(saved, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
+    {
         return None;
     }
     let path = ctx.root.join("telemetry.json");
@@ -7201,16 +7238,22 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
 }
 
 fn save_consent(ctx: &Ctx, store: &Store, answer: &str) -> Option<()> {
-    let settings = editable_settings(&ctx.root, store)?;
     let value = Some(Canon::Str(answer.into()));
     let after = || emit(ctx, "config.set", &[("status", "ok")]);
     let open = answer == "yes";
-    match super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)? {
-        Ok(()) => Some(()),
-        // A no is saved, and nothing is sent without a yes.
-        Err(careerbrew_web::consent::Failed::After) if answer == "no" => Some(()),
-        Err(_) => None,
-    }
+    let saved = editable_settings(&ctx.root, store).and_then(|settings| {
+        super::rust05::save_answer(&ctx.root, store, Some(&settings), value, open, after)
+    });
+    // The question fails no command, but a failed save names the file. A
+    // settings file that cannot be read gives no `saved` at all.
+    let text = match saved {
+        Some(Ok(())) => return Some(()),
+        Some(Err(failed)) => failed.text(),
+        None => None,
+    };
+    let text = text.as_deref().unwrap_or(super::rust05::SETTING_RETRY);
+    eprintln!("error: {text}");
+    None
 }
 
 /// `set_consent("yes")`: the refusal of a destination, else the answer, the

@@ -1,0 +1,434 @@
+{
+  "cases": {
+    "a_queue_with_utc_stamps_matches_python#0": {
+      "args": [
+        "notify",
+        "list"
+      ],
+      "label": "queue-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1114 97c6ae373868465c",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "notifications: 2 open (2 unread), on\nnothing open\n"
+      },
+      "served": true,
+      "start": "810abba456b504e386f1303f91eba13429e021d350f8870ae7f3be4c288ab605"
+    },
+    "a_queue_with_utc_stamps_matches_python#1": {
+      "args": [
+        "notify",
+        "list",
+        "--all",
+        "--show"
+      ],
+      "label": "queue-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1114 97c6ae373868465c",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "notifications: 2 open (2 unread), on\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n- n-0000000001 [done] p4 Slack: a direct message asks you\n    why: it was sent to you directly. next: reply in Slack. act: careerbrew notify act n-0000000001 read\n- n-0000000002 [done] p4 PagerDuty: a page is assigned to you (2x)\n    why: an incident on you is open. next: acknowledge it. act: careerbrew notify act n-0000000002 read\n"
+      },
+      "served": true,
+      "start": "07f3f3a7943e4b601cf4b5ddd7466b9f6e6fbfb3cabad4f50181fc971b365fa1"
+    },
+    "a_queue_with_utc_stamps_matches_python#2": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "queue-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1558 50573fe6dcc5eb3c",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "checked: 0 new, 0 open; nothing new to pop up\n"
+      },
+      "served": true,
+      "start": "c16e11c5d9b7302a794bfdf2ca360b49f75ad0f775e691735dc6d9d1d4deac03"
+    },
+    "a_queue_with_utc_stamps_matches_python#3": {
+      "args": [
+        "notify",
+        "list",
+        "--all"
+      ],
+      "label": "queue-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1114 97c6ae373868465c",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "notifications: 2 open (2 unread), on\n- n-0000000001 [done] p4 Slack: a direct message asks you\n    why: it was sent to you directly. next: reply in Slack. act: careerbrew notify act n-0000000001 read\n- n-0000000002 [done] p4 PagerDuty: a page is assigned to you (2x)\n    why: an incident on you is open. next: acknowledge it. act: careerbrew notify act n-0000000002 read\n"
+      },
+      "served": true,
+      "start": "9172f3964704ce511d6f57475f70f257e71867339f004483b3d34b9ef8529908"
+    },
+    "a_queue_with_utc_stamps_matches_python#4": {
+      "args": [
+        "notify",
+        "act",
+        "n-0000000001",
+        "read"
+      ],
+      "label": "queue-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1630 ba07373e8ef2d1be",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "n-0000000001: read\n"
+      },
+      "served": true,
+      "start": "61e49691c1d5f496b5c95fb0adae1f72da6dd3117266dbfa3138a89ee7a4fb2a"
+    },
+    "a_queue_with_utc_stamps_matches_python#5": {
+      "args": [
+        "notify",
+        "list"
+      ],
+      "label": "queue-z-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1118 96e748612542633b",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "notifications: 2 open (2 unread), on\nnothing open\n"
+      },
+      "served": true,
+      "start": "3515c198e5b0bcc4774260d5f50b13fbb549fcb6d1074195979a0336ba7cf3da"
+    },
+    "a_queue_with_utc_stamps_matches_python#6": {
+      "args": [
+        "notify",
+        "list",
+        "--all",
+        "--show"
+      ],
+      "label": "queue-z-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1118 96e748612542633b",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "notifications: 2 open (2 unread), on\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n- n-0000000001 [done] p4 Slack: a direct message asks you\n    why: it was sent to you directly. next: reply in Slack. act: careerbrew notify act n-0000000001 read\n- n-0000000002 [done] p4 PagerDuty: a page is assigned to you (2x)\n    why: an incident on you is open. next: acknowledge it. act: careerbrew notify act n-0000000002 read\n"
+      },
+      "served": true,
+      "start": "cf3c873cd1bd0f9f2d439c3eed063c03ec989c8640f97e18ad6b73f1f2725cb6"
+    },
+    "a_queue_with_utc_stamps_matches_python#7": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "queue-z-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1562 583fc05b4d33f831",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "checked: 0 new, 0 open; nothing new to pop up\n"
+      },
+      "served": true,
+      "start": "773ac9cec0e425ecf307204facfb9c44b2199611a83cf1bcebe26ff360c51f1d"
+    },
+    "a_queue_with_utc_stamps_matches_python#8": {
+      "args": [
+        "notify",
+        "list",
+        "--all"
+      ],
+      "label": "queue-z-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1118 96e748612542633b",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "notifications: 2 open (2 unread), on\n- n-0000000001 [done] p4 Slack: a direct message asks you\n    why: it was sent to you directly. next: reply in Slack. act: careerbrew notify act n-0000000001 read\n- n-0000000002 [done] p4 PagerDuty: a page is assigned to you (2x)\n    why: an incident on you is open. next: acknowledge it. act: careerbrew notify act n-0000000002 read\n"
+      },
+      "served": true,
+      "start": "55f266f8c495ae26e9c87f4321f040864bb3a8824d4bae6286fb74cdbe911576"
+    },
+    "a_queue_with_utc_stamps_matches_python#9": {
+      "args": [
+        "notify",
+        "act",
+        "n-0000000001",
+        "read"
+      ],
+      "label": "queue-z-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1634 6dbfe6d606b345b7",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "n-0000000001: read\n"
+      },
+      "served": true,
+      "start": "1d72969aef5d21a184b3b4906d099a18c2273d137ee82f2395d169caa946a0a9"
+    },
+    "a_stamp_with_an_offset_and_z_hands_over#0": {
+      "args": [
+        "notify",
+        "list"
+      ],
+      "label": "an offset and a Z",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.list\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 1120 318683895c07c717",
+          "settings.yaml 61 bc6717ec11b6f942"
+        ],
+        "stdout": "error: Invalid isoformat string: '2026-11-20T12:30:00+00:00+00:00'\n"
+      },
+      "served": false,
+      "start": "f2d5b89da3310a9317c459fec8bd28eb66080b6995abe8e6a0152e23cc70e685"
+    },
+    "live_status_with_a_saved_standup_matches_python#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "standup-fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 212 c6bb4a391b2f60b0"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
+      },
+      "served": true,
+      "start": "a5cedc15689494daf2cdb462ad1b7ce8a447368a2515bfdb65643f48b8c099f1"
+    },
+    "live_status_with_a_saved_standup_matches_python#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "standup-fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 212 c6bb4a391b2f60b0"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start --sources <file.yaml>\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"none\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"no-sources\",\n    \"required\": 0,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [],\n    \"status\": \"missing\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "8016112170c47ddf394bb669c32d5df9e67e0935f27122222598315f84dbb855"
+    },
+    "live_status_with_a_saved_standup_matches_python#2": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "standup-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 207 42d9c292bec75073"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
+      },
+      "served": true,
+      "start": "5501b1c55ecedf086b3c2f5eb8d4a0fbcad368c0329c8593c815f45429c0898e"
+    },
+    "live_status_with_a_saved_standup_matches_python#3": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "standup-z",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 207 42d9c292bec75073"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start --sources <file.yaml>\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"none\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"no-sources\",\n    \"required\": 0,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [],\n    \"status\": \"missing\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "ea8d144869ff4f9d137a32bb9528bb19b40b68aee3ea7e7c5044b5fc68db8bfb"
+    },
+    "live_status_with_a_saved_standup_matches_python#4": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "standup-old",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 212 95c766df80db38eb"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
+      },
+      "served": true,
+      "start": "334c2095d75781981fa2c27f2b8be026d0f7a48b765f4e0de15c9bfe7c6ac506"
+    },
+    "live_status_with_a_saved_standup_matches_python#5": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "standup-old",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 212 95c766df80db38eb"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start --sources <file.yaml>\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"none\",\n    \"next_expiry\": null,\n    \"reason\": \"no-sources\",\n    \"required\": 0,\n    \"row_review\": {\n      \"age_seconds\": 865800.0,\n      \"checked_at\": \"2026-11-10T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"due\"\n    },\n    \"running\": false,\n    \"sources\": [],\n    \"status\": \"missing\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "0e2a78a90eb3997d0b1747d65e9e71fa30469aab07ecbde484e70bbc331d8ec9"
+    },
+    "live_status_with_a_saved_standup_matches_python#6": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "standup-undated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 173 11dd1232c763eae3"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
+      },
+      "served": true,
+      "start": "149600855c7c9c640d213352202b8b86d69b3a219837d09138df34ac7a87cdb1"
+    },
+    "live_status_with_a_saved_standup_matches_python#7": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "standup-undated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 61 bc6717ec11b6f942",
+          "work/standup.json 173 11dd1232c763eae3"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start --sources <file.yaml>\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"none\",\n    \"next_expiry\": null,\n    \"reason\": \"no-sources\",\n    \"required\": 0,\n    \"row_review\": {\n      \"age_seconds\": null,\n      \"checked_at\": null,\n      \"max_age_minutes\": 60,\n      \"status\": \"unknown\"\n    },\n    \"running\": false,\n    \"sources\": [],\n    \"status\": \"missing\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "aff8625e6f1d8a54100b9bd66231ad9d71f1e1ff14f4d1acca7cb531700400d4"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}

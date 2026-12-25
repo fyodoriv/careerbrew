@@ -3211,10 +3211,10 @@ fn the_work_day_serves_the_used_home() {
     }
 }
 
-/// `day next` and `day plan` accept the records of other features, the empty
-/// mail list and an unmarked url source (#1995).
+/// `day next`, `plan`, `log` and `end` accept the records of other features,
+/// the empty mail list and an unmarked url source (#1995).
 #[test]
-fn the_plan_commands_serve_the_used_home() {
+fn the_plan_log_and_end_serve_the_used_home() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
     let home = prepare_setup(&Setup {
@@ -3228,9 +3228,88 @@ fn the_plan_commands_serve_the_used_home() {
         &["day", "next"][..],
         &["day", "plan"],
         &["day", "plan", "--date", "2026-12-05"],
+        &["day", "log"],
+        &["day", "log", "--date", "2026-12-01"],
+        &["day", "end"],
+        &["day", "end", "--json"],
     ] {
-        assert_same(&home, args, true, "used plan");
+        assert_same(&home, args, true, "used plan and end");
     }
+}
+
+/// Python's log has no quarter line for a level that the ladder lacks, so
+/// such a home stays with it (#1995).
+#[test]
+fn the_day_log_leaves_an_unknown_level_to_python() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    for used_home in [false, true] {
+        let home = prepare_setup(&Setup {
+            id: "unknown-level",
+            cli: &[&["init"]],
+            files: &[],
+        });
+        if used_home {
+            used::fill(&home);
+        }
+        let set = python(&home, &["config", "set", "target_level", "nope"])
+            .status()
+            .unwrap();
+        assert!(set.success());
+        // A hand-over must add no event, so drop the rows of the setup.
+        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+        keep(&home);
+        assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
+    }
+}
+
+/// The team can name the level too, with no personal setting.
+#[test]
+fn the_day_log_reads_the_level_that_the_team_names() {
+    strict(NOW);
+    for (level, native) in [("staff", true), ("nope", false)] {
+        let teams = format!("sample-team:\n  target_level: {level}\n");
+        let home = prepare_setup(&Setup {
+            id: "team-level",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "settings.yaml",
+                    "run_pages: false\nselected_team: sample-team\n",
+                ),
+                (
+                    "plugins.lock.json",
+                    r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+                ),
+                (
+                    "plugins/sample/careerbrew-plugin.yaml",
+                    "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
+                ),
+                ("plugins/sample/teams.yaml", "sample-team: {}\n"),
+            ],
+        });
+        plant(&home, "plugins/sample/teams.yaml", &teams);
+        let served = assert_same(&home, &["day", "log"], false, "team level");
+        assert_eq!(served, native, "team level {level}");
+    }
+}
+
+/// `day end` must not write before it meets a lock that cannot be opened.
+#[test]
+fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "closed-lock",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    let lock = home.data.join("work/.sessions.json.lock");
+    let _ = std::fs::remove_file(&lock);
+    std::fs::create_dir_all(&lock).unwrap();
+    keep(&home);
+    assert!(!assert_same(&home, &["day", "end"], false, "closed lock"));
 }
 
 /// A folder in the place of today's plan stops Python, so the plan commands
@@ -3275,7 +3354,9 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
             "{\"at\": 5, \"title\": \"a\"}\n",
             "next",
         ),
-        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "next"),
+        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "log"),
+        ("day/handoff-2026-12-03.json", "{\"items\": null}", "end"),
+        ("work/sessions.json", "{}", "end"),
     ] {
         let home = prepare_setup(&Setup {
             id: "plan-shapes",

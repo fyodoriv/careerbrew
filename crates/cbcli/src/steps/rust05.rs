@@ -260,7 +260,7 @@ fn settings_text(
     }
 }
 
-const SETTING_RETRY: &str =
+pub(super) const SETTING_RETRY: &str =
     "could not save settings.yaml; check the settings file and local data key, then retry";
 
 const CONSENT: &str = "telemetry_consent";
