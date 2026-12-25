@@ -240,10 +240,7 @@ fn an_input_python_stops_on_is_refused_with_a_sentence() {
             "cannot be resolved",
         ),
     ] {
-        let yaml = leak(format!(
-            "{}{extra}",
-            NULL_INBOX.replace("/dev/null", inbox)
-        ));
+        let yaml = leak(format!("{}{extra}", NULL_INBOX.replace("/dev/null", inbox)));
         let home = home(&[(SOURCES, yaml)]);
         let args = ["work", "live", "status"];
         let started = start(&home, &args);
