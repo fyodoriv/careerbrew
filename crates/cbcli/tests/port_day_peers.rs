@@ -203,7 +203,6 @@ fn history(days: &[(u32, u32)]) -> String {
     }
     json!({"days": out}).to_string()
 }
-
 const STARTED_AT: &str = "2026-11-19T10:00:00+00:00";
 const CLOSED_AT: &str = "2026-11-24T10:00:00+00:00";
 const LESSONS: &str = "skills/careerbrew-work-day/LESSONS.md";
@@ -311,6 +310,7 @@ fn peer_status_counts_only_commits_in_the_peer_sources() {
     let root = home.base.join("repo");
     let git = |args: &[&str]| {
         let out = std::process::Command::new("git")
+            .env_clear() // no GIT_* from the runner
             .arg("-C")
             .arg(&root)
             .args(["-c", "user.name=Sam", "-c", "user.email=sam@example.com"])
