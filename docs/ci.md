@@ -1372,7 +1372,8 @@ Measured on macOS on 2026-12-25, after `cargo build --locked -p careerbrew-cli -
 | line tables, `CARGO_INCREMENTAL=0` | 4,845,984 | -42% | 3,208,168 | 0 | 136 s | 86 s |
 | no debug info | 6,458,508 | -23% | 3,031,444 | 2,600,008 | 183 s | 49 s |
 
-Incremental compilation stays on, because without it the rebuild after one edit was 80% slower.
+The goal of a 40% smaller folder was missed with line tables alone (12%), and is reached (42%) with incremental compilation off.
+The repository keeps incremental compilation on, because without it the rebuild after one edit was 80% slower.
 In a checkout that builds once and is then thrown away, export `CARGO_INCREMENTAL=0`.
 The machine was loaded (load average 60 to 128), so read the times as rough.
 
