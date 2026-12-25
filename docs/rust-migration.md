@@ -4224,7 +4224,7 @@ cases.
 
 Any turn:
 
-- a project file (`work/projects.yaml`), or a configured connector;
+- a configured connector;
 - a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve;
@@ -13748,7 +13748,7 @@ A start in a home with planned tasks, goals or results handed over, because the 
 The native start now runs the watcher's work turn as its refresh, saves the log as `day log` does, and lists the overdue tasks, open questions and open proposals on the run page, at most 12 next actions.
 The page keeps each text as it is stored. Only the JSON summary, which an agent reads, is redacted and cut to 300 characters, as Python's `report` does.
 A start with a refresh still uses Python when a task title is very long or holds a profile term.
-A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
+A home with promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
 This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
@@ -13806,4 +13806,23 @@ A yes is saved before any count is sent, and the test points the send at a close
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_start_question`.
 - Success: 0 differences from Python over 4 answers in a synthetic fresh home.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A project file beside a watcher turn or a start (#1835)
+
+A home with `work/projects.yaml` handed the watcher's turn and the start to Python.
+Both are native now. With no plugin, Python reads no project source, so the turn needs no network:
+
+- the `memory` source reads each changed notes file, as `work project sync` does;
+- the daily rebuild marks each stale source as unread, unless it was checked today;
+- the inbox proposes the sources a refresh or a notes file found, asks which project a ticket belongs to, and asks where notes go;
+- the start page lists up to 3 stale sources and counts all of them.
+
+A project that is a promise still uses Python at the start, and so does a first `day watch once` of a day with no tasks.
+A notes file inside the data folder also keeps the turn on Python.
+
+- Hypothesis: a watcher turn and a start beside a project file need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes step_rust29f_used"`.
+- Success: 0 differences from Python in 6 synthetic homes (answer, events and files).
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
