@@ -1,0 +1,3927 @@
+{
+  "cases": {
+    "a_plugin_home_is_served#0": {
+      "args": [
+        "secret",
+        "set",
+        "synthetic-service"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"secret.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "refusing to read a secret from a pipe; run this in your terminal\n"
+      },
+      "served": true,
+      "start": "ee6ec1428229932a3b7ea97d048a3b7e15a7a3b02ddd247f1ddbd3450a4f8d9f"
+    },
+    "approvals_request_blank_title_hides_a_private_term#0": {
+      "args": [
+        "approvals",
+        "request",
+        " "
+      ],
+      "label": "blank title with a term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.request\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 9 83a0de39809333e4"
+        ],
+        "stdout": "error: an [REDACTED] request needs a title\n"
+      },
+      "served": true,
+      "start": "29099502e49393a90b36c1dec5b4ec1102e68500f4964dab2f97fcc21ded72e5"
+    },
+    "approvals_request_blank_title_matches_python#0": {
+      "args": [
+        "approvals",
+        "request",
+        ""
+      ],
+      "label": "approvals.request",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.request\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: an approval request needs a title\n"
+      },
+      "served": true,
+      "start": "518a2dc526ec1e67383a0d8068135973222614a328fb1e6ea2d0bdc56cf79673"
+    },
+    "approvals_request_blank_title_matches_python#1": {
+      "args": [
+        "approvals",
+        "request",
+        " "
+      ],
+      "label": "approvals.request",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.request\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: an approval request needs a title\n"
+      },
+      "served": true,
+      "start": "1b9cf11505ac864c9a44432db6aded52336a6f52b8dec0641f72abf75fdcd91a"
+    },
+    "approvals_request_blank_title_matches_python#2": {
+      "args": [
+        "approvals",
+        "request",
+        "\t \n"
+      ],
+      "label": "approvals.request",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.request\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: an approval request needs a title\n"
+      },
+      "served": true,
+      "start": "d60f736106774e489ce3a052a2f194e2fe6277c7d8a69c46d6db4c71b4ad9064"
+    },
+    "approvals_request_blank_title_matches_python#3": {
+      "args": [
+        "approvals",
+        "request",
+        " ",
+        "--detail",
+        "d",
+        "--by",
+        "x"
+      ],
+      "label": "approvals.request",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.request\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: an approval request needs a title\n"
+      },
+      "served": true,
+      "start": "37d2eb8acd1a529e6ff55376e248d267682271d2706747ccd09346709545ccf7"
+    },
+    "data_edit_without_a_terminal_matches_python#0": {
+      "args": [
+        "data",
+        "edit",
+        "missing.yaml"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file: missing.yaml (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true,
+      "start": "2fb7b6f15827128b82f6efa1dba6e59230d58709eb25451926a4f5fcb3b1d70b"
+    },
+    "data_edit_without_a_terminal_matches_python#1": {
+      "args": [
+        "data",
+        "edit",
+        "work"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file: work (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true,
+      "start": "36a44f6e4c35e5d27aa7d622d0bc78cfe079b14f0d812f9209a66f2953d44c72"
+    },
+    "data_edit_without_a_terminal_matches_python#10": {
+      "args": [
+        "data",
+        "edit",
+        ""
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file:  (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": false,
+      "start": "f3383de37bc54c900fe9eed333881605718aece2d90870d1c77786f2dc8634cf"
+    },
+    "data_edit_without_a_terminal_matches_python#2": {
+      "args": [
+        "data",
+        "edit",
+        "work/missing.md"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file: work/missing.md (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true,
+      "start": "8c1e51d785adcc09ea1114935505239c66dfaa7bff734213ff80b49bc324198b"
+    },
+    "data_edit_without_a_terminal_matches_python#3": {
+      "args": [
+        "data",
+        "edit",
+        "goals.yaml/x"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file: goals.yaml/x (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true,
+      "start": "371debf040d3475aaeb434ba84d42303d7f04484b9b7d674dac71fbc2d0d3f29"
+    },
+    "data_edit_without_a_terminal_matches_python#4": {
+      "args": [
+        "data",
+        "edit",
+        "goals.yaml"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "data edit needs a terminal: it opens your $EDITOR\n"
+      },
+      "served": true,
+      "start": "5410bf448178dbc15ade424775a9b72468a0f31418316c8ace0154d56cbb04f3"
+    },
+    "data_edit_without_a_terminal_matches_python#5": {
+      "args": [
+        "data",
+        "edit",
+        "work/notes.md"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "data edit needs a terminal: it opens your $EDITOR\n"
+      },
+      "served": true,
+      "start": "1f325348590fd15ceb05cd896e3cf8e9bef5c9b79c5797c793d5a03ad824afd7"
+    },
+    "data_edit_without_a_terminal_matches_python#6": {
+      "args": [
+        "data",
+        "edit",
+        "./goals.yaml"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "data edit needs a terminal: it opens your $EDITOR\n"
+      },
+      "served": false,
+      "start": "e56fc6b5a9bcd0428010398d8dfdb7b29652ba220ead15183153dcf1a5721cae"
+    },
+    "data_edit_without_a_terminal_matches_python#7": {
+      "args": [
+        "data",
+        "edit",
+        "../goals.yaml"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file: ../goals.yaml (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": false,
+      "start": "97ac47f90b6f4778ca9ed82fa05d8b3e72e2b2a515c3003eb0b69f21995ce50c"
+    },
+    "data_edit_without_a_terminal_matches_python#8": {
+      "args": [
+        "data",
+        "edit",
+        "work//notes.md"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "data edit needs a terminal: it opens your $EDITOR\n"
+      },
+      "served": false,
+      "start": "522c3c770807d2f445ac668d8273eabe786d26ab5371532eddea9869e80f77b4"
+    },
+    "data_edit_without_a_terminal_matches_python#9": {
+      "args": [
+        "data",
+        "edit",
+        "/etc/hosts"
+      ],
+      "label": "data.edit",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "no such data file: /etc/hosts (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": false,
+      "start": "119abab0babf964bb806d916123f85e958438663fd16fa4db97810f2b299ea7c"
+    },
+    "draft_commands_redact_as_python#0": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "profile.yaml 38 491dc01845da5c35",
+          "sensitive-terms.txt 20 2ec74ecf6f6dda2c"
+        ],
+        "stdout": "access route: link the open thread [REDACTED] in [REDACTED] (an open thread already asks this: link it, never open a second one)\n"
+      },
+      "served": true,
+      "start": "891232831949c33686b272c0a2d85cde382458aa4e9acdaa9faff902e2d2ce79"
+    },
+    "draft_commands_redact_as_python#1": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-name.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "profile.yaml 38 491dc01845da5c35",
+          "sensitive-terms.txt 20 2ec74ecf6f6dda2c"
+        ],
+        "stdout": "error: [REDACTED] judge: mentions sam, who is not a member of [REDACTED] (fix the [REDACTED] and judge it again; never send) ([REDACTED] US-98)\n"
+      },
+      "served": true,
+      "start": "da87105e224c18bf3239bade48eb68a6317a67d64dc503671021179759c34602"
+    },
+    "draft_commands_redact_as_python#2": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/missing.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "profile.yaml 38 491dc01845da5c35",
+          "sensitive-terms.txt 20 2ec74ecf6f6dda2c"
+        ],
+        "stdout": "error: could not read missing.txt: FileNotFoundError ([REDACTED] US-98)\n"
+      },
+      "served": true,
+      "start": "2163b3970123e0a5e55aa185714aee99f5497a8a076ba09bfd6edb8a6417c6e5"
+    },
+    "draft_commands_redact_as_python#3": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--json"
+      ],
+      "label": "draft.route --json terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "profile.yaml 38 491dc01845da5c35",
+          "sensitive-terms.txt 20 2ec74ecf6f6dda2c"
+        ],
+        "stdout": "{\"channel\": \"C100\", \"topic\": \"database\", \"action\": \"link\", \"thread\": \"t-0001\", \"reason\": \"an open thread already asks this: link it, never open a second one\"}\n"
+      },
+      "served": true,
+      "start": "e3ffaf917a9abfdeb89775902eb0b3ccd957aef6f72c54a4626a475f18011587"
+    },
+    "draft_commands_refuse_what_they_cannot_match#0": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/invalid.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": false,
+      "start": "35cd62f5b93a7d50f86e70942b5e0a55564227a0445235435880fe7324b78e54"
+    },
+    "draft_commands_refuse_what_they_cannot_match#1": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/invalid.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": false,
+      "start": "9127f35fb950aa26c5a5345b692cb3e2c1afa05bd7ec5eae798fd0fed309f617"
+    },
+    "draft_commands_refuse_what_they_cannot_match#2": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/float.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"unknown\", \"reason\": \"no channel in the directory owns this topic: add it to `owns`\"}\n"
+      },
+      "served": false,
+      "start": "9865cd57013b4914120f6296469db82f0786998a3f3cdd9ef432b2b0c9ad4eb0"
+    },
+    "draft_commands_refuse_what_they_cannot_match#3": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/float.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C100 is not in the directory (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": false,
+      "start": "f1730a2bea352ff7e7c0b9d14ab81e5d8f594f032934f85142b7a21b066ab575"
+    },
+    "draft_commands_refuse_what_they_cannot_match#4": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/twice.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"unknown\", \"reason\": \"no channel in the directory owns this topic: add it to `owns`\"}\n"
+      },
+      "served": false,
+      "start": "1eeedca0924acc77027fdf3cc3cce53aabcbe6c9948be2184688d4336cde3051"
+    },
+    "draft_commands_refuse_what_they_cannot_match#5": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/twice.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C100 is not in the directory (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": false,
+      "start": "b04d8bc3da4100ffce2bb02410f71603c6129f2e3ce4d3491edcbb521f2adfdf"
+    },
+    "draft_commands_refuse_what_they_cannot_match#6": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/nan.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"unknown\", \"reason\": \"no channel in the directory owns this topic: add it to `owns`\"}\n"
+      },
+      "served": false,
+      "start": "2401a8d18f3b84ee6cc938025c23c321f65de87bf0da0851d77f52e60400bb52"
+    },
+    "draft_commands_refuse_what_they_cannot_match#7": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/nan.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C100 is not in the directory (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": false,
+      "start": "6539f506b5d2f25c74af09072ccc8c2e9e84d6068f31408adc9f2adba97a72ac"
+    },
+    "draft_commands_refuse_what_they_cannot_match#8": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-cr.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: link the open thread t-0001 in C100 (an open thread already asks this: link it, never open a second one)\n"
+      },
+      "served": false,
+      "start": "5ac8fff6d36aa1706f04449b92b4f44631b8a8aa29cbaa63ba533168a4c9ccdb"
+    },
+    "draft_commands_refuse_what_they_cannot_match#9": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "~/synthetic-ask.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read synthetic-ask.txt: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": false,
+      "start": "8161a66032b97937da5e6df6a3b160291831326e1cd1a55aa5c6c71c7a4b0188"
+    },
+    "draft_judge_matches_python#0": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "draft judge: passes for C100\n"
+      },
+      "served": true,
+      "start": "20e2929f92ad57413e41e09e2fe42b9d97ea50c721208c838b4107bfc1ca9b9d"
+    },
+    "draft_judge_matches_python#1": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C200",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C200 does not own the draft's topic; mentions U1, who is not a member of C200 (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "bab425257cdae5c1f173a89265127049c1a311774f76474548c2022c9e3faf6a"
+    },
+    "draft_judge_matches_python#10": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/duplicate-id.json",
+        "--new-thread"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: directory channel 1: duplicate id (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "2b986562af421c054fd75c6216504804051f85cf81483e36b0bd7cdb5d61bdfc"
+    },
+    "draft_judge_matches_python#11": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/missing.json",
+        "--new-thread"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read the directory file: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "5221fb3c8ef863c384d318495b3fa8952e3690859c5e6103d06d80a87279baff"
+    },
+    "draft_judge_matches_python#2": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C999",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C999 is not in the directory (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "e764d62b7548a73f77b84eb9c31d9936817221b837f41b7ac92ae326d358c33f"
+    },
+    "draft_judge_matches_python#3": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--new-thread"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: duplicates the open thread t-0001: link it instead (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "7cac984d528413c7a47e8b2fab42e8b3c68da91b40f7cd5023921e1bdca6bc16"
+    },
+    "draft_judge_matches_python#4": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-name.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: mentions sam, who is not a member of C100 (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "9ca07ffe4c1dce86de55b1874bf79162a366d4320df3d0ad6350b2cfb52ce9b3"
+    },
+    "draft_judge_matches_python#5": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-member.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "draft judge: passes for C100\n"
+      },
+      "served": true,
+      "start": "e305900cb2e199a8f4dee54c8564f9073b6c01b42748daf2cc611e4fa104e036"
+    },
+    "draft_judge_matches_python#6": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-off.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--new-thread"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C100 does not own the draft's topic (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "5728259f7637330411ee875b29a651eb52821affc060978ad740cba39270c611"
+    },
+    "draft_judge_matches_python#7": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/missing.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read missing.txt: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "b01c8cd704b8e952964e0bcd56eb95ddcde16ea53b909b7b3c08d710d8cfcfda"
+    },
+    "draft_judge_matches_python#8": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-member.txt",
+        "--channel",
+        "C200",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--new-thread"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: draft judge: channel C200 does not own the draft's topic; mentions alex, who is not a member of C200 (fix the draft and judge it again; never send) (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "afdd471c92c9e448b9f89ed925d7a2401a48cb00c57a0974ed2b4e6c0addccad"
+    },
+    "draft_judge_matches_python#9": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/inputs/draft-ok.txt",
+        "--channel",
+        "C100",
+        "--directory",
+        "<root>/live/data/inputs/no-threads.json",
+        "--new-thread"
+      ],
+      "label": "draft.judge",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "draft judge: passes for C100\n"
+      },
+      "served": true,
+      "start": "8f55c5206af77224511f1a8e23c252b240c50cd6e19eb9ffd4d4002a65e82531"
+    },
+    "draft_route_matches_python#0": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: link the open thread t-0001 in C100 (an open thread already asks this: link it, never open a second one)\n"
+      },
+      "served": true,
+      "start": "eb2f45f5c2090e3ac970ec4ee82087e6cabf8baac7f637c58e4ef89a44c5df3c"
+    },
+    "draft_route_matches_python#1": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"channel\": \"C100\", \"topic\": \"database\", \"action\": \"link\", \"thread\": \"t-0001\", \"reason\": \"an open thread already asks this: link it, never open a second one\"}\n"
+      },
+      "served": true,
+      "start": "f1abe99aaaddb31dce01aed804307257e051d35209adcf74d46bc7699e18bdd0"
+    },
+    "draft_route_matches_python#10": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-none.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U1"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: none (not an access ask)\n"
+      },
+      "served": true,
+      "start": "b01660054df2d244219bac6045f1d34f4be7be5ccac9b83aa01719992a8e1a0a"
+    },
+    "draft_route_matches_python#11": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-none.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U9",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"none\", \"reason\": \"not an access ask\"}\n"
+      },
+      "served": true,
+      "start": "2b392c88f8bd3b055125e2f2ac1f911d781353afa31dd39341340355df9fba6a"
+    },
+    "draft_route_matches_python#12": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-unknown.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: unknown (no channel in the directory owns this topic: add it to `owns`)\n"
+      },
+      "served": true,
+      "start": "ef17c514854b42e5155db8c96c2179651a28c747dbc5b32d7d073a496709b291"
+    },
+    "draft_route_matches_python#13": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-unknown.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"unknown\", \"reason\": \"no channel in the directory owns this topic: add it to `owns`\"}\n"
+      },
+      "served": true,
+      "start": "43473563077d52234aa75a1fc70b3aa9751833256b667fde451bc544b3f4320c"
+    },
+    "draft_route_matches_python#14": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-unknown.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U1"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: unknown (no channel in the directory owns this topic: add it to `owns`)\n"
+      },
+      "served": true,
+      "start": "aef9dc4d7a4115f153135a8034ad942854168c91981ab3b12be65bd8a1d69989"
+    },
+    "draft_route_matches_python#15": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-unknown.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U9",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"unknown\", \"reason\": \"no channel in the directory owns this topic: add it to `owns`\"}\n"
+      },
+      "served": true,
+      "start": "1205be5afa685c859615ef6d50b84e918efef9e32407cb60ee552660d811f1cf"
+    },
+    "draft_route_matches_python#16": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/missing.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read missing.txt: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "f2e66ac82076766f575f14e3af33050c7d6996e52c1cf48c7de9a7172e544abc"
+    },
+    "draft_route_matches_python#17": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/missing.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read missing.txt: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "2b0ae20ac0db56fd5b9837fcc45907b9dd97f438c5e6a7fed343815907c43366"
+    },
+    "draft_route_matches_python#18": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/missing.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U1"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read missing.txt: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "3984d9b061900570407c81e05d860bde4fbe13318d5df181f33776481d018ad6"
+    },
+    "draft_route_matches_python#19": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/missing.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U9",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read missing.txt: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "4e307c67421500bd4e746b181d6c5c62c1e1f02b7ae96b1fc1f16eaa966a632a"
+    },
+    "draft_route_matches_python#2": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U1"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: link the open thread t-0001 in C100 (an open thread already asks this: link it, never open a second one); teammate: in thread\n"
+      },
+      "served": true,
+      "start": "54b650f314e6700ec145f463eb1b1c1deb8e336cc27ac56324b8b65e04b3e2d7"
+    },
+    "draft_route_matches_python#20": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/no-threads.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"channel\": \"C100\", \"topic\": \"database\", \"action\": \"open\", \"reason\": \"no open thread: draft the ask in the owning channel\"}\n"
+      },
+      "served": true,
+      "start": "d5d04feaf208a385dabdd6bd664c4a59138abd74a9967ee5e88604ac3075249e"
+    },
+    "draft_route_matches_python#21": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/odd-url.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"channel\": \"C100\", \"topic\": \"database\", \"action\": \"link\", \"thread\": 42, \"reason\": \"an open thread already asks this: link it, never open a second one\"}\n"
+      },
+      "served": true,
+      "start": "7900480e69ecd3f4a23f907f64c4f69fa908929eb94f5578eebac86524799fb4"
+    },
+    "draft_route_matches_python#22": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/not-a-list.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: directory: channels is not a list (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "a4dd5a5d6e371461ff7b953658e9fdee67831aedfa38319d11f05719ae45d767"
+    },
+    "draft_route_matches_python#23": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/duplicate-id.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: directory channel 1: duplicate id (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "ff38297e12c963992c5ec2f0883f312d95b1e5db7821e7df59a826fe0bac589d"
+    },
+    "draft_route_matches_python#24": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/bad-members.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: directory channel 0: members is not a list of strings (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "4aabe6a76adaa10f334331cdbfabe20fc66373daaf2d64304983bb0a47598b02"
+    },
+    "draft_route_matches_python#25": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/a-list.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: directory: not an object (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "63f06b32f6d03258a328b09a72b113e1dee24cb39d85ccb8a0ac41e9a4e39944"
+    },
+    "draft_route_matches_python#26": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/missing.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "error: could not read the directory file: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "3b8ac4158c184a888c85bfb3103e753a6b9c8febe56bae18aff1e55d47f9fa5c"
+    },
+    "draft_route_matches_python#27": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/no-threads.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: draft the ask in C100 (no open thread: draft the ask in the owning channel)\n"
+      },
+      "served": true,
+      "start": "5fb66aed9f22963c03bfe7bac70bb3f88c3a0685f1ec2343c29656c6731adbf3"
+    },
+    "draft_route_matches_python#3": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-link.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U9",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"channel\": \"C100\", \"topic\": \"database\", \"action\": \"link\", \"thread\": \"t-0001\", \"reason\": \"an open thread already asks this: link it, never open a second one\", \"tag\": \"link from the original thread\"}\n"
+      },
+      "served": true,
+      "start": "a0d711b652e89da634a420597527b70ff8c1155d2e9182676eb802c9b8859e19"
+    },
+    "draft_route_matches_python#4": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-open.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: draft the ask in C200 (no open thread: draft the ask in the owning channel)\n"
+      },
+      "served": true,
+      "start": "bdbdf17d9718e521fc01fa215335a3dc9cb32ebb462dbe3b53a525c73698a327"
+    },
+    "draft_route_matches_python#5": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-open.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"channel\": \"C200\", \"topic\": \"network\", \"action\": \"open\", \"reason\": \"no open thread: draft the ask in the owning channel\"}\n"
+      },
+      "served": true,
+      "start": "e09fb141ab073e2d4ae42f17cf5fa9cc0dec284d95be11e2e7eb6316b9089813"
+    },
+    "draft_route_matches_python#6": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-open.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U1"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: draft the ask in C200 (no open thread: draft the ask in the owning channel); teammate: link from the original thread\n"
+      },
+      "served": true,
+      "start": "dc397c9476718f2e2e9e45aba35a0869c55a725b49eaeb332baff6edf91d38eb"
+    },
+    "draft_route_matches_python#7": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-open.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--teammate",
+        "U9",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"channel\": \"C200\", \"topic\": \"network\", \"action\": \"open\", \"reason\": \"no open thread: draft the ask in the owning channel\", \"tag\": \"link from the original thread\"}\n"
+      },
+      "served": true,
+      "start": "731bc2b6f87ce33f89ed0aedffd6b6928f96e67c5bea5d4114c86281b8847d9a"
+    },
+    "draft_route_matches_python#8": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-none.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "access route: none (not an access ask)\n"
+      },
+      "served": true,
+      "start": "8fec0d9f7691a09fac2a6b75368ebad4592fcb2bf9bc7ae2335b9009782fc03b"
+    },
+    "draft_route_matches_python#9": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/inputs/ask-none.txt",
+        "--directory",
+        "<root>/live/data/inputs/directory.json",
+        "--json"
+      ],
+      "label": "draft.route",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/a-list.json 6 c98138ef69051018",
+          "inputs/ask-cr.txt 50 1948666516decd77",
+          "inputs/ask-link.txt 49 84530bd669b56c39",
+          "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+          "inputs/ask-open.txt 37 acf3895c91f97046",
+          "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+          "inputs/bad-members.json 50 733aad7e9336025d",
+          "inputs/directory.json 265 2847aa68b9061e64",
+          "inputs/draft-member.txt 33 9589c8e9448bd22f",
+          "inputs/draft-name.txt 32 533d3a107579686b",
+          "inputs/draft-off.txt 23 a6552030bd128c5a",
+          "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+          "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+          "inputs/float.json 43 6607f965a039bc23",
+          "inputs/invalid.json 15 1a3a97e0f6a349ad",
+          "inputs/nan.json 43 592b8d885c9a7fe6",
+          "inputs/no-threads.json 71 4f3bfd37e48d314d",
+          "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+          "inputs/odd-url.json 117 41507769ccf19dfb",
+          "inputs/twice.json 44 8216a697396c4ebe"
+        ],
+        "stdout": "{\"action\": \"none\", \"reason\": \"not an access ask\"}\n"
+      },
+      "served": true,
+      "start": "630bae767e89065d7d34d1835af197bd2ff178c15227d1a5448f64f3a46f200f"
+    },
+    "edit/1": {
+      "answer": 1,
+      "start": "b58ac019cf02b86d9d42c16b5319804ed3172fa2c7e674b68633c0c15c09509d"
+    },
+    "edit/2": {
+      "answer": 1,
+      "start": "1e3866cf982d50715684a4467b03be75f182c305542a58a63e1d63dd6e3c7b40"
+    },
+    "plugin/guard-04-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "87c97f52f73598527559d46d7fb22154689131d42ab3c6da9eb416805d09c2a6"
+    },
+    "plugin/scan-plugin-term": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "ee665772f61dc08b553f4c545862dd798a423e8ee338e354f75a7002f743bf7c"
+    },
+    "privacy_scan_files_matches_python#0": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "4da327bdd1ca282dbf43faa83e067f40403b4c8727785c879067438d8dd75d5f"
+    },
+    "privacy_scan_files_matches_python#1": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/private.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/private.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "9244229fbeaabb40d33ed0707a6f05cba2b78f91883061e0a9ed68d0b7d1238b"
+    },
+    "privacy_scan_files_matches_python#10": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/empty.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "6a806c8e39a3a6bc5ba1768886cdd17f8f97f3d0e9ea3dc9b22949632bfd6e8a"
+    },
+    "privacy_scan_files_matches_python#11": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<root>/live/data/inputs/inside.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <root>/live/data/inputs/inside.md: path-under-private\nprivacy scan: 0 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "6bce03f755956e8db32559d548dc8ca3a0a3846f33993edf285d7edc51ff7b54"
+    },
+    "privacy_scan_files_matches_python#12": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--file",
+        "<home>/private.md",
+        "--file",
+        "<home>/system.md",
+        "--file",
+        "<home>/glued.md",
+        "--file",
+        "<home>/word.md",
+        "--file",
+        "<home>/twice.md",
+        "--file",
+        "<home>/crlf.md",
+        "--file",
+        "<home>/root.md",
+        "--file",
+        "<home>/resolved.md",
+        "--file",
+        "<home>/binary.md",
+        "--file",
+        "<home>/empty.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/private.md: mentions-private-path\nLEAK  <home>/glued.md: mentions-private-path\nLEAK  <home>/twice.md: mentions-private-path\nLEAK  <home>/crlf.md: mentions-private-path\nLEAK  <home>/root.md: mentions-data-root\nLEAK  <home>/resolved.md: mentions-data-root\nLEAK  <home>/binary.md: not-text\nprivacy scan: 10 file(s), 7 finding(s)\n"
+      },
+      "served": true,
+      "start": "9be215f09af472b6c9ec70345d5211a699fd58035baeb33f0a3f8178fed5134e"
+    },
+    "privacy_scan_files_matches_python#13": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--file",
+        "<home>/clean.md",
+        "--file",
+        "<root>/live/data/inputs/inside.md",
+        "--show"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <root>/live/data/inputs/inside.md: path-under-private\nprivacy scan: 2 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "897c0b89de3665619a5aaf8300e73b0c606b2d387f30038feb97c6298abcf4a4"
+    },
+    "privacy_scan_files_matches_python#14": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/private.md",
+        "--show"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/private.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "037c3869293eb11491bb09d50e757c49cb9af2b4dcca63fb5e2996ddf0102d18"
+    },
+    "privacy_scan_files_matches_python#15": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "LICENSE"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "4f6e26a23b8e73e2c52a73c035e1e0fb5afc523729e83ae4e314329493825a3e"
+    },
+    "privacy_scan_files_matches_python#2": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/system.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "dc3dea9eeead88c8d286ad85fe59b3359dfcb040f2f5b96a34e64a184b660cd9"
+    },
+    "privacy_scan_files_matches_python#3": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/glued.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/glued.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "36969568c6fb6adaf7dd4708fd8075c2f4d7da343842fd03586fdde64458235c"
+    },
+    "privacy_scan_files_matches_python#4": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/word.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "aafab354ae552a95aa7421dc20056a84a846933c945ebad2e934dfa72c80212f"
+    },
+    "privacy_scan_files_matches_python#5": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/twice.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/twice.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "e04474293f010c45352092a1979814508af96c5f7c8379b603689c0ef2e45c7b"
+    },
+    "privacy_scan_files_matches_python#6": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/crlf.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/crlf.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "84d2ac9bc7b3339ff0146cfd1d40bec1f240bb1e9fe533059d6baeaba856a646"
+    },
+    "privacy_scan_files_matches_python#7": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/root.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/root.md: mentions-data-root\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "c37417c1f9c91fe6a24db9d6d5b1244acf8b3e88950a91a4d4554c50f7ea0e9c"
+    },
+    "privacy_scan_files_matches_python#8": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/resolved.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/resolved.md: mentions-data-root\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "da2a9fcf6268010e137e2008b3724273d5d0d36fb8897ef884eb8837356c77df"
+    },
+    "privacy_scan_files_matches_python#9": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/binary.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/binary.md: not-text\nprivacy scan: 0 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "0f2e8137e44eee3d2cfbb98e2c528ad47cf1f62f0ae7867ae06b734e2ae6fc7b"
+    },
+    "privacy_scan_finds_a_plugin_term#0": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/term.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "LEAK  <home>/term.md:1: t-6612efce (whole word)\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "225d97f5abe54a204ed8694355f45c6317987948975409f3be063a55c339b969"
+    },
+    "privacy_scan_finds_a_plugin_term#1": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/no-term.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "c431e25f14fd564865e811c4261e54e8e31d70f18cf411ddf14a0610620d236a"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#0": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/missing.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "error: privacy scan: no such draft file: <home>/missing.md\n"
+      },
+      "served": true,
+      "start": "f8c93d749105d683332d217eff50f3e273d2a7038de123359b17ed34816ab402"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#1": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--file",
+        "<home>/missing.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "error: privacy scan: no such draft file: <home>/missing.md\n"
+      },
+      "served": true,
+      "start": "bda50b36c5ef977f2f82291a0c983fa106e94b9eb5e9fcc72f665376beee1189"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#2": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/accent.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "a3014ed727756431fb8ab9ec17a20f80563a26900a6e0016b7700f04d485e84e"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#3": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/wide.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "LEAK  <home>/wide.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "635bc243334c8deb0d594ddf786a55d989382b29d92ac03c99a2ab8e0a601998"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#4": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/résumé.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "99e927e32d9a53cb2ab365a07cae4273f7f2984e57e8c91c572e6b7753c2d07f"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#5": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "~/clean.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "afff17a8225df71cc9cc62f09d1de24e0dc9fece778719a6cbbbd7ce5c2d30dc"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#6": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "/<home>/clean.md"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "0ba1983c4940c71310b297fe7981997305fe2c3af07a6902cdc76e0c70bd5137"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#7": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--staged"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "error: --file scans the files you name only; drop --staged and --repo\n"
+      },
+      "served": true,
+      "start": "a54f9f97bfcb802760c961c12dd1e9f7a0c9370529baff17ec85fd1a82ab64d2"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#8": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--repo",
+        "."
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "error: --file scans the files you name only; drop --staged and --repo\n"
+      },
+      "served": true,
+      "start": "7c70dbe7145d4c82eea5479822f891f7de549394f7fa1a2af5a1f04337c65f78"
+    },
+    "privacy_scan_of_ordinary_drafts_matches_python#9": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--show"
+      ],
+      "label": "privacy.scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "inputs/inside.md 16 376c0e09828fa1ad"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "1d98b8d2172046e83256b2c92dd1340acba4a496e4994f075bf4fbbff00eace6"
+    },
+    "privacy_scan_reports_terms_as_python#0": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/hits.md"
+      ],
+      "label": "privacy.scan terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "sensitive-terms.txt 29 969390365e7fd809"
+        ],
+        "stdout": "LEAK  <home>/hits.md:1: t-f3d1bf16 (whole word)\nLEAK  <home>/hits.md:2: t-d075da24 (look-alike spelling)\nLEAK  <home>/hits.md:2: t-d075da24 (inside a longer word, likely a false match)\nLEAK  <home>/hits.md:2: t-d075da24 (letters spread over 2 lines, likely a false match)\nLEAK  <home>/hits.md:5: t-d075da24 (whole word)\nLEAK  <home>/hits.md: mentions-private-path\nprivacy scan: 1 file(s), 3 finding(s)\n[REDACTED] matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "6d32a240b0480b391ccd3a557fadcd873a9457c7569a5bb2a4c62e586907e45a"
+    },
+    "privacy_scan_reports_terms_as_python#1": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/hits.md",
+        "--file",
+        "<home>/clean.md",
+        "--file",
+        "<home>/hits.md"
+      ],
+      "label": "privacy.scan terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "sensitive-terms.txt 29 969390365e7fd809"
+        ],
+        "stdout": "LEAK  <home>/hits.md:1: t-f3d1bf16 (whole word)\nLEAK  <home>/hits.md:2: t-d075da24 (look-alike spelling)\nLEAK  <home>/hits.md:2: t-d075da24 (inside a longer word, likely a false match)\nLEAK  <home>/hits.md:2: t-d075da24 (letters spread over 2 lines, likely a false match)\nLEAK  <home>/hits.md:5: t-d075da24 (whole word)\nLEAK  <home>/hits.md: mentions-private-path\nLEAK  <home>/hits.md: mentions-private-path\nprivacy scan: 3 file(s), 4 finding(s)\n[REDACTED] matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "a7cbd142213dd0b2cfb72a51557ecfc3e434a657c0ea08762e12813ee04d3676"
+    },
+    "privacy_scan_reports_terms_as_python#2": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md"
+      ],
+      "label": "privacy.scan terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "sensitive-terms.txt 29 969390365e7fd809"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "63da8cd57e11620d0b9465b974d674563c5dd1c593bb15a196a6c45135072c6a"
+    },
+    "privacy_scan_reports_terms_as_python#3": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--show"
+      ],
+      "label": "privacy.scan terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "sensitive-terms.txt 29 969390365e7fd809"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "3e86167007d77e86ce7fc893033dd24b046d965262d556666a323fa20153ecc7"
+    },
+    "privacy_scan_reports_terms_as_python#4": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/hits.md",
+        "--show"
+      ],
+      "label": "privacy.scan --show without a terminal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "sensitive-terms.txt 29 969390365e7fd809"
+        ],
+        "stdout": "LEAK  <home>/hits.md:1: t-f3d1bf16 (whole word)\nerror: --show prints to your own terminal only; run it there, not through an agent\n"
+      },
+      "served": true,
+      "start": "8b64a3e4a2848cf2135f8538fc7a75e72bccaf74e7f35a2364f79b8b78a6ff9d"
+    },
+    "secret_set_from_a_pipe_matches_python#0": {
+      "args": [
+        "secret",
+        "set",
+        "synthetic-service"
+      ],
+      "label": "secret.set",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"secret.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 14 f5d0c9f08178996e",
+          "work/notes.md 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "refusing to read a secret from a pipe; run this in your terminal\n"
+      },
+      "served": true,
+      "start": "e1c75195798250b7fd1703f891e00803c875786cdd1e60bfbfc7553033c1a422"
+    },
+    "terminal/data_edit_in_a_terminal_matches_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "edit",
+            "goals.yaml"
+          ],
+          "data.edit"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"data.edit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 15 f38a1dab502561e3",
+            "work/notes.md 10 e3a9b307e58c3ab6"
+          ],
+          "stdout": "saved goals.yaml\n"
+        }
+      },
+      "start": "033ef8b016370cb7af022a033dd554a4b1eabe6f890030df3cedbae3411dcf5e"
+    },
+    "terminal/data_edit_in_a_terminal_matches_python#1": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "edit",
+            "goals.yaml"
+          ],
+          "data.edit"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"data.edit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 19 5b0c07de3b2f01b3",
+            "work/notes.md 10 e3a9b307e58c3ab6"
+          ],
+          "stdout": "saved goals.yaml\n"
+        }
+      },
+      "start": "033ef8b016370cb7af022a033dd554a4b1eabe6f890030df3cedbae3411dcf5e"
+    },
+    "terminal/data_edit_in_a_terminal_matches_python#2": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "edit",
+            "work/notes.md"
+          ],
+          "data.edit"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"data.edit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 14 f5d0c9f08178996e",
+            "work/notes.md 15 8600848430494e47"
+          ],
+          "stdout": "saved work/notes.md\n"
+        }
+      },
+      "start": "6fc9ea6f7895f8ca26bb489a4913226422282a36429de65fe71dc9dd1ba818c9"
+    },
+    "terminal/data_edit_in_a_terminal_matches_python#3": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "edit",
+            "work/notes.md"
+          ],
+          "data.edit"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"data.edit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 14 f5d0c9f08178996e",
+            "work/notes.md 10 e3a9b307e58c3ab6"
+          ],
+          "stdout": "saved work/notes.md\n"
+        }
+      },
+      "start": "6fc9ea6f7895f8ca26bb489a4913226422282a36429de65fe71dc9dd1ba818c9"
+    },
+    "terminal/data_edit_redacts_the_saved_line_like_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "edit",
+            "work/Cinderholt.md"
+          ],
+          "data.edit"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"data.edit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 48 594bf27197469152",
+            "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+            "plugins/demo/terms.txt 11 59099156c2522f5d",
+            "work/Cinderholt.md 10 e3a9b307e58c3ab6"
+          ],
+          "stdout": "saved work/[REDACTED].md\n"
+        }
+      },
+      "start": "929bd8ce04e32886161741f7d4374196e429937f97b84f69985dde3fbb50c09f"
+    },
+    "terminal/data_edit_with_a_missing_editor_matches_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "edit",
+            "goals.yaml"
+          ],
+          "data.edit"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"data.edit\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 14 f5d0c9f08178996e",
+            "work/notes.md 10 e3a9b307e58c3ab6"
+          ],
+          "stdout": "error: [Errno 2] No such file or directory: 'careerbrew-no-such-editor'\n"
+        }
+      },
+      "start": "95a22f7af5c7d2b82d02525b90993c13d18a2d0b40630f1410f5795e906b86d2"
+    },
+    "terminal/privacy_scan_show_on_a_terminal_matches_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "privacy",
+            "scan",
+            "--file",
+            "<home>/private.md",
+            "--show"
+          ],
+          "privacy.scan"
+        ],
+        "python": {
+          "code": 1,
+          "events": [
+            "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "inputs/inside.md 16 376c0e09828fa1ad"
+          ],
+          "stdout": "LEAK  <home>/private.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+        }
+      },
+      "start": "6c527a278dd78dd12cb12b6a3d4d441b657ccdd17674d12ed7b64c10a6d64183"
+    },
+    "the_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "args": [
+          "draft",
+          "route",
+          "--ask",
+          "<root>/live/data/inputs/ask-open.txt",
+          "--directory",
+          "<root>/live/data/inputs/directory.json"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"draft.route\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "inputs/a-list.json 6 c98138ef69051018",
+            "inputs/ask-cr.txt 50 1948666516decd77",
+            "inputs/ask-link.txt 49 84530bd669b56c39",
+            "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+            "inputs/ask-open.txt 37 acf3895c91f97046",
+            "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+            "inputs/bad-members.json 50 733aad7e9336025d",
+            "inputs/directory.json 265 2847aa68b9061e64",
+            "inputs/draft-member.txt 33 9589c8e9448bd22f",
+            "inputs/draft-name.txt 32 533d3a107579686b",
+            "inputs/draft-off.txt 23 a6552030bd128c5a",
+            "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+            "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+            "inputs/float.json 43 6607f965a039bc23",
+            "inputs/invalid.json 15 1a3a97e0f6a349ad",
+            "inputs/nan.json 43 592b8d885c9a7fe6",
+            "inputs/no-threads.json 71 4f3bfd37e48d314d",
+            "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+            "inputs/odd-url.json 117 41507769ccf19dfb",
+            "inputs/twice.json 44 8216a697396c4ebe"
+          ],
+          "stdout": "access route: draft the ask in C200 (no open thread: draft the ask in the owning channel)\n"
+        }
+      },
+      "start": "14759dc3cc465dc3980af5199cc09c15b330074d99f80d44358f92ef3e913d44"
+    },
+    "the_comparison_detects_a_planted_difference#1": {
+      "answer": {
+        "args": [
+          "draft",
+          "judge",
+          "--draft",
+          "<root>/live/data/inputs/draft-ok.txt",
+          "--channel",
+          "C200",
+          "--directory",
+          "<root>/live/data/inputs/directory.json"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "inputs/a-list.json 6 c98138ef69051018",
+            "inputs/ask-cr.txt 50 1948666516decd77",
+            "inputs/ask-link.txt 49 84530bd669b56c39",
+            "inputs/ask-none.txt 15 a66f444ae5a4fadf",
+            "inputs/ask-open.txt 37 acf3895c91f97046",
+            "inputs/ask-unknown.txt 34 8e0c1a396600e25d",
+            "inputs/bad-members.json 50 733aad7e9336025d",
+            "inputs/directory.json 265 2847aa68b9061e64",
+            "inputs/draft-member.txt 33 9589c8e9448bd22f",
+            "inputs/draft-name.txt 32 533d3a107579686b",
+            "inputs/draft-off.txt 23 a6552030bd128c5a",
+            "inputs/draft-ok.txt 37 2160471fb45c7d8a",
+            "inputs/duplicate-id.json 42 f8bbf3443ead6df7",
+            "inputs/float.json 43 6607f965a039bc23",
+            "inputs/invalid.json 15 1a3a97e0f6a349ad",
+            "inputs/nan.json 43 592b8d885c9a7fe6",
+            "inputs/no-threads.json 71 4f3bfd37e48d314d",
+            "inputs/not-a-list.json 28 9d92798c74dfe5c2",
+            "inputs/odd-url.json 117 41507769ccf19dfb",
+            "inputs/twice.json 44 8216a697396c4ebe"
+          ],
+          "stdout": "error: draft judge: channel C200 does not own the draft's topic; mentions U1, who is not a member of C200 (fix the draft and judge it again; never send) (breaks US-98)\n"
+        }
+      },
+      "start": "846ebdabdcbc087ec8fc6547a9581cd4be3aa58179d02737953e09f776bfe253"
+    },
+    "the_data_edit_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "args": [
+          "data",
+          "edit",
+          "goals.yaml"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 14 f5d0c9f08178996e",
+            "work/notes.md 10 e3a9b307e58c3ab6"
+          ],
+          "stdout": "data edit needs a terminal: it opens your $EDITOR\n"
+        }
+      },
+      "start": "2a2339c56d7f14f1ba15756a41a83a2324be73fcfd35740b034b7619b09d4a06"
+    },
+    "the_scan_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "args": [
+          "privacy",
+          "scan",
+          "--file",
+          "<home>/private.md"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "inputs/inside.md 16 376c0e09828fa1ad"
+          ],
+          "stdout": "LEAK  <home>/private.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+        }
+      },
+      "start": "dee4c61af7b2f813dade5c0f110f5909985228562b316d78ec082c436bbe0c0e"
+    },
+    "time_commands_in_a_used_home_match_python#0": {
+      "args": [
+        "metrics",
+        "time-saved"
+      ],
+      "label": "time commands",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.time-saved\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/time-saved.json 993 04dc5f4ae3e0fec7",
+          "settings.yaml 75 f4e828aa841ec7f3"
+        ],
+        "stdout": "baseline  pm_update     12 min  (measured)\nbaseline  standup        8 min  (measured)\nbaseline  day_log       10 min  (estimate, careerbrew default, no published source)\nbaseline  day_plan      10 min  (estimate, careerbrew default, no published source)\nbaseline  evidence      20 min  (estimate, careerbrew default, no published source)\nbaseline  promo_doc    120 min  (estimate, careerbrew default, no published source)\nbaseline  job_scan      30 min  (estimate, careerbrew default, no published source)\nbaseline  inbox          3 min  (estimate, careerbrew default, no published source)\ntime-saved: 0 min over 0 run(s); 2/8 baselines measured; wrote <root>/live/data/out/time-saved.json\n"
+      },
+      "served": true,
+      "start": "8c2f22eb51e9858cd0db6957189a8593020de5219ac7d28b880a3995a455627f"
+    },
+    "time_commands_in_a_used_home_match_python#1": {
+      "args": [
+        "metrics",
+        "time-saved",
+        "--json"
+      ],
+      "label": "time commands",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.time-saved\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/time-saved.json 993 04dc5f4ae3e0fec7",
+          "settings.yaml 75 f4e828aa841ec7f3"
+        ],
+        "stdout": "{\n \"baselines\": {\n  \"day_log\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"day_plan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 10.0\n  },\n  \"evidence\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 20.0\n  },\n  \"inbox\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 3.0\n  },\n  \"job_scan\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 30.0\n  },\n  \"pm_update\": {\n   \"kind\": \"measured\",\n   \"minutes\": 12.5\n  },\n  \"promo_doc\": {\n   \"kind\": \"estimate, careerbrew default, no published source\",\n   \"minutes\": 120.0\n  },\n  \"standup\": {\n   \"kind\": \"measured\",\n   \"minutes\": 7.5\n  }\n },\n \"computed\": \"2026-11-20\",\n \"measured_baselines\": 2,\n \"minutes_saved_total\": 0,\n \"runs_total\": 0,\n \"this_week\": \"2026-W47\",\n \"weeks\": []\n}\n"
+      },
+      "served": true,
+      "start": "93ce87edf6bbfb76b8b3a296dd9cd5e75aa1e3ab53706612b094f2c2620de11d"
+    },
+    "time_commands_in_a_used_home_match_python#2": {
+      "args": [
+        "checklist"
+      ],
+      "label": "time commands",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"checklist\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 75 f4e828aa841ec7f3"
+        ],
+        "stdout": "getting started: 0 of 6 done\n[ ] Connect a work tool: careerbrew connect (or setup in the web app); careerbrew reads your commits, PRs, tickets, and messages from it, so the log and the suggestions fill in\n[ ] Turn on the day watcher: careerbrew day watch on (or setup in the web app); it keeps Today, the day log, and the suggestions fresh while you work\n[ ] Add your first task: careerbrew work task \"<title>\" --hours 1 (or week in the web app); the planner fits it into your day and Next step names it\n[ ] Set a goal: careerbrew goals set \"<title>\" --date <YYYY-MM-DD> (or goals in the web app); Teach me and the plan work toward it\n[ ] Accept or dismiss one suggestion: careerbrew day inbox (or today in the web app); a suggestion changes nothing until you decide; Today explains each one\n[ ] Say where your PM update goes: careerbrew config set pm_slack <#channel> (or setup in the web app); Copy update and Send use it\nhide it on Dashboard: careerbrew config set first_run_checklist false\n"
+      },
+      "served": true,
+      "start": "9e1d551c26fee15f165f2f546f0c10cfe37e298cb9ee22d2346193a3e210a61d"
+    },
+    "time_commands_in_a_used_home_match_python#3": {
+      "args": [
+        "time",
+        "baseline",
+        "inbox",
+        "9"
+      ],
+      "label": "time commands",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 98 10ad50b869cb6bb6"
+        ],
+        "stdout": "baseline inbox: 9 min (measured)\n"
+      },
+      "served": true,
+      "start": "4cd6923eea8242c23ac553ffd5afc6c3e97922f4e214eb06e715d653543bcb1c"
+    },
+    "wave10b_redacts_as_python#0": {
+      "args": [
+        "approvals",
+        "request",
+        " "
+      ],
+      "label": "wave10b terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.request\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 33 9dc8c7f80997b419"
+        ],
+        "stdout": "error: an [REDACTED] request needs a title\n"
+      },
+      "served": true,
+      "start": "dc6661c8ec4f4a136de6e609964e5f75e33250fe7d44d3529cef8caa2bbee682"
+    },
+    "wave10b_redacts_as_python#1": {
+      "args": [
+        "data",
+        "edit",
+        "missing.yaml"
+      ],
+      "label": "wave10b terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.edit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 33 9dc8c7f80997b419"
+        ],
+        "stdout": "no such [REDACTED]: missing.yaml (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true,
+      "start": "dc9094dd8a078229a8beb2f3eacc740e5c3631dae424c13fcc85b7ba54655a53"
+    },
+    "wave10b_redacts_as_python#2": {
+      "args": [
+        "secret",
+        "set",
+        "synthetic-service"
+      ],
+      "label": "wave10b terms",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"secret.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 33 9dc8c7f80997b419"
+        ],
+        "stdout": "refusing to [REDACTED] from a pipe; run this in your terminal\n"
+      },
+      "served": true,
+      "start": "4a8d8bfc20191a7dd8a0a017eaf454a09d3e383531669fc4a1749bb739af8ae7"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

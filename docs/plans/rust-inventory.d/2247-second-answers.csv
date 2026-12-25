@@ -1,0 +1,6 @@
+crates/cbcli/tests/common/oracle/ai_track.json,keep-native,rust-00,Recorded Python answers for ai_track
+crates/cbcli/tests/common/oracle/handover_review_parity.json,keep-native,rust-00,Recorded Python answers for handover_review_parity
+crates/cbcli/tests/common/oracle/step_checkup_records.json,keep-native,rust-00,Recorded Python answers for step_checkup_records
+crates/cbcli/tests/common/oracle/step_day_plan_tasks.json,keep-native,rust-00,Recorded Python answers for step_day_plan_tasks
+crates/cbcli/tests/common/oracle/step_feed_handover.json,keep-native,rust-00,Recorded Python answers for step_feed_handover
+crates/cbcli/tests/common/oracle/step_feed_mark.json,keep-native,rust-00,Recorded Python answers for step_feed_mark

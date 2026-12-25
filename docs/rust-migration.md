@@ -38,6 +38,47 @@ accepted regressions and zero accepted wrong answers. Named recording must
 touch only the named suites. Both a missing test file and an empty replay
 must fail. Revisit discovery or comparison on any exception.
 
+### Record rust-04, rust-18 and rust-28f (#2247)
+
+The three suites replay recorded answers. Terminal cases use
+`common/terminal.rs`; its `observe_typed` answers prompts through a Rust
+terminal, so replay needs no Python. The terminal `secret set` case moved to
+`secret_terminal.rs`, because the recorder takes no platform branch. It now
+checks the native binary only: its event row, its file list, and that no file
+holds the typed value.
+
+**Hypothesis.** Recorded answers keep the proof that native and Python agree,
+with no Python in the test.
+
+**Measurement.** `part=record-steps` for `step_rust04 step_rust18 step_rust28f`,
+then the hosted `native-cli-replay` job.
+
+**Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
+### Record six more live suites (#2247)
+
+`ai_track`, `handover_review_parity`, `step_checkup_records`,
+`step_day_plan_tasks`, `step_feed_handover` and `step_feed_mark` replay
+recorded answers. The recorder takes any test program that declares
+`mod oracle;`, not only `step_` names. The host-policy checkup case writes its
+synthetic plugin as installed files, so no Python command installs it.
+
+**Hypothesis.** The recorder keeps the same proof for test programs outside
+`step_*.rs`.
+
+**Measurement.** `part=record-steps` for the six suites, then the hosted
+`native-cli-replay` job.
+
+**Success.** 6 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
@@ -72,7 +113,7 @@ gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=record-steps
 ```
 
 Supply one to five space-separated test names without `.rs`. Each name must
-match `^step_[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
+match `^[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
 start without a JSON file. A blank list fails. See the
 [download and review steps](ci.md#record-step-answers-on-linux).
 
@@ -312,11 +353,18 @@ a free port and a fake browser, and fails unless each one really starts:
 a refusal to start would count as native too (#1952).
 
 **Checkup with a stale source.** The online `checkup` refreshes stale project
-sources first. In a terminal, or with any plugin, that reads each source
-and stays in Python. In any other run Python reads nothing: it marks each
-source as not read. Rust does the same, after every other input is checked. A
-ref that the refresh would repair still hands over. So does a home with
-encryption on and a plaintext `work/projects.yaml`, which Python seals first.
+sources first. In a terminal, or with any plugin, it reads each source. In any
+other run it reads nothing and marks each source as not read. The refresh runs
+after every other check, the saved inputs of the evidence collection included.
+It also checks what the answers are saved into before it sends the first
+request: the notes path, the `proposed` list and the clock. So these hand-overs
+send no request. A pull request answer of another shape is recorded as the
+reason on its source. Two hand-overs can still follow a request: the evidence
+collection can refuse while it reads its own sources (`gh`, `git` or a
+connector), and so can the second pin of the clock on a day whose UTC offset
+changes. A ref that the refresh would repair still hands over, before any
+request. So does a home with encryption on and a plaintext
+`work/projects.yaml`, which Python seals first.
 
 **Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
 path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
@@ -12653,11 +12701,17 @@ machine.
   lists those sentences. A direct refusal prints them on standard error
   as `refused:` lines before `native: unsupported <command>` (#2148),
   under "possible causes; it may be none of these". A read request that no
-  Python can answer adds them to its error; a write adds none. The
-  hand-over paths and exit code 64 are unchanged.
-  `crates/web/src/refusal.rs` picks the sentences. A hand-over reason that
-  a `*` row names prints those rows alone. Otherwise every row of the
-  command prints, because a refusal does not yet say which one it met.
+  Python can answer adds them to its error. In a checkout without Python, a
+  refused write adds none: it has its own sentence, which says that nothing
+  was saved. The hand-over paths and exit code 64 are unchanged.
+  A `.` step in `HOME`, `CAREERBREW_HOME` or `CAREERBREW_KEY_FILE` is not
+  refused: the program reads such a path as Python's `pathlib` does.
+  `crates/web/src/refusal.rs` picks the sentences. A refusal site can name
+  its row with `blame` (`crates/cbcli/src/handover.rs`), and that sentence
+  prints alone. Use it only where no caller recovers from the `None`, and
+  give a part of the sentence that no other row holds. Else a hand-over
+  reason that a `*` row names prints those rows alone, and any other
+  refusal prints every row of the command.
 - For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
   pass. Change its decision to `done` and replace its work package number
@@ -13906,7 +13960,8 @@ A link with non-ASCII text, a control character (tab, newline) or a bracketed ho
 A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
 `day send` with a task that holds an impact builds the saved day's update, which prints the impact.
 An `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls still goes to Python, before anything is written.
-So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE`, also to `0`.
+So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE` to a value other than `0`.
+The web day plan reads that variable the same way.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers and files.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_2171"`.
@@ -13997,6 +14052,7 @@ A home with no work and saved evidence, a feed, or a marked event of today still
 One mark at the start changes no answer, as in PyYAML.
 With two marks, the shared vault reader (`yaml_read`) refuses the file.
 A command then hands over to Python (exit 64) before its first write, and a web view reports the file as unreadable.
+`day next` after work hours does the same: it prints no hours line over such a file.
 Not changed for this rare case: the web `acts`, `profession`, work and tutor views, the live feed, `machine.rs` of the setup crate and the agentbrew state reader of `rust28b_fix.rs` report the file as unreadable; some optional readers skip it or use a default.
 `crates/cbcli/tests/step_byte_order_mark.rs` holds the cases.
 
@@ -14013,3 +14069,10 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 - **Success**: native exit 0 and the handoff as the first item under Done on the run page, with the recorded Python page, files and events.
 - **Pivot**: more than 200 new lines.
 - **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
+
+### The own Slack source in `GET /api/daylog` (#2243)
+
+The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin sources, as Python does.
+It reads them on every request.
+The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
+`crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
