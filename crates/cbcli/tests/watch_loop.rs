@@ -416,6 +416,32 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "an empty long-term goal line",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("goals.yaml", "long_term:\nqueue: []\n".to_owned()),
+                // With today's log and plan, the turn rebuilds nothing.
+                ("day/log-2026-12-03.md", "# Day\n".to_owned()),
+                (
+                    "day/plan-2026-12-03.json",
+                    r#"{"schedule": [], "meetings": []}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
+            "long-term goals that are a number",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("goals.yaml", "long_term: 5\nqueue: []\n".to_owned()),
+                // With today's log and plan, the turn rebuilds nothing.
+                ("day/log-2026-12-03.md", "# Day\n".to_owned()),
+                (
+                    "day/plan-2026-12-03.json",
+                    r#"{"schedule": [], "meetings": []}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
             "a mail check time that is no time",
             vec![
                 ("work/tasks.yaml", open.clone()),

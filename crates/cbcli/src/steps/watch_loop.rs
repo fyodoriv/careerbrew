@@ -291,6 +291,16 @@ fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         Some(_) => false,
     };
 
+    // Python walks the long-term goals; an empty `long_term:` stops it too.
+    let goals = store
+        .read_yaml(&root.join("goals.yaml"), Canon::Null, false)
+        .ok()?;
+    let goals_read = match field(&goals, "long_term") {
+        None => true,
+        Some(Canon::List(goals)) => goals.iter().all(|goal| matches!(goal, Canon::Map(_))),
+        Some(_) => false,
+    };
+
     // Python builds a plan again; the turn counts the saved one.
     let path = root.join(format!("day/plan-{today}.json"));
     let plan_read = !path.exists() || {
@@ -300,7 +310,8 @@ fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .all(|name| matches!(field(&plan, name), Some(Canon::List(_))))
     };
 
-    (results_read && originals_read && tasks_read && checked_read && plan_read).then_some(())
+    (results_read && originals_read && tasks_read && goals_read && checked_read && plan_read)
+        .then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).

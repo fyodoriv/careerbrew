@@ -4183,6 +4183,8 @@ another way:
 - `work/feed/originals.jsonl`: a row with no text `id`;
 - `work/tasks.yaml`: a task whose `id` is not text (a date is written another
   way), or `links` that are not a list of text or maps;
+- `goals.yaml`: a `long_term` that is there and is not a list of maps. An empty
+  `long_term:` line hands over too, because Python stops on it;
 - `day/cursors.json`: a mail `last_good` that is not a time as the watcher
   writes it;
 - today's `day/plan-<date>.json`: no `schedule` or `meetings` list, which
@@ -4191,8 +4193,8 @@ another way:
 A line that is not JSON hands over too. Some of these, such as a number as a
 result title, cost only time.
 
-A `day/watch.json` with a `version` that is not a whole number, or that is not
-a map, ends the native watcher with "cannot read or write the watcher state"
+A `day/watch.json` with a `version` or `pid` that is not a whole number, or that
+is not a map, ends the native watcher with "cannot read or write the watcher state"
 before any write. Python reads some of them (`version: "2"`).
 
 #### `day inbox` in a used home (#1835)
