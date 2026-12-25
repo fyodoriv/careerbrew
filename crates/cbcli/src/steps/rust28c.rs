@@ -43,8 +43,8 @@
 //!   an open proposal of a kind other than `agent-task` and `goal`;
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
-//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (the planner of `start`, the
-//!   watcher, `day next` and `day plan` also takes `0`);
+//! - `CAREERBREW_EXTRA_KNOWLEDGE` names more than `0` (it is read only for
+//!   company files);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
 //! - `day send --yes`, when the web route's send decision
@@ -156,7 +156,7 @@ fn extra_knowledge_named() -> bool {
 }
 
 fn planner_policy(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || extra_knowledge_named() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -196,9 +196,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let send_owner = sender && ctx.business_visibility()?;
     let hidden = !owner && !send_owner && planner_hidden(ctx)?;
     let served = hidden
-        || ((owner || send_owner)
-            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-            && super::unowned::utf8_stdout());
+        || ((owner || send_owner) && !extra_knowledge_named() && super::unowned::utf8_stdout());
     if !served {
         return None;
     }
@@ -1619,7 +1617,7 @@ fn home(
 
 /// The served views hide business text and use local workflow defaults.
 fn hidden_view(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal() || extra_knowledge_named() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;

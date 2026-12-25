@@ -286,6 +286,7 @@ fn a_start_with_extra_knowledge_off_is_like_python() {
     for (id, args) in [
         ("rust29f-next-no-extra-knowledge", &["day", "next"]),
         ("rust29f-plan-no-extra-knowledge", &["day", "plan"]),
+        ("rust29f-log-no-extra-knowledge", &["day", "log"]),
     ] {
         oracle::assert_same(&off(id), args, true, id);
     }

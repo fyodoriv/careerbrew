@@ -13833,6 +13833,6 @@ A yes is saved before any count is sent, and the test points the send at a close
 ### `CAREERBREW_EXTRA_KNOWLEDGE=0` in the planner (#2167)
 
 Python reads this variable only for the company and source files.
-So `start`, the watcher, `day next` and `day plan` serve a home that sets it to `0`, as the browser tests do.
+So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0`, as the browser tests do.
 Any other value still goes to Python.
-The `seeded` rows of `start` and the watcher stay: saved files of that home still need Python.
+The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.

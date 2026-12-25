@@ -387,7 +387,8 @@ fn save<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) | View::Sending(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
+        View::Log(_) => !super::extra_knowledge_named(),
+        View::Sending(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
         View::Web(_) if ctx.terminal() => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
         View::Grading(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
         View::End { .. } if ctx.terminal() => {
