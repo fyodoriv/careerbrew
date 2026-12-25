@@ -32,3 +32,8 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 [[profile.default.overrides]]
 filter = 'binary_id(careerbrew-cli::checkout_without_src)'
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# 30 minutes. No slowest green time yet: the damaged-file suite (#2073).
+[[profile.default.overrides]]
+filter = 'binary_id(careerbrew-cli::broken_inputs)'
+slow-timeout = { period = "60s", terminate-after = 30 }

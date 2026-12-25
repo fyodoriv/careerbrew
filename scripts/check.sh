@@ -265,6 +265,14 @@ if [ -f Cargo.toml ]; then
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
         ;;
+      broken-inputs)
+        # Every share runs every command and takes its own damaged copies (#2073).
+        if ! [[ ${NATIVE_SHARD:-} =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+          echo "check.sh: NATIVE_SHARD must be i/n with 1 <= i <= n <= 9, got '${NATIVE_SHARD:-}'" >&2
+          return 1
+        fi
+        BROKEN_INPUTS_SHARD="$NATIVE_SHARD" cargo nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all
+        ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
           cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli

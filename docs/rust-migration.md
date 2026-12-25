@@ -391,6 +391,55 @@ The census lists these commands by home so a reviewer can check the
 arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
 
+## Damaged input files (#2073)
+
+A port must treat a damaged file as Python does.
+`crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
+For each command of its list, it takes each file that the command reads in the used home.
+It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
+
+The rule for each copy: Rust hands over (exit 64) or refuses by name with nothing written, or it gives the exit code, output and saved files of Python.
+A failure prints one table: command, file, damage, Python, Rust.
+
+How the two sides are compared:
+
+- Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
+- A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
+- When Rust answers, its events must be those of Python.
+- A damage reaches values below the top level. It also covers files that the good home does not hold, and raw empty or garbage bytes for a sealed record.
+- First the good home runs undamaged. A difference there fails the command as one row with file `-`.
+
+What the suite does not check:
+
+- A file that Python only lists or checks for, or that `git` reads, gets no damaged copy unless Python also asks for it by path.
+- Calendar, repository and key files are not damaged.
+- stderr is not compared.
+- When Rust answers, only files are compared: an empty folder that one side makes is not a difference.
+- `day.pm-grade` and `day.send` take 1 copy in 8. They share the code and the files of `work.focus`, which takes every copy.
+- `day.next` takes 1 copy in 8. It shares the planner and the files of `day.plan`, which takes every copy.
+- `day.log`, `day.run`, `day.start` and `day.end` take 1 copy in 8. They read most of the home, so every copy would more than double the run.
+- `open` and `notify.open` start the web app and do not end, so the suite does not run them.
+- `checkup` takes about a minute, so it gets 24 copies spread over its files.
+- A file that a command reads and the used home does not hold has a small valid copy in `broken_inputs/samples.json`. Only its damaged copies are written: native hands over a home with a file it does not know. A test fails when a sample is missing.
+- A test fails when the undamaged home hands over, because then no copy is compared.
+- A control row (no damage) that already differs ends with a hash of the differing lines and files, so a new difference under it fails the test.
+- The hand-over log (`~/.local/state/careerbrew/handovers`) is Rust's own count and is not compared.
+
+- Add a command to `CASES` when its used-home row in the ledger turns `done`. A test fails until you do.
+- A known difference is a row of `crates/cbcli/tests/broken_inputs/known.csv` with its issue. A row that no longer differs fails too, so remove it with the fix.
+- A pull request runs no damaged copy. The sample added about 4 minutes to `native-cli-1`, and hosted runners are scarce. Only the coverage test and the past fault cases run there.
+- The command tests run on Linux only, because `known.csv` holds Linux results.
+- The full suite runs once a day on `main`, in six `broken-inputs` jobs. It does not run for a pull request, a push or `part=all`.
+- Run it in full for a port: `gh workflow run ci.yml --ref <branch> -f part=broken-inputs`.
+- When Python leaves the repository, the rule changes: a damaged file gives a clear refusal and no write.
+
+- **Hypothesis**: the suite finds this fault before a reviewer does, so a port needs fewer review rounds.
+- **Measurement**: review rounds per port pull request, from the `PR-REVIEW v1` comments. Before: 2 to 4 rounds.
+- **Success**: at least 5 real differences on the first run, and the next 5 port pull requests need at most 2 rounds each.
+- **Pivot**: fewer than 2 differences on the first run, or more than 10 minutes of hosted time. Then run it by hand, not as a gate.
+- **Pivot applied** (25 December 2026): the full run took about 1 hour of job time, six jobs of 8 to 12 minutes (run 51786466930). So the full suite is not a gate. The sample left the pull request too: it added about 4 minutes to `native-cli-1`.
+- **Anchor**: Miller, Fredriksen, So (1990), [An Empirical Study of the Reliability of UNIX Utilities](https://dl.acm.org/doi/10.1145/96267.96279).
+
 ## Damaged records of the focus family (#2121)
 
 `work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
