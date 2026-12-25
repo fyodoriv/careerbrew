@@ -113,6 +113,8 @@ fn a_failed_event_write_keeps_the_sent_answer_and_its_mark() {
     std::fs::create_dir_all(home.data.join("logs/events.jsonl")).unwrap();
     // `front` sets the environment of this home.
     drop(home.front(NOW));
+    // A shell that turns the log off would skip the write this test needs.
+    std::env::set_var("CAREERBREW_EVENTS", "on");
     let ctx = Context::from_env().unwrap();
     let route = Route {
         proxied: false,
@@ -140,5 +142,6 @@ fn a_failed_event_write_keeps_the_sent_answer_and_its_mark() {
     assert!(!text.contains("warning"), "{text}");
     let (status, text) = post();
     assert_eq!(status, 409, "{text}");
+    assert!(text.contains("already sent to #synthetic"), "{text}");
     assert_eq!(calls, 1);
 }

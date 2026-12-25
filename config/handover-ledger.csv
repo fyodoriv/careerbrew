@@ -412,6 +412,7 @@ work.project.sync;work.project.check;work.project.prd;work.project.explain,"Live
 work.project.sync;work.project.check;work.project.prd;work.project.explain,"Sync a project with feed rows or a nonempty memory file, check a stamped repository from an owner terminal, or explain a document through a symlink.",crates/cbcli/src/steps/rust24.rs::serve,normal,done,#1930
 work.project.sync;work.project.check;work.project.prd;work.project.explain,"Sync a memory file outside the data root or remove a personal feed event from memory, or run --since against a custom GitHub API or a tracker, chat or cloud-document connector.",crates/cbcli/src/steps/rust24.rs::serve,normal,done,#1930
 work.project.sync,Sync a project with saved sources and no memory file,crates/cbcli/src/steps/rust24.rs::project_sync,normal,done,#1930
+work.project.sync,Sync a project whose saved source refs are in an old form that needs repair,crates/cbcli/src/steps/rust24.rs::project_sync,normal,port,#2088
 work.project.sync,"A stored work item has a compact or week-form time, so write its at value as YYYY-MM-DDTHH:MM before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A stored work item has a printed field that is not text, so repair that feed or evidence record before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A project memory file has Windows or other unusual line breaks, so save it with Unix line breaks before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,

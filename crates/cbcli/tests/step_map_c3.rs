@@ -96,6 +96,17 @@ fn play(files: &[(&str, &str)], script: &str, side: &Side) -> (Value, Home) {
         cli: &[],
         files: &[],
     });
+    if files.iter().any(|(name, _)| *name == "work/sources.yaml") {
+        // Each read of a source goes to an empty folder of answers: none works.
+        let answers = home._dir.path().join("answers");
+        fs::create_dir_all(&answers).unwrap();
+        with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            answers.to_str().unwrap(),
+        );
+        with_env(&mut home, "SYNTH_TOKEN", "synthetic");
+    }
     if script.contains("checkup") {
         synthetic_index(&mut home);
         fake_tools(&mut home, &[("sysctl", "echo 0")]);
@@ -119,6 +130,11 @@ fn play(files: &[(&str, &str)], script: &str, side: &Side) -> (Value, Home) {
         if let Some(day) = line.strip_prefix('@') {
             let time = if day.contains('T') { "" } else { "T09:00" };
             now = format!("2026-{day}{time}:00+00:00");
+            continue;
+        }
+        if let Some(name) = line.strip_prefix("keep ") {
+            let text = fs::read_to_string(home.data.join(name)).unwrap();
+            said.push(json!({"file": mask(&text, &home)}));
             continue;
         }
         let args: Vec<String> = words(line)
@@ -160,6 +176,16 @@ fn same(name: &str, files: &[(&str, &str)], script: &str) -> (Value, Home) {
     (got, home)
 }
 
+/// The objects of one kind at any depth.
+fn find_kind<'a>(value: &'a Value, kind: &str, found: &mut Vec<&'a Value>) {
+    match value {
+        Value::Object(map) if map.get("kind").is_some_and(|k| k == kind) => found.push(value),
+        Value::Object(map) => map.values().for_each(|v| find_kind(v, kind, found)),
+        Value::Array(rows) => rows.iter().for_each(|v| find_kind(v, kind, found)),
+        _ => {}
+    }
+}
+
 #[test]
 fn a_review_reaches_both_views_and_leaves_them() {
     let business = "name: acme\nversion: 0.1.0\npolicy:\n  agent_may_read_business: true\n";
@@ -180,6 +206,7 @@ fn a_review_reaches_both_views_and_leaves_them() {
          work feed retriage
          work feed show --show
          day inbox
+         keep day/inbox.json
          {}
          work feed pending
          work feed show --show
@@ -194,9 +221,18 @@ fn a_review_reaches_both_views_and_leaves_them() {
     let inbox = |step: usize| said[step]["out"].as_str().unwrap();
     assert!(inbox(6).contains("feed-task-"), "{}", inbox(6));
     assert!(inbox(6).contains("REVIEWCANARY"), "{}", inbox(6));
+    let kept: Value = serde_json::from_str(said[7]["file"].as_str().unwrap()).unwrap();
+    let mut proposals = Vec::new();
+    find_kind(&kept, "feed-task", &mut proposals);
+    assert_eq!(proposals.len(), 1, "{kept}");
+    assert_eq!(proposals[0]["project"], "sample", "{kept}");
+    assert_eq!(
+        proposals[0]["data"]["title"], "REVIEWCANARY check the sample",
+        "{kept}"
+    );
     // The accept of the reviewed ask is refused.
-    assert_eq!(said[10]["code"], 2, "{got}");
-    assert!(!inbox(11).contains("feed-task-"), "{}", inbox(11));
+    assert_eq!(said[11]["code"], 2, "{got}");
+    assert!(!inbox(12).contains("feed-task-"), "{}", inbox(12));
 }
 
 #[test]
@@ -224,7 +260,9 @@ fn a_personal_event_leaves_the_asks() {
 
 #[test]
 fn a_source_the_agent_reads_names_the_agent_step() {
-    let manifest = "name: acme\nversion: 0.1.0\nagent_reads: [slack]\n";
+    let manifest = "name: acme\nversion: 0.1.0\nagent_reads: [slack]\n\
+                    policy:\n  agent_may_read_business: true\n";
+    let slack = "sources:\n- {kind: slack, token: 'env:SYNTH_TOKEN'}\n";
     let script = "@10-01
         plugin add $R/p
         work project add billing
@@ -232,7 +270,10 @@ fn a_source_the_agent_reads_names_the_agent_step() {
         @10-20
         checkup
         work project show billing";
-    let (got, _home) = same("184-chat", &[(MANIFEST, manifest)], script);
+    let files = [(MANIFEST, manifest), ("work/sources.yaml", slack)];
+    let (got, _home) = same("184-chat", &files, script);
+    let stored = got["files"]["work/projects.yaml"].as_str().unwrap();
+    assert!(stored.contains("the agent reads chat sources"), "{stored}");
     let show = got["said"][4]["out"].as_str().unwrap();
     assert!(show.contains("read by agent"), "{show}");
     assert!(!show.contains("careerbrew connect"), "{show}");
@@ -257,4 +298,25 @@ fn careerbrew_reads_a_local_doc_when_the_agent_reads_gdocs() {
     let show = got["said"][4]["out"].as_str().unwrap();
     assert!(show.contains("read by careerbrew"), "{show}");
     assert!(show.contains("1 note(s)"), "{show}");
+}
+
+#[test]
+fn housekeeping_names_no_sign_in_link() {
+    let goals = "name,trackers\n\
+                 goal-1,PROJ-1 https://docs.google.com/spreadsheets/d/s1 \
+                 https://outlook.office.com/mail/inbox/id/AAQ1 \
+                 https://example.slack.com/archives/C0SYNTH/p1697000000000100\n\
+                 goal-2,PROJ-2\n";
+    let script = "@10-01
+        work project import $D/goals.csv
+        @10-20
+        day log";
+    let (got, _home) = same("70-housekeeping", &[("goals.csv", goals)], script);
+    let log = got["files"]["day/log-2026-10-20.md"].as_str().unwrap();
+    let section = log.split("## Housekeeping").nth(1).expect("housekeeping");
+    assert!(section.contains("PROJ-1"), "{log}");
+    assert!(section.contains("PROJ-2"), "{log}");
+    for host in ["google.com", "office.com", "slack.com"] {
+        assert!(!section.contains(host), "{log}");
+    }
 }
