@@ -804,6 +804,13 @@ fn unmarked(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
+/// A byte-order mark after the first one. PyYAML skips a mark at the start of
+/// any line and then mostly fails on the indentation. `yaml-rust2` keeps it as
+/// part of the key, so that key is lost.
+pub fn stray_mark(text: &str) -> bool {
+    unmarked(text).contains('\u{feff}')
+}
+
 /// Multi-document eval input with unique text keys. The single-document
 /// store reader below retains its existing duplicate and merge rules.
 pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {

@@ -159,15 +159,23 @@ fn start_reuses_the_tracked_native_web_front_like_python() {
     assert_same(&h, args, true, "tracked native web front");
 }
 
+/// No web server can start: the native `start` says the fix, exits 2 and
+/// writes nothing.
+fn assert_no_server(h: &Home, args: &[&str]) {
+    assert_stopped_unwritten(h, args, "no web server");
+    let got = observe_current(h, args, &Side::Native);
+    assert!(
+        got.stdout.contains("No web server can start here"),
+        "{args:?}: {}",
+        got.stdout
+    );
+}
+
 #[test]
 fn start_refuses_a_missing_native_front_before_writing_a_token() {
     strict(NOW);
     let h = home_with_native_web(free_port(), vec![PLAIN]);
-    assert_refused(
-        &h,
-        &["start", "--no-watch", "--no-refresh"],
-        "missing native front",
-    );
+    assert_no_server(&h, &["start", "--no-watch", "--no-refresh"]);
     assert!(!h.data.join("day/web-token.json").exists());
     assert!(!h.data.join("day/web.json").exists());
 }
@@ -291,6 +299,37 @@ fn two_starts_at_once_make_one_token() {
     assert_eq!(events.matches("\"web.token\"").count(), 1, "{events}");
 }
 
+/// A web file with no token beside it: `start` settles the token and starts,
+/// as `open` does, with nothing to delete first.
+#[test]
+fn start_settles_a_missing_token_like_open() {
+    strict(NOW);
+    for state in [
+        r#"{"token":"synthetic_old_token_0123456789abcdef"}"#,
+        r#"{"pid":999999,"port":1}"#,
+    ] {
+        let port = free_port();
+        let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+        server::named_front_here(&mut h);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        std::fs::create_dir_all(h.data.join("day")).unwrap();
+        std::fs::write(h.data.join("day/web.json"), state).unwrap();
+        let _stop = Stop(&h, port);
+        let mut cmd = Command::new(BIN);
+        cmd.args(["start", "--no-watch", "--no-refresh"]);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{state}: {said}");
+        assert!(h.data.join("day/web-token.json").exists(), "{state}");
+        let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+        assert!(!saved.contains("\"token\""), "{state}: {saved}");
+    }
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
@@ -316,9 +355,9 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
     }
 }
 
-/// Python handles the refresh or web startup when the tracked server is stale.
+/// A stale tracked server and no server to start: each `start` says the fix.
 #[test]
-fn start_refuses_what_it_cannot_serve_alone() {
+fn start_says_the_fix_when_it_cannot_serve() {
     strict(NOW);
     let port = free_port();
     let mut stale = home(
@@ -333,20 +372,20 @@ fn start_refuses_what_it_cannot_serve_alone() {
             ),
         ],
     );
-    // A start hands over only when the server it must start cannot run.
+    // A start refuses only when the server it must start cannot run.
     with_env(
         &mut stale,
         "CAREERBREW_WEB_BIN",
         "/nonexistent/web-component",
     );
-    assert_refused(&stale, &["start"], "refresh");
-    assert_refused(&stale, &["start", "--no-watch"], "refresh no watch");
-    assert_refused(&stale, &["start", "--no-refresh"], "start both");
-    assert_refused(
-        &stale,
+    for args in [
+        &["start"][..],
+        &["start", "--no-watch"],
+        &["start", "--no-refresh"],
         &["start", "--no-watch", "--no-refresh"],
-        "start web",
-    );
+    ] {
+        assert_no_server(&stale, args);
+    }
 }
 
 /// Stops what one start left running: the watcher (`day watch off`) and the

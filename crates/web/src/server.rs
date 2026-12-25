@@ -495,12 +495,15 @@ impl State {
 
     /// Start the Python handler only when a request needs it.
     pub fn handler_on_demand(&self, python: PathBuf) {
-        let _ = self.on_demand.set(Backend::new(
+        let mut backend = Backend::new(
             python,
             self.ctx.root.clone(),
             Arc::clone(&self.backend),
             Limits::default(),
-        ));
+        );
+        // The handler checks each forwarded request, so it needs the token.
+        backend.pinned = self.tokens.pinned.clone();
+        let _ = self.on_demand.set(backend);
     }
 
     /// The handler's port, after starting it when it is not up; 0 when none
@@ -635,8 +638,24 @@ impl State {
         (body(true), vec![("Set-Cookie".to_owned(), cookie)])
     }
 
+    /// A pinned token is not stored, so the native program could not prove
+    /// the owner with it. Stores a current token by the clock the program
+    /// checks it with. Requests still need the pinned token.
+    fn store_owner_proof(&self) {
+        if !self.tokens.pinned.is_empty() {
+            self.web_token_at(token::proof_now(&self.ctx));
+            // The token is not the action's own change, and nothing was
+            // written before it: Python may still run a handed-over action.
+            careerbrew_vault::write_mark::reset();
+        }
+    }
+
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
     pub fn web_token(&self) -> String {
+        self.web_token_at(token::now(&self.ctx))
+    }
+
+    fn web_token_at(&self, now: DateTime<FixedOffset>) -> String {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -649,16 +668,12 @@ impl State {
             unsafe { libc::flock(fd, libc::LOCK_EX) };
         }
         let reason = match token::stored_token(&self.ctx) {
-            Some((tok, created)) if token::now(&self.ctx) < token::expires(&self.ctx, created) => {
-                return tok
-            }
+            Some((tok, created)) if now < token::expires(&self.ctx, created) => return tok,
             Some(_) => "age",
             None => "first",
         };
         let tok = token_urlsafe();
-        let created = token::now(&self.ctx)
-            .format("%Y-%m-%dT%H:%M:%S%:z")
-            .to_string();
+        let created = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
         let record = Canon::Map(vec![
             (Canon::Str("token".into()), Canon::Str(tok.clone())),
             (Canon::Str("created".into()), Canon::Str(created)),
@@ -1104,7 +1119,9 @@ impl State {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed),
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, &self.dist, p),
-            p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            p if p.starts_with("/api/actions/") => {
+                crate::actions_run::post_with(p, &parsed, || self.store_owner_proof())
+            }
             p if p.starts_with("/api/watch/") && parsed.is_object() => {
                 crate::watch_acts::post(&self.ctx, p)
             }
@@ -1337,6 +1354,17 @@ fn post_limit(path: &str) -> i64 {
 }
 
 const HOP: &[&str] = &["host", "connection", "keep-alive", "proxy-connection"];
+
+/// The pinned token, taken out of this process's environment, so that no
+/// program the server starts gets it. Call it before the server starts a
+/// thread or a program.
+pub fn take_pinned_token() -> Option<String> {
+    let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
+        .ok()
+        .filter(|token| !token.is_empty());
+    std::env::remove_var("CAREERBREW_SERVE_TOKEN");
+    pinned
+}
 
 /// Relay one request to the Python handler on `port` and return its raw answer.
 pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>> {

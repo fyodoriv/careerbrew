@@ -50,8 +50,15 @@ impl Row {
     }
 }
 
-fn read(input: impl Read) -> Result<Vec<Row>, String> {
-    let mut csv = csv::Reader::from_reader(input);
+fn read(mut input: impl Read) -> Result<Vec<Row>, String> {
+    let mut text = String::new();
+    input
+        .read_to_string(&mut text)
+        .map_err(|error| error.to_string())?;
+    if !text.ends_with('\n') {
+        return Err("the file must end with a line end".into());
+    }
+    let mut csv = csv::Reader::from_reader(text.as_bytes());
     let header = csv.headers().map_err(|error| error.to_string())?;
     if !header.iter().eq(HEADER.split(',')) {
         return Err(format!("expected header {HEADER}"));
@@ -72,7 +79,12 @@ fn read(input: impl Read) -> Result<Vec<Row>, String> {
                 (_, Decision::Port | Decision::Done) => valid_issue,
                 (_, Decision::Refuse) => row.issue.is_empty() && row.input.ends_with('.'),
             };
+            // `*` names a row that holds for every command.
+            let named = row
+                .command
+                .starts_with(|first: char| first == '*' || first.is_ascii_alphabetic());
             if !valid
+                || !named
                 || [&row.command, &row.input, &row.source]
                     .iter()
                     .any(|field| field.trim().is_empty())
@@ -263,8 +275,26 @@ mod tests {
     #[test]
     fn header_only_ledger_fails() {
         assert_eq!(
-            read(HEADER.as_bytes()).err().as_deref(),
+            read(format!("{HEADER}\n").as_bytes()).err().as_deref(),
             Some("ledger must contain at least one row")
+        );
+    }
+
+    #[test]
+    fn a_command_must_start_with_a_letter_or_be_every_command() {
+        let row = |command: &str| {
+            read(format!("{HEADER}\n{command},input,a.rs:1,state,port,#123\n").as_bytes()).is_ok()
+        };
+        assert!(row("*"));
+        assert!(!row("\\nGET /api/jobs/search"));
+    }
+
+    #[test]
+    fn a_file_without_a_final_line_end_fails() {
+        let text = format!("{HEADER}\nexample.read,input,a.rs:1,state,port,#123");
+        assert_eq!(
+            read(text.as_bytes()).err().as_deref(),
+            Some("the file must end with a line end")
         );
     }
 
