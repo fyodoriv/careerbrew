@@ -4,11 +4,12 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "614c32cf6b710fb9f82a57d45dbce858ee287fd7";
+const PIN: &str = "6c58d7660d6684f7ce342f915bd110d31774dfe4";
 // Recording always uses PIN. Replay may use a reviewed older tree while
 // independent suites move to the current Python revision.
 const REPLAY_PINS: &[&str] = &[
     PIN,
+    "614c32cf6b710fb9f82a57d45dbce858ee287fd7",
     "b6665fb42587aa69a087f8030477b9df701f933d",
     "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a",
     "520cb935125e3ed26f654a6f5978736f15a79c9d",
@@ -680,8 +681,8 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
 }
 
 /// `checkup` has a row for the web build of this checkout. The answers were
-/// recorded without a build, and the replay step of `native-cli` runs before
-/// one exists, so it compares every byte. The later nextest run has a build,
+/// recorded without a build, and the job `native-cli-replay` has none,
+/// so it compares every byte. A nextest run has a build,
 /// which changes that row, the counts and the page. Compare the rest there.
 fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Observed, bool) {
     let served = native.code != Some(64);

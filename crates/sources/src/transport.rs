@@ -748,11 +748,14 @@ pub fn git_read(path: &std::path::Path, args: &[&str]) -> Option<String> {
 /// The absolute target of a `Location` header; None for a form this client
 /// does not follow.
 fn target(source: &str, location: &str) -> Option<String> {
-    if location.contains("://") {
+    // Absolute only with a scheme of its own: a query may hold a URL.
+    if ::url::Url::parse(location).is_ok() {
         return Some(location.to_owned());
     }
+    // A relative path or `//host/path` is joined, as `urllib` does.
     if !location.starts_with('/') || location.starts_with("//") {
-        return None;
+        let joined = ::url::Url::parse(source).ok()?.join(location).ok()?;
+        return Some(joined.into());
     }
     let (scheme, rest) = source.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
@@ -1231,6 +1234,27 @@ pub fn outlook_bearer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relative_redirect_target_is_joined_to_the_source() {
+        let from = "https://a.example/x/y";
+        for (location, to) in [
+            ("page", "https://a.example/x/page"),
+            ("//b.example/z", "https://b.example/z"),
+            ("/z", "https://a.example/z"),
+            (
+                "/x/final?next=https://c.example/a",
+                "https://a.example/x/final?next=https://c.example/a",
+            ),
+            (
+                "final?next=https://c.example/a",
+                "https://a.example/x/final?next=https://c.example/a",
+            ),
+            ("https://d.example/q", "https://d.example/q"),
+        ] {
+            assert_eq!(target(from, location).as_deref(), Some(to), "{location}");
+        }
+    }
     use std::io::ErrorKind;
     use std::net::{TcpListener, TcpStream};
     use std::thread;

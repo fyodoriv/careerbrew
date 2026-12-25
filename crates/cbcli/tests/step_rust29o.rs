@@ -85,6 +85,31 @@ fn day_run_prints_the_plan_natively() {
     }
 }
 
+/// A probe the shell cannot split sends the text `day run` to the older
+/// path, which words a personal machine only.
+#[test]
+fn day_run_never_calls_another_role_personal() {
+    strict(NOW);
+    const BAD_PROBE: (&str, &str) = (
+        "settings.yaml",
+        "timezone: Etc/UTC\nwork_signin_probe: \"'\"\nwork_steps:\n- /synth-plain\n",
+    );
+    let cases: [(&'static str, Files); 2] = [
+        ("rust29o-role-corporate", &[PLAIN, BAD_PROBE, CORPORATE]),
+        (
+            "rust29o-role-number",
+            &[PLAIN, BAD_PROBE, ("machine.yaml", "role: 5\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let h = run_home(id, files);
+        assert_refused(&h, &["day", "run"], id);
+    }
+    // The control: the same home with no role is served.
+    let h = run_home("rust29o-role-none", &[PLAIN, BAD_PROBE]);
+    assert_same(&h, &["day", "run"], true, "rust29o-role-none");
+}
+
 /// The `/work` argument picks a track, or is refused on a corporate
 /// machine; a pass-through word keeps the machine's tracks.
 #[test]

@@ -222,9 +222,22 @@ jobs:
             steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
             rust_group: workspace-libs
             skip_release: true
-          - name: native-cli
+          # native-cli is three jobs (#2061): the replay without Python, and two nextest shares.
+          - name: native-cli-replay
+            select: native-cli
+            steps: ""
+            rust_group: cli-replay
+          - name: native-cli-1
+            select: native-cli
             steps: rust-test
             rust_group: cli-nextest
+            shard: 1/2
+            skip_release: true
+          - name: native-cli-2
+            select: native-cli
+            steps: rust-test
+            rust_group: cli-nextest
+            shard: 2/2
             skip_release: true
           - name: xtask
             steps: rust-test
@@ -232,8 +245,12 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == matrix.part.name }}
+      # A short native-cli run is one job: the first share replays and tests the named suites itself.
+      selected: >-
+        ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
+        (inputs.part != 'native-cli' || inputs.suites == '' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
       rust_group: ${{ matrix.part.rust_group }}
+      shard: ${{ matrix.part.shard || '' }}
       # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.
       suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && inputs.suites || '' }}
       steps: ${{ matrix.part.steps }}
