@@ -1806,7 +1806,7 @@
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 387 7c7c7a847592d073",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-9, checked_at: null, status: ''}\n    tasks: [t1]\n    proposed:\n    - {kind: tracker, ref: PAR-3, title: Synthetic child ticket, parent: PAR-1}\n    - {kind: repo, ref: example/app, via: memory}\n  docs:\n    sources: []\n    parent: parser",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -1858,7 +1858,7 @@
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
           "work/memory-sync.json 1 af63f64c860218ba",
-          "work/projects.yaml 166 e9e4c630d4d1ac8b",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    memory: '~/notes/parser.md'\n    tasks: []",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -1911,7 +1911,7 @@
           "work/.projects.yaml.lock 0 cbf29ce484222325",
           "work/feed/events.jsonl 170 6314c37e558066a4",
           "work/memory-sync.json 135 c4d805f56543de0d",
-          "work/projects.yaml 166 e9e4c630d4d1ac8b",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    memory: '~/notes/parser.md'\n    tasks: []",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -1957,7 +1957,7 @@
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 13 3f4111d55bc19a6d",
+          "work/projects.yaml projects: {}",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -2005,7 +2005,7 @@
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
           "work/memory-sync.json 116 78337a7b9e0ddc3f",
-          "work/projects.yaml 372 ecb5c0fac2a47855",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - kind: tracker\n      ref: PAR-1\n      checked_at: '2026-11-29T09:00:00+00:00'\n      status: ''\n    - kind: tracker\n      ref: PAR-7\n      checked_at: null\n      status: ''\n    - kind: memory\n      ref: ~/notes/parser.md\n      checked_at: '2026-11-30T09:00:00+00:00'\n      status: in review\n    memory: ~/notes/parser.md\n    tasks: []",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -2055,7 +2055,7 @@
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/projects.yaml 523 47387c5369b46bb0",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - kind: tracker\n      ref: PAR-1\n      checked_at: '2026-11-29T09:00:00+00:00'\n      status: ''\n    - kind: tracker\n      ref: PAR-9\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    tasks:\n    - t1\n    proposed:\n    - kind: tracker\n      ref: PAR-3\n      title: Synthetic child ticket\n      parent: PAR-1\n    - kind: repo\n      ref: example/app\n      via: memory\n  docs:\n    sources: []\n    parent: parser",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -2107,7 +2107,7 @@
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
           "work/memory-sync.json 116 78337a7b9e0ddc3f",
-          "work/projects.yaml 457 80d4eb38e2cd2573",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - kind: tracker\n      ref: PAR-1\n      checked_at: '2026-11-29T09:00:00+00:00'\n      status: ''\n    - kind: tracker\n      ref: PAR-7\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: memory\n      ref: ~/notes/parser.md\n      checked_at: '2026-11-30T09:00:00+00:00'\n      status: in review\n    memory: ~/notes/parser.md\n    tasks: []",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
@@ -2159,7 +2159,7 @@
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
           "work/memory-sync.json 116 78337a7b9e0ddc3f",
-          "work/projects.yaml 457 80d4eb38e2cd2573",
+          "work/projects.yaml projects:\n  parser:\n    sources:\n    - kind: tracker\n      ref: PAR-1\n      checked_at: '2026-11-29T09:00:00+00:00'\n      status: ''\n    - kind: tracker\n      ref: PAR-7\n      checked_at: null\n      status: ''\n      stale_reason: reading business data is off here (run checkup in your terminal)\n    - kind: memory\n      ref: ~/notes/parser.md\n      checked_at: '2026-11-30T09:00:00+00:00'\n      status: in review\n    memory: ~/notes/parser.md\n    tasks: []",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
