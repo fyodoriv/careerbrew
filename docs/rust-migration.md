@@ -13217,8 +13217,12 @@ Two shapes stay not ported yet, before the first write:
 - A work item time in a compact or week form, or a printed field that is not text.
 - A memory file with `\r` or another line break that only Python splits at.
 
+`work/projects.yaml` and the sync state match Python in their values, not in their order.
+The shared Rust reader sorts projects and keys by name, and Python keeps the order of the file.
+This is true for every native project write, not only for sync (#2006).
+
 - **Hypothesis**: `work project sync` with stored work items needs no Python on a normal day.
 - **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted CI.
-- **Success**: 0 differences from Python in output, memory files, sync state and event rows, piped and on a terminal.
+- **Success**: 0 differences from Python in output, memory files, sync state values and event rows, piped and on a terminal.
 - **Pivot**: If 1 or more shape still differs after 2 fix rounds, that shape stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`; [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).

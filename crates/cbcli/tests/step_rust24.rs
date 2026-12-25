@@ -3099,11 +3099,11 @@ const NOTE_PROJECTS: &str = "projects:
 /// Every time form Python reads, one item out of the window, one of noise and
 /// one personal.
 const NOTE_FEED: &str = concat!(
-    r#"{"id":"ev-z","source":"slack","triage":"ask","title":"SYN-1 zulu","at":"2026-11-20T08:00Z"}"#,
+    r#"{"id":"ev-z","source":"slack","triage":"ask","title":"SYN-1 zulu","at":"2026-11-20T08:00Z","url":null}"#,
     "\n",
     r#"{"id":"ev-short","source":"jira","triage":"act","title":"SYN-1 no seconds","at":"2026-11-19T10:00+02:00","url":"https://example.test/a"}"#,
     "\n",
-    r#"{"id":"ev-day","source":"jira","title":"SYN-1 a date alone","at":"2026-11-18"}"#,
+    r#"{"id":"ev-day","source":"jira","title":"SYN-1 a date alone, café naïve 東京 and a title that goes on past one hundred and sixty letters so the writer has to cut it: one two three four five six seven eight nine ten eleven twelve","at":"2026-11-18"}"#,
     "\n",
     r#"{"id":"ev-naive","source":"slack","title":"a question","channel":"synthetic","at":"2026-11-19 11:00","team":["Sam Sample"]}"#,
     "\n",
@@ -3167,8 +3167,28 @@ fn project_sync_writes_the_notes_python_writes() {
             "0 new note(s)"
         };
         assert!(want.0.stdout.contains(count), "{want:?}");
-        assert_eq!(capture(&Side::Native), want, "terminal: {terminal}");
-        assert_eq!(capture(&Side::Console), want, "terminal: {terminal}");
+        // A second run starts from what the first one wrote.
+        let twice = |side: &Side| {
+            let live = home.home.parent().unwrap();
+            let snap = live.with_file_name("snap");
+            let kept = live.with_file_name("kept");
+            let first = capture(side);
+            std::fs::rename(&snap, &kept).unwrap();
+            copy_tree(live, &snap);
+            let second = capture(side);
+            std::fs::remove_dir_all(&snap).unwrap();
+            std::fs::rename(&kept, &snap).unwrap();
+            assert!(second.0.stdout.contains("0 changed file(s)"), "{second:?}");
+            assert!(second.0.stdout.contains("0 new note(s)"), "{second:?}");
+            assert_eq!(second.0.files, first.0.files, "terminal: {terminal}");
+            assert_eq!(second.1, first.1, "terminal: {terminal}");
+            assert_eq!(second.2, first.2, "terminal: {terminal}");
+            assert_eq!(second.3, first.3, "terminal: {terminal}");
+            (first, second)
+        };
+        let want = twice(&Side::Python);
+        assert_eq!(twice(&Side::Native), want, "terminal: {terminal}");
+        assert_eq!(twice(&Side::Console), want, "terminal: {terminal}");
     }
 }
 
