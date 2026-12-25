@@ -27,7 +27,7 @@ pub mod telemetry;
 pub mod time_saved;
 
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use serde_json::{Number, Value};
 use std::path::{Path, PathBuf};
@@ -238,92 +238,9 @@ pub fn local_tz() -> Result<Tz> {
         .map_err(|_| format!("unknown time zone {name}"))
 }
 
-/// Python `datetime.fromisoformat` for the forms careerbrew writes: a date,
-/// or a date, one separator and `HH[:MM[:SS[.ffffff]]]`, with an optional
-/// `+HH:MM` offset. The offset is None for a naive value.
+/// `datetime.fromisoformat`: the wall time and its offset, None for a naive value.
 pub fn from_iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
-    let date = |part: &str| {
-        let bytes = part.as_bytes();
-        (part.len() == 10
-            && bytes[4] == b'-'
-            && bytes[7] == b'-'
-            && part
-                .bytes()
-                .enumerate()
-                .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()))
-        .then(|| NaiveDate::parse_from_str(part, "%Y-%m-%d").ok())
-        .flatten()
-    };
-    if text.len() == 10 {
-        return date(text).map(|day| (day.and_time(NaiveTime::MIN), None));
-    }
-    if text.len() < 13 || !text.is_char_boundary(10) || !text.is_char_boundary(11) {
-        return None;
-    }
-    let day = date(&text[..10])?;
-    let rest = &text[11..];
-    let (clock, offset) = match rest.find(['+', '-']) {
-        Some(index) => (&rest[..index], Some(&rest[index..])),
-        None => (rest, None),
-    };
-    let offset = match offset {
-        None => None,
-        Some(value) => {
-            let sign = if value.starts_with('-') { -1 } else { 1 };
-            let body = &value[1..];
-            let (hours, minutes) = match body.len() {
-                5 if body.as_bytes()[2] == b':' => (&body[..2], &body[3..]),
-                4 => (&body[..2], &body[2..]),
-                _ => return None,
-            };
-            if !hours
-                .bytes()
-                .chain(minutes.bytes())
-                .all(|b| b.is_ascii_digit())
-            {
-                return None;
-            }
-            let seconds = hours.parse::<i32>().ok()? * 3600 + minutes.parse::<i32>().ok()? * 60;
-            if seconds >= 86400 {
-                return None;
-            }
-            Some(FixedOffset::east_opt(sign * seconds)?)
-        }
-    };
-    let (clock, fraction) = match clock.split_once('.') {
-        Some((clock, fraction)) => (clock, Some(fraction)),
-        None => (clock, None),
-    };
-    let parts = clock.split(':').collect::<Vec<_>>();
-    if parts.is_empty()
-        || parts.len() > 3
-        || parts
-            .iter()
-            .any(|part| part.len() != 2 || !part.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return None;
-    }
-    if fraction.is_some() && parts.len() != 3 {
-        return None;
-    }
-    let nanos = match fraction {
-        None => 0,
-        Some(digits) => {
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            let kept = &digits[..digits.len().min(6)];
-            let padded = format!("{kept:0<9}");
-            padded.parse::<u32>().ok()?
-        }
-    };
-    let number = |index: usize| {
-        parts
-            .get(index)
-            .map_or(Some(0), |part| part.parse::<u32>().ok())
-    };
-    let time = NaiveTime::from_hms_nano_opt(number(0)?, number(1)?, number(2)?, nanos)?;
-    Some((day.and_time(time), offset))
+    careerbrew_vault::clock::parse(text).ok()
 }
 
 /// `calendar.now()`: the pinned `CAREERBREW_NOW` (a naive value takes the

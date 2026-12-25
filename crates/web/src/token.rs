@@ -90,32 +90,9 @@ pub fn tab_cache_on(ctx: &Context) -> bool {
     !matches!(setting(&saved, "web_tab_cache"), Some(Canon::Bool(false)))
 }
 
-/// `datetime.fromisoformat` for the forms careerbrew writes and tests pin.
+/// `datetime.fromisoformat`: the wall time and its offset, if it has one.
 pub fn parse_iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
-    if let Ok(dt) = DateTime::parse_from_rfc3339(text) {
-        return Some((dt.naive_local(), Some(*dt.offset())));
-    }
-    for fmt in [
-        "%Y-%m-%dT%H:%M:%S%.f%:z",
-        "%Y-%m-%dT%H:%M%:z",
-        "%Y-%m-%d %H:%M:%S%.f%:z",
-        "%Y-%m-%d %H:%M%:z",
-    ] {
-        if let Ok(dt) = DateTime::parse_from_str(text, fmt) {
-            return Some((dt.naive_local(), Some(*dt.offset())));
-        }
-    }
-    for fmt in [
-        "%Y-%m-%dT%H:%M:%S%.f",
-        "%Y-%m-%dT%H:%M",
-        "%Y-%m-%d %H:%M:%S%.f",
-        "%Y-%m-%d %H:%M",
-    ] {
-        if let Ok(dt) = NaiveDateTime::parse_from_str(text, fmt) {
-            return Some((dt, None));
-        }
-    }
-    None
+    careerbrew_vault::clock::parse(text).ok()
 }
 
 pub(crate) fn zone_name(ctx: &Context) -> String {

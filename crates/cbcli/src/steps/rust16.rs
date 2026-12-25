@@ -2390,7 +2390,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             if pget(&projects, &name).ok()?.is_some() {
                 continue;
             }
-            let at = chrono::DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
             let local = at
                 .with_timezone(&careerbrew_tutor::local_zone(root))
                 .date_naive();
@@ -2859,9 +2859,7 @@ fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) 
 pub(crate) fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
     pin_local_clock(root)?;
     let now = local_stamp();
-    let utc = chrono::DateTime::parse_from_rfc3339(&now)
-        .ok()?
-        .with_timezone(&chrono::Utc);
+    let utc = careerbrew_vault::clock::aware_at(&now)?.with_timezone(&chrono::Utc);
     Some((now, utc))
 }
 

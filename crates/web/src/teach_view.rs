@@ -338,12 +338,9 @@ fn failed(root: &Path, class: &str, message: &str, since: Instant) -> (u16, Stri
     (500, cut(format!("server error: {message}")))
 }
 
-/// `datetime.fromisoformat` with an offset. `chrono` also reads a `z` and a
-/// leap second, which Python refuses.
+/// `datetime.fromisoformat` with an offset.
 fn python_reads_time(text: &str) -> bool {
-    !text.contains('z')
-        && text.get(17..19) != Some("60")
-        && chrono::DateTime::parse_from_rfc3339(text).is_ok()
+    careerbrew_vault::clock::aware_at(text).is_some()
 }
 
 /// The teacher over the data home, with `runner` for learner code.

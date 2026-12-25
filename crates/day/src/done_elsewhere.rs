@@ -244,8 +244,8 @@ impl Signals {
                 if signal.verb == verb
                     && own.contains(key)
                     && (verb == "merge"
-                        || chrono::DateTime::parse_from_rfc3339(&signal.at).ok()?
-                            >= chrono::DateTime::parse_from_rfc3339(created).ok()?)
+                        || careerbrew_vault::clock::aware_at(&signal.at)?
+                            >= careerbrew_vault::clock::aware_at(created)?)
                 {
                     return Some(json!({"expired":{"what":signal.what,"url":signal.url,"at":now}}));
                 }

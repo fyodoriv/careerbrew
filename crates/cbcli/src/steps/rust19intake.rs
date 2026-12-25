@@ -501,21 +501,15 @@ fn source(item: &Value) -> Option<Value> {
 }
 
 fn fetch_stamp(value: &Value) -> Option<String> {
-    use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+    use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
     if let Some(stamp) = value.as_str() {
         let stamp = careerbrew_policy::text::strip(stamp);
         if stamp.is_empty() || stamp.starts_with("0000") {
             return None;
         }
-        DateTime::parse_from_rfc3339(stamp)
-            .or_else(|_| DateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%S%.f%z"))
+        careerbrew_vault::clock::parse(stamp)
             .is_ok()
             .then(|| stamp.to_owned())
-            .or_else(|| {
-                NaiveDateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%S%.f")
-                    .is_ok()
-                    .then(|| stamp.to_owned())
-            })
             .or_else(|| {
                 NaiveDate::parse_from_str(stamp, "%Y-%m-%d")
                     .is_ok()
@@ -866,11 +860,7 @@ fn instant(text: &str) -> Option<i64> {
     if text.is_empty() {
         return Some(i64::MIN);
     }
-    Some(
-        chrono::DateTime::parse_from_rfc3339(text)
-            .ok()?
-            .timestamp_micros(),
-    )
+    Some(careerbrew_vault::clock::aware_at(text)?.timestamp_micros())
 }
 
 fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {

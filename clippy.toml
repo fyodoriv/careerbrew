@@ -1,0 +1,5 @@
+# One reader for saved times (#2095). chrono's reader takes texts that Python
+# refuses, and refuses some that Python takes.
+[[disallowed-methods]]
+path = "chrono::DateTime::parse_from_rfc3339"
+reason = "read saved times with careerbrew_vault::clock::aware_at or clock::parse, as Python does"

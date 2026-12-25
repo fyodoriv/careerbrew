@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Settings edits in a home with the initial backup list and a pinned planner.
 mod common;
 #[path = "common/oracle.rs"]

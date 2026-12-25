@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! rust-14 native handlers against Python: `work live stop`, `notify list`,
 //! `notify status`, `notify act`, `work session list` and the argument
 //! error of `work session end`, in synthetic homes (`common`).

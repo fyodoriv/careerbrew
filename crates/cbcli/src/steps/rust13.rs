@@ -359,7 +359,7 @@ fn printable_event(row: &serde_json::Value) -> bool {
     ["id", "at", "triage", "source", "title"]
         .iter()
         .all(|key| line(&row[*key]))
-        && chrono::DateTime::parse_from_rfc3339(row["at"].as_str().unwrap_or("")).is_ok()
+        && careerbrew_vault::clock::aware_at(row["at"].as_str().unwrap_or("")).is_some()
         && lines(&row["links"])
         && lines(&row["team"])
         && row.get("agent_analysis").is_none_or(|a| {
@@ -2402,8 +2402,7 @@ fn complete_proposals(
     created: &str,
 ) -> Option<(usize, usize)> {
     use careerbrew_setup::value::{from_canon, to_canon};
-    let now = chrono::DateTime::parse_from_rfc3339(created)
-        .ok()?
+    let now = careerbrew_vault::clock::aware_at(created)?
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let (mut expired, mut maybe) = (0, 0);

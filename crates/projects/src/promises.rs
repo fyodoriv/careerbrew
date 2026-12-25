@@ -131,12 +131,12 @@ pub fn name_for(event_id: &str) -> String {
 }
 
 fn said_date(at: &str, zone: Option<&impl chrono::TimeZone>) -> NaiveDate {
-    chrono::DateTime::parse_from_rfc3339(&at.replace('Z', "+00:00"))
+    careerbrew_vault::clock::aware_at(&at.replace('Z', "+00:00"))
         .map(|value| match zone {
             Some(tz) => value.with_timezone(tz).date_naive(),
             None => value.date_naive(),
         })
-        .unwrap_or_else(|_| today())
+        .unwrap_or_else(today)
 }
 
 fn candidate(row: &Value) -> bool {

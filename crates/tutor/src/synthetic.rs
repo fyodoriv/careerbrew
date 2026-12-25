@@ -910,8 +910,8 @@ fn three_reviews(ws: &Workspace, id: &str) -> Result<Value> {
 
 /// `(due - from).days` for a review row: whole days, floored.
 fn due_days(row: &Value, from: DateTime<FixedOffset>) -> Result<i64> {
-    let due = DateTime::parse_from_rfc3339(&text(field(row, "due")))
-        .map_err(|_| TutorError::value("invalid review due time"))?;
+    let due = careerbrew_vault::clock::aware_at(&text(field(row, "due")))
+        .ok_or_else(|| TutorError::value("invalid review due time"))?;
     Ok(due
         .signed_duration_since(from)
         .num_seconds()

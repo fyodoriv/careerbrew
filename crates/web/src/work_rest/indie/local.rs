@@ -456,7 +456,7 @@ impl Facts {
         let (last_stamp, age) = if commit.is_empty() {
             (J::Null, J::Null)
         } else {
-            let date = DateTime::parse_from_rfc3339(&commit).ok()?;
+            let date = careerbrew_vault::clock::aware_at(&commit)?;
             let seconds = at.signed_duration_since(date).num_seconds();
             (json::s(commit), J::Int(seconds.div_euclid(86_400)))
         };

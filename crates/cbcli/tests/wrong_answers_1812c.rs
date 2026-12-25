@@ -1,3 +1,5 @@
+// Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
+#![allow(clippy::disallowed_methods)]
 //! Wrong-answer cases of `tests/unit` that only the Python suites held
 //! (#1812, batch 3). One table test per behavior. Synthetic data only.
 

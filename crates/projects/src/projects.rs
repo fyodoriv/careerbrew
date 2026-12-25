@@ -5,7 +5,7 @@ use crate::{
     Result,
 };
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -498,7 +498,7 @@ fn age_days(source: &Value) -> Option<f64> {
     if checked.is_empty() {
         return None;
     }
-    DateTime::parse_from_rfc3339(&checked).ok().map(|value| {
+    careerbrew_vault::clock::aware_at(&checked).map(|value| {
         (now().with_timezone(&Utc) - value.with_timezone(&Utc)).num_milliseconds() as f64
             / 86_400_000.0
     })

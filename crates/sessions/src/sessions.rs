@@ -5,7 +5,7 @@ use crate::{
     Result,
 };
 use careerbrew_projects::projects;
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -118,10 +118,7 @@ fn with_lock<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 fn parse_time(value: &str) -> Option<DateTime<FixedOffset>> {
-    let value = value.replace(' ', "T");
-    DateTime::parse_from_rfc3339(&value)
-        .or_else(|_| DateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M%:z"))
-        .ok()
+    careerbrew_vault::clock::aware_at(value)
 }
 
 /// `max(at, floor)` as Python: `at` on a tie, so its offset is written.
@@ -135,20 +132,8 @@ fn later(at: DateTime<FixedOffset>, floor: DateTime<FixedOffset>) -> DateTime<Fi
 
 /// Resolve a legacy claim timestamp in the same fixed offset as the current clock.
 pub fn claim_time(value: &str, offset: FixedOffset) -> Option<DateTime<FixedOffset>> {
-    let value = value.replace(' ', "T");
-    parse_time(&value)
-        .or_else(|| DateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M%:z").ok())
-        .or_else(|| {
-            let local = NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
-                .or_else(|_| NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
-                .ok()
-                .or_else(|| {
-                    NaiveDate::parse_from_str(&value, "%Y-%m-%d")
-                        .ok()?
-                        .and_hms_opt(0, 0, 0)
-                })?;
-            local.and_local_timezone(offset).single()
-        })
+    let (naive, own) = careerbrew_vault::clock::parse(value).ok()?;
+    naive.and_local_timezone(own.unwrap_or(offset)).single()
 }
 
 fn valid_claim(claim: &Value, at: DateTime<FixedOffset>) -> bool {

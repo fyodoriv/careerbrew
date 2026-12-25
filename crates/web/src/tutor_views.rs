@@ -541,11 +541,11 @@ fn iso_stamp(text: &str) -> bool {
         && digits(tail + 1..tail + 3)
         && b[tail + 3] == b':'
         && digits(tail + 4..tail + 6)
-        && DateTime::parse_from_rfc3339(text).is_ok()
+        && careerbrew_vault::clock::aware_at(text).is_some()
 }
 
 fn micros_of(stamp: &str) -> Option<i64> {
-    let at = DateTime::parse_from_rfc3339(stamp).ok()?;
+    let at = careerbrew_vault::clock::aware_at(stamp)?;
     Some(at.timestamp() * 1_000_000 + i64::from(at.timestamp_subsec_micros()))
 }
 
@@ -556,8 +556,7 @@ fn local_day(stamp: &str) -> Option<NaiveDate> {
     }
     let zone = careerbrew_memory::memory_sync::system_zone();
     Some(
-        DateTime::parse_from_rfc3339(stamp)
-            .ok()?
+        careerbrew_vault::clock::aware_at(stamp)?
             .with_timezone(&zone)
             .date_naive(),
     )

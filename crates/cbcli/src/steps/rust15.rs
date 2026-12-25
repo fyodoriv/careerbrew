@@ -3488,7 +3488,7 @@ fn live_stamp(text: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     if !aware_stamp(&format!("{head}{tail}")) {
         return None;
     }
-    chrono::DateTime::parse_from_rfc3339(text).ok()
+    careerbrew_vault::clock::aware_at(text)
 }
 
 /// Python's `urlsplit(...).hostname` for an already split authority.
