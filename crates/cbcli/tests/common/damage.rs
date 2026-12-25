@@ -169,9 +169,10 @@ fn tree(home: &Home) -> BTreeMap<String, Node> {
 /// A new id differs on each run.
 fn masked(text: &str) -> String {
     static ID: LazyLock<Regex> = LazyLock::new(|| {
-        // Random ids, and a clock in seconds since 1970. Whole words only: a
+        // Random ids, a clock in seconds since 1970, and the `card_id` a new
+        // card takes from the clock in milliseconds. Whole words only: a
         // SHA-256 is compared as it is.
-        Regex::new(r"\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|1[0-9]{9}\.[0-9]+)\b")
+        Regex::new(r#"\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|1[0-9]{9}\.[0-9]+)\b|"card_id": ?1[0-9]{12}\b"#)
             .unwrap()
     });
     ID.replace_all(text, "<id>").into_owned()
@@ -287,6 +288,13 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         .collect();
     let good = common::observe(home, &words(&argv), &Side::Native);
     println!("{}: the good home gives Rust {:?}", case.name, good.code);
+    // A hand-over of the good home would pass on every copy.
+    assert_ne!(
+        good.code,
+        Some(64),
+        "{}: the good home hands over, so no copy is compared",
+        case.name
+    );
     out.extend(all.into_iter().filter(|rel| {
         if asked.contains(rel) {
             return true;
@@ -515,8 +523,17 @@ fn apply(home: &Home, path: &Path, damage: &Damage, seal: bool) {
             let _ = fs::remove_file(path);
             fs::create_dir_all(path).unwrap();
         }
-        Damage::NoRead => fs::set_permissions(path, fs::Permissions::from_mode(0o0)).unwrap(),
-        Damage::Gone => fs::remove_file(path).unwrap(),
+        Damage::NoRead => {
+            // The home may lack the file: then it holds an empty one.
+            if !path.exists() {
+                fs::create_dir_all(folder).unwrap();
+                fs::write(path, b"").unwrap();
+            }
+            fs::set_permissions(path, fs::Permissions::from_mode(0o0)).unwrap();
+        }
+        Damage::Gone => {
+            let _ = fs::remove_file(path);
+        }
         Damage::FolderNoRead if !shared => {
             fs::set_permissions(folder, fs::Permissions::from_mode(0o0)).unwrap();
         }
@@ -598,7 +615,12 @@ fn differs(
     if rust.code == Some(64) && rust.stdout.is_empty() && unwritten && quiet {
         return None;
     }
-    if common::named_refusal(&rust) && unwritten {
+    // The work-day commands say what to restore in their own words.
+    let work_day = rust.code == Some(2)
+        && rust
+            .stdout
+            .contains("Restore the work-day record or repair its lock path");
+    if (work_day || common::named_refusal(&rust)) && unwritten {
         return None;
     }
     let saved = opened(&key, after);
@@ -687,8 +709,20 @@ fn control(
     format!(" detail={:016x}", fnv(&apart))
 }
 
-/// The plain text of a file of the good home, and whether it is sealed. A
-/// file that is not there yet is sealed as the app would seal it.
+/// A small valid copy of each file the commands read that the used home
+/// lacks, so that its fields are damaged too. The home itself stays without
+/// them: native hands over a home with a file it does not know.
+const SAMPLES: &str = include_str!("../broken_inputs/samples.json");
+
+fn sample(home: &Home, path: &Path) -> Option<String> {
+    static ALL: LazyLock<BTreeMap<String, String>> =
+        LazyLock::new(|| serde_json::from_str(SAMPLES).unwrap());
+    let name = path.strip_prefix(&home.data).ok()?.display().to_string();
+    ALL.get(&name).cloned()
+}
+
+/// The plain text of a file of the good home, or its sample, and whether it
+/// is sealed. A file that is not there yet is sealed as the app would seal it.
 fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
     match fs::read(path) {
         Ok(raw) => {
@@ -696,7 +730,7 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
             (Some(text), sealed(&raw))
         }
         Err(_) => (
-            None,
+            sample(home, path),
             path.starts_with(&home.data) && !home.data.join(".plaintext").exists(),
         ),
     }
@@ -769,6 +803,7 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     let lacking: Vec<&PathBuf> = files
         .iter()
         .filter(|rel| !live(&first).join(rel).exists())
+        .filter(|rel| sample(&first, &live(&first).join(rel)).is_none())
         .filter(|rel| {
             let name = rel.display().to_string();
             !name.contains("day/work-2026-1")

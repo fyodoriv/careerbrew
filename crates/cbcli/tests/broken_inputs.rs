@@ -226,10 +226,6 @@ const INPUTS: &[(&str, &str)] = &[
     ),
 ];
 
-/// A small valid copy of each file the commands read that the used home
-/// lacks, so that its fields are damaged too.
-const SAMPLES: &str = include_str!("broken_inputs/samples.json");
-
 fn used_home(files: &[(&str, &str)]) -> Home {
     let mut h = home::snapshot(false);
     used::fill(&h);
@@ -250,15 +246,6 @@ fn used_home(files: &[(&str, &str)]) -> Home {
     }
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
-    let samples: std::collections::BTreeMap<String, String> =
-        serde_json::from_str(SAMPLES).unwrap();
-    for (name, text) in &samples {
-        let path = h.data.join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        if !path.exists() {
-            store.write_text(&path, text).unwrap();
-        }
-    }
     for (name, text) in files {
         let path = h.data.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -334,13 +321,14 @@ fn check(command: &str) {
             tried.iter().any(|(f, d)| f == file && d == damage) && !seen.iter().any(|s| s == *line)
         })
         .collect();
+    // One message for both: one hosted run shows every row to change.
     assert!(
-        new.is_empty(),
+        new.is_empty() && gone.is_empty(),
         "new differences on damaged files:\n\
-         | command | file | damage | outcome | Python | Rust |\n|---|---|---|---|---|---|\n{}",
+         | command | file | damage | outcome | Python | Rust |\n|---|---|---|---|---|---|\n{}\n\
+         remove these known.csv rows: {gone:?}",
         new.join("\n")
     );
-    assert!(gone.is_empty(), "remove these known.csv rows: {gone:?}");
 }
 
 #[test]

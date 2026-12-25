@@ -304,7 +304,8 @@ What the suite does not check:
 - `day.pm-grade` and `day.send` take 1 copy in 8. They share the code and the files of `work.focus`, which takes every copy.
 - `open` and `notify.open` start the web app and do not end, so the suite does not run them.
 - `checkup` takes about a minute, so it gets 24 copies spread over its files.
-- A file that a command reads and the used home does not hold gets a small valid copy from `broken_inputs/samples.json`. A test fails when one is missing.
+- A file that a command reads and the used home does not hold has a small valid copy in `broken_inputs/samples.json`. Only its damaged copies are written: native hands over a home with a file it does not know. A test fails when a sample is missing.
+- A test fails when the undamaged home hands over, because then no copy is compared.
 - A control row (no damage) that already differs ends with a hash of the differing lines and files, so a new difference under it fails the test.
 - The hand-over log (`~/.local/state/careerbrew/handovers`) is Rust's own count and is not compared.
 
