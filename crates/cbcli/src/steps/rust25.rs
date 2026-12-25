@@ -3278,6 +3278,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         Ok(summary) => summary,
         // Python crashes here: a traceback, exit 1 and a `cli.error` row.
         Err(class) => {
+            let class = class.to_ascii_lowercase();
             promo_error_event(ctx, &class);
             return Some(Outcome {
                 stdout: String::new(),
@@ -3511,12 +3512,10 @@ fn promo_summary(
         // `summary.strip()` on a reply that is not text.
         // No privacy refusal can follow a failed route here: business uses
         // private routes only, and `assert_clean` runs on the others.
-        Ok(_) => Some(Err("attributeerror".into())),
+        Ok(_) => Some(Err("AttributeError".into())),
         Err(_) if !transport.asked => None,
-        Err(_) => Some(Err(transport
-            .failed
-            .unwrap_or("OSError")
-            .to_ascii_lowercase())),
+        // Python's case: the source cursor keeps it, and events lowercase it.
+        Err(_) => Some(Err(transport.failed.unwrap_or("OSError").to_owned())),
     }
 }
 
@@ -4053,6 +4052,7 @@ fn apply_pivots(
         Ok(()) => {}
         // Python crashes on this reply: a traceback, exit 1 and `cli.error`.
         Err(Stop::Model(Some(class))) => {
+            let class = class.to_ascii_lowercase();
             super::rust28c::emit(
                 ctx,
                 "cli.error",

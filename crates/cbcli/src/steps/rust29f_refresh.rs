@@ -796,7 +796,7 @@ impl Refresh {
                     "day.source.error",
                     &[
                         ("source_kind", key(name)),
-                        ("error", Canon::Str(class.clone())),
+                        ("error", Canon::Str(class.to_ascii_lowercase())),
                         ("story", key("us-26")),
                     ],
                 );

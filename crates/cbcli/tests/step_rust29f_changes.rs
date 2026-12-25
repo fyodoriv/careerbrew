@@ -341,14 +341,15 @@ fn a_replan_change_is_served_like_python() {
     }
 }
 
-/// A home whose only model route answers with an error.
+/// A home whose only model route gives a reply with no choice. An HTTP error
+/// would count as no model, which writes the fixed summary.
 fn failing_model(id: &'static str) -> Home {
     let mut h = started(Setup {
         id,
         cli: &[ARGS],
         files: &[PLAIN],
     });
-    let (port, _) = model::fake_status("500 Internal Server Error", serde_json::json!({}));
+    let (port, _) = model::fake_reply(serde_json::json!({"choices": []}));
     model::model_repo(&mut h, port, true);
     h
 }
