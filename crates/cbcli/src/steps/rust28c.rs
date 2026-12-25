@@ -1719,8 +1719,7 @@ pub(super) fn next_step(
         }
         plan::Moment::Prepare(minutes) => {
             noted();
-            let text =
-                format!("Meeting in {minutes} min: skim its agenda and write one question.");
+            let text = format!("Meeting in {minutes} min: skim its agenda and write one question.");
             let outcome = report(format!("next: {text}\n"));
             let nudge = Nudge {
                 kind: "prepare",

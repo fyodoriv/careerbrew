@@ -2757,8 +2757,7 @@ fn merge_fresh(
         if status != "open" {
             // Prior decisions can reorder the fresh candidates, and mute
             // or spend the budget of the questions.
-            if (agent_tasks || asks) && careerbrew_day::signals::DECIDED.contains(&status)
-            {
+            if (agent_tasks || asks) && careerbrew_day::signals::DECIDED.contains(&status) {
                 return None;
             }
             items.push(item);

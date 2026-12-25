@@ -39,7 +39,12 @@ fn words(text: &str) -> std::collections::BTreeSet<String> {
     text.to_lowercase()
         .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()))
         .filter(|w| w.len() >= 4)
-        .filter(|w| !["with", "from", "that", "this", "into", "feat", "fix", "chore"].contains(w))
+        .filter(|w| {
+            ![
+                "with", "from", "that", "this", "into", "feat", "fix", "chore",
+            ]
+            .contains(w)
+        })
         .map(str::to_owned)
         .collect()
 }
@@ -238,9 +243,7 @@ impl Inbox {
         let open = |kind: &str| {
             items
                 .iter()
-                .filter(|i| {
-                    cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind)
-                })
+                .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind))
                 .count()
         };
         let (proposals, questions) = (open("proposal"), open("question"));
