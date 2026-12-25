@@ -380,6 +380,64 @@ fn rule_values(rule: &Canon) -> bool {
             })
 }
 
+/// The agent's review of an event, as `feed.store_analysis` writes it.
+fn reviewed(event: &Canon) -> bool {
+    let field = crate::steps::rust14::get;
+    field(event, "agent_analysis").is_none_or(|review| {
+        matches!(field(review, "needs_user"), Some(Canon::Bool(_)))
+            && ["summary", "project"]
+                .iter()
+                .all(|name| matches!(field(review, name), Some(Canon::Str(_))))
+    })
+}
+
+/// Python's evidence source upserts `feed.as_evidence` of each marked event
+/// that is not personal. The native source does not, so the kept row must
+/// hold that form already, in each of `results.VERSION_FIELDS`.
+fn evidence_current(event: &Canon, kept: &[Canon]) -> bool {
+    let field = crate::steps::rust14::get;
+    let flag = |name: &str| match field(event, name) {
+        None | Some(Canon::Null) => Some(false),
+        Some(Canon::Bool(on)) => Some(*on),
+        Some(_) => None,
+    };
+    let (Some(marked), Some(personal)) = (flag("evidence"), flag("personal")) else {
+        return false;
+    };
+    if !marked || personal {
+        return true;
+    }
+    let tags = match field(event, "tags") {
+        None | Some(Canon::Null) => true,
+        Some(Canon::List(tags)) => tags.iter().all(|tag| matches!(tag, Canon::Str(_))),
+        Some(_) => false,
+    };
+    let (Some(source @ Canon::Str(from)), Some(title @ Canon::Str(_)), Some(Canon::Str(_))) = (
+        field(event, "source"),
+        field(event, "title"),
+        field(event, "at"),
+    ) else {
+        return false;
+    };
+    let kind = Canon::Str(
+        if from == "pagerduty" {
+            "pagerduty"
+        } else {
+            "feed"
+        }
+        .into(),
+    );
+    tags && kept.iter().any(|row| {
+        field(row, "id") == field(event, "id")
+            && field(row, "kind") == Some(&kind)
+            && field(row, "title") == Some(title)
+            && field(row, "feed_source") == Some(source)
+            && ["draft", "state", "merged_at"]
+                .iter()
+                .all(|name| matches!(field(row, name), None | Some(Canon::Null)))
+    })
+}
+
 /// Python's evidence source adds each evidence row of today to today's
 /// results; the native source does not, so they must hold it already.
 fn evidence_held(ctx: &Ctx, store: &Store<'_>, rows: &[Canon]) -> Option<()> {
@@ -454,6 +512,10 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
                     }
             })
             .then_some(())?;
+        let mut ids = std::collections::BTreeSet::new();
+        rows.iter()
+            .all(|row| matches!(field(row, "id"), Some(Canon::Str(id)) if ids.insert(id.clone())))
+            .then_some(())?;
         evidence_held(ctx, store, &rows)?;
         kept = rows;
     }
@@ -462,18 +524,7 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .read_jsonl(&root.join("work/feed/events.jsonl"), false)
             .ok()?;
         rows.iter()
-            .all(|row| {
-                // Python's evidence source adds a marked event it has not
-                // kept yet; the native source does not.
-                text(field(row, "id"))
-                    && match field(row, "evidence") {
-                        None | Some(Canon::Bool(false)) => true,
-                        Some(Canon::Bool(true)) => kept
-                            .iter()
-                            .any(|held| field(held, "id") == field(row, "id")),
-                        Some(_) => false,
-                    }
-            })
+            .all(|row| text(field(row, "id")) && reviewed(row) && evidence_current(row, &kept))
             .then_some(())?;
     }
     if there("work/feed-rules.yaml") {

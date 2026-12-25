@@ -4151,8 +4151,8 @@ Any turn:
 - a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
 - in a home with no tasks, goals or results: stored evidence, feed events or
-  rules, connectors, notification records or signal resets, when the turn
-  builds today's log;
+  rules, connectors, notification records or signal resets, whether or not
+  today's log exists;
 - a goal with an unquoted date, passed or not, because `day next` does not
   serve it (#1995).
 
@@ -4187,8 +4187,11 @@ before its first write and hands over for another shape:
 - an evidence row with no text `id` or `title`, or no `at` with a zone;
 - an evidence row of today that today's results do not hold yet (Python's
   evidence source adds it, so this is one hand-over for a new row);
-- a feed event with no text `id`, or one marked as evidence that
-  `work/evidence.jsonl` does not hold yet (Python's evidence source adds it);
+- two evidence rows with one `id` (Python keeps the last);
+- a feed event with no text `id`, or an `agent_analysis` that is not a review;
+- a feed event marked as evidence that `work/evidence.jsonl` does not hold in
+  the form Python writes: a new one, a changed title or source, or an older row
+  without `feed_source` (Python's evidence source writes it);
 - a feed rule Python does not take;
 - a notification list of another shape.
 
@@ -4198,7 +4201,10 @@ turn does not read the resets yet.
 With `metrics_share: true` a turn that rebuilds the day log writes the week's
 numbers file once, with the same builder as `metrics weekly`.
 
-One difference from Python remains. When the inbox or the day log write fails,
+Rare differences from Python remain. A scan receipt with `NaN` reads as no
+receipt, an `added` past 64 bits gives no notice, output that is not UTF-8 and
+an unwritable numbers folder record another error name, and old scan rows with
+an odd `day` are kept. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
 no notice, `day.cycle` event, plan or next step. The log names the step, and the
 next turn tries again (#2040).

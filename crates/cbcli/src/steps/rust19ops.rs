@@ -441,6 +441,12 @@ pub(super) fn watch_scan(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>, 
     }
 }
 
+/// What `watch._daily_scan` says about a run: nothing without a new posting.
+fn scan_notice(added: Option<i64>) -> Option<String> {
+    let added = added.filter(|n| *n != 0)?;
+    Some(format!("Daily job scan: {added} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline"))
+}
+
 fn record_scan(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store<'_>,
@@ -509,8 +515,7 @@ fn record_scan(
             ("story", text("us-126")),
         ],
     );
-    if let Some(added) = added.filter(|n| *n != 0) {
-        let said = format!("Daily job scan: {added} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline");
+    if let Some(said) = scan_notice(added) {
         let said = careerbrew_policy::outputs::redact(&said, &ctx.say_terms()?);
         // The record is written: a notice that fails is not a failed scan.
         let _ = notify(&said);
@@ -1047,6 +1052,17 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_scan_notice_says_what_python_says() {
+        let said = |n| super::scan_notice(Some(n));
+        assert_eq!(super::scan_notice(None), None);
+        assert_eq!(said(0), None);
+        for n in [1, 2] {
+            let want = format!("Daily job scan: {n} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline");
+            assert_eq!(said(n), Some(want));
+        }
+    }
+
     use super::*;
 
     #[test]

@@ -176,6 +176,22 @@ fn turn_files(h: &Home) -> Vec<String> {
         }
         *line = format!("day/watch.json {state}");
     }
+    // The weekly numbers file, outside the data folder: its whole text, but
+    // for the version of the side that wrote it.
+    for entry in std::fs::read_dir(h.home.join("weekly"))
+        .into_iter()
+        .flatten()
+    {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        if let Some(at) = text.find("\"version\": \"") {
+            let start = at + "\"version\": \"".len();
+            let end = start + text[start..].find('"').unwrap();
+            text.replace_range(start..end, "*");
+        }
+        files.push(format!("weekly/{name} {text}"));
+    }
     // A review row holds the watcher's measured CPU time: compare the rows
     // themselves, without that value.
     for line in &mut files {
@@ -369,6 +385,19 @@ fn plant(h: &Home, files: &[(&str, &str)]) {
     }
 }
 
+/// A marked event whose evidence row is kept in the form Python writes, and
+/// an event the agent reviewed.
+const MARKED: &[(&str, &str)] = &[
+    (
+        "work/evidence.jsonl",
+        "{\"at\": \"2026-11-27T08:20:00-05:00\", \"feed_source\": \"github\", \"id\": \"e2\", \"kind\": \"feed\", \"origin\": \"user\", \"tags\": [], \"title\": \"Resolved a sample page\"}\n",
+    ),
+    (
+        "work/feed/events.jsonl",
+        "{\"agent_analysis\": {\"needs_user\": false, \"project\": \"\", \"summary\": \"Sample review\"}, \"at\": \"2026-11-27T08:20:00Z\", \"evidence\": true, \"id\": \"e2\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Resolved a sample page\", \"triage\": \"fyi\"}\n",
+    ),
+];
+
 /// A work turn beside kept evidence, feed events, rules and notices.
 #[test]
 fn a_work_turn_reads_kept_records_like_python() {
@@ -377,6 +406,7 @@ fn a_work_turn_reads_kept_records_like_python() {
         ("rust29f-kept-all", KEPT),
         ("rust29f-kept-evidence", &KEPT[..1]),
         ("rust29f-kept-events", &KEPT[1..3]),
+        ("rust29f-kept-marked", MARKED),
     ] {
         let h = started(Setup {
             id,
@@ -462,7 +492,19 @@ fn a_work_turn_writes_the_weekly_numbers_like_python() {
         "{:?}",
         turn.events
     );
-    assert!(out.join("weekly-2026-W49.json").is_file());
+    let file = out.join("weekly-2026-W49.json");
+    assert!(file.is_file());
+    // The next turn rebuilds again and leaves the week's file alone.
+    std::fs::write(&file, "kept\n").unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    let _ = std::fs::remove_file(h.data.join("day/watch.loop.lock"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-weekly-again");
 }
 
 /// A changed ladder re-plans: that start is still Python's.

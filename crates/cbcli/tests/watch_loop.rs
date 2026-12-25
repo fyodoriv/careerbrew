@@ -348,6 +348,10 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         format!("tasks:\n- id: t1\n  title: Ship the parser cleanup\n{extra}  source: user\n")
     };
     let open = tasks("  status: open\n");
+    let kept_row = |title: &str, more: &str| {
+        format!("{{\"id\": \"e1\", \"at\": \"2026-11-20T09:00:00-05:00\", \"kind\": \"feed\", \"title\": \"{title}\"{more}}}\n")
+    };
+    let marked = "{\"id\": \"e1\", \"at\": \"2026-11-20T14:00:00Z\", \"evidence\": true, \"source\": \"github\", \"title\": \"New title\"}\n".to_owned();
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
     // Two fresh candidates of different kinds beside three dismissed goals:
     // a reset changes their order, so the turn must not weigh them itself.
@@ -535,6 +539,39 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "work_start: 9am\n".to_owned()),
+            ],
+        ),
+        (
+            "a kept evidence row with an old title",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", kept_row("Old title", ", \"feed_source\": \"github\"")),
+                ("work/feed/events.jsonl", marked.clone()),
+            ],
+        ),
+        (
+            "a kept evidence row with no feed source",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", kept_row("New title", "")),
+                ("work/feed/events.jsonl", marked.clone()),
+            ],
+        ),
+        (
+            "an evidence id kept twice",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/evidence.jsonl", kept_row("one", "") + &kept_row("two", "")),
+            ],
+        ),
+        (
+            "an agent review that is no review",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"agent_analysis\": null}\n".to_owned(),
+                ),
             ],
         ),
         (
