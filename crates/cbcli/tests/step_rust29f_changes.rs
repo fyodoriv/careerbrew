@@ -458,6 +458,34 @@ fn a_work_turn_reads_edited_settings_like_python() {
     }
 }
 
+/// The text `watch._daily_scan` notifies for 0, 1 and 2 new postings. The
+/// pop-up is macOS only, so the native text is compared with these answers in
+/// the unit test beside `scan_notice`.
+#[test]
+fn the_scan_notice_is_recorded() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-scan-notice",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for n in [0, 1, 2] {
+        let said = oracle::answer(&format!("scan-notice/{n}"), serde_json::json!(n), || {
+            let code = format!(
+                "from careerbrew.day import watch\nfrom careerbrew.jobs import career_ops\ncareer_ops.daily_scan = lambda: {{'added': {n}}}\nwatch.notify = lambda text: print(text, end='')\nwatch._daily_scan()"
+            );
+            let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+            cmd.args(["-c", &code]);
+            base(&mut cmd, &h);
+            let output = cmd.output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            serde_json::json!(String::from_utf8(output.stdout).unwrap())
+        });
+        let text = said.as_str().unwrap();
+        assert_eq!(text.is_empty(), n == 0, "{n}: {text}");
+    }
+}
+
 /// With `metrics_share` on, a rebuild writes the week's numbers once.
 #[test]
 fn a_work_turn_writes_the_weekly_numbers_like_python() {

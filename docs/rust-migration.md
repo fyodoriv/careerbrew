@@ -4204,6 +4204,10 @@ before its first write and hands over for another shape:
 - a feed event marked as evidence that `work/evidence.jsonl` does not hold in
   the form Python writes: a new one, a changed title or source, or an older row
   without `feed_source` (Python's evidence source writes it);
+- an event the inbox would propose from, which the native turn does not: a
+  review with `needs_user: true`, or three not-ask marks (dismissed `feed:`
+  notices count) or three personal marks from one channel or sender;
+- an open `feed-task` or `feed-rule` in the saved inbox;
 - a feed rule Python does not take;
 - a notification list of another shape.
 

@@ -353,6 +353,13 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     };
     let marked = "{\"id\": \"e1\", \"at\": \"2026-11-20T14:00:00Z\", \"evidence\": true, \"source\": \"github\", \"title\": \"New title\"}\n".to_owned();
     let settings = fs::read_to_string(repo().join("profile/examples/settings.yaml")).unwrap();
+    let from_one_place = |more: &str| -> String {
+        (1..=3)
+            .map(|n| {
+                format!("{{\"id\": \"e{n}\", \"source\": \"slack\", \"channel\": \"c\", {more}}}\n")
+            })
+            .collect()
+    };
     // Two fresh candidates of different kinds beside three dismissed goals:
     // a reset changes their order, so the turn must not weigh them itself.
     let shipped_log = record()["work_turns"]["shipped"]["inputs"][1]["text"]
@@ -571,6 +578,58 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 (
                     "work/feed/events.jsonl",
                     "{\"id\": \"e1\", \"agent_analysis\": null}\n".to_owned(),
+                ),
+            ],
+        ),
+        (
+            "a reviewed event that needs the owner",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"e1\", \"agent_analysis\": {\"needs_user\": true, \"summary\": \"s\", \"project\": \"\"}}\n"
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
+            "three not-ask marks from one channel",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                ("work/feed/events.jsonl", from_one_place("\"ask_mark\": \"not-ask\"")),
+            ],
+        ),
+        (
+            "three personal marks from one channel",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                ("work/feed/events.jsonl", from_one_place("\"marked\": true")),
+            ],
+        ),
+        (
+            "a saved open feed task",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "day/inbox.json",
+                    "{\"items\": [{\"id\": \"feed-task-1\", \"type\": \"proposal\", \"kind\": \"feed-task\", \"status\": \"open\", \"data\": {}}]}"
+                        .to_owned(),
+                ),
+            ],
+        ),
+        (
+            "dismissed notices that make three marks",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/inbox.json", "{\"items\": []}".to_owned()),
+                ("work/feed/events.jsonl", from_one_place("\"triage\": \"act\"")),
+                (
+                    "day/notifications.json",
+                    "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"status\": \"dismissed\", \"ref\": \"e1\"}, {\"id\": \"b\", \"key\": \"feed:e2\", \"status\": \"dismissed\", \"ref\": \"e2\"}, {\"id\": \"c\", \"key\": \"feed:e3\", \"status\": \"dismissed\", \"refs\": [\"e3\"]}]}"
+                        .to_owned(),
                 ),
             ],
         ),

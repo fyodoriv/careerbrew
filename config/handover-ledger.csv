@@ -166,6 +166,7 @@ day.watch;POST /api/watch/on,"A watcher turn on an edited settings file: empty, 
 day.watch;POST /api/watch/on,A watcher turn with a setting that no native turn reads yet,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with signal resets,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn whose inbox would propose from the work feed, or holds such a proposal",crates/cbcli/src/steps/watch_loop.rs::no_feed_proposal,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that has new evidence of today or a marked feed event to keep,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835

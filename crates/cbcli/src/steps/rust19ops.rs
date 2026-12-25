@@ -1054,13 +1054,21 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 mod tests {
     #[test]
     fn the_scan_notice_says_what_python_says() {
-        let said = |n| super::scan_notice(Some(n));
-        assert_eq!(super::scan_notice(None), None);
-        assert_eq!(said(0), None);
-        for n in [1, 2] {
-            let want = format!("Daily job scan: {n} new posting(s) passed your filters. Score them: careerbrew ops mode pipeline");
-            assert_eq!(said(n), Some(want));
+        // What `watch._daily_scan` notified, recorded from Python by
+        // `step_rust29f_changes::the_scan_notice_is_recorded`.
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/common/oracle/step_rust29f_changes.json"
+        );
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        for n in [0, 1, 2] {
+            let python = saved["cases"][format!("scan-notice/{n}")]["answer"]
+                .as_str()
+                .unwrap();
+            assert_eq!(super::scan_notice(Some(n)).unwrap_or_default(), python);
         }
+        assert_eq!(super::scan_notice(None), None);
     }
 
     use super::*;
