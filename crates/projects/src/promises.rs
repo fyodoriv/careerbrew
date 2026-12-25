@@ -219,6 +219,13 @@ pub fn track_in_zone(
         if every.get(&name).is_some() || projects::load(root)?.get(&name).is_some() {
             continue;
         }
+        // Python raises TypeError here; adding to a scalar would panic.
+        if !every.is_object() && !every.is_null() {
+            return Err(ProjectError::new(
+                "TypeError",
+                "work/projects.yaml does not hold a list of projects",
+            ));
+        }
         let Some(found) = detect(original, said_date(&text(field(row, "at")), zone)) else {
             continue;
         };

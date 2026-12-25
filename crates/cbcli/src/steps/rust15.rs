@@ -1636,6 +1636,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
+        // `workexec::timing` flags a slow step with it.
+        "work_slow_percent" => value.as_i64().is_some_and(|n| (110..=1000).contains(&n)),
         "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
             value.is_string()
         }

@@ -339,14 +339,14 @@ fn refuses(h: &Home, args: &[&str], label: &str) {
 }
 
 #[test]
-fn a_plugin_work_step_stays_pythons_history() {
+fn a_plugin_work_step_is_labelled_as_python_does() {
     // Python shows the step as `plugin:demo step 1`.
     let h = plugin_home(
         "work_steps:\n- demo-step\n",
         &[],
         &[("day/work-history.json", HISTORY)],
     );
-    refuses(&h, &["day", "history"], "plugin work step");
+    assert_same(&h, &["day", "history"], true, "plugin work step");
 }
 
 /// `day next` and `day plan` read the plugin's Outlook source natively. The

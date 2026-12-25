@@ -758,3 +758,4 @@ checkup,"The refresh meets a web page that is no GitHub item, a memory source wh
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
 day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208
 day.inbox,"List the inbox with a plugin suggestion that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
+work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2261
