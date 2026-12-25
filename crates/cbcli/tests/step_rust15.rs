@@ -3256,6 +3256,8 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
             .status()
             .unwrap();
         assert!(set.success());
+        // A hand-over must add no event, so drop the rows of the setup.
+        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
         keep(&home);
         assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
     }

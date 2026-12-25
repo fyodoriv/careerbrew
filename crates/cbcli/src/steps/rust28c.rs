@@ -1398,6 +1398,10 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     }
     let settings = careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
     // Python's log has no quarter line for a level that the ladder lacks.
+    // A home that names neither has the default or its team's own values.
+    if settings.get("ladder").is_none() && settings.get("target_level").is_none() {
+        return Some(());
+    }
     let text = |key: &str, default: &'static str| match settings.get(key) {
         None => Some(default.to_owned()),
         Some(value) => value.as_str().map(str::to_owned),
