@@ -3180,6 +3180,7 @@ fn the_work_day_serves_the_used_home() {
         files: &[],
     });
     used::fill(&home);
+    keep(&home);
     for args in [
         &["day", "check"][..],
         &["day", "check", "--json"],
@@ -3207,6 +3208,84 @@ fn the_work_day_serves_the_used_home() {
         &["day", "question", "check-text", "Synthetic question"],
     ] {
         assert_same(&home, args, true, "used");
+    }
+}
+
+/// `day next` and `day plan` accept the records of other features, the empty
+/// mail list and an unmarked url source (#1995).
+#[test]
+fn the_plan_commands_serve_the_used_home() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-plan-end",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    keep(&home);
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "plan", "--date", "2026-12-05"],
+    ] {
+        assert_same(&home, args, true, "used plan");
+    }
+}
+
+/// A folder in the place of today's plan stops Python, so the plan commands
+/// leave it to Python (#1995).
+#[test]
+fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "folder-plan",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    let plan = home.data.join("day/plan-2026-12-03.json");
+    std::fs::remove_file(&plan).unwrap();
+    std::fs::create_dir(&plan).unwrap();
+    keep(&home);
+    assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
+}
+
+/// Shapes the app never writes stop Python, or change its answer, so the plan
+/// commands leave them to it (#1995).
+#[test]
+fn the_plan_commands_refuse_shapes_the_app_never_writes() {
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
+    for (rel, text, command) in [
+        ("goals.yaml", "long_term: x\n", "next"),
+        (
+            "work/tasks.yaml",
+            "tasks: [{id: t001, title: a, links: [null]}]\n",
+            "plan",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: {a: {sources: null}}\n",
+            "next",
+        ),
+        (
+            "work/evidence.jsonl",
+            "{\"at\": 5, \"title\": \"a\"}\n",
+            "next",
+        ),
+        ("day/inbox.json", "{\"items\": [{\"data\": \"x\"}]}", "next"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "plan-shapes",
+            cli: &[],
+            files: Box::leak(Box::new([(".plaintext", ""), (rel, text)])),
+        });
+        assert!(
+            !assert_same(&home, &["day", command], false, "plan shapes"),
+            "{rel}"
+        );
     }
 }
 
