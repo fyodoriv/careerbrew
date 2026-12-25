@@ -285,7 +285,7 @@ fn a_late_page_error_keeps_the_first_checkup_and_coverage_delta() {
 /// A plugin whose command source prints `rows.jsonl`.
 const LOCK: (&str, &str) = (
     "plugins.lock.json",
-    "{\"plugins\": {\"synth\": {\"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+    "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
 );
 const MANIFEST: (&str, &str) = (
     "plugins/synth/careerbrew-plugin.yaml",
