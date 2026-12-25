@@ -1,6 +1,7 @@
 //! Native Job hunt routes. Only a new public search starts the source reader.
 
 mod classify;
+pub mod cli;
 mod compute;
 mod model;
 mod public;
@@ -574,7 +575,7 @@ fn checked_inputs(body: &[(String, J)]) -> ApiResult<(InputEdits, Value)> {
 pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> ApiResult<J> {
     let (edits, request) = checked_inputs(body)?;
     let report = public_facts(ctx, python, &request)?;
-    save_check(ctx, edits, report)
+    save_check(ctx, edits, report).map(|(_, answer)| answer)
 }
 
 pub(crate) fn check_native(
@@ -582,6 +583,11 @@ pub(crate) fn check_native(
     repo: &Path,
     body: &[(String, J)],
 ) -> Option<ApiResult<J>> {
+    Some(check_saved(ctx, repo, body)?.map(|(_, answer)| answer))
+}
+
+/// `check_native`, which also names the saved report.
+fn check_saved(ctx: &Context, repo: &Path, body: &[(String, J)]) -> Option<ApiResult<(String, J)>> {
     let (edits, request) = match checked_inputs(body) {
         Ok(parsed) => parsed,
         Err(error) => return Some(Err(error)),
@@ -596,7 +602,8 @@ pub(crate) fn check_native(
     Some(save_check(ctx, edits, read.report))
 }
 
-fn save_check(ctx: &Context, edits: InputEdits, mut value: Value) -> ApiResult<J> {
+/// Saves the report: its id and the page's answer.
+fn save_check(ctx: &Context, edits: InputEdits, mut value: Value) -> ApiResult<(String, J)> {
     let folder = ctx.root.join(FOLDER);
     let inputs_path = ctx.root.join(INPUTS);
     lock::with_lock(&inputs_path, || {
@@ -622,7 +629,7 @@ fn finish_check(
     inputs: Vec<(Canon, Canon)>,
     write_inputs: bool,
     mut value: Value,
-) -> ApiResult<J> {
+) -> ApiResult<(String, J)> {
     let new = report(&value, true)?;
     new.validate().map_err(|error| bad_input(error, true))?;
     let report_path = report_path(folder, &new.id)?;
@@ -680,8 +687,9 @@ fn finish_check(
     let visible = latest(ctx, &all, true, Some((&report_path, &value)))?;
     let answer = response(answer_me(&inputs)?, visible.as_ref(), true)?;
     let inputs = write_inputs.then_some((inputs_path, inputs));
+    let id = new.id.clone();
     save(ctx, folder, value, inputs)?;
-    Ok(answer)
+    Ok((id, answer))
 }
 
 fn report_path(folder: &Path, id: &str) -> ApiResult<PathBuf> {
@@ -701,8 +709,10 @@ fn save(
     let computed = compute::compute(&report).map_err(|message| bad_input(&message, true))?;
     let path = report_path(folder, &report.id)?;
     value["result"] = computed.stored_result();
-    let stored = serde_json::to_string_pretty(&value)
-        .map_err(|_| server_error("invalid profession report"))?;
+    // `store.write_json`'s bytes: non-ASCII text is escaped.
+    let stored =
+        careerbrew_vault::json_yaml::json_write(&careerbrew_setup::value::to_canon(&value))
+            .map_err(|_| server_error("invalid profession report"))?;
     let store = ctx.store();
     match inputs {
         Some((input_path, inputs)) => {

@@ -764,7 +764,7 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
 
 /// Ends a command with its run page (`report.finish`); `steps` are the
 /// lines printed when `run_pages` is off (`cli.run_say`).
-fn finish_page(
+pub(super) fn finish_page(
     ctx: &Ctx,
     pages: run_page::Pages,
     run: &run_page::Run,
@@ -1021,9 +1021,9 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         next,
         counts,
         commands: &["careerbrew jobs week"],
-        tables: vec![run_page::Table {
-            title: "Weekly activity",
-            headers: &[
+        tables: vec![run_page::Table::new(
+            "Weekly activity",
+            &[
                 "Week",
                 "From",
                 "Logged hours",
@@ -1033,7 +1033,7 @@ fn week_page(data: &J) -> Option<run_page::Run> {
                 "Offers",
             ],
             rows,
-        }],
+        )],
         page_headline: headline.clone(),
         headline,
     })
@@ -1306,11 +1306,11 @@ fn plan_page(
             count("max_week_hours", fmt_g(max.value)?, max.repr()?),
         ],
         commands: &["careerbrew jobs plan", "careerbrew jobs week"],
-        tables: vec![run_page::Table {
-            title: "Planned weeks",
-            headers: &["Week", "Dates", "Phase", "Planned hours", "Goal", "Steps"],
+        tables: vec![run_page::Table::new(
+            "Planned weeks",
+            &["Week", "Dates", "Phase", "Planned hours", "Goal", "Steps"],
             rows,
-        }],
+        )],
         headline,
         page_headline,
     })
