@@ -483,7 +483,10 @@ fn parse_into(
         .cloned()
         .unwrap_or_else(|| json!({}));
     let own = own(&rec, content);
-    let stamp = careerbrew_projects::now().to_rfc3339_opts(SecondsFormat::Secs, false);
+    // Python reads a pinned time with no offset in the settings zone.
+    let stamp = local_now(root)?
+        .with_timezone(&chrono::Utc)
+        .to_rfc3339_opts(SecondsFormat::Secs, false);
     let mut total = Counts::default();
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
