@@ -1,0 +1,143 @@
+//! Recorded scenarios for `tests/unit/test_issue_259.py`: verify, timeouts
+//! and the blocked and failed rows of `day update`, `check`, `run`, `render`.
+mod common;
+#[path = "common/day_home.rs"]
+mod day_home;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+pub mod seed;
+use oracle::{assert_same, prepare_setup};
+
+use common::*;
+
+const NOW: &str = "2026-10-28T09:00:00+00:00";
+const PLAIN: (&str, &str) = (".plaintext", "");
+const ZONE_ONLY: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+
+fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
+    strict(NOW);
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    })
+}
+
+/// Compares one command and keeps its result as the next command's start.
+fn step(h: &Home, args: &[&str]) {
+    assert_same(h, args, true, &args.join(" "));
+    seed::snapshot(h);
+}
+
+fn update(h: &Home, name: &str, status: &str, more: &[&str]) {
+    let mut args = vec!["day", "update", name, "--status", status];
+    args.extend_from_slice(more);
+    step(h, &args);
+}
+
+#[test]
+fn verify_proves_done() {
+    let h = home(
+        "map-verify",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- step: /bad\n  verify: \"/bin/sh -c 'echo zq-canary; echo zq-canary >&2; exit 3'\"\n- step: /good\n  verify: /usr/bin/true\n- step: /gone\n  verify: /no/such/verify-tool\n- step: /noshell\n  verify: /bin/echo ok; /usr/bin/false\n- /word\n",
+            ),
+        ],
+    );
+    update(&h, "/bad", "done", &["--summary", "stored rows"]);
+    update(&h, "/good", "done", &[]);
+    update(&h, "/gone", "done", &[]);
+    update(&h, "/noshell", "done", &[]);
+    update(&h, "/word", "done", &[]);
+    update(&h, "/good", "done", &["--error-class", "env"]);
+}
+
+#[test]
+fn blocked_and_failed_rows_need_their_reason_and_show_on_the_page() {
+    const STEPS: &str = "timezone: Etc/UTC\nwork_steps: [/standup, /deploy]\n";
+    let h = home("map-reasons", &[PLAIN, ("settings.yaml", STEPS)]);
+    let ask: &[&str] = &["--needs-you", "approve the zq-canary draft"];
+    update(&h, "/standup", "blocked", &[]);
+    update(&h, "/standup", "blocked", ask);
+    update(&h, "/deploy", "failed", &[]);
+    update(&h, "/deploy", "failed", &["--error-class", "network"]);
+    step(&h, &["day", "render"]);
+    update(&h, "/deploy", "done", &[]);
+}
+
+#[test]
+fn a_timed_out_step_is_retried_once_then_failed() {
+    const STEPS: &str = "timezone: Etc/UTC\nwork_steps:\n- {step: /slow, timeout: 5}\n- {step: /quick, timeout: 60}\n- /old\n";
+    // A running row without a start time is overdue at once.
+    const ROWS: &str =
+        r#"{"day":"2026-10-28","rows":[{"step":"/old","status":"running","started":""}]}"#;
+    let files = &[
+        PLAIN,
+        ("settings.yaml", STEPS),
+        ("day/work-2026-10-28.json", ROWS),
+    ];
+    let h = home("map-timeout", files);
+    update(&h, "/slow", "running", &[]);
+    update(&h, "/quick", "running", &[]);
+    strict("2026-10-28T09:06:00+00:00");
+    step(&h, &["day", "check"]);
+    update(&h, "/slow", "running", &[]);
+    strict("2026-10-28T09:12:00+00:00");
+    step(&h, &["day", "check", "--json"]);
+    // A rerun after `done` is attempt one again.
+    update(&h, "/quick", "done", &[]);
+    update(&h, "/quick", "running", &[]);
+}
+
+#[test]
+fn the_default_timeout_and_long_running_steps_show_in_day_run() {
+    const STEPS: &str = "timezone: Etc/UTC\nwork_step_timeout: 10\nwork_steps:\n- /plain\n- {step: /feed, long_running: true, uses: [browser:feed]}\n- {step: /hidden, verify: check-internal-host}\n";
+    let mut h = home("map-default-timeout", &[PLAIN, ("settings.yaml", STEPS)]);
+    day_home::day_tools(&mut h);
+    update(&h, "/plain", "running", &[]);
+    update(&h, "/feed", "running", &[]);
+    for at in ["09:09", "09:11", "17:00"] {
+        strict(&format!("2026-10-28T{at}:00+00:00"));
+        step(&h, &["day", "run", "--json"]);
+    }
+    step(&h, &["day", "check", "--json"]);
+}
+
+#[test]
+fn a_plugin_verify_runs_only_after_allow_exec() {
+    for (id, lock, allowed) in [
+        (
+            "map-plugin-denied",
+            r#"{"plugins":{"gate":{"name":"gate","version":"1","origin":"plugin:gate"}}}"#,
+            false,
+        ),
+        (
+            "map-plugin-allowed",
+            r#"{"plugins":{"gate":{"name":"gate","version":"1","origin":"plugin:gate","exec_allowed":true}}}"#,
+            true,
+        ),
+    ] {
+        let h = home(id, &[PLAIN, ZONE_ONLY]);
+        let marker = h._dir.path().join("verify-ran");
+        let snap = h._dir.path().join("snap/data");
+        std::fs::create_dir_all(snap.join("plugins/gate")).unwrap();
+        std::fs::write(snap.join("plugins.lock.json"), lock).unwrap();
+        std::fs::write(
+            snap.join("plugins/gate/careerbrew-plugin.yaml"),
+            format!(
+                "name: gate\nversion: '1'\nwork_steps:\n- step: /feed-check\n  verify: /usr/bin/touch {}\n",
+                marker.display()
+            ),
+        )
+        .unwrap();
+        // A refused update must not start the verify program.
+        update(&h, "/feed-check", "done", &["--error-class", "env"]);
+        assert!(!marker.exists(), "{id}");
+        update(&h, "/feed-check", "done", &[]);
+        assert_eq!(marker.exists(), allowed, "{id}");
+    }
+}

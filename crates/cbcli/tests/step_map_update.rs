@@ -1,0 +1,153 @@
+//! `day start --update-only` (test_issue_330.py): the repair calls in order,
+//! a refused checkout, shell-only and foreign-launcher homes, and the lock.
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::*;
+use oracle::{assert_same, prepare_setup};
+
+const NOW: &str = "2026-11-20T09:00:00";
+const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+const PLAIN: (&str, &str) = (".plaintext", "");
+const MARK: &str = "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n";
+const UPDATE: &[&str] = &["day", "start", "--update-only", "--json"];
+
+/// careerbrew's own checkout: `FAKE_MODE` is `behind`, `current` or
+/// `conflict` (an edit that git refuses to merge over).
+const GIT: &str = r#"merged="$HOME/.fake-merged"
+while [ "$1" = -C ]; do shift 2; done
+case "$*" in
+"rev-parse --show-toplevel") echo "$FAKE_TOP" ;;
+"rev-parse --short=12 HEAD") if [ -f "$merged" ]; then echo 222222222222; else echo 111111111111; fi ;;
+"symbolic-ref --quiet --short HEAD") echo main ;;
+"rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
+"status --porcelain --untracked-files=no") if [ "$FAKE_MODE" = conflict ]; then echo ' M notes.md'; fi ;;
+"status --porcelain=v2 --branch --untracked-files=no") oid=1111111111111111111111111111111111111111; if [ -f "$merged" ]; then oid=2222222222222222222222222222222222222222; fi; printf '# branch.oid %s\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n' "$oid" ;;
+"fetch --quiet --no-tags") exit 0 ;;
+"rev-list --left-right --count HEAD...@{u}") if [ -f "$merged" ] || [ "$FAKE_MODE" = current ]; then printf '0\t0\n'; else printf '0\t2\n'; fi ;;
+"merge --ff-only --quiet @{u}") if [ "$FAKE_MODE" = conflict ]; then exit 1; fi; : > "$merged" ;;
+"diff --name-only 111111111111 222222222222") printf 'commands/work.md\nscripts/tool.sh\n' ;;
+*) exit 1 ;;
+esac"#;
+
+/// Each repair tool appends its call to a data file, which the recorded
+/// answer compares, and notes a wrong working folder.
+fn log(name: &str) -> String {
+    format!(
+        r#"echo "{name} $*" >> "$CAREERBREW_HOME/calls"; [ . -ef "$FAKE_TOP" ] || echo wrong-folder >> "$CAREERBREW_HOME/calls""#
+    )
+}
+
+fn home(id: &'static str, mode: &str, launcher: &str) -> Home {
+    use std::os::unix::fs::PermissionsExt;
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    h.path = "/nonexistent".into();
+    let (uv, bash, agentbrew) = (log("uv"), log("bash"), log("agentbrew"));
+    fake_tools(
+        &mut h,
+        &[
+            ("git", GIT),
+            ("uv", &uv),
+            ("bash", &bash),
+            ("agentbrew", &agentbrew),
+        ],
+    );
+    let bin = h._dir.path().join("launcher-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("careerbrew"), launcher).unwrap();
+    let mode_bits = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(bin.join("careerbrew"), mode_bits).unwrap();
+    let top = repo().display().to_string();
+    h.aliases.push((top.clone(), "<repo>"));
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", &top);
+    with_env(&mut h, "FAKE_TOP", &top);
+    with_env(&mut h, "FAKE_MODE", mode);
+    with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+    h
+}
+
+#[test]
+fn update_repairs_run_in_order_and_refusals_run_none() {
+    strict(NOW);
+    let agent = home("map-update-agent", "behind", MARK);
+    let snap = agent.home.parent().unwrap().with_file_name("snap");
+    std::fs::create_dir_all(agent.home.join(".claude")).unwrap();
+    std::fs::create_dir_all(snap.join("home/.claude")).unwrap();
+    assert_same(&agent, UPDATE, true, "repairs with an agent");
+    let shell = home("map-update-shell", "behind", MARK);
+    assert_same(&shell, UPDATE, true, "shell-only repairs");
+    let dirty = home("map-update-refused", "conflict", MARK);
+    assert_same(&dirty, UPDATE, true, "refused checkout");
+    let foreign = home("map-update-foreign", "current", "#!/bin/sh\necho other\n");
+    assert_same(&foreign, UPDATE, true, "foreign launcher");
+}
+
+/// The repair child takes the data folder lock, so the update must not hold
+/// it (#1949). The child is the real program, stopped after 20 seconds.
+#[test]
+fn a_repair_child_can_lock_the_data_folder() {
+    strict(NOW);
+    let mut h = home("map-update-child", "current", MARK);
+    fake_tools(
+        &mut h,
+        &[(
+            "uv",
+            r#"case "$*" in *"plugin refresh")
+    "$NATIVE" plugin remove nobody-here > "$HOME/child" 2>&1 &
+    child=$!
+    (/bin/sleep 20; kill "$child") > /dev/null 2>&1 &
+    watchdog=$!
+    wait "$child"
+    kill "$watchdog" 2> /dev/null
+    /usr/bin/grep "not installed" "$HOME/child" || exit 9
+    ;;
+esac"#,
+        )],
+    );
+    with_env(&mut h, "NATIVE", BIN);
+    let out = observe(&h, UPDATE, &Side::Native);
+    assert_eq!(out.code, Some(0), "{out:?}");
+}
+
+#[test]
+fn two_updates_do_not_run_at_once() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let mut h = home("map-update-twice", "current", MARK);
+    fake_tools(
+        &mut h,
+        &[(
+            "uv",
+            r#"[ "$1" = sync ] || exit 0
+echo sync >> "$HOME/seen"
+tries=0
+while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do /bin/sleep 0.05; tries=$((tries + 1)); done"#,
+        )],
+    );
+    let spawn = || {
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        cmd.args(["day", "start", "--update-only", "--force", "--json"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let seen = || std::fs::read_to_string(h.home.join("seen")).unwrap_or_default();
+    let mut first = spawn();
+    while seen().is_empty() && first.try_wait().unwrap().is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let mut second = spawn();
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let while_first_runs = (seen(), second.try_wait().unwrap().is_none());
+    std::fs::write(h.home.join("go"), "").unwrap();
+    assert!(first.wait().unwrap().success());
+    assert!(second.wait().unwrap().success());
+    assert_eq!(while_first_runs, ("sync\n".to_owned(), true));
+    let lock = std::fs::metadata(h.data.join(".update.lock")).unwrap();
+    assert_eq!(lock.permissions().mode() & 0o777, 0o600);
+}
