@@ -23,6 +23,7 @@
 mod proof_pack;
 
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::steps::rust14::{cli_error, event_version_ok, pinned_clock_ok, zone_ok};
 use crate::steps::rust28c::{emit, F};
 use crate::steps::Ctx;
@@ -44,7 +45,9 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    let max = usize::try_from(args.int("max").unwrap_or(6)).ok()?;
+    let Ok(max) = usize::try_from(args.int("max").unwrap_or(6)) else {
+        return blame("maximum result count is negative");
+    };
     let role = args.text("role").unwrap_or("");
     if careerbrew_vault::transfer::Context::from_env().is_err()
         || !event_version_ok()

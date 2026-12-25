@@ -20,6 +20,7 @@
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::Path;
@@ -311,7 +312,7 @@ fn live_stop(ctx: &Ctx, started: Instant) -> Option<Outcome> {
     // Python's `_state` raises on a file it cannot read; read it first.
     let state = read_json(root, "work/live/state.json")?;
     if !matches!(state, Canon::Map(_)) {
-        return None;
+        return blame("live worker record cannot be read");
     }
     // The count is printed as Python prints it: an int only.
     if get(&state, "cycles").is_some() && int(get(&state, "cycles")).is_none() {
@@ -1015,6 +1016,9 @@ fn no_live_sources(root: &Path) -> bool {
 fn input_file(name: &str) -> Option<std::path::PathBuf> {
     if name == "-" {
         return None;
+    }
+    if crate::events::expand_user(name, Some("/".into())).is_none() {
+        return blame("names another user's home directory");
     }
     let path = std::path::PathBuf::from(crate::events::expand_user(
         name,

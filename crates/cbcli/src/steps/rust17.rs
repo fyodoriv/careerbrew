@@ -17,6 +17,7 @@
 use super::rust16::{day_form, logged, out, pin_clock, printed, Canon};
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -202,6 +203,10 @@ fn results(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(Outcome, bool)
         // it, `date.fromisoformat` raises.
         Some(text) => {
             if !day_form(text) || text.starts_with("0000") {
+                let compact = text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit());
+                if compact || text.get(4..6) == Some("-W") || text.get(4..5) == Some("W") {
+                    return blame("result date uses a compact or ISO week form");
+                }
                 return None;
             }
             careerbrew_projects::date(text).ok()?.to_string()
@@ -715,6 +720,9 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = args.text("file")?;
     if file.is_empty() {
         return None;
+    }
+    if crate::events::expand_user(file, Some("/".into())).is_none() {
+        return blame("uses another account’s home shorthand");
     }
     let file = crate::events::expand_user(file, std::env::var("HOME").ok())?;
     // `Path.read_text(encoding="utf-8")`: a read or decode error is

@@ -25,6 +25,7 @@
 //! and a missing data root go to Python. The handler writes nothing.
 use super::{pathlib_str, say_text, Ctx, Said};
 use crate::args::{Parsed, Value};
+use crate::handover::blame;
 use crate::registry::{self, Json};
 use crate::Outcome;
 use careerbrew_policy::access;
@@ -447,7 +448,7 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
                 ) =>
             {
-                return None
+                return blame("draft file cannot be opened")
             }
             _ => {
                 let message = format!("privacy scan: no such draft file: {name}");

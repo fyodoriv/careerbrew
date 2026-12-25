@@ -1721,7 +1721,7 @@ fn prepare_research(
     for row in rows {
         let key = (cstr(&row, "at")?.to_owned(), cstr(&row, "id")?.to_owned());
         if !ids.insert(key.1.clone()) {
-            return None;
+            return blame("rows have missing IDs or duplicate IDs");
         }
         keyed.push((key, row));
     }
@@ -2033,6 +2033,9 @@ fn tool_source_count(root: &Path) -> Option<usize> {
 fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     if name.is_empty() || name == "-" {
         return None;
+    }
+    if crate::events::expand_user(name, Some("/".into())).is_none() {
+        return blame("names another user's home directory");
     }
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }

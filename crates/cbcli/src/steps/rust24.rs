@@ -4899,7 +4899,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let tasks = match get(record, "tasks") {
         Some(Canon::List(tasks)) => tasks,
         None => return cli_error(ctx, "work.project", "keyerror", "'tasks'"),
-        Some(_) => return None,
+        Some(_) => return blame("has a non-list tasks field"),
     };
     let mut linked: Vec<&str> = Vec::new();
     for task in tasks {

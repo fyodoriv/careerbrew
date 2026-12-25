@@ -2,6 +2,7 @@
 use super::rust24;
 use super::Ctx;
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_reports::sink::{self, Hec, Sink};
 use careerbrew_vault::canon::Canon;
@@ -40,7 +41,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let ok = match args.text("ok") {
                 Some("true") => true,
                 Some("false") => false,
-                _ => return None,
+                _ => return blame("install event flags are invalid"),
             };
             if why.is_none() && ctx.env.caps.events_on {
                 let out = rust24::record_install(ctx, started, ok)?;

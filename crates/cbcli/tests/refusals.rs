@@ -282,6 +282,90 @@ const CASES: &[Case] = &[
         ],
         "uses a bracketed IPv6 address",
     ),
+    (
+        &[],
+        &[
+            "telemetry",
+            "record-install",
+            "--started",
+            "1",
+            "--ok",
+            "maybe",
+        ],
+        "install event flags are invalid",
+    ),
+    (
+        &[],
+        &["privacy", "scan", "--file", "{long}"],
+        "draft file cannot be opened",
+    ),
+    (
+        &[],
+        &["work", "live", "start", "--sources", "~nobody-x/sources.yaml"],
+        "names another user's home directory",
+    ),
+    (
+        &[],
+        &["work", "feed", "transcript", "~nobody-x/session.jsonl"],
+        "names another user's home directory",
+    ),
+    (
+        &[],
+        &["day", "pm-sent", "~nobody-x/sent.txt"],
+        "uses another account’s home shorthand",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "20261120"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[("data/settings.yaml", "web_token_max_days: soon\n")],
+        &["web", "rotate-token"],
+        "web_token_max_days setting is not a whole number",
+    ),
+    (
+        &[],
+        &["work", "linkedin", "--max=-1"],
+        "maximum result count is negative",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n{\"id\":\"a\",\"at\":\"2026-01-05T11:00\"}\n",
+        ), ("research.json", "[]")],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: high\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: high\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[(
+            "data/work/projects.yaml",
+            "projects:\n  alpha:\n    sources: []\n    tasks: 5\n",
+        )],
+        &["work", "project", "next", "alpha"],
+        "has a non-list tasks field",
+    ),
+    (
+        &[("data/work/live/state.json", "[]")],
+        &["work", "live", "stop"],
+        "live worker record cannot be read",
+    ),
 ];
 
 /// Refused inputs near a named cause that have another cause, with the part
@@ -332,8 +416,13 @@ fn run_case(files: &[(&str, &str)], args: &[&str]) -> (Option<i32>, String) {
         std::fs::write(path, body).unwrap();
     }
     let at = home.to_str().unwrap();
+    // A file name longer than any file system takes.
+    let long = "x".repeat(300);
     let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-        .args(args.iter().map(|arg| arg.replace("{home}", at)))
+        .args(
+            args.iter()
+                .map(|arg| arg.replace("{home}", at).replace("{long}", &long)),
+        )
         .current_dir(&home)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
