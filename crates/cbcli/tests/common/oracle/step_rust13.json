@@ -1104,7 +1104,95 @@
       "served": true,
       "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
-    "day_inbox_hands_over_tickets_and_marked_rows#0": {
+    "day_inbox_expires_done_asks_as_the_setting_says#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-expire-default",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 4;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 3573 bd1d8eef003d9a65",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 780 2c92d9eebaa013a8",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "work/evidence.jsonl 126 2886a73797adb62d",
+          "work/feed/events.jsonl 145 151e9c3e5f015f24",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "proposal plugin-31786ac2      plugin  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 4 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "5727d4de93aec6cc0149a3dbba934644ef4fc9c7e76f886d6477584e5ae73707"
+    },
+    "day_inbox_expires_done_asks_as_the_setting_says#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-expire-on",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 4;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 3573 bd1d8eef003d9a65",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 780 2c92d9eebaa013a8",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 24 2abe0f696842f780",
+          "work/evidence.jsonl 126 2886a73797adb62d",
+          "work/feed/events.jsonl 145 151e9c3e5f015f24",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "proposal plugin-31786ac2      plugin  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 4 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "3ffa378298a023e08505d53cdeb87d1e0e71b756a96bcf272d669ca980840333"
+    },
+    "day_inbox_expires_done_asks_as_the_setting_says#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-expire-off",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 2897 ecb545e9e8fcfedc",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 780 2c92d9eebaa013a8",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 25 90c6de29e3d626b5",
+          "work/evidence.jsonl 126 2886a73797adb62d",
+          "work/feed/events.jsonl 145 151e9c3e5f015f24",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "group    grp-a14e31d3fc       plugin  (4 alike: day accept-all or dismiss-all grp-a14e31d3fc --yes --count 4)\nproposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "f7e1556f7342dcc4a6ed75d8599809d8e6a1547a366a4764b80137b8f15e030c"
+    },
+    "day_inbox_expires_done_tickets_like_python#0": {
       "args": [
         "day",
         "inbox"
@@ -1127,10 +1215,10 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": false,
+      "served": true,
       "start": "761876fb37d1f77ad7118ed75bdf3d7ac9063d4da944782e94148c007e0c113f"
     },
-    "day_inbox_hands_over_tickets_and_marked_rows#1": {
+    "day_inbox_expires_done_tickets_like_python#1": {
       "args": [
         "day",
         "inbox"
@@ -1155,10 +1243,10 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": false,
+      "served": true,
       "start": "a06ef67f6873c9e340f497e8ee8b8f4e5377531f65e7b498c2d4e5e8a2b10894"
     },
-    "day_inbox_hands_over_tickets_and_marked_rows#2": {
+    "day_inbox_hands_over_summaries_and_marked_rows#0": {
       "args": [
         "day",
         "inbox"
@@ -1182,7 +1270,7 @@
       "served": false,
       "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
     },
-    "day_inbox_hands_over_tickets_and_marked_rows#3": {
+    "day_inbox_hands_over_summaries_and_marked_rows#1": {
       "args": [
         "day",
         "inbox"
@@ -1206,7 +1294,7 @@
       "served": false,
       "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
     },
-    "day_inbox_hands_over_tickets_and_marked_rows#4": {
+    "day_inbox_hands_over_summaries_and_marked_rows#2": {
       "args": [
         "day",
         "inbox"
@@ -1229,7 +1317,7 @@
       "served": false,
       "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
     },
-    "day_inbox_hands_over_tickets_and_marked_rows#5": {
+    "day_inbox_hands_over_summaries_and_marked_rows#3": {
       "args": [
         "day",
         "inbox"
@@ -1754,29 +1842,6 @@
         "day",
         "inbox"
       ],
-      "label": "inbox-config",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 589 e753bbb17a9bffc1",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "settings.yaml 25 90c6de29e3d626b5"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": false,
-      "start": "aaf0f421f58a2ce5cd8a654e4fc02e6bb93fb98c42a76c9014f719d2ea5d0f9c"
-    },
-    "day_inbox_refuses_what_it_cannot_repeat#4": {
-      "args": [
-        "day",
-        "inbox"
-      ],
       "label": "inbox-level",
       "python": {
         "code": 0,
@@ -1795,7 +1860,7 @@
       "served": false,
       "start": "e25819710af98f3df287cb1d15f42f3f33bb13ab9b9f3ccfc37827fd5aea7996"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#5": {
+    "day_inbox_refuses_what_it_cannot_repeat#4": {
       "args": [
         "day",
         "inbox"

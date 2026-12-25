@@ -2382,9 +2382,9 @@ const INBOX_ABSENT: [&str; 3] = [
 ];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
-/// never reads. Any other key could change a `config.get` value such as
-/// `inbox_expire_done`.
-const INBOX_SETTINGS: [&str; 14] = [
+/// never reads. Any other key could change a `config.get` value.
+const INBOX_SETTINGS: [&str; 15] = [
+    "inbox_expire_done",
     "backup_targets",
     "feed_tool_sources",
     "ladder",
@@ -2760,17 +2760,27 @@ fn complete_proposals(
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let (mut expired, mut maybe) = (0, 0);
     for item in items {
-        if cstr(item, "status")? != "open" || cstr(item, "kind") != Some("agent-task") {
+        if cstr(item, "status")? != "open" || cstr(item, "type") != Some("proposal") {
             continue;
         }
+        let kind = match cstr(item, "kind") {
+            Some(kind @ ("agent-task" | "plugin" | "new-task")) => kind,
+            _ => continue,
+        };
         match super::rust14::get(item, "keep") {
             Some(Canon::Bool(true)) => continue,
             Some(Canon::Bool(false)) | None => {}
             _ => return None,
         }
-        let id = cstr(item, "id")?;
-        let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
-        let signal = signals.completion(&from_canon(task), cstr(item, "created_at")?, &now)?;
+        let made = cstr(item, "created_at")?;
+        let signal = if kind == "agent-task" {
+            let id = cstr(item, "id")?;
+            let (_, task) = proposed.iter().find(|(key, _)| key == id)?;
+            signals.completion(&from_canon(task), made, &now)?
+        } else {
+            let data = from_canon(super::rust14::get(item, "data")?);
+            signals.item_completion(kind, &data, cstr(item, "why")?, made, &now)?
+        };
         let Canon::Map(fields) = item else {
             return None;
         };
@@ -2995,12 +3005,31 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .iter()
         .map(from_canon)
         .collect::<Vec<_>>();
+    // `config.get("inbox_expire_done")`, on by default. Python takes any
+    // truthy value, so only a plain true or false is read here.
+    let expire =
+        match super::rust18::read_map_yaml(&root.join("settings.yaml"))?.get("inbox_expire_done") {
+            None => true,
+            Some(value) => value.as_bool()?,
+        };
     // Every file is read and checked before the Jira request, so a refusal
-    // here does not make Python ask Jira a second time.
-    let loaded = careerbrew_day::done_elsewhere::Signals::load(&evidence, &feed);
-    if (jira.is_some() || !proposed.is_empty()) && loaded.is_none() {
-        return None;
-    }
+    // here does not make Python ask Jira a second time. Only an agent task,
+    // a plugin suggestion or an assigned ticket is checked.
+    let checks = jira.is_some()
+        || fresh.iter().any(|(_, fields)| {
+            let kind = fields.iter().find(|(key, _)| *key == ctext("kind"));
+            matches!(
+                kind,
+                Some((_, Canon::Str(kind))) if matches!(kind.as_str(), "agent-task" | "plugin" | "new-task")
+            )
+        });
+    let signals = if expire && checks {
+        Some(careerbrew_day::done_elsewhere::Signals::load(
+            &evidence, &feed,
+        )?)
+    } else {
+        None
+    };
     let (proposed_sources, refs, has_projects) = project_sources(&store, root)?;
     // The assigned tickets go here, before the project sources.
     let tickets_at = fresh.len();
@@ -3038,20 +3067,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if let Some(config) = jira {
         assigned = assigned_ticket_candidates(&config, &tracked.join(" "))?;
     }
-    // Python also checks an assigned ticket against what is done elsewhere.
-    // A home where something names the ticket goes there. The key is matched
-    // as it is: a project key such as `SHA` reads as a standard in free text.
-    if !assigned.is_empty() {
-        let signals = loaded.as_ref()?;
-        for (_, fields) in &assigned {
-            let data = from_canon(super::rust14::get(&Canon::Map(fields.clone()), "data")?);
-            if signals.names_ticket(data["key"].as_str()?) {
-                return None;
-            }
-        }
-    }
     fresh.splice(tickets_at..tickets_at, assigned);
-    let signals = loaded.filter(|_| !proposed.is_empty());
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
