@@ -518,14 +518,10 @@ fn only_a_supported_server_argv_replaces_the_original_process() {
 
 #[test]
 fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
-    let case = Case::new("actions native\nwork.live.status native\nmetrics.field native");
-    // Only Python finds the home folder of another account.
+    let case = Case::new("actions native\nwork.project.list native\nmetrics.field native");
+    // A project list of a wrong shape goes to Python.
     fs::create_dir_all(case.0.data.join("work")).unwrap();
-    fs::write(
-        case.0.data.join("work/live-sources.yaml"),
-        "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: ~nobody/inbox.json\n",
-    )
-    .unwrap();
+    fs::write(case.0.data.join("work/projects.yaml"), "projects: [1]\n").unwrap();
     let probe = |args: &[&str]| {
         let mut cmd = case.probe(ROUTE, args);
         cmd.env("CAREERBREW_NATIVE_BIN", common::BIN);
@@ -536,7 +532,7 @@ fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
         let out = run(&mut probe(&refused), SKIPPED);
         assert!(out.stdout.is_empty() && out.stderr.is_empty());
     }
-    run(&mut probe(&["work", "live", "status"]), SKIPPED);
+    run(&mut probe(&["work", "project", "list"]), SKIPPED);
     run(probe(&refused).env("CAREERBREW_EVENTS", "off"), SKIPPED);
     run(&mut probe(ACTIONS), 0);
     let rows = case.events();
@@ -553,7 +549,7 @@ fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
     let out = run(&mut probe(&["metrics", "field", "--handovers"]), 0);
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(
-        text.matches("actions arguments 2\nwork.live.status handler 1\n")
+        text.matches("actions arguments 2\nwork.project.list handler 1\n")
             .count(),
         2
     );
