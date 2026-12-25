@@ -455,6 +455,7 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     assert!(!h.data.join("day/web-token.json").exists());
     // A notification id the store does not hold.
     says(&h, &["notify", "open", "n1"], "no notification n1");
+    says(&h, &["notify", "open", "né1"], "no notification né1");
 }
 
 /// A damaged file refuses, names what to fix and keeps its bytes (#1952).
@@ -471,7 +472,7 @@ fn open_refuses_a_damaged_file_and_names_it() {
             "refuse-token",
             "day/web-token.json",
             &["open"][..],
-            "The saved web server",
+            "day/web-token.json cannot be read",
         ),
         (
             "refuse-feed",
@@ -554,6 +555,28 @@ fn open_starts_with_plugin_terms_that_can_overlap() {
 fn open_with_a_gone_terms_file_says_how_to_repair_it() {
     let h = term_home("rust28a-term-gone", free_port(), None);
     says(&h, &["open"], "installed plugin example-plugin");
+}
+
+/// Sealed data and no key: the sentence is about the key, nothing is written.
+#[test]
+fn open_with_sealed_data_and_no_key_names_the_key() {
+    let h = prepare_setup(&Setup {
+        id: "refuse-no-key",
+        cli: &[],
+        files: &[ZONE, ("day/web.json", "{}")],
+    });
+    let mut cmd = Command::new(BIN);
+    cmd.arg("open");
+    base(&mut cmd, &h);
+    let out = cmd
+        .env("CAREERBREW_KEY_FILE", h.home.join("no-such-key"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    assert!(said.starts_with("error: the key at "), "{said}");
+    assert!(!h.home.join("no-such-key").exists());
+    assert!(!h.data.join("day/web-token.json").exists());
 }
 
 /// A broken setup: one sentence, exit 2, nothing more.

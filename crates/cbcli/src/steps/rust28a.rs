@@ -10,7 +10,9 @@
 //! (`BROWSER`, then the platform opener).
 //! With no web token, or one that does not fit, it writes one as Python does,
 //! or adopts the per-run token `day/web.json` held. `open` hands nothing to
-//! Python: a file that does not read is a refusal that names it (#1952). A new
+//! Python (#1952): where it cannot go on it refuses. The sentence names a
+//! missing key, a token file that does not read, the saved web state or the
+//! notification file; other settings that do not read get a general one. A new
 //! server that fails to launch, save its state or respond ends the command
 //! here.
 //!
@@ -104,7 +106,8 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(id) = id {
         if super::rust14::readable(ctx, id).is_none() {
             if super::rust14::unknown_notification(ctx, id) != Some(true) {
-                return refused(NOTIFICATIONS);
+                let vault = Context::from_env().ok()?;
+                return missing_key(&vault).or_else(|| refused(NOTIFICATIONS));
             }
             // Python marks it read first, which names the unknown id.
             let terms = match open_terms(ctx) {
@@ -160,6 +163,8 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 const NOTIFICATIONS: &str = "day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.";
+const BROKEN_TOKEN: &str =
+    "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
 const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so stop that server, delete day/web.json and try again.";
@@ -185,11 +190,40 @@ fn refused(why: &str) -> Option<Outcome> {
     })
 }
 
+/// Sealed data and no key: Python's sentence for it.
+fn missing_key(vault: &Context) -> Option<Outcome> {
+    if !vault.missing_key_with_sealed_data() {
+        return None;
+    }
+    refused(&format!(
+        "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
+        vault.key_file.display()
+    ))
+}
+
+/// True for a token file that is there and does not read. It is never
+/// overwritten.
+fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
+    let path = token::web_token_path(root);
+    std::fs::symlink_metadata(&path).is_ok()
+        && (std::fs::metadata(&path).is_err()
+            || vault
+                .store()
+                .read_json(&path, Canon::Map(Vec::new()), true)
+                .is_err())
+}
+
 /// No server can be reused or started: say what to fix.
 fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
+    }
+    if let Some(said) = missing_key(&vault) {
+        return Some(said);
+    }
+    if token_broken(&vault, &ctx.root) {
+        return refused(BROKEN_TOKEN);
     }
     let port = u16::try_from(serve_port(&vault)?).ok()?;
     let Ok(state) = vault.store().read_json(
@@ -359,6 +393,8 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
     let _held = Held::exclusive(fh)?;
     if settle {
         settle_token(&vault, ctx, port, failed)?;
+        // Settled: a later refusal is one again, not a failed start.
+        *failed = None;
         start::web_ready(&vault, ctx, port)?;
     }
     let mut expired = false;
@@ -486,23 +522,21 @@ fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<Strin
     if token::stored_token(vault).is_some() {
         return Some(());
     }
-    let path = token::web_token_path(&ctx.root);
-    let exists = std::fs::symlink_metadata(&path).is_ok();
-    if exists {
-        std::fs::metadata(&path).ok()?;
-        vault
-            .store()
-            .read_json(&path, Canon::Map(Vec::new()), true)
-            .ok()?;
+    if token_broken(vault, &ctx.root) {
+        return None;
     }
+    let exists = std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok();
     let state_path = ctx.root.join("day/web.json");
     let state = vault
         .store()
         .read_json(&state_path, Canon::Map(Vec::new()), false)
         .ok()?;
     let tracked = !matches!(field(&state, "port"), None | Some(Canon::Null));
-    let Canon::Map(mut pairs) = state else {
-        return None;
+    // `null` reads as empty, as in `web_ready`.
+    let mut pairs = match state {
+        Canon::Null => Vec::new(),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
     };
     let at = pairs
         .iter()
