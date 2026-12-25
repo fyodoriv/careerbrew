@@ -81,6 +81,18 @@ fn stored_projects_and_goals_match_the_python_report() {
         ),
     ]);
     assert_refused_unwritten(&h, &["checkup"], "the refresh repairs this ref");
+    let h = home(&[
+        PLAIN,
+        SETTINGS,
+        (
+            "work/projects.yaml",
+            "projects: {sample: {sources: [{kind: memory, ref: 'notes.md '}]}}",
+        ),
+    ]);
+    assert_refused_unwritten(&h, &["checkup"], "the refresh trims this ref");
+    // Encryption on (no `.plaintext`): Python seals the file as it marks it.
+    let h = home(&[SETTINGS, ("work/projects.yaml", STALE)]);
+    assert_refused_unwritten(&h, &["checkup"], "a plaintext file Python seals");
     let h = home(&[PLAIN, SETTINGS, ("goals.yaml", "long_term: [broken]")]);
     assert_refused_unwritten(&h, &["checkup"], "bad goal");
 }

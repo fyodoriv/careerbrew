@@ -606,6 +606,12 @@ fn projects_step(
     if !unread.is_empty() {
         // The refresh repairs old refs first. That repair stays in Python.
         already_normal(&every)?;
+        // It also seals a plaintext file, before the encryption row counts.
+        if store.encryption_enabled() && !sealed(&ctx.root.join("work").join("projects.yaml"))? {
+            return None;
+        }
+        // The marks are saved last: records it cannot write hand over now.
+        super::super::rust24::marked_yaml(&mut every.clone(), &unread)?;
     }
     let found = if unread.is_empty() {
         ""
@@ -642,6 +648,10 @@ fn projects_step(
 /// Each stale source the refresh could not read: (project, ref).
 type Unread = Vec<(String, String)>;
 
+fn sealed(path: &Path) -> Option<bool> {
+    Some(fs::read(path).ok()?.starts_with(careerbrew_vault::MAGIC))
+}
+
 /// Some when `research.normalize_sources` would change nothing.
 fn already_normal(every: &[(String, Canon)]) -> Option<()> {
     let mut records = serde_json::Map::new();
@@ -649,7 +659,12 @@ fn already_normal(every: &[(String, Canon)]) -> Option<()> {
         let project = value::from_canon(project);
         for source in project.get("sources")?.as_array()? {
             source.get("kind")?.as_str()?;
-            source.get("ref")?.as_str()?;
+            // Python strips a ref's outer spaces and resets the source.
+            let reference = source.get("ref")?.as_str()?;
+            let outer = |c: char| c.is_whitespace() || c.is_control();
+            if reference.starts_with(outer) || reference.ends_with(outer) {
+                return None;
+            }
         }
         records.insert(name.clone(), project);
     }
