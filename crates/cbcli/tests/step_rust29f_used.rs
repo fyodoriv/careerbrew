@@ -176,12 +176,14 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
         ),
         (
             "rust29f-later-project",
-            &[PLAIN, LOG, ("work/projects.yaml", "projects: []\n")][..],
+            &[PLAIN, LOG, ("work/projects.yaml", "projects: {}\n")][..],
         ),
     ] {
         let h = used(id, &[&["init"]], files);
-        for args in [ARGS, &["day", "watch", "once"][..]] {
-            assert_refused_unwritten(&h, args, id);
+        assert_refused_unwritten(&h, ARGS, id);
+        // The watcher reads a kept event itself.
+        if id != "rust29f-later-events" {
+            assert_refused_unwritten(&h, &["day", "watch", "once"], id);
         }
     }
 }

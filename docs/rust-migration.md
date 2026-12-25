@@ -13720,7 +13720,7 @@ The native start now runs the watcher's work turn as its refresh, saves the log 
 The page keeps each text as it is stored. Only the JSON summary, which an agent reads, is redacted and cut to 300 characters, as Python's `report` does.
 A start with a refresh still uses Python when a task title is very long or holds a profile term.
 A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
-This also holds for a later start of the day, which has no log to rebuild: it said "refreshed" and skipped the configured source.
+This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.

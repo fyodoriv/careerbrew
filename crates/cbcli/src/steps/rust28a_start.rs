@@ -488,6 +488,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let mut cycle = if no_refresh {
             None
         } else {
+            // The watcher checks the kept work records before its turn; this
+            // start does not, so a configured source would be skipped.
+            if refresh::keeps_work_records(&root) {
+                return None;
+            }
             let watching = ready.watch_plan.is_some();
             Some(refresh::plan(ctx, &store, &vault, watching)?)
         };

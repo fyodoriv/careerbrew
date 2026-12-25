@@ -472,9 +472,8 @@ pub(super) fn plan(
     watch_on: bool,
 ) -> Option<Refresh> {
     // Only the first turn of a day rebuilds the inbox, which refuses these
-    // files. A later turn would skip a configured source and say it ran.
-    let root = ctx.root.as_path();
-    if keeps_work_records(root) || WORK_ABSENT.iter().any(|rel| !absent(&root.join(rel))) {
+    // files. A later turn would skip them and say it ran.
+    if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
         return None;
     }
     plan_as(ctx, store, vault, watch_on, true)
