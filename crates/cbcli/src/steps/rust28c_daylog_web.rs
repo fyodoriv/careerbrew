@@ -213,11 +213,7 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         reg: &reg,
     };
     let vault = Context::from_env().ok()?;
-    let plugin_slack = plugin_slack_source(&ctx, &vault)?;
-    // The two own files are read on every request. The calendar loader also
-    // reads them, and hands over on a bad file for any channel.
-    let own = careerbrew_day::loader::own_source_rows(&vault.store(), &ctx.root);
-    let own_slack = own.map(|rows| rows.iter().any(|row| is_slack(row)));
+    let slack_source = has_slack_source(&ctx, &vault)?;
     // The inbox and the kept days are read first: the save changes neither,
     // but for today's own log.
     let J::Obj(inbox) = careerbrew_web::day_views::inbox_get(&vault)? else {
@@ -241,7 +237,6 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     };
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
-        let slack_source = saved.via == "slack" && (own_slack? || plugin_slack);
         let settings = pm_report::Settings {
             title: &saved.title,
             via: saved.via,
@@ -313,31 +308,24 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
     Some(json::dumps(&J::Obj(body)))
 }
 
-fn is_slack(row: &[(Canon, Canon)]) -> bool {
-    let kind = careerbrew_day::loader::field(row, "kind");
-    matches!(kind, Some(Canon::Str(kind)) if kind == "slack")
-}
-
-/// A configured plugin Slack source affects the draft control. No connector
-/// runs here, and Outlook still uses the day planner's calendar preflight.
-fn plugin_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
-    use careerbrew_day::loader::plugin_source_rows;
+/// `_slack_source()`: a Slack row of the owner's sources, of `careerbrew
+/// connect` or of a plugin turns on the draft's Send button. No connector runs
+/// here, and Outlook still uses the day planner's calendar preflight.
+fn has_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
+    use careerbrew_day::loader::{evidence_source_rows, field};
     use careerbrew_setup::plugins;
-    if !ctx.plugins_present() {
-        return Some(false);
-    }
     // The last removed plugin can leave a valid empty lock without a folder.
-    if super::plugin_folder_missing(ctx)
+    if ctx.plugins_present()
+        && super::plugin_folder_missing(ctx)
         && !plugins::lock_entries(&plugins::lock(vault).ok()?)
             .ok()?
             .is_empty()
     {
         return None;
     }
-    let plugins = plugins::installed_in(vault, true).ok()?;
     Some(
-        plugin_source_rows(&vault.store(), &plugins)?
+        evidence_source_rows(vault)?
             .iter()
-            .any(|row| is_slack(row)),
+            .any(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "slack")),
     )
 }

@@ -685,7 +685,13 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
             })
             .collect::<Option<Vec<_>>>()?
     } else {
-        let mut sources = own_source_rows(store, root)?;
+        let mut sources = Vec::new();
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            sources.extend(source_rows(store, &root.join(file), &[key])?);
+        }
         if plan.remote_calendars {
             let plugins = careerbrew_setup::redaction::installed()?;
             sources.extend(plugin_source_rows(store, &plugins)?);
@@ -726,17 +732,14 @@ pub fn evidence_source_rows(
     ctx: &careerbrew_vault::transfer::Context,
 ) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let store = ctx.store();
-    let mut sources = own_source_rows(&store, &ctx.root)?;
+    let mut sources = source_rows(&store, &ctx.root.join("work/sources.yaml"), &["sources"])?;
+    sources.extend(source_rows(
+        &store,
+        &ctx.root.join("work/connectors.yaml"),
+        &["connectors"],
+    )?);
     let plugins = careerbrew_setup::plugins::installed_in(ctx, true).ok()?;
     sources.extend(plugin_source_rows(&store, &plugins)?);
-    Some(sources)
-}
-
-/// The user's own source rows, then their connector rows.
-pub fn own_source_rows(store: &Store, root: &Path) -> Option<Vec<Vec<(Canon, Canon)>>> {
-    let mut sources = source_rows(store, &root.join("work/sources.yaml"), &["sources"])?;
-    let connectors = root.join("work/connectors.yaml");
-    sources.extend(source_rows(store, &connectors, &["connectors"])?);
     Some(sources)
 }
 
