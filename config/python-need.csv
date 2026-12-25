@@ -182,7 +182,7 @@ secret.set,init,native,handled
 serve,init,native,handled
 settings.team,init,native,handled
 signals,init,native,handled
-start,init,python,python-exec
+start,init,native,handled
 sync.export,init,native,handled
 sync.import,init,native,handled
 teach.complete,init,native,handled
@@ -902,7 +902,7 @@ secret.set,tty,native,handled
 serve,tty,native,handled
 settings.team,tty,native,handled
 signals,tty,native,handled
-start,tty,python,python-exec
+start,tty,native,handled
 sync.export,tty,native,handled
 sync.import,tty,native,handled
 teach.complete,tty,native,handled
@@ -1121,14 +1121,14 @@ day.answer,used,native,handled
 day.check,used,native,handled
 day.dismiss,used,native,handled
 day.dismiss-all,used,native,handled
-day.end,used,python,exit-64
+day.end,used,native,handled
 day.handoff,used,native,handled
 day.history,used,native,handled
 day.inbox,used,python,exit-64
-day.log,used,python,exit-64
+day.log,used,native,handled
 day.loop,used,native,handled
-day.next,used,python,exit-64
-day.plan,used,python,exit-64
+day.next,used,native,handled
+day.plan,used,native,handled
 day.pm-grade,used,native,handled
 day.pm-sent,used,native,handled
 day.question.add,used,native,handled

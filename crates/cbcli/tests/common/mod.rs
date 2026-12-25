@@ -546,6 +546,16 @@ pub fn copy_tree(from: &Path, to: &Path) {
     assert!(done.status.success(), "{done:?}");
 }
 
+/// Saves the home as it is now, so that `restore` brings back what the caller
+/// added after `prepare_setup`. Without it each run starts from the old copy.
+#[allow(dead_code)]
+pub fn keep(home: &Home) {
+    let live = home.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+}
+
 pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
     std::fs::remove_dir_all(live).unwrap();

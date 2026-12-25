@@ -3180,6 +3180,7 @@ fn the_work_day_serves_the_used_home() {
         files: &[],
     });
     used::fill(&home);
+    keep(&home);
     for args in [
         &["day", "check"][..],
         &["day", "check", "--json"],
@@ -3222,6 +3223,7 @@ fn the_plan_log_and_end_serve_the_used_home() {
         files: &[],
     });
     used::fill(&home);
+    keep(&home);
     for args in [
         &["day", "next"][..],
         &["day", "plan"],
@@ -3246,7 +3248,11 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
         cli: &[&["init"]],
         files: &[],
     });
-    std::fs::create_dir_all(home.data.join("day/plan-2026-12-03.json")).unwrap();
+    used::fill(&home);
+    let plan = home.data.join("day/plan-2026-12-03.json");
+    std::fs::remove_file(&plan).unwrap();
+    std::fs::create_dir(&plan).unwrap();
+    keep(&home);
     assert!(!assert_same(&home, &["day", "next"], false, "folder plan"));
 }
 
@@ -3401,7 +3407,7 @@ fn the_work_day_refuses_a_damaged_pm_update_promise() {
             cli: &[],
             files: Box::leak(Box::new([(".plaintext", ""), ("work/projects.yaml", text)])),
         });
-        for args in [&["day", "check"][..], &["day", "update"]] {
+        for args in [&["day", "check"][..], &["day", "render"]] {
             common::assert_refused_unwritten(&home, args, label);
         }
     }
