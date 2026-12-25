@@ -1,6 +1,8 @@
 //! The `seeded` home: the one the browser tests use (#2144). The tracked
-//! seeder `tests/e2e/web_seed.py` builds it, and each command then sees the
-//! settings of the browser server, with its clock pinned to the minute.
+//! seeder `tests/e2e/web_seed.py` builds it, and each command then sees most
+//! of the settings of the browser server, with its clock pinned to the minute.
+//! Not set here: `CAREERBREW_CAREER_OPS_DIR` with its `package.json`, and the
+//! fake `npm` on `PATH`. The pair key and backup folders lie elsewhere.
 use crate::common::{self, Home};
 use std::{fs, process::Command};
 
