@@ -1920,6 +1920,21 @@ pub(super) fn step_source(
     Some(super::rust28b::start::toplevel(&real))
 }
 
+/// `machine.role()` is `personal`: no file, no `role` key, or that word.
+fn personal_role(root: &Path) -> Option<()> {
+    if !root.join("machine.yaml").exists() {
+        return Some(());
+    }
+    let machine =
+        careerbrew_workday::read_yaml(root, "machine.yaml", Value::Object(Default::default()))
+            .ok()?;
+    machine
+        .as_object()?
+        .get("role")
+        .is_none_or(|role| role == "personal")
+        .then_some(())
+}
+
 /// `day run` (text) for the plan home `plan` accepts, with business text
 /// hidden: `cmd_day_run`'s lines. `--json` (its `start_of_day` runs the
 /// shell and MCP preflight) stays with Python.
@@ -1929,6 +1944,9 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let root = ctx.root.as_path();
+    // The lines below name a personal machine and its rules. Any other role,
+    // the corporate one with its never-push rule, is not this function's.
+    personal_role(root)?;
     let plan = plan(ctx)?;
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();
