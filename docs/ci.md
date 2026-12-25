@@ -450,6 +450,7 @@ It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
 still be added.
+A home that the base table does not have yet takes its first count as its limit.
 Improvements pass with a refresh notice.
 The `checks` part also runs `cargo xtask handover-ledger`. It validates
 `config/handover-ledger.csv`, requires every row from `origin/main`
@@ -490,6 +491,18 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
   start. A part that fails, is cancelled, or is skipped makes the summary red.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
+
+### Test time limits
+
+[`.config/nextest.toml`](../.config/nextest.toml) limits every test that nextest runs (issue #2022).
+A test over its limit is stopped and reported as `TIMEOUT` with its name.
+The other tests go on, and the part fails.
+The default limit is 5 minutes.
+Known slow tests have a longer limit, from 10 to 51 minutes.
+Each limit is at least 3 times the slowest green time in 5 `native-cli` and 5 `xtask` runs of 25 December 2026 (UTC).
+If the limit stops a healthy test, raise it for that test only.
+After 3 such changes, use a job limit of 45 minutes in place of this.
+Cargo does not read this file, so the doctests and the macOS runs have no test limit.
 
 ### macOS native timing (#450)
 

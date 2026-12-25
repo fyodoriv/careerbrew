@@ -199,6 +199,22 @@ synthetic value for test variables. The bare routes use the parity harness.
 The census runs in the America/New_York time zone on every machine. Most
 users are not in UTC, so a command that runs in Rust only in UTC counts as
 Python (#1278).
+**The used home (#1995).** A fresh home hides hand-overs: a step that
+refuses a home because of one more file looks native there. The fourth home,
+`used`, holds made-up data of every kind the app writes in daily use
+(`crates/cbcli/tests/python_need/used.json`, written through
+`used.rs`). Add a file there when the app starts to write a new one.
+Web rows come from the fixed route list, so no web route runs in this home.
+Backups lie outside the data folder, so the home holds none. A command that needs Python only there
+has an open row in `config/handover-ledger.csv`. A step must not refuse a home
+because of a file that it does not read.
+The first count on 24 December 2026 was 26 commands. It was 34 after the
+home got records under the ids that the census arguments use. `serve`, `open`
+and `notify.open` have open ledger rows under #1952, and the other 31 under
+#1995.
+An exit 2 counts as native, so seed a record for each id that a census case
+names, or the case measures only the answer for a missing record.
+
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
@@ -206,8 +222,8 @@ each method and path marked `Owner::Python` in the server table. A ported
 route may still forward some requests. The watcher row measures
 `day watch on` separately from the CLI status request: it waits for the
 loop's first turn, reads its Python starts, then stops the loop.
-The plugin row reports the first turn without saved goals in the result column.
-Its `python-with-saved-goals` reason records a second fixture that starts Python.
+The plugin row runs that turn twice, the second time with a saved goal. It is
+native only when both turns need no Python (#1665).
 
 An improvement passes and prints the command, home and refresh command.
 Run `cargo xtask python-need --write` to record reductions. State the
@@ -4070,6 +4086,48 @@ it names its checkout so the watcher can verify its snapshot inputs.
 Python can still start the loop if the checkout, native build or clock
 zone is unavailable.
 
+#### Watcher turns with tasks, goals or results (#1665)
+
+- **Hypothesis**: Running the task, goal and result steps in Rust removes the Python start from a turn in such a home.
+- **Measurement**: Python starts in 20 scripted turns for each input: `cargo test --locked -p careerbrew-cli --test watch_loop` (hosted CI).
+- **Success**: 0 Python starts for each of the 3 inputs, with the same files as the recorded Python answers.
+- **Pivot**: One of the 3 inputs needs a source with no native command: port the other two and keep that one on Python.
+- **Anchor**: [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+A turn in a home with `work/tasks.yaml`, `goals.yaml` or results of today
+runs in Rust. It runs the same sources as the quiet cycle, then the inbox and
+the day log, the day's plan and the next step. `tests/oracles/day_watch_loop.py`
+records Python's answers for tasks, a goal, results, tasks with a matching
+result, and an empty goal.
+
+One Python process still runs the whole turn, before the first write, in these
+cases.
+
+Any turn:
+
+- stored evidence, work feed events or rules, connectors, projects,
+  notification records or signal resets;
+- a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
+- a plugin that does more than add redaction terms;
+- a setting or example file the cycle does not serve, such as
+  `jobs_scan_daily: true`;
+- any file the native day log or `day next` does not serve.
+
+Only the turn that builds today's log (the log is missing):
+
+- a proposed task, or a task with a recorded impact;
+- a goal list with only passed dates;
+- an accepted, dismissed or answered inbox item while the turn has a question
+  to ask;
+- a plugin suggestion in `day/suggestions.jsonl`.
+
+One difference from Python remains. When the inbox or the day log write fails,
+Python records `day.source.error` and finishes the turn. The native turn stops:
+no notice, `day.cycle` event, plan or next step. The log names the step, and the
+next turn tries again (#2040).
+
+`day watch once` still runs only the quiet cycle.
+
 #### Native promise add (#291, 2026-12-15)
 
 - **Hypothesis**: The native `work promise add` can write the new promise
@@ -6855,6 +6913,14 @@ files in `tests/unit`, including three pytest support files. Run
 index has exactly one row and each row names an indexed file. Untracked
 scratch files do not affect the check. The hosted `checks` part runs it.
 
+The [proof lines](plans/unit-test-proofs.csv) have the columns
+`file,function,rust_test`: one line for each Python test function and the Rust
+test that proves it. A method is `Class.name`. One Rust test may prove several
+functions, and one function may need several lines. The check fails when a
+`covered` row has a test function with no line, when a line names a Python
+function or a Rust test that does not exist, or when a Rust name has no test
+attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
+
 The `rust_test` column names Rust source paths and test functions. For
 `covered` rows, every Python assertion has a Rust test that fails for the
 same bug, and `missing` records a shared assertion. For `partly`
@@ -7862,6 +7928,12 @@ Python can redact a sensitive term that spans both lines in a single message.
 
 **rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 
+**Stop by PID (known gap, #1796):** a server stop checks the process, then
+signals its PID with `kill`. The system can give that PID to a new process
+between the two, as in Python's `server._stop`. The gap stays open: Linux can
+close it with a pidfd, macOS has no equivalent for a process that is not a
+child (Kerrisk 2010, section 20.5).
+
 **rust-28a (2026-11-30):** `open` and `notify.open` route native
 (229 of 252). They serve the common case natively: the tracked web app already
 runs and answers to the stored, unexpired token. Under `day/web.lock` the
@@ -8437,9 +8509,8 @@ lines. Every other start (a watcher, the web app, a refresh, a terminal
 stdout, any other file) still hands over to Python, so `start` moved from
 the hand-over row to the narrow row.
 Later steps serve the watcher, the web app, the refresh and the terminal
-(#1421): a terminal start prints the sign-in link first. It hands over only
-when Python could ask the one-time telemetry question: stdin, stdout and
-stderr are terminals, no off switch is set and a PostHog key exists.
+(#1421): a terminal start prints the sign-in link first. It asks the one-time
+telemetry question itself, and since #1835 a saved yes stays native too.
 
 **rust-28j, the start with the watcher and the web app (2026-12-02,
 #452).** `careerbrew start --no-refresh` now also starts the watcher and the
@@ -13277,3 +13348,13 @@ A repeated end stays native after the first end saved the day's plan file (`day/
 - Pivot: 1 difference; then the ledger row stays open.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004 (compare with the old behavior).
 
+## Terminal start after a telemetry yes (#1835)
+
+A bare start on a terminal handed over to Python after every saved yes, so
+each start of a user who said yes needed Python. The binary already runs the
+daily send after `start`, so the start now stays native. A yes that
+`config set` saved has no time yet: the start stamps one, as
+`telemetry.consent()` does, so nothing from before it is sent. Settings, a
+role or a telemetry state that cannot be read still hand over. The parity
+case is `a_start_on_a_terminal_after_a_yes_is_served` in
+`crates/cbcli/tests/ported_inputs.rs`.
