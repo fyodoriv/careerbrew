@@ -2216,3 +2216,39 @@ fn cards_add_without_text_matches_python() {
         assert_same(&home, &args, true, "cards.add empty text");
     }
 }
+
+#[test]
+fn a_review_time_that_does_not_exist_hands_over_before_the_first_prompt() {
+    use common::{observe_current, restore, walk, Side};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-bad-time",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let log = home.data.join("tutor/card-reviews.jsonl");
+    for at in [
+        "2026-11-19T10:00:60+00:00",
+        "2026-11-19T24:00:00+00:00",
+        "2026-13-19T10:00:00+00:00",
+        "2026-02-30T10:00:00+00:00",
+    ] {
+        restore(&home);
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        let row = format!(
+            r#"{{"at": "{at}", "card": "m-1", "rating": "good", "topic": "zeta", "first": true}}"#
+        );
+        std::fs::write(&log, format!("{row}\n")).unwrap();
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let got = observe_current(&home, &["cards", "review"], &Side::Native);
+        assert_eq!(got.code, Some(64), "{at}: {got:?}");
+        assert!(got.stdout.is_empty(), "{at}: {got:?}");
+        let mut after = Vec::new();
+        walk(&home.data, &home.data, &mut after);
+        after.sort();
+        assert_eq!(before, after, "{at}");
+    }
+}

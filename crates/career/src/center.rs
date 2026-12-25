@@ -215,34 +215,46 @@ struct Milestone {
 
 struct Target {
     started: bool,
+    /// `goals.yaml` is not read, so the page must not ask to add to it.
+    goals_marked: bool,
     milestones: Vec<Milestone>,
     json: J,
 }
 
-/// Only Python reads a saved YAML file with a second byte-order mark.
-fn one_mark(source: &Io, path: &std::path::Path) -> Option<()> {
+/// A saved YAML file with a second byte-order mark is not read: the page
+/// names it. None where the file cannot be read at all.
+fn second_mark(source: &Io, path: &std::path::Path) -> Option<bool> {
     let text = source.store().read_text(path, None, true).ok()?;
-    (!text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text))).then_some(())
+    Some(text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)))
+}
+
+fn mark_problem(name: &str) -> String {
+    format!("{name} holds a second byte-order mark, so it is not read: delete the mark")
 }
 
 /// `target_settings()`: the values in weeks, and the keys that were not valid.
 fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
     let path = source.jobs("target.yaml")?;
-    one_mark(source, &path)?;
-    let raw = source.store().read_yaml(&path, Canon::Null, true).ok()?;
+    let mut problems = Vec::new();
+    let raw = if second_mark(source, &path)? {
+        problems.push(J::Str(mark_problem("jobs/target.yaml")));
+        Canon::Null
+    } else {
+        source.store().read_yaml(&path, Canon::Null, true).ok()?
+    };
     let raw = match raw {
         Canon::Map(pairs) if unique(&pairs) => pairs,
         Canon::Map(_) => return None,
         _ => Vec::new(),
     };
     let mut values = [0.0; 5];
-    let mut problems = Vec::new();
     for (slot, (key, default, low, high)) in values.iter_mut().zip(TARGETS) {
         let number = match get(&raw, key) {
             None => Some(default as f64),
-            Some(Canon::Int(n)) => Some(search::int_f64(n)?),
+            // An integer too large for `f64` is out of every range.
+            Some(Canon::Int(n)) => Some(search::int_f64(n).unwrap_or(f64::INFINITY)),
             Some(Canon::Float(x)) => Some(*x),
-            Some(Canon::Str(text)) => py_float(text)?,
+            Some(Canon::Str(text)) => py_float(text),
             Some(_) => None,
         };
         *slot = match number.filter(|n| (low as f64..=high as f64).contains(n)) {
@@ -255,17 +267,16 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
             }
         };
     }
+    if second_mark(source, &source.root.join("goals.yaml"))? {
+        problems.push(J::Str(mark_problem("goals.yaml")));
+    }
     Some((values, problems))
 }
 
-/// `float(text)`: `Some(None)` where Python raises `ValueError`. None: digits
-/// or spaces outside ASCII, which only Python reads.
-fn py_float(text: &str) -> Option<Option<f64>> {
+/// `float(text)` for ASCII digits, else None: the value is not valid.
+fn py_float(text: &str) -> Option<f64> {
     // The same spaces that `float()` strips: not U+001C to U+001F.
     let text = text.trim();
-    if !text.is_ascii() {
-        return None;
-    }
     // An underscore is legal only between two digits.
     let bytes = text.as_bytes();
     let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
@@ -273,17 +284,18 @@ fn py_float(text: &str) -> Option<Option<f64>> {
         .iter()
         .enumerate()
         .all(|(i, &b)| b != b'_' || (i > 0 && digit(i - 1) && digit(i + 1)));
-    Some(
-        grouped
-            .then(|| text.replace('_', "").parse().ok())
-            .flatten(),
-    )
+    grouped
+        .then(|| text.replace('_', "").parse().ok())
+        .flatten()
 }
 
 /// `target_goal(today)`: the title and date of the job-search goal.
 fn target_goal(source: &Io, today: i64) -> Option<Option<(J, Option<i64>)>> {
     let path = source.root.join("goals.yaml");
-    one_mark(source, &path)?;
+    // `target_settings` names a second mark.
+    if second_mark(source, &path)? {
+        return Some(None);
+    }
     let data = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let data = or_map(Some(&data))?;
     let queue = match get(&data, "queue") {
@@ -453,8 +465,10 @@ fn target(source: &Io, today: i64, switch: Option<&switch::Switch>) -> Option<Ta
         ("plan_end", iso(plan_end)),
         ("plan_late_days", J::Int(late.max(0))),
     ]);
+    let goals_marked = second_mark(source, &source.root.join("goals.yaml"))?;
     Some(Target {
         started: start.is_some(),
+        goals_marked,
         milestones,
         json,
     })
@@ -979,7 +993,12 @@ fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
 /// keys, never values. None where the file is not valid YAML.
 fn income(source: &Io) -> Option<Result<f64, String>> {
     let path = source.jobs("preferences-2027.yaml")?;
-    one_mark(source, &path)?;
+    if second_mark(source, &path)? {
+        return Some(Err(format!(
+            "income-per-hour: {} (careerbrew data edit {PREFERENCES})",
+            mark_problem(PREFERENCES)
+        )));
+    }
     let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let set = "set current_pay_cad_year and current_hours_week there";
     let prefs = match prefs {
@@ -1139,8 +1158,8 @@ fn plan_step(source: &Io, today: i64, done: f64, planned: f64) -> Option<Option<
         };
         let why = format!(
             "week {number} ({phase}): {} of {} planned hours done",
-            fmt_g(done)?,
-            fmt_g(planned)?
+            search::fmt_g_any(done)?,
+            search::fmt_g_any(planned)?
         );
         let command = get(step, "command").map_or(Some(J::Null), json)?;
         return Some(Some(J::Map(action(
@@ -1185,7 +1204,15 @@ fn next_actions(
         row.push(("skill".into(), J::str("careerbrew-interview-drill")));
         out.push(J::Map(row));
     }
-    if !target.started {
+    if !target.started && target.goals_marked {
+        out.push(J::Map(action(
+            "target",
+            "Delete the second byte-order mark in goals.yaml",
+            "the job-search goal is not read until then",
+            J::str("careerbrew data edit goals.yaml"),
+            J::Null,
+        )));
+    } else if !target.started {
         out.push(J::Map(action(
             "target",
             "Set your target: a job-search goal with the day the new job starts",

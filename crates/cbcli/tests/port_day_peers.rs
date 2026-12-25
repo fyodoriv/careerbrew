@@ -322,6 +322,7 @@ fn one_peer_trial_at_a_time_ends_by_its_number() {
         (Some(3), "L-indie-1", "REVERT", "- [L-indie-1] declined: Give every step a verify command (metric step_fail_rate: 0.4 -> 0.6, REVERT)"),
         (Some(2), "", "NEUTRAL", ""),
         (None, "L-indie-1", "NO-DATA", ""),
+        (Some(3), "", "REVERT", ""),
     ] {
         let home = Home::new(&[("day/work-history.json", &history(&[(10, 4)]))]);
         let (code, said) = peer(&home, STARTED_AT, &start(change, lesson));
@@ -449,4 +450,387 @@ fn day_send_checks_the_saved_draft_and_an_agent_sees_only_the_count() {
         .split_once("content checks: 1 (time-estimate)")
         .expect(&out);
     assert!(!after.contains("secret-canary"), "{out}");
+}
+
+/// Git in a made-up repository, with both commit dates set.
+fn git(root: &std::path::Path, date: &str, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .env_clear() // no GIT_* from the runner
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_DATE", date)
+        .arg("-C")
+        .arg(root)
+        .args(["-c", "user.name=Sam", "-c", "user.email=sam@example.com"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn commit(root: &std::path::Path, date: &str, file: &str, text: &str, subject: &str) {
+    std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+    std::fs::write(root.join(file), text).unwrap();
+    git(root, date, &["add", file]);
+    git(root, date, &["commit", "-qm", subject]);
+}
+
+const INDIE: &str = "skills/careerbrew-indie/LESSONS.md";
+
+/// `peer ...` against a checkout these tests keep (`peer` above resets it).
+fn kept(home: &Home, now: &str, args: &[&str]) -> (i32, String) {
+    let root = home.base.join("kept");
+    let envs = [("CAREERBREW_PEER_ROOT", root.to_str().unwrap())];
+    let (code, out, err) = home.run_with(now, &envs, &[&["peer"], args].concat());
+    (code, out + &err)
+}
+
+fn status(home: &Home, now: &str, side: &str) -> Value {
+    let (code, said) = kept(home, now, &["status", "--for", side, "--json"]);
+    assert_eq!(code, 0, "{said}");
+    serde_json::from_str::<Value>(&said).unwrap()["sides"][0].clone()
+}
+
+fn checkout(home: &Home) -> std::path::PathBuf {
+    let root = home.base.join("kept");
+    std::fs::create_dir_all(&root).unwrap();
+    git(&root, STARTED_AT, &["init", "-q"]);
+    commit(&root, STARTED_AT, INDIE, "# Lessons\n", "docs: indie");
+    commit(&root, STARTED_AT, LESSONS, "# Lessons\n", "docs: work");
+    root
+}
+
+#[test]
+fn a_side_reads_its_peers_lessons_marker_and_persona() {
+    let home = Home::new(&[]);
+    let root = checkout(&home);
+    let add = |file: &str, text: &str| commit(&root, STARTED_AT, file, text, "docs: synthetic");
+    let head = || git(&root, STARTED_AT, &["rev-parse", "--short", "HEAD"]);
+    let start = head();
+    add(
+        LESSONS,
+        "- [L-work-1] Prove each step (metric step_fail_rate: 0.2 -> 0.1, KEEP)\n",
+    );
+    add("commands/work.md", "changed\n");
+    add("README.md", "not a work source\n");
+    let got = status(&home, STARTED_AT, "indie");
+    assert_eq!(got["unreviewed_lessons"], json!(["L-work-1"]), "{got}");
+    assert_eq!(got["peer_commits"].as_array().unwrap().len(), 3, "{got}");
+    assert_eq!(got["peer"], "work", "{got}");
+    let next = got["next"][0].as_str().unwrap();
+    assert!(next.contains("--lesson L-work-1"), "{got}");
+    for (key, word) in [("persona", "founder"), ("peer_persona", "operator")] {
+        assert!(got[key].as_str().unwrap().contains(word), "{got}");
+    }
+    let asks = ["asks_per_outcome", "hours_per_outcome", "outcomes_per_week"];
+    let steps = ["step_blocked_rate", "step_fail_rate", "step_minutes"];
+    for (key, names) in [("metrics", asks), ("peer_metrics", steps)] {
+        let mut keys: Vec<&String> = got[key].as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(keys, names, "{got}");
+    }
+    let got = status(&home, STARTED_AT, "work");
+    assert_eq!(got["unreviewed_lessons"], json!([]), "{got}");
+
+    let declined = "- [L-work-1] declined: no verify step yet\n";
+    add(
+        INDIE,
+        &format!("{declined}Peer source reviewed at: {start}\n"),
+    );
+    let got = status(&home, STARTED_AT, "indie");
+    assert_eq!(got["unreviewed_lessons"], json!([]), "{got}");
+    assert_eq!(
+        (&got["declined"], &got["reviewed_at"]),
+        (&json!(1), &json!(start))
+    );
+    // The lesson and the command change; the README commit is not a work source.
+    assert_eq!(got["peer_commits"].as_array().unwrap().len(), 2, "{got}");
+
+    let seen = head();
+    let mine = "- [L-indie-1] Try each new bet once first\n";
+    add(
+        INDIE,
+        &format!("{declined}{mine}Peer source reviewed at: {seen}\n"),
+    );
+    let got = status(&home, STARTED_AT, "indie");
+    assert_eq!(
+        (&got["peer_commits"], &got["next"]),
+        (&json!([]), &json!([]))
+    );
+    let got = status(&home, STARTED_AT, "work");
+    assert_eq!(got["unreviewed_lessons"], json!(["L-indie-1"]), "{got}");
+}
+
+#[test]
+fn a_trial_shows_its_lesson_then_joins_the_list() {
+    let home = Home::new(&[("day/work-history.json", &history(&[(10, 4)]))]);
+    checkout(&home);
+    let (code, said) = kept(
+        &home,
+        STARTED_AT,
+        &start("Try each new step once", "L-indie-1"),
+    );
+    assert_eq!(code, 0, "{said}");
+    let got = status(&home, STARTED_AT, "work");
+    assert_eq!(got["open_trial"]["lesson"], "L-indie-1", "{got}");
+    home.write("day/work-history.json", &history(&[(10, 4), (20, 3)]));
+    let close = ["experiment", "--side", "work", "--close"];
+    let (code, said) = kept(&home, CLOSED_AT, &close);
+    let line =
+        "- [L-indie-1] declined: Try each new step once (metric step_fail_rate: 0.4 -> 0.6, REVERT)";
+    assert!(code == 0 && said.contains(line), "{said}");
+    let got = status(&home, CLOSED_AT, "work");
+    assert_eq!(got["open_trial"], Value::Null, "{got}");
+    let (code, said) = kept(&home, CLOSED_AT, &["experiment", "--json"]);
+    assert_eq!(code, 0, "{said}");
+    let got: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(got["experiments"][0]["verdict"], "REVERT", "{said}");
+}
+
+#[test]
+fn a_zero_work_baseline_and_missing_times_are_read_as_they_are() {
+    for (failed, verdict) in [(0, "NEUTRAL"), (1, "REVERT")] {
+        let home = Home::new(&[("day/work-history.json", &history(&[(10, 0)]))]);
+        let (code, said) = peer(&home, STARTED_AT, &start("Verify each step first", ""));
+        assert!(code == 0 && said.contains("baseline 0"), "{said}");
+        // Days 20 to 24 only.
+        home.write("day/work-history.json", &history(&[(20, failed)]));
+        let close = ["experiment", "--side", "work", "--close"];
+        let (code, said) = peer(&home, CLOSED_AT, &close);
+        assert!(code == 0 && said.contains(verdict), "{failed}: {said}");
+    }
+    let mut days = serde_json::Map::new();
+    for n in 0..10 {
+        let status = if n == 0 { "blocked" } else { "done" };
+        let row = json!({"build": {"status": status}});
+        days.insert(format!("2026-11-{}", 10 + n), row);
+    }
+    let history = json!({"days": days}).to_string();
+    let home = Home::new(&[("day/work-history.json", &history)]);
+    checkout(&home);
+    let got = status(&home, STARTED_AT, "work");
+    let metrics = &got["metrics"];
+    assert_eq!(
+        metrics["step_minutes"],
+        Value::Null,
+        "no run has a time: {got}"
+    );
+    assert_eq!(metrics["step_blocked_rate"], json!(0.1), "{got}");
+}
+
+/// A home with one active bet whose repository has a `feat:` commit per date.
+fn bet_home(dates: &[String]) -> Home {
+    let home = Home::new(&[]);
+    let repo = home.base.join("alpha");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, STARTED_AT, &["init", "-q"]);
+    let first = "2026-10-01T09:00:00+00:00";
+    commit(&repo, first, "a", "0", "chore: start");
+    for date in dates {
+        ship(&home, date);
+    }
+    let bets = format!(
+        "bets:\n  alpha: {{state: active, path: '{}'}}\n",
+        repo.display()
+    );
+    home.write("indie/bets.yaml", &bets);
+    home
+}
+
+fn ship(home: &Home, date: &str) {
+    commit(&home.base.join("alpha"), date, "a", date, "feat: synthetic");
+}
+
+fn november(n: usize) -> Vec<String> {
+    let at = |i| format!("2026-11-1{i}T09:00:00+00:00");
+    (0..n).map(at).collect()
+}
+
+#[test]
+fn hours_per_outcome_counts_only_the_outcomes_of_recorded_bet_days() {
+    // Commits on 10, 11 and 12 November; the recorded day is the 12th.
+    let home = bet_home(&november(3));
+    checkout(&home);
+    let day = |day: &str, asks: u8| {
+        let row = json!({"id": format!("{day}:alpha"), "day": day, "bet": "alpha",
+            "hours": 1.5, "asks": asks, "session": ""});
+        home.write("indie/days.jsonl", &format!("{row}\n"));
+        status(&home, STARTED_AT, "indie")["metrics"].clone()
+    };
+    let got = day("2026-11-12", 3);
+    assert_eq!(
+        got["hours_per_outcome"],
+        json!(1.5),
+        "one recorded day: {got}"
+    );
+    assert_eq!(got["asks_per_outcome"], json!(3.0), "{got}");
+    assert_eq!(got["outcomes_per_week"], json!(1.5), "every outcome: {got}");
+    let got = day("2026-11-17", 0);
+    assert_eq!(
+        got["hours_per_outcome"],
+        Value::Null,
+        "no data, not zero: {got}"
+    );
+}
+
+#[test]
+fn an_indie_trial_wants_more_outcomes_not_fewer() {
+    // At the close (10 December) only the later commits are inside the window.
+    for (before, after, verdict) in [(0, 4, "KEEP"), (4, 3, "REVERT"), (4, 8, "KEEP")] {
+        let home = bet_home(&november(before));
+        let mut args = vec!["experiment", "--side", "indie", "--start"];
+        args.extend(["Ship smaller changes", "--metric", "outcomes_per_week"]);
+        let (code, said) = peer(&home, STARTED_AT, &args);
+        assert_eq!(code, 0, "{said}");
+        for i in 1..=after {
+            ship(&home, &format!("2026-12-0{i}T09:00:00+00:00"));
+        }
+        let close = ["experiment", "--side", "indie", "--close", "--json"];
+        let (code, said) = peer(&home, "2026-12-10T10:00:00+00:00", &close);
+        assert_eq!(code, 0, "{said}");
+        let got: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(got["verdict"], verdict, "{before} -> {after}: {said}");
+    }
+}
+
+#[test]
+fn closed_work_trials_are_carried_once_to_a_personal_machine() {
+    let trial = |change: &str, closed: &str| {
+        let row = json!({"id": change, "side": "work", "change": change, "started": STARTED_AT, "closed": closed,
+            "lesson": "",
+            "metric": "step_fail_rate", "value": 0.2, "baseline": 0.4, "verdict": "KEEP"});
+        format!("{row}\n")
+    };
+    let rows = [
+        trial("Verify each step before closing", CLOSED_AT),
+        trial("Check each result before sharing", CLOSED_AT),
+        trial("Still on trial right now", ""),
+        // A reverted change that tried no peer lesson is not carried.
+        trial("Skip the review of each step", CLOSED_AT).replace("KEEP", "REVERT"),
+    ]
+    .concat();
+    let corporate = ("machine.yaml", "role: corporate\n");
+    let home = Home::new(&[("peer/experiments.jsonl", &rows), corporate]);
+    let root = checkout(&home);
+    let (code, lines) = kept(&home, CLOSED_AT, &["export"]);
+    assert_eq!(code, 0, "{lines}");
+    assert_eq!(lines.matches("- [L-work-").count(), 2, "{lines}");
+    assert!(!lines.contains("Still on trial"), "{lines}");
+    let file = home.base.join("carry.txt");
+    let import = ["import", "--file", file.to_str().unwrap()];
+    std::fs::write(&file, &lines).unwrap();
+    let (code, said) = kept(&home, CLOSED_AT, &import);
+    assert!(code == 2 && said.contains("personal machine"), "{said}");
+
+    home.write("machine.yaml", "role: personal\n");
+    let before = std::fs::read(root.join(LESSONS)).unwrap();
+    std::fs::write(&file, format!("{lines}Peer source reviewed at: abc1234\n")).unwrap();
+    let (code, said) = kept(&home, CLOSED_AT, &import);
+    assert!(
+        code == 2 && said.contains("closed work trial lesson line"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read(root.join(LESSONS)).unwrap(), before);
+    std::fs::write(&file, &lines).unwrap();
+    for count in ["imported 2 ", "imported 0 "] {
+        let (code, said) = kept(&home, CLOSED_AT, &import);
+        assert!(code == 0 && said.contains(count), "{said}");
+    }
+    let (code, said) = kept(&home, CLOSED_AT, &["export"]);
+    assert!(
+        code == 0 && said.is_empty(),
+        "nothing left to carry: {said}"
+    );
+    let got = status(&home, CLOSED_AT, "indie");
+    assert_eq!(got["unreviewed_lessons"], json!(["L-work-1", "L-work-2"]));
+    let declined =
+        "- [L-indie-2] declined: Review each step (metric step_fail_rate: 0.2 -> 0.4, REVERT)\n";
+    std::fs::write(&file, declined).unwrap();
+    let (code, said) = kept(&home, CLOSED_AT, &import);
+    assert!(code == 0 && said.contains("imported 1 "), "{said}");
+    let got = status(&home, CLOSED_AT, "work");
+    assert_eq!(got["declined"], 1, "{got}");
+}
+
+#[test]
+fn a_trial_with_no_baseline_is_never_a_keep() {
+    let home = Home::new(&[]);
+    let change = "Give every step a verify command";
+    let (code, said) = peer(&home, STARTED_AT, &start(change, ""));
+    assert_eq!(code, 0, "{said}");
+    home.write("day/work-history.json", &history(&[(20, 2)]));
+    let close = ["experiment", "--side", "work", "--close", "--json"];
+    let (code, said) = peer(&home, CLOSED_AT, &close);
+    assert_eq!(code, 0, "{said}");
+    let got: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(got["baseline"], Value::Null, "{said}");
+    assert!(got["value"].is_number(), "{said}");
+    assert_eq!(got["verdict"], "NO-DATA", "{said}");
+}
+
+/// The private term is only in the second lesson, so a scan of the first line
+/// alone would let the batch through.
+#[test]
+fn one_private_term_refuses_the_whole_carried_batch() {
+    let changes = [
+        "Verify each check before closing",
+        "Verify SyntheticCanary before closing",
+    ];
+    let line = "(metric step_fail_rate: 0.2 -> 0.1, KEEP)";
+    let rows: String = changes
+        .iter()
+        .map(|change| {
+            let row = json!({"id": change, "side": "work", "change": change,
+                "started": STARTED_AT, "closed": CLOSED_AT, "lesson": "",
+                "metric": "step_fail_rate", "value": 0.1, "baseline": 0.2, "verdict": "KEEP"});
+            format!("{row}\n")
+        })
+        .collect();
+    let home = Home::new(&[
+        ("peer/experiments.jsonl", &rows),
+        ("machine.yaml", "role: personal\n"),
+        ("sensitive-terms.txt", "SyntheticCanary\n"),
+    ]);
+    let root = checkout(&home);
+    let file = home.base.join("carry.txt");
+    let lines = format!(
+        "- [L-work-1] {} {line}\n- [L-work-2] {} {line}\n",
+        changes[0], changes[1]
+    );
+    std::fs::write(&file, lines).unwrap();
+    let before = std::fs::read(root.join(LESSONS)).unwrap();
+    for args in [
+        &["export"][..],
+        &["import", "--file", file.to_str().unwrap()],
+    ] {
+        let (code, said) = kept(&home, CLOSED_AT, args);
+        assert_eq!(code, 2, "{said}");
+        assert!(!said.contains("SyntheticCanary"), "{said}");
+        assert!(!said.contains("Verify each check"), "{said}");
+    }
+    assert_eq!(std::fs::read(root.join(LESSONS)).unwrap(), before);
+}
+
+/// The paths each side names in `peer status` are real files of this checkout.
+#[test]
+fn each_side_names_a_skill_and_sources_that_exist() {
+    let home = Home::new(&[]);
+    checkout(&home);
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for side in ["indie", "work"] {
+        let next = status(&home, STARTED_AT, side)["next"].to_string();
+        let (_, rest) = next.split_once(" -- ").expect("the peer's sources");
+        let (sources, rest) = rest.split_once("), then move the marker line in ").unwrap();
+        let (skill, _) = rest.split_once("/LESSONS.md").unwrap();
+        assert!(repo.join(skill).join("SKILL.md").is_file(), "{skill}");
+        for source in sources.split(' ') {
+            assert!(repo.join(source).exists(), "{source}");
+        }
+    }
 }

@@ -4,9 +4,10 @@
 //! `metrics.jsonl` row.
 //!
 //! They serve only inputs whose result is certain on both sides:
-//! - `work/tasks.yaml` is absent, or its text is exactly what
-//!   `pyyaml::safe_dump` writes for the value it reads (so the rewrite
-//!   changes nothing but the edited fields), a mapping whose `tasks` is a
+//! - `work/tasks.yaml` is absent, or its text is what `pyyaml::safe_dump`
+//!   writes for the value it reads, or a hand-written text that
+//!   `plain_document` reads to the same value (Python's rewrite formats it
+//!   anew too). The value is a mapping whose `tasks` is a
 //!   list of mappings, each with an `id`, and none with an old `link`
 //!   (which `priorities.load` would migrate);
 //! - every value they print is an int, a plain text, or a float whose
@@ -163,8 +164,8 @@ struct Tasks {
     tasks: Vec<Pairs>,
 }
 
-/// `priorities.load()` when the file is in the
-/// exact form `safe_dump` writes and no task needs a migration.
+/// `priorities.load()` when both sides read the file alike and no task needs
+/// a migration.
 fn load(ctx: &Ctx) -> Option<Tasks> {
     let vault = work::vault()?;
     let store = vault.store();
@@ -175,7 +176,9 @@ fn load(ctx: &Ctx) -> Option<Tasks> {
         None => Vec::new(),
         Some(raw) => {
             let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
-            if crate::pyyaml::safe_dump(&value)? != raw {
+            if crate::pyyaml::safe_dump(&value)? != raw
+                && !careerbrew_vault::json_yaml::plain_document(&raw, &value)
+            {
                 return None;
             }
             let Canon::Map(top) = value else {
