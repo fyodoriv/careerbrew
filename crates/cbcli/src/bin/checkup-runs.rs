@@ -120,7 +120,8 @@ fn last(name: &str, repos: &[String]) -> Result<(), String> {
 
 /// The careerbrew checkout: this folder, else the one this program was built in.
 fn checkout_root() -> Option<String> {
-    let exe = env::current_exe().ok();
+    // A symlink to the program still leads to its checkout.
+    let exe = env::current_exe().and_then(fs::canonicalize).ok();
     env::current_dir()
         .ok()
         .iter()
@@ -144,7 +145,9 @@ fn run() -> Result<(), String> {
     });
     env::set_var(
         "CAREERBREW_HOME",
-        caps.home.ok_or("cannot resolve checkup settings folder")?,
+        caps.home.ok_or(
+            "cannot resolve checkup settings folder: run the program in the careerbrew checkout's target/release",
+        )?,
     );
 
     let args: Vec<_> = env::args().skip(1).collect();

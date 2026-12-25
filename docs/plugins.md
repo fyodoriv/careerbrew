@@ -260,8 +260,8 @@ A plugin command reads and records its last checkup with the program that `scrip
 
 It works from any folder and needs neither Python nor cargo to run.
 A repo left out means the folder the command runs in.
-If the program is missing, run `scripts/build-native.sh` in the checkout.
-The older `python -m careerbrew.checkup_runs` form goes away with the Python package, so a plugin that uses it must change (#1986).
+Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
+The older `uv run python -m careerbrew.checkup_runs` form, with the same words, still works until the plugin switches. It needs cargo, and its first run and a run after a pull can take minutes. It goes away with the Python package (issue #1986).
 
 ## Problems a plugin command finds
 

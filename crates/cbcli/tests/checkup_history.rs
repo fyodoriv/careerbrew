@@ -221,12 +221,15 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
         .find(|git| git.is_file())
         .unwrap();
     std::os::unix::fs::symlink(git, root.join("path/git")).unwrap();
+    // The build folder is inside this checkout: git must not find it.
+    let ceiling = root.canonicalize().unwrap();
     let invoke = |args: &[&str]| {
         let out = Command::new(&program)
             .args(args)
             .env_clear()
             .env("HOME", root.join("home"))
             .env("PATH", root.join("path"))
+            .env("GIT_CEILING_DIRECTORIES", &ceiling)
             .env("XDG_STATE_HOME", root.join("state"))
             .env("CAREERBREW_NOW", FIRST)
             .env("TZ", "UTC")
