@@ -2005,7 +2005,7 @@ def _ask_team_home(
     for side, command in commands.items():
         shutil.rmtree(data)
         _team_home(data, extra)
-        program = [str(candidate)] if side == "native" else [sys.executable, "-I", "-B", "-m", "careerbrew"]
+        program = [str(candidate.with_name("careerbrew-native"))] if side == "native" else [sys.executable, "-I", "-B", "-m", "careerbrew"]
         for args in cli:
             done = subprocess.run([*program, *args], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)  # noqa: S603
             assert done.returncode == 0, (side, args, done.returncode, done.stderr)

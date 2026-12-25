@@ -1011,10 +1011,9 @@ fn open_with_team_defaults_starts_the_rust_server() {
     let pid = tracked_pid(&h.data);
     let seen = command_line(&pid);
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
-    // A native view would miss the team defaults: it goes to the handler,
-    // and with no interpreter it says so.
+    // The native view reads the team defaults, so it needs no interpreter (#1979).
     let (status, body) = get(port, "/api/week");
-    assert!(status.contains("502"), "{status} {body}");
+    assert!(status.contains("200"), "{status} {body}");
     assert!(get(port, "/api/ping").0.contains("200"));
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
