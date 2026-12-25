@@ -134,6 +134,69 @@ fn the_policy_tables_keep_the_recorded_bytes() {
     assert!(out.status.success(), "{out:?}");
     assert!(
         read(&out_file) == read(repo().join("crates/policy/src/tables.rs")),
-        "run: cargo xtask gen-policy-tables crates/policy/src/tables.rs"
+        "run: cargo xtask gen-policy-tables --python .venv/bin/python crates/policy/src/tables.rs"
     );
+}
+
+/// The gate's `registry` step: no uv, no Python (PATH holds neither), and each
+/// planted fault is named.
+#[test]
+fn check_without_python_catches_each_planted_fault() {
+    let registry = read(repo().join(REGISTRY));
+    let routes = read(repo().join(ROUTES));
+    let parsed: serde_json::Value = serde_json::from_str(&registry).unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    let check = |registry: &str, routes: &str| {
+        let root = root();
+        fs::write(root.path().join(REGISTRY), registry).unwrap();
+        fs::write(root.path().join(ROUTES), routes).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .args(["gen-registry", "--check", "--root"])
+            .arg(root.path())
+            .env("PATH", empty.path())
+            .output()
+            .unwrap()
+    };
+    let clean = check(&registry, &routes);
+    assert!(clean.status.success(), "{clean:?}");
+
+    let planted = |edit: &dyn Fn(&mut serde_json::Value), named: &str| {
+        let mut bad = parsed.clone();
+        edit(&mut bad);
+        let out = check(&bad.to_string(), &routes);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{named}: {out:?}");
+        assert!(err.contains(named), "{named}: {err}");
+    };
+    let first = parsed["rows"][0]["name"].as_str().unwrap().to_owned();
+    let page = first.replace('.', " ");
+    planted(&|r| r["meta"]["rows"] = 1.into(), "meta.rows");
+    planted(
+        &|r| {
+            let row = r["rows"][0].clone();
+            r["rows"].as_array_mut().unwrap().push(row);
+        },
+        "(twice)",
+    );
+    planted(&|r| r["rows"][0]["command"] = "other".into(), ".command");
+    planted(&|r| r["rows"][0]["confirm"] = "other".into(), ".confirm");
+    planted(
+        &|r| {
+            r["help"].as_object_mut().unwrap().remove(&page);
+        },
+        "help['",
+    );
+    planted(&|r| r["help"]["gone away"] = "x".into(), "(no command)");
+    planted(
+        &|r| r["notes"]["confirm"]["gone.away"] = "x".into(),
+        "unknown action gone.away",
+    );
+
+    let fewer = routes.replacen(&format!("\n{first} "), "\ngone.away ", 1);
+    assert_ne!(fewer, routes);
+    let out = check(&registry, &fewer);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains(ROUTES));
+    let out = check("not json", &routes);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
 }

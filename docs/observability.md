@@ -248,7 +248,7 @@ reads as its input, including root files a package's tests open, and prove it:
 edit one file and check that the tasks reading it miss the cache. Cache hits log `"cached":true`. Use `NO_CACHE=1` after a tool
 upgrade. For big suites, add affected-only test selection per stack
 (`references/stacks.md` in the new-project skill).
-With a built binary, `scripts/checkup.sh` and `scripts/report-html.sh` render the run page natively (`careerbrew-native __report-html`, `crates/cbcli/src/steps/report_html.rs`), so the page needs no uv or Python (the telemetry section of `checkup.sh` still uses Python); a checkout with no binary uses `src/careerbrew/report.py`. Change both builders together.
+With a built binary, `scripts/checkup.sh` and `scripts/report-html.sh` render the run page natively (`careerbrew-native __report-html`, `crates/cbcli/src/steps/report_html.rs`), so the page needs no uv or Python; a checkout with no binary uses an existing `.venv`, else builds the binary (`scripts/native.sh`). Change both builders together.
 
 The input hash covers file content only (tracked and untracked files that git
 does not ignore). It is the same for `fast` and full mode, and the same before
