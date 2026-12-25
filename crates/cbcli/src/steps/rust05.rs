@@ -510,7 +510,12 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
     use careerbrew_web::setting_values::{self, Checked};
     if matches!(
         key,
-        "standup_tz" | "work_checkouts" | "work_signin_probe" | "work_steps"
+        "standup_tz"
+            | "work_checkouts"
+            | "work_signin_probe"
+            | "work_steps"
+            | "jobs_weakest_first"
+            | "jobs_last_funnel"
     ) {
         return match setting_values::check(key, raw)? {
             Checked::Value(value) => Some(SetPlan::Write(value)),
@@ -559,6 +564,15 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let line = format!("{key} = {shown} (saved to settings.yaml)\n");
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
+    }
+    // The rankings came from Python: keep a file with a second mark there.
+    if key.starts_with("jobs_") {
+        let text = store
+            .read_text(&ctx.root.join("settings.yaml"), None, false)
+            .ok()?;
+        if text.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {
+            return None;
+        }
     }
     let after = || append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let saved = if key == CONSENT {

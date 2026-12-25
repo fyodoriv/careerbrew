@@ -699,25 +699,64 @@ fn career_gain_judges_receive_pythons_prompt() {
     }
 }
 
-/// A proxy is no damaged record: the red pull request read goes to Python, and
-/// a Stripe read that cannot use the proxy says so.
+/// A proxy is no damaged record: the red pull request read goes through it, and
+/// settings that cannot be used say so.
 #[test]
 fn indie_dashboard_with_a_proxy() {
     strict(NOW);
+    let tunnel = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", tunnel.local_addr().unwrap());
+    tunnel.set_nonblocking(true).unwrap();
+    const RED: &str = "timezone: Etc/UTC\nindie_red_first: true\n";
+    const USERS: &str = "users_command: echo 12";
+    const UNUSABLE: &str = "socks5://127.0.0.1:9";
     for (id, settings, bet, proxy, code, said) in [
         (
             "rust28g-proxy-red",
-            "timezone: Etc/UTC\nindie_red_first: true\n",
-            "users_command: echo 12",
-            "http://127.0.0.1:9",
-            64,
+            RED,
+            USERS,
+            &[("HTTPS_PROXY", address.as_str())][..],
+            0,
+            "",
+        ),
+        (
+            "rust28g-proxy-red-unusable",
+            RED,
+            USERS,
+            &[("HTTPS_PROXY", UNUSABLE)],
+            1,
+            "the proxy settings cannot be used",
+        ),
+        // None of these applies to GitHub, so the board shows.
+        (
+            "rust28g-proxy-red-excepted",
+            RED,
+            USERS,
+            &[("HTTPS_PROXY", UNUSABLE), ("NO_PROXY", "api.github.com")],
+            0,
+            "",
+        ),
+        (
+            "rust28g-proxy-red-http-only",
+            RED,
+            USERS,
+            &[("HTTP_PROXY", UNUSABLE)],
+            0,
+            "",
+        ),
+        (
+            "rust28g-proxy-red-all-only",
+            RED,
+            USERS,
+            &[("ALL_PROXY", UNUSABLE)],
+            0,
             "",
         ),
         (
             "rust28g-proxy-stripe",
             "timezone: Etc/UTC\n",
             "mrr_stripe: env:SYNTHETIC_STRIPE",
-            "socks5://127.0.0.1:9",
+            &[("HTTPS_PROXY", UNUSABLE)],
             1,
             "the proxy settings cannot be used",
         ),
@@ -767,16 +806,33 @@ fn indie_dashboard_with_a_proxy() {
                 std::fs::write(path, text).unwrap();
             }
         });
-        with_env(&mut h, "HTTPS_PROXY", proxy);
+        for (name, value) in proxy {
+            with_env(&mut h, name, value);
+        }
+        // Only the tunnel case has a token: the others never reach GitHub.
+        if id == "rust28g-proxy-red" {
+            with_env(&mut h, "SYNTHETIC_GITHUB", "synthetic-token");
+        }
         let mut direct = std::process::Command::new(BIN);
         direct.args(["indie", "dashboard", "--refresh"]);
         base(&mut direct, &h);
         let got = direct.output().unwrap();
         assert_eq!(got.status.code(), Some(code), "{id}: {got:?}");
-        assert!(got.stdout.is_empty(), "{id}");
+        assert_eq!(got.stdout.is_empty(), code != 0, "{id}");
         let error = String::from_utf8_lossy(&got.stderr);
         assert!(error.contains(said), "{id}: {error}");
         assert!(!error.contains("saved Indie record"), "{id}: {error}");
+        if id == "rust28g-proxy-red" {
+            // The read asked the proxy for a tunnel to GitHub, which this
+            // listener never opens, so the board shows no red pull request.
+            let (mut stream, _) = tunnel.accept().expect("a request through the proxy");
+            stream.set_nonblocking(false).unwrap();
+            let mut head = [0u8; 1024];
+            let read = std::io::Read::read(&mut stream, &mut head).unwrap();
+            let head = String::from_utf8_lossy(&head[..read]);
+            assert!(head.starts_with("CONNECT api.github.com:443"), "{head}");
+            assert!(!head.contains("synthetic-token"), "{head}");
+        }
     }
 }
 

@@ -26,7 +26,7 @@ use serde_json::Value;
 use crate::acts::pyyaml;
 
 mod indie;
-pub use indie::{take_proxy_stop, ProxyStop};
+pub use indie::take_proxy_stop;
 
 type Pairs = Vec<(Canon, Canon)>;
 

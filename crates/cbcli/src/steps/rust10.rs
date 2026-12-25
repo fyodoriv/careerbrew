@@ -2050,7 +2050,7 @@ pub(crate) mod work {
 ///   writes nothing.
 ///
 /// Every other input goes to Python, before any write.
-mod hunt {
+pub(super) mod hunt {
     use super::super::Ctx;
     use super::work::{emit, get, quote, read_map_yaml, vault};
     use crate::args::Parsed;
@@ -2173,10 +2173,48 @@ mod hunt {
                 "the plugin policy allowed_hosts does not list that host; use an allowed address",
             ));
         }
-        let Ok(bytes) = transport.get_page(url, AGENT, allowed.as_deref()) else {
+        let Some(page) = save_page(ctx, &transport, allowed.as_deref(), url)? else {
             return Some(refused(
                 "the page could not be fetched; check the address and your network connection",
             ));
+        };
+        let said = if page.changed {
+            "CHANGED since last fetch"
+        } else {
+            "unchanged or first fetch"
+        };
+        Some(Some(Outcome {
+            stdout: format!(
+                "fetched {} chars at {}; {said}; sha256 {}\n",
+                page.chars,
+                page.at,
+                page.sha.get(..12)?
+            ),
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        }))
+    }
+
+    /// What one `research.page` call saved.
+    pub(in crate::steps) struct Page {
+        pub(in crate::steps) sha: String,
+        changed: bool,
+        chars: usize,
+        at: String,
+    }
+
+    /// Fetch `url` and save its record, as `research.page` does. The inner
+    /// None: the page could not be fetched, and nothing is written. The
+    /// outer None: the saved record cannot be read or written.
+    pub(in crate::steps) fn save_page(
+        ctx: &Ctx,
+        transport: &careerbrew_sources::transport::Transport,
+        allowed: Option<&[String]>,
+        url: &str,
+    ) -> Option<Option<Page>> {
+        let Ok(bytes) = transport.get_page(url, AGENT, allowed) else {
+            return Some(None);
         };
         let text: String = visible_text(&String::from_utf8_lossy(&bytes))?
             .chars()
@@ -2216,19 +2254,11 @@ mod hunt {
             "research.page",
             &[("status", quote(if changed { "changed" } else { "ok" }))],
         );
-        let said = if changed {
-            "CHANGED since last fetch"
-        } else {
-            "unchanged or first fetch"
-        };
-        Some(Some(Outcome {
-            stdout: format!(
-                "fetched {chars} chars at {at}; {said}; sha256 {}\n",
-                sha.get(..12)?
-            ),
-            stderr: String::new(),
-            code: 0,
-            emit_event: true,
+        Some(Some(Page {
+            sha,
+            changed,
+            chars,
+            at,
         }))
     }
 

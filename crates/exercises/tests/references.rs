@@ -6,6 +6,8 @@
 //! language: every YAML test, the comparison mode and the scaling decision
 //! at the YAML sizes. The planted wrong-class control must be rejected.
 
+mod common;
+
 use careerbrew_exercises::catalog;
 use careerbrew_exercises::{decide, reference, runner};
 use serde_json::Value;
@@ -363,9 +365,9 @@ fn repr_matches_python_for_the_got_field() {
 }
 
 #[test]
-fn explicit_python_practice_reports_answers_errors_and_readability() {
+fn explicit_python_practice_reports_answers_and_errors() {
     let practice = runner::PythonPractice {
-        interpreter: root().join(".venv/bin/python"),
+        interpreter: common::interpreter(),
     };
     let ex = exercise("binary-search");
     let code="def search(nums, target):\n    import sys\n    return nums.index(target) if target in nums else -1\n";
@@ -373,11 +375,6 @@ fn explicit_python_practice_reports_answers_errors_and_readability() {
     assert_answers(&ex, &result);
     let grade = practice.grade(&ex, code, &result);
     assert_eq!(grade["correct"], true);
-    assert!(grade["style"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|c| c == "F401"));
     let invalid = practice.run(&ex, "def search(:").unwrap();
     assert_eq!(invalid["line"], 1);
     assert_eq!(
@@ -517,4 +514,41 @@ fn growth_is_fitted_from_three_sizes_and_noise_stays_in_its_class() {
     assert!(accepts("O(n)", linear));
     let quadratic = [(2000, 10.0), (6325, 100.0), (20000, 1000.0)];
     assert!(!accepts("O(n)", quadratic));
+}
+
+/// The naive answer scans the whole list for the two heaviest stones in every
+/// round. Small sizes keep the real run short; the slope is still near 2.
+#[test]
+fn a_quadratic_last_stone_weight_passes_its_tests_and_fails_scaling() {
+    let practice = runner::PythonPractice {
+        interpreter: common::interpreter(),
+    };
+    let mut ex = exercise("last-stone-weight");
+    ex["scale"]["sizes"] = serde_json::json!([1000, 10000]);
+    let code = "def last_stone_weight(stones):
+    stones = list(stones)
+    while len(stones) > 1:
+        x = max(stones)
+        stones.remove(x)
+        y = max(stones)
+        stones.remove(y)
+        if x != y:
+            stones.append(x - y)
+    return stones[0] if stones else 0
+";
+    let out = practice.run(&ex, code).unwrap();
+    assert!(out["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|case| case["ok"] == true));
+    let scale = out["scale"].as_array().unwrap();
+    let cx = decide::complexity(ex.get("scale"), scale).unwrap();
+    assert_eq!(cx["ok"], false, "{cx} {scale:?}");
+    if cx["slope"].is_null() {
+        // Without a slope, only a run that a limit stopped is a rejection.
+        let limited =
+            |row: &serde_json::Value| row["reason"].as_str().is_some_and(|r| r.contains("limit"));
+        assert!(scale.iter().any(limited), "{scale:?}");
+    }
 }

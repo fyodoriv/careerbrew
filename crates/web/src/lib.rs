@@ -18,6 +18,8 @@ pub mod mime;
 pub mod plan_views;
 pub mod pm_send;
 mod profession;
+/// `careerbrew jobs profession`, for the command line.
+pub use profession::cli as profession_cli;
 mod profession_views;
 pub mod pyjson;
 pub mod reads;

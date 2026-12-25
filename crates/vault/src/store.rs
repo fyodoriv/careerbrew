@@ -25,6 +25,22 @@ pub(crate) fn trace_write(path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// The records that can hold a web sign-in token: mode 0600 (#2063).
+const TOKEN_FILES: [&str; 2] = ["day/web-token.json", "day/web.json"];
+
+/// Narrows token files that another writer left readable by other accounts.
+/// A link is followed: the file behind it changes. A failure changes nothing.
+pub fn keep_token_files_private(root: &std::path::Path) {
+    for name in TOKEN_FILES {
+        let path = root.join(name);
+        let wide = std::fs::metadata(&path)
+            .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o177 != 0);
+        if wide {
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+}
+
 pub trait KeyProvider {
     fn load_key(&self, create: bool) -> Result<String, StoreError>;
 }
@@ -202,7 +218,11 @@ impl<'a> Store<'a> {
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
         let seal = self.encryption_enabled() && self.sealable(path);
         let key = if seal { Some(self.key(true)?) } else { None };
-        atomic::write_text(path, key.as_deref(), seal, text)?;
+        if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
+            atomic::write_private_text(path, key.as_deref(), seal, text)?;
+        } else {
+            atomic::write_text(path, key.as_deref(), seal, text)?;
+        }
         trace_write(path)
     }
 
