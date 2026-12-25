@@ -41,7 +41,9 @@ impl Home {
         std::fs::read_to_string(self.data.join(name)).unwrap()
     }
     pub fn run_with(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Ran {
-        let out = Command::new(BIN)
+        // An empty `now` leaves the clock unset.
+        let mut command = Command::new(BIN);
+        command
             .args(args)
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -53,9 +55,11 @@ impl Home {
             .env("CAREERBREW_MODEL_SERVERS", "")
             .env("DO_NOT_TRACK", "1")
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-            .envs(envs.iter().copied())
-            .output()
-            .unwrap();
+            .envs(envs.iter().copied());
+        if now.is_empty() {
+            command.env_remove("CAREERBREW_NOW");
+        }
+        let out = command.output().unwrap();
         (
             out.status.code().unwrap_or(-1),
             String::from_utf8_lossy(&out.stdout).into_owned(),
