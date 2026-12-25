@@ -6919,8 +6919,9 @@ function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
 
 A proof must outlive the Python code (#2037).
-The check also fails when a line names a test file that declares `mod common;` without `mod oracle;`.
-Such a file compares with live Python.
+The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
+It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
+A native-only test may use the harness.
 Move the test to a [recorded suite](#adding-a-recorded-suite), for example `step_proofs.rs`.
 
 The `rust_test` column names Rust source paths and test functions. For

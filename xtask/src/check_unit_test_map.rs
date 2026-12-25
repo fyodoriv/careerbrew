@@ -105,16 +105,50 @@ fn check_proofs(
     Ok(())
 }
 
-/// A CLI test file with the parity harness (`mod common;`) and no recorded
-/// answers (`mod oracle;`) starts Python, so its proofs end with the Python code.
+/// A test file that starts Python and records no answers (`mod oracle;`):
+/// its proofs end with the Python code.
 fn needs_live_python(root: &Path, rust_test: &str) -> bool {
     let path = rust_test
         .split_once("::")
         .map_or(rust_test, |(path, _)| path);
     let source = std::fs::read_to_string(root.join(path)).unwrap_or_default();
-    let declares = |module: &str| source.lines().any(|line| line == module);
-    declares("mod common;") && !declares("mod oracle;")
+    let code: Vec<&str> = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        .collect();
+    if code.contains(&"mod oracle;") {
+        return false;
+    }
+    // A whole name: `hands_a_send_to_python(` is not `python(`.
+    let uses = |name: &str| {
+        code.iter().any(|line| {
+            line.match_indices(name)
+                .any(|(at, _)| !line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+        })
+    };
+    // The harness setup runs each `cli` command with Python.
+    let python_setup = code.contains(&"mod common;")
+        && (uses("prepare_setup") || uses("prepare("))
+        && code
+            .iter()
+            .any(|line| line.starts_with("cli:") && !line.starts_with("cli: &[],"));
+    python_setup || LIVE_PYTHON.iter().any(|name| uses(name))
 }
+
+/// What starts Python in a test: the two Python sides, the `common/mod.rs`
+/// helpers that run them, and the interpreter itself.
+const LIVE_PYTHON: [&str; 9] = [
+    "Side::Python",
+    "Side::Console",
+    "assert_same",
+    "compare_live",
+    "assert_parity_after_init",
+    "assert_console_tty",
+    "python(",
+    "python_setup",
+    ".venv/bin/python",
+];
 
 /// The test functions of a Python file. A method is `Class.name`, so that two
 /// classes cannot share one proof.
@@ -291,20 +325,31 @@ mod tests {
             assert!(error.contains("no Rust test"), "{error}");
         }
 
-        fs::write(
-            root.join("crates/live.rs"),
-            "mod common;\n#[test]\nfn compares() {}\n",
-        )
-        .unwrap();
         let live = "tests/unit/test_a.py,test_one,crates/live.rs::compares\n";
-        let error = proofs(&format!("{live}{two}")).unwrap_err();
-        assert!(error.contains("compares with live Python"), "{error}");
-        fs::write(
-            root.join("crates/live.rs"),
-            "mod common;\nmod oracle;\n#[test]\nfn compares() {}\n",
-        )
-        .unwrap();
-        assert_eq!(proofs(&format!("{live}{two}")), Ok(1));
+        let with = |file: &str| {
+            let text = format!("{file}#[test]\nfn compares() {{}}\n");
+            fs::write(root.join("crates/live.rs"), text).unwrap();
+            proofs(&format!("{live}{two}"))
+        };
+        // The harness alone starts no Python.
+        let native = concat!(
+            "mod common;\n",
+            "// Side::Python\n",
+            "fn hands_it_to_python() {}\n",
+            "fn home() { prepare_step(&Setup {\n",
+            "cli: &[],\n",
+            "}, dir(), |_, _| {}) }\n",
+        );
+        assert_eq!(with(native), Ok(1));
+        for python in [
+            "mod common;\nfn f() { observe(&h, ARGS, &Side::Python); }\n",
+            "mod common;\nfn f() { assert_same(&h, ARGS, true, \"a\"); }\n",
+            "mod common;\nfn f() { prepare_setup(&Setup {\ncli: SETUP,\n}); }\n",
+        ] {
+            let error = with(python).unwrap_err();
+            assert!(error.contains("compares with live Python"), "{error}");
+            assert_eq!(with(&format!("mod oracle;\n{python}")), Ok(1));
+        }
 
         let stale = "tests/unit/test_a.py,test_gone,crates/a.rs::proves\n";
         let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();
