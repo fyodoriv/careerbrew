@@ -58,6 +58,7 @@ use std::time::Duration;
 
 #[path = "rust29f_refresh.rs"]
 mod refresh;
+pub(in crate::steps) use refresh::evidence_source;
 
 #[path = "watch_loop.rs"]
 mod watch_loop;

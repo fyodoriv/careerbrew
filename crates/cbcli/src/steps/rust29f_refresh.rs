@@ -35,6 +35,20 @@ use std::path::{Path, PathBuf};
 
 #[path = "rust29f_evidence.rs"]
 mod evidence;
+
+/// The evidence source of one turn, with `between` run after its plan.
+pub(in crate::steps) fn evidence_source(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+    between: &dyn Fn(),
+) -> Option<usize> {
+    let source = evidence::plan(ctx, store, day)?;
+    between();
+    let new = source.collect(ctx, store)?;
+    source.append(ctx, store, &day.to_string())?;
+    Some(new)
+}
 use std::time::Duration;
 
 /// `watch.SOURCES` in order, each with its `MIN_GAP_S` (0: no throttle).
@@ -917,7 +931,10 @@ impl Refresh {
                             ("status", key("ok")),
                         ],
                     );
-                    added += self.evidence.append(ctx, &self.day).ok_or("refresh")?;
+                    added += self
+                        .evidence
+                        .append(ctx, store, &self.day)
+                        .ok_or("refresh")?;
                 }
                 "memory" => {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
