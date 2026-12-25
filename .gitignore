@@ -163,6 +163,7 @@ __pycache__/
 !/crates/day/tests/log_detail.rs
 !/crates/day/tests/meetings_feeds.rs
 !/crates/day/tests/pm_report.rs
+!/crates/day/tests/owner_rules.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*
 !/crates/day/tests/fixtures/log_detail.json
@@ -291,6 +292,7 @@ __pycache__/
 !/crates/cbcli/src/args.rs
 !/crates/cbcli/src/args/
 !/crates/cbcli/src/args/measurement.rs
+!/crates/cbcli/src/args/argparse.rs
 !/crates/cbcli/src/pyyaml.rs
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
@@ -300,6 +302,7 @@ __pycache__/
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/handover_project_records.rs
+!/crates/cbcli/tests/handover_review_parity.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/goal_rules.rs
@@ -317,6 +320,7 @@ __pycache__/
 !/crates/cbcli/tests/day_next_urgent.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
+!/crates/cbcli/tests/argparse_parity.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/fake-agent-board.sh
@@ -327,6 +331,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_daylog_links.json
 !/crates/cbcli/tests/fixtures/web_indie_board.json
 !/crates/cbcli/tests/fixtures/web_indie_active.json
+!/crates/cbcli/tests/fixtures/web_indie_saved_inputs.json
 !/crates/cbcli/tests/fixtures/web_indie_github.json
 !/crates/cbcli/tests/fixtures/web_indie_warm.json
 !/crates/cbcli/tests/fixtures/web_indie_cold.json
@@ -342,12 +347,14 @@ __pycache__/
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/refresh_checkouts.rs
 !/crates/cbcli/tests/standup_contracts.rs
+!/crates/cbcli/tests/owner_rules.rs
 !/crates/cbcli/tests/web_inbox.rs
 !/crates/cbcli/tests/web_daylog_links.rs
 !/crates/cbcli/tests/web_indie_board.rs
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
 !/crates/cbcli/tests/python_need/home.rs
+!/crates/cbcli/tests/python_need/writers.rs
 !/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/machine_readiness.rs
 !/crates/cbcli/tests/python_ports_303.rs
@@ -546,6 +553,7 @@ __pycache__/
 !/xtask/tests/install_checks.rs
 !/xtask/tests/terminal_install.rs
 !/xtask/tests/native_dispatch.rs
+!/xtask/tests/native_suites.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
 !/xtask/tests/fixtures/component-pytest.sh

@@ -908,17 +908,13 @@ fn notify_act_refuses_what_it_cannot_copy() {
         &format!("{NOTIFY_ACT} unknown id"),
     );
     for argv in [
-        // Closed rows and ordinary accept errors use the native queue lock.
+        // Closed rows and ordinary accept errors use the native queue lock;
+        // `open` is not a listed action.
         &["notify", "act", "n-0005", "dismiss"][..],
         &["notify", "act", "n-0004", "accept"][..],
         &["notify", "act", "n-0004", "open"][..],
     ] {
-        let terminal_error = matches!(
-            *argv,
-            ["notify", "act", "n-0005", "dismiss"] | ["notify", "act", "n-0004", "accept"]
-        );
-        let served = assert_same(&home, argv, terminal_error, &format!("{NOTIFY_ACT} refuse"));
-        assert_eq!(served, terminal_error, "{argv:?}");
+        assert_same(&home, argv, true, &format!("{NOTIFY_ACT} refuse"));
     }
     let redaction = prepare_setup(&Setup {
         id: "act-redaction",

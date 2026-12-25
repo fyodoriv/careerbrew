@@ -313,6 +313,8 @@ The native notification check uses the saved queue and open feed asks. Notificat
 
 If a detached notifier stops before confirming launch, Notifications says “delivery not confirmed.” The item stays open and is not automatically sent again, because it may already have appeared. Review the item there; snooze it to request a later retry, or mark it read or dismiss it.
 
+If you click **Open** on an alerter pop-up and the web app cannot open, a second pop-up says so and gives the retry command, `careerbrew notify open <id>`. The notification stays in the list, marked read.
+
 | Priority | What |
 |---|---|
 | 5 | a page assigned to you that nobody has acknowledged |

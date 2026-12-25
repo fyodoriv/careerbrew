@@ -727,6 +727,21 @@ pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Opti
 /// Keeps the day's counts (hours and target, no titles) and returns the row. A
 /// second end of the day replaces it. None without a `grow` goal.
 pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    let Some((row, rows)) = day_counts(root, now)? else {
+        return Ok(None);
+    };
+    crate::context()?
+        .store()
+        .write_jsonl(&root.join(DAYS), &rows)?;
+    Ok(Some(row))
+}
+
+/// Today's row and the whole file with it: every read `record_day` makes,
+/// and no write. None without a grow goal.
+pub fn day_counts(
+    root: &Path,
+    now: DateTime<FixedOffset>,
+) -> Result<Option<(Value, Vec<careerbrew_vault::canon::Canon>)>> {
     let Some(goal) = grow_goal(root)? else {
         return Ok(None);
     };
@@ -760,10 +775,7 @@ pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Valu
         .iter()
         .map(careerbrew_setup::value::to_canon)
         .collect::<Vec<_>>();
-    crate::context()?
-        .store()
-        .write_jsonl(&root.join(DAYS), &rows)?;
-    Ok(Some(row))
+    Ok(Some((row, rows)))
 }
 
 /// `growth.moves`: learned areas with no work first, then the next untaught.
