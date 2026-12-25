@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     fs,
+    io::Write,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -117,6 +118,7 @@ fn hex_id(word: &str) -> bool {
 fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     let root = home._dir.path().to_str().unwrap();
     let text = text
+        .replace(home.home.to_str().unwrap(), "<home>")
         .replace(root, "<root>")
         .replace(common::repo().to_str().unwrap(), "<repo>");
     let mut out = String::new();
@@ -466,7 +468,12 @@ fn same(flow: Flow) {
     let want = oracle::answer(&key, inputs, || play(&flow, &Side::Python));
     let got = play(&flow, &Side::Native);
     if got != want {
-        eprintln!("TEMPDIFF {}\n  left: {got}\n right: {want}", flow.name);
+        let name = &flow.name;
+        writeln!(
+            std::io::stderr(),
+            "TEMPDIFF {name}\nTEMPGOT {got}\nTEMPWANT {want}"
+        )
+        .unwrap();
     }
 }
 
