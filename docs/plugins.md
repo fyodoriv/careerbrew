@@ -249,6 +249,20 @@ without failing required coverage. Owner source names still win over plugins.
 
 A plugin step that writes chat reply drafts uses careerbrew's draft rules instead of its own (issue #269, US-98). It runs `careerbrew draft fit` on the thread's newest state, then saves with `careerbrew draft replace`, or reads its chat tool's draft back and runs `careerbrew draft check`. Python plugin code can call `careerbrew.work.drafts.replace(target, text, backend)` with a backend of three calls (`clear`, `save`, `read`) around its chat tool. The step declares `uses: slack-draft:<target>` so the runner keeps two writers of one target in different stages (issue #258).
 
+## Run history of a plugin checkup
+
+A plugin command reads and records its last checkup with the program that `scripts/setup.sh` builds:
+
+```sh
+"$(careerbrew where)/target/release/checkup-runs" last <name> [repo ...]
+"$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
+```
+
+It works from any folder and needs neither Python nor cargo to run.
+A repo left out means the folder the command runs in.
+If the program is missing, run `scripts/build-native.sh` in the checkout.
+The older `python -m careerbrew.checkup_runs` form goes away with the Python package, so a plugin that uses it must change (#1986).
+
 ## Problems a plugin command finds
 
 A plugin slash command that runs a checkup can mirror the last step of `/careerbrew-checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/careerbrew-checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.

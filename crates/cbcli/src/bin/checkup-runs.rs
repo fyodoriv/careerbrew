@@ -118,18 +118,28 @@ fn last(name: &str, repos: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The careerbrew checkout: this folder, else the one this program was built in.
+fn checkout_root() -> Option<String> {
+    let exe = env::current_exe().ok();
+    env::current_dir()
+        .ok()
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(exe.iter().flat_map(|exe| exe.ancestors()))
+        .find(|folder| folder.join("crates/cbcli/Cargo.toml").is_file())?
+        .to_str()
+        .map(str::to_owned)
+}
+
 fn run() -> Result<(), String> {
-    // Both checkup runners start at the checkout root. Use the same
-    // runtime home selection as the console script before reading settings.
+    // Use the same runtime home selection as the console script before
+    // reading settings. The checkup runners start at the checkout root; a
+    // plugin starts the built program from any folder (#1986).
     let caps = careerbrew_cli::events::Caps::from_env(|key| {
         env::var(key).ok().or_else(|| {
-            if key == "CAREERBREW_NATIVE_REPO"
-                && std::path::Path::new("crates/cbcli/Cargo.toml").is_file()
-            {
-                env::current_dir().ok()?.into_os_string().into_string().ok()
-            } else {
-                None
-            }
+            (key == "CAREERBREW_NATIVE_REPO")
+                .then(checkout_root)
+                .flatten()
         })
     });
     env::set_var(
