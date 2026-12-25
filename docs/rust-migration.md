@@ -182,11 +182,9 @@ Python (#1278).
 refuses a home because of one more file looks native there. The fourth home,
 `used`, holds made-up data of every kind the app writes in daily use
 (`crates/cbcli/tests/python_need/used.rs`). Add a file there when the app
-starts to write a new one. `day next`, `day plan`, `day history` and
-`work focus` skip the files that none of them reads (`never_read` in
-`crates/cbcli/src/steps/rust16.rs`). A step must not refuse a home because of
-a file that it does not read.
-`day history` also keeps the names of the steps that `work_steps` declares.
+starts to write a new one. A command that needs Python only there
+has an open row in `config/handover-ledger.csv`. A step must not refuse a home
+because of a file that it does not read.
 
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as

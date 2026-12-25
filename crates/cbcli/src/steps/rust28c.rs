@@ -312,8 +312,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
     let home = home(&ctx.root, day, true, true, &|rel| {
-        (focus && super::rust16::never_read(rel))
-            || (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
+        (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
@@ -1215,8 +1214,7 @@ fn home(
             continue;
         }
         if rel == "day/inbox.json" {
-            // A command that reads no open question skips the file.
-            inbox = !extra(&rel);
+            inbox = true;
             continue;
         }
         if rel == format!("day/log-{day}.md") || rel == format!("day/pm-shown-{day}.json") {
@@ -1474,7 +1472,6 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
             || planner_records(rel)
             || output_terms_file(rel)
             || rel == format!("day/{0}.jsonl", clock.day)
-            || super::rust16::never_read(rel)
     })?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -1643,7 +1640,6 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             )
             || planner_records(rel)
             || output_terms_file(rel)
-            || super::rust16::never_read(rel)
     })?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
