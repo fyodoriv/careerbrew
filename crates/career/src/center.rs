@@ -256,7 +256,8 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
 /// `float(text)`: `Some(None)` where Python raises `ValueError`. None: digits
 /// or spaces outside ASCII, which only Python reads.
 fn py_float(text: &str) -> Option<Option<f64>> {
-    let text = text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+    // The same spaces that `float()` strips: not U+001C to U+001F.
+    let text = text.trim();
     if !text.is_ascii() {
         return None;
     }

@@ -79,6 +79,8 @@ fn day_of(value: &Canon) -> Option<Option<i64>> {
     let text = match value {
         Canon::Str(text) => text.chars().take(10).collect::<String>(),
         Canon::Int(n) => n.to_string().chars().take(10).collect(),
+        // `str(20261116.0)[:10]` can be a date that only Python reads.
+        Canon::Float(_) => return None,
         _ => return Some(None),
     };
     // Every form that `fromisoformat` reads starts with a 4-digit year.

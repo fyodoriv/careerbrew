@@ -312,10 +312,28 @@ CASES |= {
     "target weeks in good text": (noticed("notice_weeks: '4'\nmax_gap_weeks: ' 2.5 '\nnegotiate_weeks: '1_0e-1'\nloop_weeks: '+3'\nresponse_weeks: .5\n"), False),
     "target weeks in bad text": (noticed("notice_weeks: soon\nmax_gap_weeks: ''\nnegotiate_weeks: '1__0'\nloop_weeks: inf\nresponse_weeks: nan\n"), False),
     "target weeks in other types": (noticed("notice_weeks: [2]\nmax_gap_weeks: {a: 1}\nnegotiate_weeks: 2026-01-01\nloop_weeks: false\nresponse_weeks: '999'\n"), False),
+    "switch dates in types that are no date": (
+        switched({**STUDY, "companies": [{**ROLE, "ask_by": True, "post_date": [20261116], "checked": {"a": 1}}], "open_questions": [{"question": "q", "by": False}, {"question": "r", "by": [2026]}, {"question": "s", "by": ""}]}),
+        False,
+    ),
+    "target weeks with odd spaces": (noticed('notice_weeks: "\\x1C4"\nmax_gap_weeks: "4\\x1F"\nnegotiate_weeks: "\\x1D2"\nloop_weeks: "\\t3\\n"\nresponse_weeks: "\\xA02"\n'), False),
 }
+# A date as a number or in a compact or week form: only Python reads it.
+ONLY_PYTHON_DATES = {}
+for _label, _date in (("number", 20261116.0), ("whole number", 20261116), ("compact", "20261116"), ("week", "2026-W47-1")):
+    ONLY_PYTHON_DATES.update(
+        {
+            f"switch week date as a {_label}": switched({**STUDY, "weeks": [{**WEEK, "date": _date}]}),
+            f"switch ask_by as a {_label}": switched({**STUDY, "companies": [{**ROLE, "ask_by": _date}]}),
+            f"switch post_date as a {_label}": switched({**STUDY, "companies": [{**ROLE, "post_date": _date}]}),
+            f"switch checked as a {_label}": switched({**STUDY, "companies": [{**ROLE, "checked": _date}]}),
+            f"switch question by as a {_label}": switched({**STUDY, "open_questions": [{"question": "q", "by": _date}]}),
+        }
+    )
+CASES.update({name: (files, False) for name, files in ONLY_PYTHON_DATES.items()})
 
 # The native front must forward these; Python's answer is recorded all the same.
-FORWARDED = {"switch nested too deep for the native reader"}
+FORWARDED = {"switch nested too deep for the native reader", *ONLY_PYTHON_DATES}
 # Cases that ask at another time than NOW.
 NOWS = {"just after midnight": "2026-11-20T00:00:30"}
 
