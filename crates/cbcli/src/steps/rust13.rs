@@ -1850,7 +1850,7 @@ fn researched(id: &str, row: &Canon, entries: &[Canon]) -> Option<Result<Vec<Can
 }
 
 /// What Python's `json.loads` does with a text.
-enum PyJson {
+pub(super) enum PyJson {
     Reads,
     Rejects,
     /// Too deep or a very long integer: Python raises another error, or not.
@@ -1858,7 +1858,7 @@ enum PyJson {
 }
 
 /// The grammar of `json.loads`, with no values built.
-fn python_json(text: &str) -> PyJson {
+pub(super) fn python_json(text: &str) -> PyJson {
     fn space(b: &[u8], at: &mut usize) {
         while matches!(b.get(*at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             *at += 1;
@@ -2045,6 +2045,25 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// A tool reply lists at least one feed item.
+fn holds_items(root: &Path, session: &Path) -> bool {
+    use careerbrew_feed::transcript;
+    let replies =
+        transcript::tool_map(root).and_then(|pairs| transcript::reply_texts(session, &pairs));
+    replies.is_ok_and(|texts| {
+        texts.iter().any(|text| {
+            serde_json::from_str::<serde_json::Value>(text).is_ok_and(|reply| {
+                reply.as_array().is_some_and(|items| {
+                    let item = |item: &serde_json::Value| {
+                        item.get("id").is_some() && item.get("title").is_some()
+                    };
+                    items.iter().any(item)
+                })
+            })
+        })
+    })
+}
+
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. None where Python stops or reads another way.
 fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
@@ -2077,7 +2096,7 @@ fn python_reads_transcript(bytes: &[u8]) -> bool {
 }
 
 /// False for a text `str.splitlines` splits at more places than `lines`.
-fn python_splits_alike(text: &str) -> bool {
+pub(super) fn python_splits_alike(text: &str) -> bool {
     !text.chars().any(|c| {
         matches!(
             c,
@@ -2167,7 +2186,11 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let file = args.text("file")?;
     let root = &ctx.root;
-    let tools = tool_source_count(root)?;
+    let Some(tools) = tool_source_count(root) else {
+        use super::rust12::{refuse_damaged, Kind};
+        let settings = [("settings.yaml", Kind::Mapping)];
+        return refuse_damaged(ctx, "work.feed", &settings, "restore it from a good backup");
+    };
     if tools == 0 {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TOOL_MAP);
@@ -2176,6 +2199,15 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !path.is_file() {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
+    }
+    // Python reads the roster only to analyze an item.
+    if args.text("since").unwrap_or("").is_empty() && holds_items(root, &path) {
+        use super::rust12::{refuse_damaged, Kind};
+        let team = [("work/team.yaml", Kind::Mapping)];
+        let fix = "restore it from a good backup";
+        if let Some(refused) = refuse_damaged(ctx, "work.feed", &team, fix) {
+            return Some(refused);
+        }
     }
     transcript_inputs(root, &path)?;
 

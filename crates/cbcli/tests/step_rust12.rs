@@ -884,3 +884,62 @@ fn learn_list_reads_a_good_deck_as_python_does() {
         assert_same(&home, &["learn", "list"], true, id);
     }
 }
+
+/// A damaged file that Python stops on is named on stderr, exit 1, with no
+/// Python (#1995). A file Python may read is handed over.
+#[test]
+fn a_damaged_learn_or_feed_file_is_named() {
+    strict("2026-11-20T09:00:00");
+    const SESSION: &str = concat!(
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__chat__search"}]}}"#,
+        "\n",
+        r#"{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"[{\"id\":\"e1\",\"title\":\"Synthetic\"}]"}]}}"#,
+        "\n",
+    );
+    const SOURCES: &str = "feed_tool_sources: ['mcp__chat__*=chat']\n";
+    let list = &["learn", "list"][..];
+    let transcript = &["work", "feed", "transcript", "session.jsonl"][..];
+    let cases: &[(&'static str, &[&str], &'static str, &'static str, i32)] = &[
+        ("cut-manifest", list, "learn/x/manifest.json", "{\"a\": ", 1),
+        ("list-model", list, "learn/x/model.json", "[1]", 1),
+        ("cut-log", list, "learn/x/log.jsonl", "{\"a\": ", 1),
+        ("text-concepts", list, "learn/x/concepts.yaml", "\"x\"", 1),
+        ("list-settings", transcript, "settings.yaml", "[1]\n", 1),
+        ("list-team", transcript, "work/team.yaml", "[1]\n", 1),
+        ("cut-concepts", list, "learn/x/concepts.yaml", "{", 64),
+    ];
+    for &(id, args, file, body, code) in cases {
+        let mut files = vec![(".plaintext", ""), (file, body)];
+        if args == list && file != "learn/x/manifest.json" {
+            files.push(("learn/x/manifest.json", r#"{"sources":[]}"#));
+        }
+        if file == "work/team.yaml" {
+            files.push(("settings.yaml", SOURCES));
+            files.push(("session.jsonl", SESSION));
+        } else if args == transcript {
+            files.push(("session.jsonl", SESSION));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: files.leak(),
+        });
+        // `learn list` answers only a home that has its key.
+        if !std::path::Path::new(&home.key).exists() {
+            let key = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=";
+            std::fs::write(&home.key, key).unwrap();
+            std::fs::set_permissions(&home.key, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let mut cmd = std::process::Command::new(common::BIN);
+        cmd.args(args);
+        common::base(&mut cmd, &home);
+        cmd.current_dir(&home.data);
+        let got = cmd.output().unwrap();
+        assert_eq!(got.status.code(), Some(code), "{id}");
+        assert!(got.stdout.is_empty(), "{id}");
+        let line = String::from_utf8_lossy(&got.stderr);
+        if code == 1 {
+            assert!(line.starts_with(&format!("error: {file} ")), "{id} {line}");
+        }
+    }
+}

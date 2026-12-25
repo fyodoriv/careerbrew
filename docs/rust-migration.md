@@ -13652,6 +13652,12 @@ An older writer left such dates, and both commands handed them to Python.
 Neither command writes the ledger.
 A native `teach` read makes no `teach` folder, as in Python (#2152).
 
+### Damaged learn and feed files (#1995)
+
+`learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
+`work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply lists feed items.
+A file that Python may read, such as YAML with a merge key, is still handed over, so both ledger rows stay `port`.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
