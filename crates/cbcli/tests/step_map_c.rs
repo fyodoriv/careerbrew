@@ -163,7 +163,8 @@ fn saved(dir: &Path, home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeM
     out
 }
 
-/// `checkup` also checks this machine. Keep its row about project sources.
+/// `checkup` also checks this machine, so its exit code and other rows differ
+/// from one machine to the next. Keep its row about project sources.
 fn project_rows(data: &Path) -> Value {
     let Ok(text) = fs::read(data.join("out/reports/latest.json")) else {
         return json!("no report");
@@ -234,7 +235,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
             last = id.into();
         }
         said.push(if args[0] == "checkup" {
-            json!({"code": got.code, "rows": project_rows(&home.data)})
+            project_rows(&home.data)
         } else if args.starts_with(&["day", "start"]) {
             let out: Value = serde_json::from_str(&got.stdout).unwrap();
             json!({"code": got.code, "sessions": out["sessions"]})
