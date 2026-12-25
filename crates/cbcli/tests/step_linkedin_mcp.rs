@@ -465,6 +465,21 @@ fn a_personal_machine_needs_no_careerbrew_home() {
     assert!(events.contains("linkedin.start"), "{events}");
 }
 
+/// As a user starts it: nothing but `PATH` and `HOME`.
+#[test]
+fn only_path_and_home_are_enough() {
+    let checkout = Checkout::new("corporate");
+    let output = Command::new(checkout.home.path("repo/target/release/careerbrew-native"))
+        .args(["linkedin-mcp", "status"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", checkout.home.path("home"))
+        .output()
+        .unwrap();
+    // The checkout's own role was read, so it refuses as corporate.
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+}
+
 #[test]
 fn a_corporate_machine_needs_no_careerbrew_home() {
     let checkout = Checkout::new("corporate");

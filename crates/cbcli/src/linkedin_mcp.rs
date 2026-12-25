@@ -136,23 +136,6 @@ fn min_gap(raw: Option<String>) -> Duration {
     Duration::from_secs_f64(seconds)
 }
 
-/// Python's data root: `CAREERBREW_HOME`, else `<repo>/private`. An agent
-/// starts `serve` with neither, so the repo is the one this program was built
-/// in. The role and the event log read the variable, so `main` sets it.
-fn data_root(home: Option<String>, repo: Option<String>) -> Result<String, &'static str> {
-    match home {
-        // A failed `$(mktemp -d)` leaves it empty: never fall back to real data.
-        Some(value) if value.trim().is_empty() => Err(
-            "CAREERBREW_HOME is set but empty; unset it to use private/, or point it at a folder",
-        ),
-        Some(value) => crate::events::expand_user(&value, env("HOME"))
-            .ok_or("CAREERBREW_HOME must be a full path or start with ~/"),
-        None => repo
-            .map(|repo| format!("{repo}/private"))
-            .ok_or("careerbrew cannot find its data folder: set CAREERBREW_HOME"),
-    }
-}
-
 /// The browser profile's parent, for the owner only.
 fn make_profile_parent() {
     use std::os::unix::fs::DirBuilderExt;
@@ -584,8 +567,8 @@ fn serve() -> i32 {
     i32::from(code != Some(0))
 }
 
-/// Run one mode and return the exit code.
-pub fn main(args: &[String]) -> i32 {
+/// Run one mode and return the exit code. `home`: `main` set the data root.
+pub fn main(args: &[String], home: bool) -> i32 {
     let mode = args.first().map_or("serve", String::as_str);
     if mode == "tools" {
         println!("upstream: {PACKAGE}=={VERSION}");
@@ -599,20 +582,11 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("usage: careerbrew-native linkedin-mcp [serve|login|status|tools]");
         return 2;
     }
-    match data_root(std::env::var("CAREERBREW_HOME").ok(), crate::checkout()) {
-        // No thread has started yet.
-        Ok(root) if std::path::Path::new(&root).is_dir() => {
-            std::env::set_var("CAREERBREW_HOME", root);
-        }
-        // The role is read from this folder: without it, nothing starts.
-        Ok(_) => {
-            eprintln!("{NO_DATA}");
-            return 2;
-        }
-        Err(why) => {
-            eprintln!("{why}");
-            return 2;
-        }
+    // The role is read from the data folder: without it, nothing starts.
+    let folder = env("CAREERBREW_HOME").is_some_and(|root| std::path::Path::new(&root).is_dir());
+    if !(home && folder) {
+        eprintln!("{NO_DATA}");
+        return 2;
     }
     if careerbrew_setup::machine::role().map_or(true, |role| role == "corporate") {
         event("linkedin.start", &[status("refused")]);
@@ -681,13 +655,5 @@ mod tests {
     fn the_wire_carries_printable_ascii_only() {
         let line = wire(&json!({"a": "x\u{2028}y\u{7f}\u{1f600}"}));
         assert_eq!(line, r#"{"a":"x\u2028y\u007f\ud83d\ude00"}"#);
-    }
-
-    #[test]
-    fn an_empty_data_folder_never_falls_back() {
-        let repo = Some("/repo".to_owned());
-        assert_eq!(data_root(None, repo.clone()).unwrap(), "/repo/private");
-        assert!(data_root(Some(" ".to_owned()), repo).is_err());
-        assert!(data_root(None, None).is_err());
     }
 }
