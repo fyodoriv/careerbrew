@@ -66,18 +66,17 @@ fn day_commands_run_natively_in_a_seeded_home() {
         &["day", "log"],
         &["day", "pm-grade"],
         &["day", "send"],
-        &["day", "end"],
     ] {
         assert_same(&home(), args, true, &args.join(" "));
     }
 }
 
-/// These two print what the checkout's git state holds, which differs in the
-/// tree that records Python's answers. So only the native run is checked.
+/// These three print or save what the checkout's git state holds, which
+/// differs with each commit. So only the native run is checked.
 #[test]
-fn day_run_and_start_run_natively_in_a_seeded_home() {
+fn day_run_start_and_end_run_natively_in_a_seeded_home() {
     strict(NOW);
-    for args in [&["day", "run"][..], &["day", "start"]] {
+    for args in [&["day", "run"][..], &["day", "start"], &["day", "end"]] {
         let got = observe(&home(), args, &Side::Native);
         assert_eq!(got.code, Some(0), "{args:?}: {}", got.stdout);
     }
