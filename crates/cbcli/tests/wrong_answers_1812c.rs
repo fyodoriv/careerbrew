@@ -493,13 +493,34 @@ fn a_cut_is_dated_by_its_newest_saved_edit_after_the_reset() {
     assert_eq!(candidate["date_basis"], "unavailable", "{candidate}");
 }
 
+/// Every file under `dir` with its bytes.
+fn files(dir: &std::path::Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files(&path, out);
+        } else {
+            out.insert(path.clone(), fs::read(&path).unwrap());
+        }
+    }
+}
+
 #[test]
-fn a_repeated_pm_report_leaves_the_sent_text_and_receipt_alone() {
+fn a_repeated_pm_report_changes_no_file() {
     let h = home("2026-11-02T15:00:00-05:00", "timezone: America/New_York\n");
-    let sent = pm_learn::sent_relative("2026-10-21");
-    let receipt = pm_learn::receipt_relative("2026-10-21");
-    put(&h, &sent, "synthetic existing sent update\n");
-    put(&h, &receipt, r#"{"id": "slack:C373:373.000001"}"#);
+    let history = ["2026-10-26", "2026-10-27", "2026-10-28"]
+        .map(|day| format!("{}\n", cut_row("Other", day, None)));
+    put(&h, pm_learn::HISTORY, &history.concat());
+    put(
+        &h,
+        &pm_learn::sent_relative("2026-10-21"),
+        "synthetic existing sent update\n",
+    );
+    put(
+        &h,
+        &pm_learn::receipt_relative("2026-10-21"),
+        r#"{"id": "slack:C373:373.000001"}"#,
+    );
     let settings = pm_report::Settings {
         title: "PM update",
         via: "email",
@@ -513,8 +534,14 @@ fn a_repeated_pm_report_leaves_the_sent_text_and_receipt_alone() {
         json!({}),
     );
     let report = || pm_report::report(&h.data, &d, &settings, &[], &weekday).unwrap();
-    let kept = || [&sent, &receipt].map(|rel| fs::read(h.data.join(rel)).unwrap());
+    let kept = || {
+        let mut out = BTreeMap::new();
+        files(&h.data, &mut out);
+        out
+    };
     let (first, before) = (report(), kept());
+    let saved = fs::read_to_string(h.data.join(pm_learn::HISTORY)).unwrap();
+    assert!(saved.contains("2026-10-26"), "{saved}");
     assert_eq!(report(), first);
     assert_eq!(kept(), before);
 }
@@ -677,6 +704,43 @@ fn titles_lose_ticket_ids_but_keep_standard_names() {
     let ranked = project_priority::entries_from(&json!("billing=OPS-*"));
     let ticket = pm_text::Ticket::new(&ranked, &["https://jira.example.com/browse/PROJ-12"]);
     assert_eq!(pm_text::plain("retry PROJ-12", 70, &ticket), "retry");
+}
+
+#[test]
+fn a_review_count_of_zero_is_dropped_from_the_pm_line() {
+    let h = home("2026-10-16T16:00:00+00:00", "timezone: Etc/UTC\n");
+    let rows = [
+        json!({"kind": "github", "title": "Reviewed 4 pull requests", "repo": ""}),
+        json!({"kind": "github", "title": "Reviewed 0 pull requests", "repo": "o/quiet"}),
+    ];
+    let got = lines(&h, &day(&rows, &[], json!({})), "");
+    assert_eq!(got, ["Other: reviewed 4 PRs."]);
+}
+
+#[test]
+fn a_tracker_ticket_keeps_its_line_and_loses_its_number() {
+    let h = home("2026-10-16T16:00:00+00:00", "timezone: Etc/UTC\n");
+    let row = json!({"kind": "jira", "title": "PROJ-7: Restart the server", "repo": "",
+        "url": "https://jira.example.com/browse/PROJ-7"});
+    let got = lines(&h, &day(&[row], &[], json!({})), "billing=OPS-*");
+    assert_eq!(got, ["PROJ: restart the server (1 ticket)."]);
+}
+
+#[test]
+fn a_repo_glob_priority_still_strips_ticket_keys_from_the_line() {
+    let h = home("2026-10-16T16:00:00+00:00", "timezone: Etc/UTC\n");
+    let row =
+        json!({"kind": "github", "title": "PROJ-12: Fix login (#4)", "repo": "acme/api-gateway"});
+    let d = day(&[row], &[], json!({}));
+    for priority in [
+        "platform=api-*|*/platform",
+        "web-2",
+        "sre=SRE",
+        "billing=*billing*",
+    ] {
+        let got = lines(&h, &d, priority);
+        assert_eq!(got, ["api-gateway: fix login (1 PR)."], "{priority}");
+    }
 }
 
 #[test]
@@ -896,14 +960,26 @@ fn a_prep_project_is_done_only_after_all_four_gates() {
     assert_eq!(prep("demo")["gates"][1]["note"], "0 of 2 read by you");
     let one = std::slice::from_ref(&link);
     let other = ["https://example.com/other".to_owned()];
-    refused(projects::gate(root, "demo", "links", &[], false), "");
+    refused(
+        projects::gate(root, "demo", "links", &[], false),
+        "wrong refs for gate",
+    );
     refused(
         projects::gate(root, "demo", "links", &other, false),
         "has no link https://example.com/other",
     );
-    refused(projects::gate(root, "demo", "tool", one, false), "");
-    refused(projects::gate(root, "demo", "quiz", &[], false), "");
-    refused(projects::gate(root, "demo", "deck", &[], false), "");
+    refused(
+        projects::gate(root, "demo", "tool", one, false),
+        "wrong refs for gate",
+    );
+    refused(
+        projects::gate(root, "demo", "quiz", &[], false),
+        "gate is not marked by hand",
+    );
+    refused(
+        projects::gate(root, "demo", "deck", &[], false),
+        "gate is not marked by hand",
+    );
     projects::gate(root, "demo", "links", one, false).unwrap();
     assert!(!gates("demo")[1], "one unread link keeps the gate open");
     projects::gate(root, "demo", "links", &["pack.md".to_owned()], false).unwrap();

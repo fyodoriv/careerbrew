@@ -599,3 +599,4 @@ day.log,"The saved day log is unreadable, so restore it from a good backup befor
 work.standup,"More than one standup input uses stdin, so pass the other inputs as files.",crates/cbcli/src/steps/rust18.rs::work_standup,rare,refuse,
 work.promise.add;work.promise.step;work.promise.done;work.promise.dropped,"The saved project ledger is unreadable, so restore it from a good backup before changing a promise.",crates/cbcli/src/steps/rust16.rs::read_projects,rare,refuse,
 work.promise.scan,"A saved feed record is malformed, so restore the affected feed file before scanning for promises.",crates/cbcli/src/steps/rust16.rs::feed_rows,rare,refuse,
+day.inbox,"More than 100 open inbox items, so the list is cut and the answer counts the rest",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
