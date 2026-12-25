@@ -1098,16 +1098,32 @@ fn concurrent_status_probes_do_not_report_a_watcher() {
 }
 
 /// A watcher turn makes the day's one send with a saved yes, and none
-/// without it, as Python's cycle does (#1947).
+/// without it, as Python's cycle does (#1947). The old `telemetry` key next
+/// to the answer keeps the home native, for a turn and for a `start`.
 #[test]
 fn a_watcher_turn_makes_the_daily_send() {
     let (url, received) = collector::collector();
-    for (answer, sends) in [("yes", 1), ("no", 0)] {
+    let cases = [
+        ("'yes'", 1),
+        ("'no'", 0),
+        ("'yes'\ntelemetry: false", 1),
+        ("'yes'\ntelemetry: true", 1),
+    ];
+    for (answer, sends) in cases {
+        let started = Home::new();
+        let settings = fs::read_to_string(started.data().join("settings.yaml")).unwrap();
+        started.write(
+            "settings.yaml",
+            &format!("{settings}telemetry_consent: {answer}\n"),
+        );
+        let out = started.run(&["start", "--no-web", "--no-watch"]);
+        assert!(out.status.success(), "{answer}: {out:?}");
+        assert_eq!(started.python_starts(), Vec::<String>::new(), "{answer}");
         let home = Home::new();
         let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
         home.write(
             "settings.yaml",
-            &format!("{settings}telemetry_consent: '{answer}'\n"),
+            &format!("{settings}telemetry_consent: {answer}\n"),
         );
         home.write(
             "telemetry.json",

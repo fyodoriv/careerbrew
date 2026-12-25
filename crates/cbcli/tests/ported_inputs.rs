@@ -858,7 +858,7 @@ fn a_native_command_makes_the_daily_send() {
         ],
     });
     let (url, received) = collector();
-    let call = |native: bool, args: &[&str]| {
+    let call = |native: bool, args: &[&str], events: &str| {
         let mut cmd = if native {
             let mut cmd = Command::new(BIN);
             base(&mut cmd, &h);
@@ -870,6 +870,9 @@ fn a_native_command_makes_the_daily_send() {
             cmd
         };
         cmd.args(args)
+            // Python's `backup` runs the binary.
+            .env("CAREERBREW_NATIVE_BIN", BIN)
+            .env("CAREERBREW_EVENTS", events)
             .env("DO_NOT_TRACK", "0")
             .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
             .env("CAREERBREW_TELEMETRY_URL", &url);
@@ -877,44 +880,80 @@ fn a_native_command_makes_the_daily_send() {
         let bodies = received.try_iter().collect::<Vec<String>>();
         (out, bodies)
     };
-    let yes = || {
+    let prepare = |home: Saved| {
         restore(&h);
-        let settings = h.data.join("settings.yaml");
-        let text = std::fs::read_to_string(&settings).unwrap();
-        std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
+        if home != Saved::NoAnswer {
+            let settings = h.data.join("settings.yaml");
+            let text = std::fs::read_to_string(&settings).unwrap();
+            std::fs::write(&settings, format!("{text}telemetry_consent: 'yes'\n")).unwrap();
+        }
+        if home == Saved::Corporate {
+            std::fs::write(h.data.join("machine.yaml"), CORPORATE.1).unwrap();
+        }
     };
-    // The command, and the sends of its first run: None is "as Python".
-    let cases: [(&[&str], Option<usize>); 5] = [
-        (
-            &["start", "--no-web", "--no-watch", "--no-refresh"],
-            Some(1),
-        ),
+    // The home, `CAREERBREW_EVENTS`, the command and the sends of its first
+    // run: None is "as Python".
+    let start_args: &[&str] = &["start", "--no-web", "--no-watch", "--no-refresh"];
+    let cases: [(Saved, &str, &[&str], Option<usize>); 10] = [
+        (Saved::Yes, "on", start_args, Some(1)),
         // A row `main` writes.
-        (&["machine", "show"], Some(1)),
-        // A row the handler writes itself.
-        (&["config", "show"], Some(1)),
-        (&["telemetry", "status"], Some(0)),
+        (Saved::Yes, "on", &["machine", "show"], Some(1)),
+        // A row the handler writes itself, with events on and off.
+        (Saved::Yes, "on", &["config", "show"], Some(1)),
+        (Saved::Yes, "off", &["config", "show"], Some(1)),
+        (Saved::Yes, "off", &["machine", "show"], Some(1)),
+        (Saved::NoAnswer, "on", &["machine", "show"], Some(0)),
+        (Saved::Corporate, "on", &["machine", "show"], Some(0)),
+        (Saved::Yes, "on", &["backup", "verify"], Some(0)),
+        (Saved::Yes, "on", &["telemetry", "status"], Some(0)),
         // A usage error: Python's parser exits before the send.
-        (&["config", "set"], None),
+        (Saved::Yes, "on", &["config", "set"], None),
     ];
-    for (args, want) in cases {
+    for (home, events, args, want) in cases {
+        let case = format!("{home:?} events {events} {args:?}");
         let sides = [false, true].map(|native| {
-            yes();
+            prepare(home);
             // With more flags the help page is Python's, so ask for it alone.
-            let (_, help) = call(native, &["start", "--help"]);
-            assert!(help.is_empty(), "{native}: help sent");
-            let (out, bodies) = call(native, args);
+            let (_, help) = call(native, &["start", "--help"], events);
+            assert!(help.is_empty(), "{native} {case}: help sent");
+            let (out, bodies) = call(native, args, events);
             if let Some(want) = want {
-                assert!(out.status.success(), "{native} {args:?}: {out:?}");
-                assert_eq!(bodies.len(), want, "{native} {args:?}: {out:?}");
-                assert!(bodies.iter().all(|body| body.contains("cli.run")));
+                assert_eq!(bodies.len(), want, "{native} {case}: {out:?}");
+                if want > 0 {
+                    assert!(out.status.success(), "{native} {case}: {out:?}");
+                }
             }
-            let (_, again) = call(native, args);
-            assert!(again.is_empty(), "{native} {args:?}: one try a day");
-            (out.status.code(), bodies.len())
+            let (_, again) = call(native, args, events);
+            assert!(again.is_empty(), "{native} {case}: one try a day");
+            let sent: Vec<_> = bodies.iter().map(|body| stable(body)).collect();
+            (out.status.code(), sent)
         });
-        assert_eq!(sides[1], sides[0], "{args:?}: (exit code, sends)");
+        assert_eq!(sides[1], sides[0], "{case}: (exit code, request bodies)");
     }
+}
+
+/// What a case of the test above saved before the command.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Saved {
+    Yes,
+    NoAnswer,
+    Corporate,
+}
+
+/// A request body without what differs between two runs: the install id, the
+/// times and the durations.
+fn stable(body: &str) -> serde_json::Value {
+    let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
+    for event in body["batch"].as_array_mut().unwrap() {
+        let event = event.as_object_mut().unwrap();
+        event.remove("distinct_id");
+        event.remove("timestamp");
+        event["properties"]
+            .as_object_mut()
+            .unwrap()
+            .remove("duration_ms");
+    }
+    body
 }
 
 /// A home's id, its files and whether the daily send writes there.
