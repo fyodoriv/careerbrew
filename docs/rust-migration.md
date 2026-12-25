@@ -4146,11 +4146,10 @@ Any turn:
   `jobs_scan_daily: true`;
 - any file the native day log or `day next` does not serve;
 - a goal with an unquoted date, passed or not, because `day next` does not
-  serve it (#1995);
-- a company data change that this turn notes, or a `pivot` row already in
-  today's results (#1835).
+  serve it (#1995).
 
-Only the turn that builds today's log (the log is missing):
+Only the turn that builds today's log (the log is missing, or the cycle adds a
+row):
 
 - a proposed task that no agent added, or whose id is not `t` and digits, or
   with no text title or `why`;
@@ -6157,9 +6156,8 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   `open`, `start` and `serve` narrow a wider mode that another writer left
   (issue #2063). The variable alone grants nothing, so an
   agent that sets it gets no owner right. A step that prints a key or a
-  sign-in code still asks stdout itself. These actions still go to Python
-  after their checks: `jobs.profession` (its route is
-  Python), and a run the CLI refuses with exit 64. The child gets the argv
+  sign-in code still asks stdout itself. After its checks, only a run
+  the CLI refuses with exit 64 still goes to Python. The child gets the argv
   that Python's `argv_for` builds, `--flag=value` and `--` included, and
   reads it with the native copy of argparse, so a value that starts with
   `-`, a float, or a number with space, `_` or other digits stays native.
@@ -6175,6 +6173,11 @@ timestamp after acquiring the project lock and rechecking the snapshot.
   text field. The output is all of stdout, then all of stderr. A step that
   prints on both streams can show its lines in another order than Python
   does.
+- **`jobs profession` (#1838):** `crates/cbcli/src/steps/jobs_profession.rs`
+  runs `set`, `check`, `label` and `show` over the code of the Job hunt page.
+  These go to Python before the first write: a proxy the reader cannot use,
+  a `--set` number with digits of another script, and a `check` while a saved
+  report does not load.
 - **`jobs market` (#1838):** `crates/cbcli/src/steps/jobs_market.rs` reads the
   public and private market files and prints what `jobs/market.py` prints.
   `jobs.market` is native; `step_rust19ops` compares both programs.
@@ -6978,6 +6981,14 @@ functions, and one function may need several lines. The check fails when a
 function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. It does not judge the assertion: a reviewer does.
 
+A proof must outlive the Python code (#2037).
+The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
+It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
+A native-only test may use the harness.
+In a file under `tests/`, one live test makes the check refuse every test of that file.
+In a source file under `src/`, the check reads only the named test.
+Move the test to a [recorded suite](#adding-a-recorded-suite), for example `step_proofs.rs`.
+
 The `rust_test` column names Rust source paths and test functions. For
 `covered` rows, every Python assertion has a Rust test that fails for the
 same bug, and `missing` records a shared assertion. For `partly`
@@ -7002,6 +7013,12 @@ specific Python fallback or missing case for each row. Keep mixed-runtime
 storage fixtures as long as Python and Rust can access the same data files.
 An initialized-home result in the route census covers that fixture. Check
 each refusal case before using the census to retire a Python assertion.
+
+The second open-row pass (#2064) closed four rows with tests only:
+`test_work`, `test_feedback_signals`, `test_issue_421` and
+`test_issue_377_closed_today`. `test_issue_431` stays open: its Rust tests start
+the Python program.
+Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 #### Developer tool parity
 
@@ -13416,6 +13433,22 @@ The next `careerbrew start` or quiet watcher cycle then notes each change itself
 A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
 A ladder or plugin change needs a re-plan, so that start still runs in Python.
 The two ledger rows for it stay `port` until the re-plan is native.
+
+The watcher's turn in a home with tasks, goals or results is native on such a day too.
+A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
+The rebuild reads result rows by their kind, so a pivot row changes no text in it.
+The suite runs the turn of both sides in a plaintext and a sealed home, and the turn after it.
+
+`careerbrew changes --fetch` is native too.
+It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
+A page that differs from the last fetch rebuilds the strategy and marks prep stale.
+A page that does not answer is left out, as in Python.
+A plugin home with such pages, and an address that needs a proxy, still run in Python.
+The check is `-f suites=step_rust25`.
+A fetch run reads every input before the first request, so a hand-over never follows a saved page.
+A snapshot that cannot be written after the pages ends the run with exit 2.
+One difference: the native run reads the stored snapshot before the fetch, Python after it.
+Broken state files (a page record, `prep/stale.json`, the events log, a snapshot section, a strategy of another shape) and a ladder change that needs a re-plan go to Python at that point.
 
 - Hypothesis: a start after a company data update needs no Python when it notes the change as Python does.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
