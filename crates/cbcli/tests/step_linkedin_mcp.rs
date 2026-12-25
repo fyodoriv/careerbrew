@@ -293,7 +293,9 @@ fn an_upstream_crash_answers_the_pending_call_and_ends_the_proxy() {
     let mut input = child.stdin.take().unwrap();
     writeln!(input, "{}", call(2, "search_jobs")).unwrap();
     let reply = first_line(&mut child);
-    refusal(&serde_json::from_str(&reply).unwrap(), -32603, "stopped");
+    let reply: Value = serde_json::from_str(&reply).unwrap();
+    assert_eq!(reply["id"], 2);
+    refusal(&reply, -32603, "stopped");
     let output = child.wait_with_output().unwrap();
     drop(input);
     assert_eq!(output.status.code(), Some(1));
@@ -323,11 +325,38 @@ fn a_stuck_upstream_is_killed_with_its_group() {
 #[test]
 fn tool_calls_keep_a_human_pace() {
     let home = Home::new();
-    let started = Instant::now();
-    let lines = [call(1, "search_jobs"), call(2, "get_job_details")];
-    let output = home.serve(&lines, &[("CAREERBREW_LINKEDIN_MIN_GAP", "1")]);
-    assert_eq!(replies(&output).len(), 2);
-    assert!(started.elapsed() >= Duration::from_secs(1));
+    let mut child = home
+        .command("serve", &[("CAREERBREW_LINKEDIN_MIN_GAP", "3")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut ask = |id| {
+        let start = Instant::now();
+        writeln!(input, "{}", call(id, "search_jobs")).unwrap();
+        let line = receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["result"], json!({"done": true}));
+        start.elapsed()
+    };
+    ask(1);
+    assert!(ask(2) >= Duration::from_secs(2));
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(ask(3) < Duration::from_secs(3));
+    drop(input);
+    assert_eq!(ended(child).status.code(), Some(0));
 }
 
 #[test]

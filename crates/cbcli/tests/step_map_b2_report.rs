@@ -17,6 +17,12 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
     fs::create_dir(&data).unwrap();
     fs::write(data.join(".plaintext"), "").unwrap();
     fs::write(data.join("settings.yaml"), "timezone: America/Toronto\n").unwrap();
+    let reports = data.join("out/reports");
+    fs::create_dir_all(&reports).unwrap();
+    fs::write(
+        reports.join("repo-checkup-20261025-090000.json"),
+        r#"{"run":"repo-checkup","status":"blocked","at":"2026-10-25T09:00:00-04:00","seq":1,"done":[],"blockers":[{"id":"gate","label":"synthetic detail","why":"why synthetic detail"}],"next":[{"id":"pr-12","label":"PR synthetic detail"},{"id":"health-1","label":"Health"}]}"#,
+    ).unwrap();
     fs::create_dir_all(repo.join("scripts")).unwrap();
     fs::create_dir(repo.join(".metrics")).unwrap();
     fs::write(
@@ -38,6 +44,13 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
     assert_eq!(payload["daily"][1]["day"], "2026-10-25");
     assert_eq!(payload["daily"][1]["gate_runs"], 0);
     assert_eq!(payload["summary"]["gate_runs"], 1);
+    let summary = &payload["summary"];
+    assert_eq!(summary["checkup_at"], "2026-10-25T09:00:00-04:00");
+    assert_eq!(summary["checkup_status"], "blocked");
+    assert_eq!(summary["checkup_blockers"], 1);
+    assert_eq!(summary["checkup_next"], 2);
+    assert_eq!(summary["open_prs"], 1);
+    assert!(!payload.to_string().contains("synthetic detail"));
     for (pointer, replacement) in [
         ("/summary/checkup_status", json!("use a private name")),
         ("/summary/checkup_status", json!("sample-slug")),
@@ -89,9 +102,16 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
             .output()
             .unwrap()
     };
-    for dest in [data.join("out"), protected.join("rows")] {
+    for (dest, reason) in [
+        (data.join("out"), "outside"),
+        (protected.join("rows"), "refused"),
+    ] {
         let ran = cli(&["report", "public", "--out", dest.to_str().unwrap()]);
         assert_eq!(ran.status.code(), Some(1), "{ran:?}");
+        assert!(
+            String::from_utf8_lossy(&ran.stdout).contains(reason),
+            "{ran:?}"
+        );
         assert!(!dest.join("summary.json").exists());
     }
     let key = "checkup_artifact_url";
