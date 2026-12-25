@@ -414,7 +414,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
     if !by_clock {
-        let day = crate::steps::rust28c::plan_day(ctx)?;
+        // `local_now` cannot read the pin `day end` may have set; `wall` can.
+        let day = crate::steps::rust28c::wall_day(wall);
         crate::steps::rust28c::day_inputs_ok(root, &day)?;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;

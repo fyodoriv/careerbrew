@@ -1353,9 +1353,9 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     ok(yaml("work/projects.yaml"), &|data| {
         data.get("projects").is_none_or(|projects| {
             projects.as_object().is_some_and(|projects| {
-                projects.values().all(|project| {
-                    project.is_object() && project.get("sources").is_none_or(Value::is_array)
-                })
+                projects
+                    .values()
+                    .all(|project| project.get("sources").is_some_and(Value::is_array))
             })
         })
     })
@@ -1762,8 +1762,13 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
 }
 
+/// The planner's day of a `wall_now` instant.
+pub(super) fn wall_day(wall: i64) -> String {
+    DayPlan::new(wall).day.to_string()
+}
+
 /// Today as the planner counts it.
-pub(super) fn plan_day(ctx: &Ctx) -> Option<String> {
+fn plan_day(ctx: &Ctx) -> Option<String> {
     Some(DayPlan::new(local_now(&ctx.root)?).day.to_string())
 }
 
