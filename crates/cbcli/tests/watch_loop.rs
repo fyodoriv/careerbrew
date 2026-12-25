@@ -373,6 +373,94 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
     };
     let homes = [
         (
+            "a result row with no id",
+            vec![
+                ("day/2026-12-03.jsonl", "{\"kind\": \"pr\"}\n".to_owned()),
+            ],
+        ),
+        (
+            "a result title that is not text",
+            vec![
+                (
+                    "day/2026-12-03.jsonl",
+                    "{\"id\": \"a\", \"kind\": \"pr\", \"title\": 5}\n".to_owned(),
+                ),
+            ],
+        ),
+        (
+            "an original with no id",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/feed/originals.jsonl", "{\"text\": \"x\"}\n".to_owned()),
+            ],
+        ),
+        (
+            "a task id that is a time",
+            vec![
+                ("work/tasks.yaml", open.replace("id: t1", "id: 2026-01-05T10:00:00")),
+                // The plan is made: only the next step reads the task.
+                (
+                    "day/watch.json",
+                    r#"{"state": "on", "last_plan_day": "2026-12-03"}"#.to_owned(),
+                ),
+                ("day/log-2026-12-03.md", "# Work log 2026-12-03\n".to_owned()),
+            ],
+        ),
+        (
+            "task links that are not a list",
+            vec![
+                ("work/tasks.yaml", tasks("  status: open\n  links: 5\n")),
+            ],
+        ),
+        (
+            "a task link that is a number",
+            vec![
+                ("work/tasks.yaml", tasks("  status: open\n  links:\n  - 5\n")),
+            ],
+        ),
+        (
+            "an empty long-term goal line",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("goals.yaml", "long_term:\nqueue: []\n".to_owned()),
+                // With today's log and plan, the turn rebuilds nothing.
+                ("day/log-2026-12-03.md", "# Day\n".to_owned()),
+                (
+                    "day/plan-2026-12-03.json",
+                    r#"{"schedule": [], "meetings": []}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
+            "long-term goals that are a number",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("goals.yaml", "long_term: 5\nqueue: []\n".to_owned()),
+                // With today's log and plan, the turn rebuilds nothing.
+                ("day/log-2026-12-03.md", "# Day\n".to_owned()),
+                (
+                    "day/plan-2026-12-03.json",
+                    r#"{"schedule": [], "meetings": []}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
+            "a mail check time that is no time",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                (
+                    "day/cursors.json",
+                    r#"{"mail": {"last_good": "yesterday"}}"#.to_owned(),
+                ),
+            ],
+        ),
+        (
+            "a saved plan with no schedule",
+            vec![
+                ("day/plan-2026-12-03.json", r#"{"items": []}"#.to_owned()),
+            ],
+        ),
+        (
             "a signal reset",
             reset(r#"{"resets": {"goal": "2026-11-20T10:00:00-05:00"}}"#),
         ),
@@ -433,7 +521,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         home.turn();
         assert_eq!(home.python_starts().len(), 1, "{name}");
         assert_eq!(home.cycles(), 0, "{name}");
-        let stored_inbox = files.iter().any(|(path, _)| *path == "day/inbox.json");
         for file in [
             "day/cursors.json",
             "day/inbox.json",
@@ -441,12 +528,40 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "day/plan-2026-12-03.json",
             "day/suggestions.jsonl",
         ] {
-            if stored_inbox && file == "day/inbox.json" {
-                continue;
-            }
-            assert!(!home.data().join(file).exists(), "{name}: wrote {file}");
+            let saved = fs::read_to_string(home.data().join(file)).ok();
+            let given = files.iter().find(|(path, _)| *path == file);
+            assert_eq!(
+                saved.as_ref(),
+                given.map(|(_, text)| text),
+                "{name}: {file}"
+            );
         }
     }
+}
+
+/// The shapes beside the refused ones stay native (#2083).
+#[test]
+fn a_work_home_with_shapes_python_reads_needs_no_python() {
+    let home = Home::new();
+    home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  links:\n  - https://example.com/a\n  - label: Notes\n    url: https://example.com/b\n  source: user\n",
+    );
+    home.write(
+        "day/2026-12-03.jsonl",
+        "{\"id\": \"a\", \"at\": \"2026-12-03T09:10:00\", \"kind\": \"pr\", \"title\": \"Trim the image\", \"source\": \"evidence\", \"origin\": \"user\"}\n",
+    );
+    home.write(
+        "work/feed/originals.jsonl",
+        "{\"id\": \"o1\", \"at\": \"2026-12-02T09:00:00Z\"}\n",
+    );
+    home.write(
+        "day/cursors.json",
+        r#"{"mail": {"last_good": "2026-12-02T09:00:00"}}"#,
+    );
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    assert_eq!(home.cycles(), 1);
 }
 
 #[test]
@@ -668,6 +783,8 @@ fn a_code_change_reloads_only_when_the_check_passes() {
         });
         assert_eq!(home.state()["pid"], pid);
         assert_eq!(home.state()["state"], "paused");
+        let reloads = home.state()["reloads"].as_u64().unwrap_or(0);
+        assert_eq!(reloads, u64::from(passes));
         assert!(home.python_starts().is_empty());
         // The process that answers now still obeys the state.
         let mut watcher = watcher;
@@ -678,6 +795,27 @@ fn a_code_change_reloads_only_when_the_check_passes() {
         });
         assert!(watcher.0.wait().unwrap().success());
     }
+}
+
+#[test]
+fn a_reload_signal_during_a_turn_is_not_lost() {
+    let home = held();
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    until("the Python turn", || home.python_starts().len() == 1);
+    watcher.signal("-USR2");
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    // Without the signal the next pass would be 600 s away.
+    until("the reload", || {
+        home.events()
+            .iter()
+            .any(|event| event["event"] == "day.watch.reload" && event["status"] == "ok")
+    });
 }
 
 #[test]

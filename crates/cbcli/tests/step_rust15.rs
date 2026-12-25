@@ -3443,6 +3443,8 @@ fn the_work_day_refuses_a_damaged_pm_update_promise() {
             "steps: {}",
             "steps: {}, identity_digest: d, pm_decision: x",
         ),
+        ("parent list", "steps: {}", "steps: {}, parent: [1]"),
+        ("parent map", "steps: {}", "steps: {}, parent: {a: 1}"),
     ] {
         let text: &'static str = Box::leak(pm_promise(from, to).into_boxed_str());
         let home = prepare_setup(&Setup {
