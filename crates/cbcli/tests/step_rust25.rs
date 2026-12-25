@@ -1864,6 +1864,29 @@ fn changes_hands_a_strategy_rebuild_with_a_plugin_to_python() {
     assert_eq!(seen.files, before);
 }
 
+/// A name with `/` cannot name the promotion document: the run hands over
+/// before any write.
+#[test]
+fn changes_ladder_replan_hands_over_a_name_with_a_slash() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/named.yaml",
+            "id: a/b\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n",
+        ),
+        ("settings.yaml", "ladder: a/b\ntarget_level: one\n"),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let data = home._dir.path().join("snap/data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64), "{native:?}");
+    assert_eq!(native.files, before);
+}
+
 /// Every input a fetch run needs is read before the first request, so a
 /// hand-over never follows a saved page or a `research.page` event.
 #[test]
