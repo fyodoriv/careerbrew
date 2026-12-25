@@ -104,7 +104,13 @@ fn day_start_reads_the_sent_update_of_the_day_before() {
         "Tomorrow:\n- I will send the sample report.\n",
     );
     assert_same(&h, &["day", "start"], true, "sent");
-    after(&h, &[&["day", "start"]]);
+    // The start makes new ids, so record the home it leaves with fixed ones.
+    restore(&h);
+    seed::seed(&h, serde_json::json!([["day", "start"]]), || {
+        let mut start = seed::fixture_command(&h, &["day", "start"], 0);
+        assert!(start.output().unwrap().status.success());
+    });
+    seed::snapshot(&h);
     assert_same(&h, &["day", "inbox", "--json"], true, "sent inbox");
 }
 
