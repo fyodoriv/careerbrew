@@ -184,10 +184,11 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
     }
 }
 
-/// Four sources never checked: the page lists three and counts all.
+/// Stale sources in two projects: the page lists three and counts all.
+/// The order is never checked first, then oldest, then the file's order.
 const STALE_PROJECTS: (&str, &str) = (
     "work/projects.yaml",
-    "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-2, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-3, checked_at: '2026-11-01T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-4, checked_at: null, status: ''}\n    tasks: [t1]\n",
+    "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-2, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-3, checked_at: '2026-11-01T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-4, checked_at: null, status: ''}\n    tasks: [t1]\n  alpha:\n    sources:\n    - {kind: tracker, ref: ALP-1, checked_at: null, status: ''}\n    tasks: []\n",
 );
 
 /// A project file next to tasks, on the first start of a day.
