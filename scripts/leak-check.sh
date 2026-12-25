@@ -6,4 +6,8 @@
 # finish (exit 64, for example terms it cannot read) fails, so nothing passes unscanned.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec scripts/native.sh privacy scan "$@"
+rc=0
+scripts/native.sh privacy scan "$@" || rc=$?
+# 64: the built program cannot answer here. Never a pass; say why.
+[ "$rc" != 64 ] || echo "leak-check: FAILED, nothing was scanned: check that private/profile.yaml and private/sensitive-terms.txt are readable" >&2
+exit "$rc"
