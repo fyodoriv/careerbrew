@@ -82,6 +82,11 @@ fn clear_save_readback_lock_covers_1000_interleavings() {
     let lock = drafts::locked("C1/busy.1", Duration::ZERO, &root.join("drafts")).unwrap();
     let busy = drafts::replace(&root, "C1/busy.1", "text", false, "").unwrap_err();
     assert_eq!(busy.class, "DraftBusy");
+    assert!(
+        busy.message.contains("uses: slack-draft:C1/busy.1"),
+        "{}",
+        busy.message
+    );
     drop(lock);
     assert_eq!(
         drafts::replace(&root, "C1/busy.1", "text", false, "").unwrap()["same"],
