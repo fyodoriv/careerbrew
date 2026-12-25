@@ -1104,6 +1104,109 @@
       "served": true,
       "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
+    "day_inbox_in_a_used_home_matches_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox used",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 926 16d03f85e7d4e269",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 92 70a524e46bc1d6fa",
+          "goals.yaml 72 6e587ff5a068f029",
+          "settings.yaml 236 bf2fefe004c643a4",
+          "work/projects.yaml 301 8c68c9180daac9e4",
+          "work/sources.yaml 79 ac76441ab0db488c"
+        ],
+        "stdout": "question memory-40ace279      memory  (answer)\nquestion memory-68f27e62      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "a4151a491dbb8c538ce2cfa26121aa2e3d8b59214f3d035d2e963333c5932f2e"
+    },
+    "day_inbox_in_a_used_home_matches_python#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox passed goal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 596 19d77561e45fc34c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "goals.yaml 62 92a0ea410a57e4c9"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "baf042ec59233712bdf02a5e1a18404f15209400c4cf28d8b7b8856a9ab4e3d9"
+    },
+    "day_inbox_in_a_used_home_matches_python#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox good shapes",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 334 df6eae2e706deae8",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 63 06f40f8b249d270f",
+          "goals.yaml 73 d59e244372b5e099",
+          "settings.yaml 39 eecda5b3f7291e30",
+          "work/evidence.jsonl 107 12c750e43c095212",
+          "work/projects.yaml 218 b98f5f8e27bdfaf2",
+          "work/sources.yaml 12 ea1df07e9509383f",
+          "work/tasks.yaml 130 f70d5f829f216c3b"
+        ],
+        "stdout": "question memory-40ace279      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "1fc3ca0bdb1d3b3407383a6d73d717fb7b102753e945d8030dac077e7fb70f7c"
+    },
+    "day_inbox_in_a_used_home_matches_python#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox long term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 571 5780a3f8930709c3",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "goals.yaml 59 91401b41cc881bc3",
+          "work/evidence.jsonl 845 511bab7cae9d1c3b"
+        ],
+        "stdout": "proposal goal-81cf47cb        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0aaca8d07c81cd70b716be61ba260748298db99eb533d1cd6cbf9fc6cd59fa71"
+    },
     "day_inbox_matches_python#0": {
       "args": [
         "day",
@@ -1314,6 +1417,26 @@
       ],
       "label": "inbox-goals",
       "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.inbox\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 35 c7c4f0458464e561"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "5e16bae546806d9275110e9ab2686582a6abc84e1b053c8b8f9174abcf2e366c"
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-jira",
+      "python": {
         "code": 0,
         "events": [
           "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
@@ -1323,14 +1446,60 @@
           ".plaintext 0 cbf29ce484222325",
           "day/inbox.json 589 e753bbb17a9bffc1",
           "day/inbox.lock 0 cbf29ce484222325",
-          "goals.yaml 10 37ca7b3edd088e78"
+          "work/sources.yaml 24 4de50e3a852d154e"
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": false,
-      "start": "0c4010c9a1a443772477bbff83b703fdc231c425089febf8bdf866efc1ee24df"
+      "start": "c970aba88e07c5c83f948ba328386a37bca192004159d2b5352f5106cd864904"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#2": {
+    "day_inbox_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-dismissed-ask",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 56 4f8f777674b30846"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "5d45113c903f29794b8517b2d0f3661c10df09cc721e31a2f4a86d86904209a9"
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-proposed-source",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1350 6167de4fe8b3f9ae",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/projects.yaml 79 35ebb2c77d975476"
+        ],
+        "stdout": "proposal source-c4d1b9a9      source  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion memory-b8e3e65a      memory  (answer)\n"
+      },
+      "served": false,
+      "start": "3d79495f03942a9398132bfedc00bec7268524e0a7cdcd3fa378455ff3dcb204"
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#5": {
       "args": [
         "day",
         "inbox"
@@ -1353,7 +1522,7 @@
       "served": false,
       "start": "aaf0f421f58a2ce5cd8a654e4fc02e6bb93fb98c42a76c9014f719d2ea5d0f9c"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#3": {
+    "day_inbox_refuses_what_it_cannot_repeat#6": {
       "args": [
         "day",
         "inbox"
@@ -1376,7 +1545,7 @@
       "served": false,
       "start": "e25819710af98f3df287cb1d15f42f3f33bb13ab9b9f3ccfc37827fd5aea7996"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#4": {
+    "day_inbox_refuses_what_it_cannot_repeat#7": {
       "args": [
         "day",
         "inbox"
@@ -6949,5 +7118,5 @@
       "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
-  "revision": "614c32cf6b710fb9f82a57d45dbce858ee287fd7"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }

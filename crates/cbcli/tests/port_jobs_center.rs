@@ -70,7 +70,7 @@ fn the_command_center_cases() {
     job_switch_checks();
     tracker_only_pipeline();
     stale_strategy_and_closed_postings();
-    python_only_views();
+    broken_switch_views();
 }
 
 fn empty_and_timeline() {
@@ -506,7 +506,7 @@ fn stale_strategy_and_closed_postings() {
     assert!(page.contains("Synthetic Labs (posting closed)"), "{page}");
 }
 
-fn python_only_views() {
+fn broken_switch_views() {
     let home = Home::new(&[]);
     let bad = |key: &str, value: Value| {
         let mut one = row("Fine", fit(1, 1, 1, 1));
@@ -535,16 +535,17 @@ fn python_only_views() {
         json!({"version": 1, "loop_coverage": {"behavioral": ["1"]}}),
     ] {
         home.write(SWITCH, &file.to_string());
-        assert_eq!(home.get(NOW, PATH), None, "{file}");
+        assert!(home.get(NOW, PATH).is_some(), "{file}");
     }
     home.write(SWITCH, "{not json CANARY");
-    assert_eq!(home.get(NOW, PATH), None);
-    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: 2\n")]);
-    assert!(home.get(NOW, PATH).is_some(), "a number is served");
-    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: soon\n")]);
-    assert_eq!(
-        home.get(NOW, PATH),
-        None,
-        "a text value in the target settings"
-    );
+    assert!(home.get(NOW, PATH).is_some(), "a broken file is served");
+    let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    home.write(SWITCH, &format!("{{\"version\": 1, \"deep\": {deep}}}"));
+    assert_eq!(home.get(NOW, PATH), None, "nested too deep");
+    for target in ["loop_weeks: 2\n", "loop_weeks: soon\n"] {
+        let home = Home::new(&[("jobs/target.yaml", target)]);
+        assert!(home.get(NOW, PATH).is_some(), "{target}");
+    }
+    let home = Home::new(&[("jobs/target.yaml", "loop_weeks: \"\u{662}\"\n")]);
+    assert_eq!(home.get(NOW, PATH), None, "digits outside ASCII");
 }

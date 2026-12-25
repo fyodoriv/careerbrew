@@ -132,6 +132,7 @@ __pycache__/
 /crates/tutor/tests/*
 !/crates/tutor/tests/ai_drill.rs
 !/crates/tutor/tests/card_refresh.rs
+!/crates/tutor/tests/study_order.rs
 !/crates/day/
 /crates/day/*
 !/crates/day/src/
@@ -303,6 +304,7 @@ __pycache__/
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/board.rs
+!/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/handover_review_parity.rs
@@ -310,9 +312,21 @@ __pycache__/
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
+!/crates/cbcli/tests/rows_watch_idle.rs
+!/crates/cbcli/tests/rows_voice.rs
+!/crates/cbcli/tests/rows_time_saved.rs
+!/crates/cbcli/tests/rows_session_parity.rs
+!/crates/cbcli/tests/rows_projects.rs
+!/crates/cbcli/tests/rows_issue_718.rs
+!/crates/cbcli/tests/rows_issue_68.rs
+!/crates/cbcli/tests/rows_issue_373.rs
+!/crates/cbcli/tests/rows_issue_276.rs
+!/crates/cbcli/tests/rows_issue_272.rs
+!/crates/cbcli/tests/rows_issue_239.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/web_config_inputs.rs
+!/crates/cbcli/tests/owner_proof.rs
 !/crates/cbcli/tests/web_view_inputs.rs
 !/crates/cbcli/tests/peer_inputs.rs
 !/crates/cbcli/tests/day_plugin.rs
@@ -384,6 +398,8 @@ __pycache__/
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
+!/crates/cbcli/tests/offset_pin.rs
+!/crates/cbcli/tests/z_pin.rs
 !/crates/cbcli/tests/ladder_evidence.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
@@ -391,6 +407,8 @@ __pycache__/
 !/crates/cbcli/tests/day_active.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
+!/crates/cbcli/tests/lesson_names.rs
+!/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/work_lane.rs
 !/crates/cbcli/tests/switch_guidance.rs
 !/crates/cbcli/registry/
@@ -768,6 +786,11 @@ __pycache__/
 !/crates/exercises/tests/
 /crates/exercises/tests/*
 !/crates/exercises/tests/wrong_answers.rs
+!/crates/exercises/tests/readability.rs
+!/crates/exercises/tests/common/
+/crates/exercises/tests/common/*
+!/crates/exercises/tests/common/mod.rs
+!/crates/exercises/tests/rows_exercise_diagnostics.rs
 !/crates/tutor/tests/wrong_answers.rs
 !/crates/voice/tests/wrong_answers.rs
 !/crates/cbcli/tests/wrong_answers.rs

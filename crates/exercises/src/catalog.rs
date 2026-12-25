@@ -27,7 +27,9 @@ fn json(y: &Yaml) -> Result<Value, String> {
 
 pub fn read(path: &Path) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|_| "cannot read exercise")?;
-    let docs = YamlLoader::load_from_str(&text).map_err(|_| "invalid exercise YAML")?;
+    // PyYAML drops one byte-order mark; `yaml-rust2` keeps it in the first key.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let docs = YamlLoader::load_from_str(text).map_err(|_| "invalid exercise YAML")?;
     let [doc] = docs.as_slice() else {
         return Err("expected one exercise document".into());
     };
