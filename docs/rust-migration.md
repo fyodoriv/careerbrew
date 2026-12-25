@@ -4130,17 +4130,16 @@ Any turn:
   `jobs_scan_daily: true`;
 - any file the native day log or `day next` does not serve;
 - a company data change that this turn notes, or a `pivot` row already in
-  today's results (#1835);
-- a passed goal with an unquoted date;
-- a proposed task whose id is not `t` and digits, or with no text title or
-  `why`;
-- a recorded impact with a result, and with `evidence` that is not a list of
-  text or with no text title.
+  today's results (#1835).
 
 Only the turn that builds today's log (the log is missing):
 
-- a proposed task that no agent added;
+- a proposed task that no agent added, or whose id is not `t` and digits, or
+  with no text title or `why`;
+- a passed goal with an unquoted date;
 - a recorded impact that is not a mapping, which Python cannot read;
+- a recorded impact with a result, when its `evidence` is not a list of text or
+  its task has no text title;
 - three or more skipped inbox questions while the turn has a question to ask;
 - a plugin suggestion in `day/suggestions.jsonl`.
 
@@ -4150,8 +4149,7 @@ dates gets a new goal proposal (#1835).
 Accepted, dismissed and answered inbox items stay as they are beside all of
 these, so a turn after one accepted proposal is still native (#1835).
 `jobs_scan_daily: true` still runs in Python, because the scan reads job
-boards. The ledger's older row for these four cases stays open for that one
-only.
+boards. The ledger keeps one open row, for the daily job scan.
 
 One difference from Python remains. When the inbox or the day log write fails,
 Python records `day.source.error` and finishes the turn. The native turn stops:
