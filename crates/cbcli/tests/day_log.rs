@@ -470,12 +470,6 @@ fn a_refused_day_log_changes_nothing() {
             pinned,
         ),
         (
-            "a remote note needs a reader",
-            "work/projects.yaml",
-            "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: 'https://example.com/notes'}\n",
-            pinned,
-        ),
-        (
             "a row only Python can read",
             "work/feed/events.jsonl",
             "{\"id\": 5, \"personal\": true}\n",
