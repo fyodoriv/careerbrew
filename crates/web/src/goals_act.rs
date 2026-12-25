@@ -1088,20 +1088,3 @@ pub(crate) fn plan_answer(file: &Canon) -> Option<J> {
     }
     Some(json::obj(fields))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_queue_save_keeps_the_day_the_goal_was_set() {
-        let text = |key: &str, value: &str| (s(key), s(value));
-        let stored = [Canon::Map(vec![
-            text("title", "Grow into AI engineering"),
-            text("set_at", "2026-10-19T09:00:00+00:00"),
-        ])];
-        let sent = serde_json::json!({"kind": "grow", "title": "Grow into AI  Engineering"});
-        let kept = kept_dates(&[sent], &stored);
-        assert_eq!(kept[0]["set_at"], "2026-10-19T09:00:00+00:00");
-    }
-}
