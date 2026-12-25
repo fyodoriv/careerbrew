@@ -1,10 +1,6 @@
 command,file,damage,outcome,issue
-cards.grade,records/tutor/card-state.json,absent,py=0 rust=0 files[records/tutor/card-state.json],#2118
-cards.grade,records/tutor/card-state.json,empty map,py=0 rust=0 files[records/tutor/card-state.json],#2118
-cards.grade,records/tutor/card-state.json,mine-085dc80f98: missing,py=0 rust=0 files[records/tutor/card-state.json],#2118
-cards.grade,records/tutor/card-state.json,null,py=0 rust=0 files[records/tutor/card-state.json],#2118
 cards.review,records/tutor/card-reviews.jsonl,at: second 60,py=2 rust=0 output+events,#2118
-checkup,-,none,py=1 rust=1 output+files[records/checkup.json],#2122
+checkup,-,none,py=1 rust=1 output+files[records/checkup.json] detail=d5194faff5a8e74f,#2122
 day.pm-grade,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events+files[records/day/log-2026-12-03.md;records/day/pm-shown-2026-12-03.json],#2121
 day.pm-grade,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=2 output+events,#2121
 day.pm-grade,records/day/work-2026-11-19.json,a folder,py=1 rust=0 output+events+files[records/day/pm-shown-2026-12-03.json],#2121
@@ -44,19 +40,106 @@ indie.run,records/indie/measures.jsonl,bet: empty map,py=1 rust=0 output+events,
 indie.run,records/indie/measures.jsonl,bet: missing,py=2 rust=0 output+events,#2120
 indie.run,records/indie/measures.jsonl,empty map,py=2 rust=0 output+events,#2120
 learn.list,records/learn/alpha/concepts.yaml,folder with no read permission,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/log.jsonl,folder with no read permission,py=2 rust=0 output+events,#2116
 learn.list,records/learn/alpha/manifest.json,folder with no read permission,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/model.json,folder with no read permission,py=2 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-meta.json,a list,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-meta.json,a number,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-meta.json,a text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,list in place of a map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended: false,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended: huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended: number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended: zero,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended[0]: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,suspended[0]: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-meta.json,text,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-reviews.jsonl,a list,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-reviews.jsonl,a map,py=2 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-reviews.jsonl,a number,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-reviews.jsonl,a text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: false,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: second 60,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: small z,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,at: zero,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,card: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,card: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,card: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,empty map,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,false,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,list in place of a map,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-reviews.jsonl,null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,rating: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,topic: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-reviews.jsonl,zero,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-state.json,a list,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-state.json,a map,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-state.json,a number,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/card-state.json,a text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.card_id: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.card_id: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.card_id: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.card_id: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.card_id: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.difficulty: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.difficulty: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: date in quotes,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: false,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: second 60,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: small z,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.due: zero,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.last_review: huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.last_review: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.last_review: number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.last_review: second 60,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.last_review: small z,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.last_review: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.stability: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.stability: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: empty map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: false,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: huge number,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: number,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: text,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.state: zero,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy.step: missing,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: empty list,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: empty map,py=2 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: false,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: list in place of a map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: null,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: text,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,deploy: zero,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,huge number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,list in place of a map,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,number,py=1 rust=0 output+events,#2116
+learn.list,records/learn/alpha/srs/card-state.json,text,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,a list,py=1 rust=0 output+events,#2116
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,a number,py=1 rust=0 output+events,#2086
 learn.list,records/learn/alpha/srs/decks/concepts.yaml,a text,py=1 rust=0 output+events,#2086
@@ -90,13 +173,31 @@ work.feed.pull,records/plugins.lock.json,a list,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,a map,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,a number,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,a text,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,empty list,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,empty map,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,empty,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,false,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,huge number,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,list in place of a map,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,no read permission,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,not JSON or YAML,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,not UTF-8,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,null,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,number,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: empty list,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: false,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: huge number,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: list in place of a map,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: missing,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: null,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: number,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: text,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,plugins: zero,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,raw empty,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,raw not JSON or YAML,py=1 rust=2 output+events,#2117
 work.feed.pull,records/plugins.lock.json,raw not UTF-8,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,text,py=1 rust=2 output+events,#2117
+work.feed.pull,records/plugins.lock.json,zero,py=1 rust=2 output+events,#2117
 work.feed.transcript,home/session.jsonl,no read permission,py=2 rust=2 output+events,#2086
 work.feed.transcript,records/work/team.yaml,team: huge number,py=1 rust=0 output+events+files[records/work/feed/events.jsonl;records/work/feed/feed-cycle.json],#2116
 work.feed.transcript,records/work/team.yaml,team: number,py=1 rust=0 output+events+files[records/work/feed/events.jsonl;records/work/feed/feed-cycle.json],#2086
