@@ -13,8 +13,17 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, prepare_setup};
+use oracle::{assert_same, compare_live};
 use terminal::assert_same_tty;
+
+/// The recorder's Python runs from the pinned tree. Name both checkouts
+/// `<repo>`, and give the console the built one.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    home.aliases.push((repo().display().to_string(), "<repo>"));
+    native_checkout(&mut home);
+    home
+}
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -328,9 +337,16 @@ fn day_start_update_only_waits_for_the_plugin_lock() {
     strict(NOW);
     let mut h = prepare_setup(&Setup {
         id: "rust28b-local-refresh-lock",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        cli: &[],
         files: &[ZONE, PLAIN],
     });
+    // A recorded setup keeps a portable lock. The refresh reads the source,
+    // so this case installs from the checkout itself.
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    let source = repo().join("tests/fixtures/plugin-acme");
+    let added = add.args(["plugin", "add"]).arg(source).output().unwrap();
+    assert!(added.status.success(), "{added:?}");
     fake_start_tools(&mut h, "current", "0", false);
     let root = std::fs::File::open(&h.data).unwrap();
     root.lock().unwrap();

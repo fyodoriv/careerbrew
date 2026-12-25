@@ -9,8 +9,17 @@ mod terminal;
 mod used;
 
 use common::*;
-use oracle::{assert_same, compare_live, control, prepare_setup};
+use oracle::{assert_same, compare_live, control};
 use terminal::{assert_same_tty, observe_tty};
+
+/// The recorder's Python runs from the pinned tree. Name both checkouts
+/// `<repo>`, and give the console the built one.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    home.aliases.push((repo().display().to_string(), "<repo>"));
+    native_checkout(&mut home);
+    home
+}
 
 const HANDOFF: &str = "work.session.handoff";
 

@@ -639,7 +639,7 @@ fn split_moves_local_plugin_evidence_into_the_private_store() {
     assert_eq!(std::fs::read(&source).unwrap(), before);
     assert!(!h.data.join("work/sources.yaml").exists());
     let args = ["machine", "split-plugin-evidence"];
-    let run = |side| {
+    let run = |side: &Side| {
         let got = observe(&h, &args, side);
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(!got.stdout.contains("~/example"), "{got:?}");
@@ -675,7 +675,7 @@ fn split_moves_several_local_evidence_files_in_one_install() {
         ],
     });
     assert!(split(&h, true, true));
-    let run = |side| {
+    let run = |side: &Side| {
         let got = observe(&h, &["machine", "split-plugin-evidence"], side);
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(got
@@ -726,7 +726,7 @@ fn split_moves_evidence_from_two_local_plugins() {
         ],
     });
     assert!(split(&home, true, true));
-    let run = |side| {
+    let run = |side: &Side| {
         let got = observe(&home, &["machine", "split-plugin-evidence"], side);
         assert_eq!(got.code, Some(0), "{got:?}");
         let edited = ["first-source", "second-source"]
