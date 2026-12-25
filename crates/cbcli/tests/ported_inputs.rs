@@ -454,6 +454,58 @@ fn start_asks_the_telemetry_question_as_python_does() {
     }
 }
 
+/// A save that fails at the question names the file to check, in both
+/// programs. The file is damaged while the question waits.
+#[test]
+fn a_failed_save_at_the_telemetry_question_names_the_file() {
+    let args = ["start", "--no-watch", "--no-web", "--no-refresh"];
+    // `ANSWER_PTY`, which damages `argv[2]` before it types the answer.
+    let script = ANSWER_PTY
+        .replace("sys.argv[2], sys.argv[2:]", "sys.argv[3], sys.argv[3:]")
+        .replace(
+            "        os.write(fd,",
+            "        open(sys.argv[2], 'w').write('{')\n        os.write(fd,",
+        );
+    let mut wrong = Vec::new();
+    for answer in ["y", "n"] {
+        let h = prepare_setup(&Setup {
+            id: "handover-start-question-failed",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let venv = repo().join(".venv/bin/python");
+        for native in [false, true] {
+            restore(&h);
+            let mut cmd = Command::new(&venv);
+            cmd.arg("-c")
+                .arg(&script)
+                .arg(answer)
+                .arg(h.data.join("telemetry.json"));
+            if native {
+                cmd.arg(BIN).args(args);
+            } else {
+                cmd.arg(&venv).args(["-m", "careerbrew"]).args(args);
+            }
+            base(&mut cmd, &h);
+            cmd.env_remove("DO_NOT_TRACK")
+                .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
+                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
+            if native {
+                cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            } else {
+                cmd.env("CAREERBREW_NATIVE", "off");
+            }
+            let out = cmd.output().unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert!(text.contains("careerbrew: share"), "{native}: {text}");
+            if !text.contains("check telemetry.json, then retry") {
+                wrong.push(format!("native {native}, {answer}: {text}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// After a saved yes a terminal start stays native, asks nothing and stamps
 /// a yes that has no time, as Python does. Today's send try is already used,
 /// so neither side sends.
