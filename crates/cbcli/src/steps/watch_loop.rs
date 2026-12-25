@@ -6,8 +6,9 @@
 //! with no planned task or goal and no result today: the cycle is `rust29f_refresh`
 //! and no next step can be new there. A home with planned tasks, goals or
 //! results runs in Rust too (`work_turn`, #1665): the cycle, the day's plan
-//! and the next step. Any other turn is one Python process
-//! (`careerbrew.day.watch --turn`), and `logs/watcher.log` names its steps.
+//! and the next step. Results files of earlier days stop neither. Any other
+//! turn is one Python process (`careerbrew.day.watch --turn`), and
+//! `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
 use super::refresh::pop_up;
 use super::{
@@ -218,7 +219,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     if root.join(format!("day/log-{today}.md")).exists() && !plan.is_file() {
         return None;
     }
-    let extra = |rel: &str| watch_extra(&examples, rel);
+    let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     if let Err(step) = cycle.run(ctx, &store, &extra) {
         log(&format!(
@@ -229,7 +230,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     if maybe_plan(ctx, &store, &today, &plan).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    Some(0)
+    Some(cycle.added() as u64)
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -245,7 +246,7 @@ fn work_turn(
     let root = ctx.root.as_path();
     let store = vault.store();
     unedited(&store, root, examples)?;
-    let extra = |rel: &str| watch_extra(examples, rel);
+    let extra = |rel: &str| watch_extra(root, examples, rel);
     let terms = ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
@@ -269,7 +270,7 @@ fn work_turn(
     if suggest(ctx, &store, &extra, &terms).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
-    Some(0)
+    Some(cycle.added() as u64)
 }
 
 /// `watch._maybe_plan` where no plan is saved by the cycle: `planner.build`,
@@ -342,8 +343,17 @@ fn suggest(
     pop_up(&said)
 }
 
-fn watch_extra(examples: &[(String, String)], rel: &str) -> bool {
-    crate::steps::rust28c::output_terms_file(rel) || served_extra(examples, rel)
+fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
+    crate::steps::rust28c::output_terms_file(rel)
+        || served_extra(root, examples, rel)
+        || results_file(rel)
+}
+
+/// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.
+fn results_file(rel: &str) -> bool {
+    rel.strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
@@ -370,13 +380,15 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
-    let extra = |rel: &str| watch_extra(&examples, rel);
+    let extra = |rel: &str| watch_extra(&ctx.root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(
-                "cycle: 0 new result(s), {} ms CPU, {:?} MB peak memory",
-                stats.cpu_ms, stats.rss_mb
+                "cycle: {} new result(s), {} ms CPU, {:?} MB peak memory",
+                cycle.added(),
+                stats.cpu_ms,
+                stats.rss_mb
             ),
             0,
         ),
