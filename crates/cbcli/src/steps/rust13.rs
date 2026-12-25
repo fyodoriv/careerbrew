@@ -2385,7 +2385,8 @@ fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String>> {
 }
 
 /// Python stops on a `project_priority` it cannot walk, and on an evidence
-/// row whose title or tags are not text.
+/// row whose title or tags are not text, or whose `at` is not a time with a
+/// zone.
 fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
     let settings = store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -2404,6 +2405,10 @@ fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
         .all(|row| {
             row.as_object().is_some_and(|row| {
                 row.get("title").is_none_or(Value::is_string)
+                    && row.get("at").is_none_or(|at| {
+                        at.as_str()
+                            .is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+                    })
                     && row.get("tags").is_none_or(|tags| {
                         tags.as_array()
                             .is_some_and(|tags| tags.iter().all(Value::is_string))
@@ -2547,10 +2552,14 @@ fn top_gap(
             return None;
         }
     }
-    // The inbox has already checked that goals are absent. Its read must
-    // not create work/ via evidence::path before we know we can save.
+    // Rows read by the caller are assessed as given: `evidence::path` would
+    // create work/ before we know we can save. A long-term goal still ranks
+    // the gaps.
     let assessment = match evidence {
-        Some(rows) => promo::assess_inputs(&ladder, &level, at, lad, rows, &Default::default()),
+        Some(rows) => {
+            let words = promo::long_term_words().ok()?;
+            promo::assess_inputs(&ladder, &level, at, lad, rows, &words)
+        }
         None => promo::assess(&ladder, &level, at).ok()?,
     };
     let gaps = promo::gaps(&assessment);
