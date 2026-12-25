@@ -1270,6 +1270,9 @@ fn to_yaml(value: &Canon) -> Result<Yaml, String> {
         Canon::Date(v) => Yaml::Real(v.clone()),
         // PyYAML writes a datetime as an unquoted timestamp with a space.
         Canon::DateTime(v) => Yaml::Real(v.replacen('T', " ", 1)),
+        // yaml-rust2 leaves a date-like string bare, which reads back as a
+        // date. PyYAML quotes it.
+        Canon::Str(v) if timestamp(v.as_bytes()).is_some() => Yaml::Real(format!("'{v}'")),
         Canon::Str(v) => Yaml::String(v.clone()),
         Canon::List(items) => Yaml::Array(items.iter().map(to_yaml).collect::<Result<_, _>>()?),
         Canon::Map(pairs) => {
@@ -1339,6 +1342,16 @@ pub fn yaml_write(value: &Canon) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_string_that_looks_like_a_date_stays_a_string() {
+        for text in ["2026-11-03", "2026-13-45", "2026-11-03 10:00:00"] {
+            let value = Canon::Map(vec![(Canon::Str("due".into()), Canon::Str(text.into()))]);
+            let written = yaml_write(&value).unwrap();
+            assert_eq!(written, format!("due: '{text}'\n"));
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
 
     #[test]
     fn yaml_keeps_the_digits_of_a_large_integer() {
