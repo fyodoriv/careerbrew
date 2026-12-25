@@ -38,6 +38,11 @@ enum Yes {
 }
 
 fn save_by_hand(home: &Home, answer: &str) {
+    write_by_hand(home, &format!("telemetry_consent: '{answer}'"));
+}
+
+/// Replace the answer with one line, as a person types it.
+fn write_by_hand(home: &Home, typed: &str) {
     let path = home.data.join("settings.yaml");
     let text = std::fs::read_to_string(&path).unwrap();
     let kept: String = text
@@ -45,7 +50,7 @@ fn save_by_hand(home: &Home, answer: &str) {
         .filter(|line| !line.starts_with("telemetry_consent:"))
         .map(|line| format!("{line}\n"))
         .collect();
-    std::fs::write(path, format!("{kept}telemetry_consent: '{answer}'\n")).unwrap();
+    std::fs::write(path, format!("{kept}{typed}\n")).unwrap();
 }
 
 /// One made-up row, stamped now, as any command logs it.
@@ -272,6 +277,98 @@ fn a_yes_sends_nothing_from_the_time_without_consent() {
             &format!("company sink, native {native}, by hand"),
             &mut wrong,
         );
+    }
+    // Each way to type a no. YAML reads the bare words as false.
+    for native in [false, true] {
+        for typed in [
+            "telemetry_consent: no",
+            "telemetry_consent: No",
+            "telemetry_consent: false",
+            "telemetry_consent: off  # not now",
+            "telemetry: false",
+        ] {
+            let case = format!("native {native}, {typed:?}");
+            restore(&h);
+            save_by_hand(&h, "yes");
+            write_by_hand(&h, typed);
+            log_row(&h, "review");
+            run(native, &["machine", "show"]);
+            save_by_hand(&h, "yes");
+            run(native, &["telemetry", "status"]);
+            log_row(&h, "changes");
+            run(native, &["telemetry", "send"]);
+            check(&case, &mut wrong);
+            // The company sink: nothing leaves under the no, and nothing
+            // from that time leaves after either kind of yes.
+            for by_hand in [false, true] {
+                let case = format!("company sink, {case}, hand yes {by_hand}");
+                restore(&h);
+                add_sink(&url);
+                run(true, &["telemetry", "on"]);
+                let _ = received.try_iter().count();
+                write_by_hand(&h, typed);
+                log_row(&h, "review");
+                call(true, &["telemetry", "send"]);
+                if received.try_iter().next().is_some() {
+                    wrong.push(format!("{case}: sent under the no"));
+                }
+                if by_hand {
+                    run(native, &["machine", "show"]);
+                    save_by_hand(&h, "yes");
+                } else {
+                    run(native, &["telemetry", "on"]);
+                }
+                log_row(&h, "changes");
+                call(true, &["telemetry", "send"]);
+                check(&case, &mut wrong);
+            }
+        }
+    }
+    for native in [false, true] {
+        // A damaged `telemetry.json` does not keep the company cursor still.
+        restore(&h);
+        add_sink(&url);
+        run(true, &["telemetry", "on"]);
+        save_by_hand(&h, "no");
+        log_row(&h, "review");
+        let state = std::fs::read(h.data.join("telemetry.json")).unwrap();
+        std::fs::write(h.data.join("telemetry.json"), "{").unwrap();
+        call(native, &["machine", "show"]);
+        std::fs::write(h.data.join("telemetry.json"), state).unwrap();
+        save_by_hand(&h, "yes");
+        log_row(&h, "changes");
+        call(true, &["telemetry", "send"]);
+        check(&format!("damaged state, native {native}"), &mut wrong);
+        // With no new log row the cursor file is not written again.
+        save_by_hand(&h, "no");
+        let quiet = || {
+            let mut cmd = command(native, &url, &["machine", "show"]);
+            cmd.env("CAREERBREW_EVENTS", "off");
+            assert!(cmd.output().unwrap().status.success());
+        };
+        quiet();
+        let cursor = std::fs::read(h.data.join("telemetry-hec.json")).unwrap();
+        std::thread::sleep(Duration::from_millis(1100));
+        quiet();
+        if std::fs::read(h.data.join("telemetry-hec.json")).unwrap() != cursor {
+            wrong.push(format!("native {native}: rewrote the cursor for nothing"));
+        }
+        // A busy settings lock never holds up a command.
+        let lock = std::fs::File::create(h.data.join(".settings.yaml.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut child = command(native, &url, &["machine", "show"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(30);
+        while child.try_wait().unwrap().is_none() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if child.try_wait().unwrap().is_none() {
+            wrong.push(format!("native {native}: waited for the settings lock"));
+            child.kill().unwrap();
+        }
+        child.wait().unwrap();
     }
     // A first try fails on a damaged state file; the person repairs the file
     // and tries again. The old time and cursor must not survive that.
