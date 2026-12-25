@@ -8,6 +8,7 @@ use common::{base, prepare_setup, Home, Setup, BIN};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -46,6 +47,10 @@ fn store_token(home: &Home, created: &str) {
 
 /// `careerbrew serve` with a pinned token and no Python to hand over to.
 fn serve(home: &Home, now: Option<&str>) -> Server {
+    serve_with(home, now, &[])
+}
+
+fn serve_with(home: &Home, now: Option<&str>, envs: &[(&str, &std::path::Path)]) -> Server {
     let checkout = home.home.join("checkout");
     std::fs::create_dir_all(checkout.join("web/dist")).unwrap();
     std::fs::write(checkout.join("web/dist/index.html"), "").unwrap();
@@ -59,6 +64,7 @@ fn serve(home: &Home, now: Option<&str>) -> Server {
         .env("CAREERBREW_SERVE_TOKEN", PINNED)
         .env("CAREERBREW_NATIVE_REPO", &checkout)
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+        .envs(envs.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped());
     let mut server = Server(command.spawn().unwrap(), 0);
@@ -140,6 +146,20 @@ fn an_old_pinned_clock_still_runs_owner_actions() {
     let server = serve(&home, Some("2020-01-01T09:00:00+00:00"));
     add_task(&server);
     add_task(&server);
+}
+
+/// The token stored just before the action is not a change of the action.
+#[test]
+fn a_handed_over_action_is_not_called_unfinished() {
+    let home = plain();
+    let program = home.home.join("program");
+    std::fs::write(&program, "#!/bin/sh\nexit 64\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let server = serve_with(&home, None, &[("CAREERBREW_NATIVE_BIN", &program)]);
+    let (status, body) = request(&server, "POST", "/api/actions/work.task", TASK);
+    assert!(token_file(&home).exists());
+    // This server has no Python, so 502 shows that it tried to hand over.
+    assert_eq!(status, "502", "{body}");
 }
 
 #[test]
