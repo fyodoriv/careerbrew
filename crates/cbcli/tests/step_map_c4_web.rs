@@ -172,9 +172,11 @@ fn the_web_moves_and_removes_a_ranked_project_and_keeps_its_patterns() {
     let argv = moved["argv"].as_array().unwrap();
     assert_eq!(argv[1..4], [json!("work"), json!("priority"), json!("set")]);
     assert_eq!(priorities(&server), ["tooling", "billing"]);
-    let settings = home.read("settings.yaml");
-    let at = |text: &str| settings.find(text).unwrap_or_else(|| panic!("{settings}"));
-    assert!(at("tooling=*/agentbrew") < at("billing=PROJ-*"));
+    let saved = |first: &str, second: &str| {
+        format!("timezone: Etc/UTC\nproject_priority:\n- {first}\n- {second}\n")
+    };
+    let moved = saved("tooling=*/agentbrew", "billing=PROJ-*");
+    assert_eq!(home.read("settings.yaml"), moved);
 
     let removed = act(
         &server,
@@ -186,9 +188,8 @@ fn the_web_moves_and_removes_a_ranked_project_and_keeps_its_patterns() {
     let undo = json!({"project": "billing", "rank": 1, "match": ["PROJ-*"]});
     assert_eq!(act(&server, "work.priority.set", undo)["exit"], 0);
     assert_eq!(priorities(&server), ["billing", "tooling"]);
-    let settings = home.read("settings.yaml");
-    let at = |text: &str| settings.find(text).unwrap_or_else(|| panic!("{settings}"));
-    assert!(at("billing=PROJ-*") < at("tooling=*/agentbrew"));
+    let undone = saved("billing=PROJ-*", "tooling=*/agentbrew");
+    assert_eq!(home.read("settings.yaml"), undone);
 }
 
 #[test]
@@ -506,6 +507,9 @@ fn a_promise_keeps_its_own_way_to_close() {
     let billing = promise(&home, "Check the billing dashboards");
     assert_eq!(project(&home, NOW, &["archive", &billing]).0, 0);
     let quiet = add(&home, "billing-dashboards", None);
+    assert!(!quiet.contains("overlaps"), "{quiet}");
+    // Archived promises are named `promise-<hex>`; they are not projects.
+    let quiet = add(&home, "promise-tracker", None);
     assert!(!quiet.contains("overlaps"), "{quiet}");
 }
 

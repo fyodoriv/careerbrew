@@ -9,10 +9,11 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const CLOCK: &str = "2026-11-03T12:00:00-05:00";
 const CANARY: &str = "synthetic-private-review-question-394";
@@ -98,6 +99,20 @@ fn a_command_recheck_keeps_its_words_and_the_sealed_day_file() {
     }
 }
 
+/// The write end of a pipe, once the program reads it. No reader: a failure.
+fn open_for_a_reader(pipe: &Path) -> fs::File {
+    let until = Instant::now() + Duration::from_secs(60);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).custom_flags(libc::O_NONBLOCK);
+    loop {
+        match options.open(pipe) {
+            Ok(file) => return file,
+            Err(error) => assert!(Instant::now() < until, "nothing read the answer: {error}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn each_recorded_review_case_ends_closed_open_or_unknown() {
     let fixture: Value = serde_json::from_str(include_str!(
@@ -149,7 +164,7 @@ fn each_recorded_review_case_ends_closed_open_or_unknown() {
                     .success());
                 let (home_ref, envs_ref, id_ref) = (&home, &envs, &id);
                 let writer = scope.spawn(move || {
-                    let mut pipe = fs::OpenOptions::new().write(true).open(&file).unwrap();
+                    let mut pipe = open_for_a_reader(&file);
                     let new = add(home_ref, envs_ref, &format!("careerbrew:review-pr {other}"));
                     assert_eq!(&new, id_ref, "{name}: the same question");
                     let saved = day_bytes(home_ref);
@@ -213,14 +228,18 @@ fn test_tls(dir: &Path) -> Arc<rustls::ServerConfig> {
     Arc::new(server.with_single_cert(vec![cert], key).unwrap())
 }
 
-#[test]
-fn a_redirected_review_read_stays_unknown_and_is_not_followed() {
-    let certs = tempfile::tempdir().unwrap();
-    let tls = test_tls(certs.path());
+type Seen = Arc<Mutex<Vec<(usize, String, bool)>>>;
+
+/// An HTTPS origin. `/destination` answers 200; other paths give `reply`.
+fn origin(
+    index: usize,
+    tls: Arc<rustls::ServerConfig>,
+    seen: Seen,
+    reply: Arc<Mutex<String>>,
+    body: String,
+) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let log = seen.clone();
+    let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let connection = rustls::ServerConnection::new(tls.clone()).unwrap();
@@ -232,35 +251,78 @@ fn a_redirected_review_read_stays_unknown_and_is_not_followed() {
             }
             let auth = head.contains(&format!("Bearer {TOKEN}"));
             let first = head.lines().next().unwrap().to_owned();
-            log.lock().unwrap().push((first, auth));
-            write!(stream, "HTTP/1.1 302 Found\r\nLocation: /destination\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            let status = match first.contains(" /destination ") {
+                true => "200 OK".to_owned(),
+                false => reply.lock().unwrap().clone(),
+            };
+            seen.lock().unwrap().push((index, first, auth));
+            let length = body.len();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            )
+            .unwrap();
             stream.conn.send_close_notify();
             let _ = stream.flush();
         }
     });
+    address
+}
+
+#[test]
+fn a_review_read_takes_a_direct_answer_and_follows_no_redirect() {
+    let certs = tempfile::tempdir().unwrap();
+    let tls = test_tls(certs.path());
+    let pr = "https://127.0.0.1/example/review-demo/pull/41";
+    // Every answer says "closed", so a followed redirect or a 403 read as
+    // an answer would drop the question.
+    let body = json!({"html_url": pr, "merged": false, "number": 41, "state": "closed"});
+    let (seen, reply) = (Seen::default(), Arc::new(Mutex::new(String::new())));
+    let [first, second] = [0, 1].map(|index| {
+        let (seen, reply) = (seen.clone(), reply.clone());
+        origin(index, tls.clone(), seen, reply, body.to_string())
+    });
     let connectors = format!(
-        "connectors:\n- {{kind: github, api: 'https://{address}', token: 'env:FIXTURE_REVIEW_AUTH'}}\n"
+        "connectors:\n- {{kind: github, api: 'https://{first}', token: 'env:FIXTURE_REVIEW_AUTH'}}\n"
     );
-    let home = sealed(&[("work/connectors.yaml", &connectors)]);
     let ca = certs.path().join("ca.pem");
     let envs = [
         ("SSL_CERT_FILE", ca.to_str().unwrap()),
         ("NO_PROXY", "*"),
         ("FIXTURE_REVIEW_AUTH", TOKEN),
     ];
-    let pr = "https://127.0.0.1/example/review-demo/pull/41";
-    let id = add(&home, &envs, &format!("careerbrew:review-pr {pr}"));
-    seen.lock().unwrap().clear();
-    let before = day_bytes(&home);
-    let (out, result) = recheck(&home, &envs);
-    assert_eq!(result["checked"], 1);
-    assert_eq!(result["dropped"], json!([]));
-    assert_eq!(result["ask"][0]["id"], id.as_str());
-    assert_eq!(result["ask"][0]["state"], "unknown", "{out}");
-    let request = "GET /repos/example/review-demo/pulls/41 HTTP/1.1";
-    assert_eq!(*seen.lock().unwrap(), [(request.to_owned(), true)]);
-    assert_eq!(day_bytes(&home), before);
-    assert!(!out.contains(CANARY) && !out.contains(TOKEN), "{out}");
+    let cross = format!("302 Found\r\nLocation: https://{second}/destination");
+    let same = format!("307 Temporary Redirect\r\nLocation: https://{first}/destination");
+    for (status, closed) in [
+        (cross.as_str(), false),
+        (same.as_str(), false),
+        ("200 OK", true),
+        ("403 Forbidden", false),
+    ] {
+        let home = sealed(&[("work/connectors.yaml", &connectors)]);
+        // `add` reads once too, and refuses a question that is closed already.
+        *reply.lock().unwrap() = "403 Forbidden".to_owned();
+        let id = add(&home, &envs, &format!("careerbrew:review-pr {pr}"));
+        *reply.lock().unwrap() = status.to_owned();
+        seen.lock().unwrap().clear();
+        let before = day_bytes(&home);
+        let (out, result) = recheck(&home, &envs);
+        assert_eq!(result["checked"], 1, "{status}");
+        let request = "GET /repos/example/review-demo/pulls/41 HTTP/1.1";
+        let requests = [(0, request.to_owned(), true)];
+        assert_eq!(*seen.lock().unwrap(), requests, "{status}");
+        if closed {
+            assert_eq!(result["dropped"][0]["id"], id.as_str(), "{status}: {out}");
+        } else {
+            assert_eq!(result["dropped"], json!([]), "{status}: {out}");
+            assert_eq!(result["ask"][0]["id"], id.as_str(), "{status}");
+            assert_eq!(result["ask"][0]["state"], "unknown", "{status}: {out}");
+            assert_eq!(day_bytes(&home), before, "{status}");
+        }
+        for private in [CANARY, TOKEN, "example/review-demo", &first, &second] {
+            assert!(!out.contains(private), "{status}: {out}");
+        }
+    }
 }
 
 fn ready() -> Value {
@@ -344,20 +406,29 @@ impl Review {
     }
 }
 
-/// The GitHub answer that says a reviewer was asked already.
-fn requested(review: &Review) -> Vec<(&'static str, String)> {
+/// GitHub's answers for the open pull request, with these asked reviewers.
+fn github(review: &Review, reviewers: &[&str]) -> Vec<(&'static str, String)> {
     review.home.write(
         "work/connectors.yaml",
         "connectors:\n- {kind: github, token: 'env:FIXTURE_REVIEW_AUTH'}\n",
     );
     let http = review.home.base.join("http");
     let api = "https://api.github.com/repos/example/review-demo/pulls/41";
-    let file = fixture_path(&http, api, ".json").unwrap();
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let asked: Vec<Value> = reviewers
+        .iter()
+        .map(|name| json!({"login": name, "type": "User"}))
+        .collect();
     let body = json!({"html_url": URL, "merged": false, "number": 41, "state": "open",
-        "requested_reviewers": [{"login": "pat", "type": "User"}], "requested_teams": [],
+        "requested_reviewers": asked, "requested_teams": [],
         "user": {"login": "me", "type": "User"}});
-    fs::write(file, body.to_string()).unwrap();
+    for (url, body) in [
+        (api.to_owned(), body),
+        (format!("{api}/reviews?per_page=100"), json!([])),
+    ] {
+        let file = fixture_path(&http, &url, ".json").unwrap();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, body.to_string()).unwrap();
+    }
     vec![
         (
             "CAREERBREW_HTTP_FIXTURES",
@@ -390,14 +461,20 @@ fn a_ready_pull_request_is_offered_once_over_days_and_closed_on_a_review_request
     assert_eq!(first[0]["source"], "plugin:review-plugin");
 
     review.now.set("2026-11-05T15:00:00+00:00");
+    let envs = github(&review, &[]);
+    let args = ["day", "question", "recheck", "--json"];
+    let envs = borrowed(&envs);
+    let (_, out, err) = review.home.run_with(review.now.get(), &envs, &args);
+    let checked: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
+    assert_eq!(checked["ask"][0]["state"], "open", "{out}");
     let shouted = with("url", json!(URL.replace("/example/", "/EXAMPLE/")));
-    review.pass(true, &[shouted], &[]);
+    review.pass(true, &[shouted], &envs);
     let repeated = review.questions();
     assert_eq!(repeated.len(), 1, "no second offer");
     assert_eq!(repeated[0]["id"], first[0]["id"]);
     assert_eq!(repeated[0]["createdAt"], first[0]["createdAt"]);
 
-    let envs = requested(&review);
+    let envs = github(&review, &["pat"]);
     review.pass(true, &[], &borrowed(&envs));
     assert_eq!(review.questions(), Vec::<Value>::new());
 }
@@ -459,7 +536,7 @@ fn an_owner_step_offers_and_rechecks() {
     let offer = review.questions();
     assert_eq!(offer.len(), 1);
     assert_eq!(offer[0]["source"], "owner");
-    let envs = requested(&review);
+    let envs = github(&review, &["pat"]);
     review.pass(true, &[ready()], &borrowed(&envs));
     assert_eq!(review.questions(), Vec::<Value>::new());
 }
