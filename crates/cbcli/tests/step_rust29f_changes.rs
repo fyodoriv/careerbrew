@@ -3,6 +3,9 @@
 mod common;
 // Refresh supplies its own comparison for clock and usage fields.
 #[allow(dead_code)]
+#[path = "common/model.rs"]
+mod model;
+#[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
 #[allow(dead_code)]
@@ -156,6 +159,21 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
     }
 }
 
+/// A random project id, or a creation time, in the form both writers use.
+/// Any other value stays, so the comparison shows it.
+fn stamped(name: &str, value: &str) -> bool {
+    match name {
+        "incarnation_id" => value.len() == 32 && value.bytes().all(|c| c.is_ascii_hexdigit()),
+        "created_at" => {
+            let at = value.trim_matches('\'');
+            at.len() == 25
+                && at.ends_with("+00:00")
+                && careerbrew_vault::clock::aware_at(at).is_some()
+        }
+        _ => false,
+    }
+}
+
 /// The files without the loop's own bookkeeping, which a single Python turn
 /// does not write: its two locks, its pid, start time and code stamp.
 fn turn_files(h: &Home) -> Vec<String> {
@@ -207,9 +225,7 @@ fn turn_files(h: &Home) -> Vec<String> {
         let kept: Vec<&str> = text
             .lines()
             .map(|row| match row.split_once(": ") {
-                Some((name, _)) if matches!(name.trim_start(), "incarnation_id" | "created_at") => {
-                    name
-                }
+                Some((name, value)) if stamped(name.trim_start(), value) => name,
                 _ => row,
             })
             .collect();
@@ -955,20 +971,161 @@ fn a_work_turn_writes_the_weekly_numbers_like_python() {
     same_turn(&h, "rust29f-weekly-again");
 }
 
-/// A changed ladder re-plans: that start is still Python's.
+/// The watcher's turn in a home with tasks re-plans after a ladder change,
+/// with the full planner.
 #[test]
-fn a_ladder_change_goes_to_python() {
+fn a_work_turn_replans_after_a_ladder_change_like_python() {
     strict(NOW);
-    let h = started(Setup {
-        id: "rust29f-ladder",
+    let mut h = started(Setup {
+        id: "rust29f-work-ladder",
         cli: &[ARGS],
         files: &[PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
     });
     edit_snapshot(&h, |snapshot| {
         snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
     });
     age_cursors(&h);
-    assert_refused(&h, ARGS, "ladder change");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("work.promo")),
+        "{:?}",
+        turn.events
+    );
+    same_turn(&h, "rust29f-work-ladder");
+}
+
+/// A changed ladder or plugin set re-assesses the promotion case before the
+/// page: the start writes the document, its coverage row and the plan, and
+/// the start after it serves the home with those files.
+#[test]
+fn a_replan_change_is_served_like_python() {
+    type Edit = fn(&mut serde_json::Value);
+    let ladder: Edit = |snapshot| {
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+    };
+    // A plugin of the stored source set that is gone.
+    let plugin: Edit = |snapshot| {
+        snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
+    };
+    let both: Edit = |snapshot| {
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+        snapshot["plugins"]["zz-synthetic"] = "0000000000000000".into();
+    };
+    strict(NOW);
+    for (id, files, edit) in [
+        ("rust29f-both", &[PLAIN][..], both),
+        ("rust29f-ladder-plain", &[PLAIN][..], ladder),
+        ("rust29f-ladder-sealed", &[][..], ladder),
+        ("rust29f-plugin-gone", &[PLAIN][..], plugin),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_LLM", "off");
+        edit_snapshot(&h, edit);
+        age_cursors(&h);
+        let want = run(&h, ARGS, &Side::Native, false);
+        assert!(
+            want.events.iter().any(|e| e.contains("work.promo")),
+            "{id}: {:?}",
+            want.events
+        );
+        assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
+        same(&h, ARGS, false, id);
+        age_cursors(&h);
+        same(&h, ARGS, false, &format!("{id}-again"));
+    }
+}
+
+fn ladder_changed(snapshot: &mut serde_json::Value) {
+    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+}
+
+/// The local route of `config/models.yaml`. `start` serves only the checkout
+/// it was built from, so the fake model listens where that file points.
+const LOCAL_MODEL: &str = "localhost:11434";
+
+/// A home that may reach the local route.
+fn local_model_home(id: &'static str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, MODEL_SERVERS, LOCAL_MODEL);
+    with_env(&mut h, "NO_PROXY", "*");
+    h
+}
+
+/// A model reply with no choice marks the source and adds no result row: the
+/// start counts 0 and keeps the saved log, and so does the watcher's turn of
+/// a home with tasks. One test, because the route has one port.
+#[test]
+fn a_failed_replan_counts_nothing_like_python() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:11434").unwrap();
+    let (_, asked) = model::serve(listener, "200 OK", serde_json::json!({"choices": []}));
+    strict(NOW);
+    let h = local_model_home("rust29f-model-fails");
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let want = run(&h, ARGS, &Side::Native, false);
+    assert!(
+        want.events.iter().any(|e| e.contains("day.source.error")),
+        "{:?}",
+        want.events
+    );
+    assert!(
+        !h.data.join("day/2026-11-30.jsonl").exists(),
+        "a failed re-plan adds no result"
+    );
+    same(&h, ARGS, false, "rust29f-model-fails");
+
+    let h = local_model_home("rust29f-work-model-fails");
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("day.source.error")),
+        "{:?}",
+        turn.events
+    );
+    same_turn(&h, "rust29f-work-model-fails");
+    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
+}
+
+/// A re-plan the refresh cannot serve: a folder where the promotion document
+/// goes. The start hands over before any write.
+#[test]
+fn a_replan_beside_a_folder_at_its_document_goes_to_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-blocked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    std::fs::create_dir_all(h.data.join("out/promo-generic-swe-senior.md")).unwrap();
+    edit_snapshot(&h, ladder_changed);
+    age_cursors(&h);
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&h.data, &h.data, &mut rows);
+        rows
+    };
+    let before = tree();
+    assert_refused(&h, ARGS, "a folder at the promotion document");
+    assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 
 /// A stored row with no id stops the results append, so that home is handed
@@ -1070,4 +1227,65 @@ fn a_mark_taken_back_after_the_plan_stays_out_of_evidence() {
     for rel in ["work/evidence.jsonl", "day/2026-11-30.jsonl"] {
         assert_eq!(text(rel).matches("\"e1\"").count(), kept, "{rel}");
     }
+}
+
+/// `careerbrew work note` saves a row while the turn plans. The test holds the
+/// evidence lock, so the turn waits at its evidence step, after its plan.
+#[test]
+fn a_note_saved_after_the_plan_reaches_the_day_log() {
+    strict(NOW);
+    let marked = "{\"at\": \"2026-11-30T08:00:00Z\", \"evidence\": true, \"id\": \"e1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"A sample merge\"}\n";
+    let note = "{\"at\": \"2026-11-30T08:30:00\", \"id\": \"note:late\", \"impact\": \"\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"A sample late note\"}\n";
+    let h = started(Setup {
+        id: "rust29f-late-note",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", marked),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    // The first turn keeps the marked event, so the second plans no new row.
+    one_turn(&h, &Side::Native);
+    let log = h.data.join("day/log-2026-11-30.md");
+    assert!(log.exists());
+    age_cursors(&h);
+    let events = h.data.join("logs/events.jsonl");
+    let pulls = || {
+        std::fs::read_to_string(&events)
+            .unwrap_or_default()
+            .matches("work.feed.pull")
+            .count()
+    };
+    let before = pulls();
+    let evidence = h.data.join("work/evidence.jsonl");
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(["__day-watch", "--interval=1", "--turns=1"]);
+    base(&mut cmd, &h);
+    let mut turn = careerbrew_vault::lock::with_lock(&evidence, || {
+        let turn = cmd.spawn().unwrap();
+        // The feed event is written after the plan, before the evidence step.
+        for _ in 0..600 {
+            if pulls() > before {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(pulls() > before, "the turn did not start its cycle");
+        let mut rows = std::fs::read_to_string(&evidence).unwrap();
+        rows.push_str(note);
+        std::fs::write(&evidence, rows).unwrap();
+        turn
+    })
+    .unwrap();
+    assert!(turn.wait().unwrap().success());
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert!(text.contains("A sample late note"), "{text}");
 }

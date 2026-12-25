@@ -14,7 +14,7 @@ use std::path::Path;
 #[derive(Default)]
 pub(super) struct Evidence {
     /// A work turn runs the source.
-    runs: bool,
+    pub(super) runs: bool,
     /// The rows today's results do not hold in this version yet.
     pub(super) added: usize,
 }

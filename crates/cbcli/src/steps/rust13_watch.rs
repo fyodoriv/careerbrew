@@ -93,19 +93,14 @@ fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
 /// The impacts tasks already hold (#214): a shipped row one of them names
 /// gets no impact question.
 #[derive(Default)]
-struct Recorded {
+pub(super) struct Recorded {
     links: BTreeSet<String>,
     titles: Vec<String>,
 }
 
-/// None refuses a task whose recorded impact Python cannot read.
-pub(super) fn readable_record(task: &Canon) -> Option<()> {
-    Recorded::default().add(task)
-}
-
 impl Recorded {
     /// None refuses a record Python cannot read.
-    fn add(&mut self, task: &Canon) -> Option<()> {
+    pub(super) fn add(&mut self, task: &Canon) -> Option<()> {
         let record = match super::super::rust14::get(task, "measured_impact") {
             None => return Some(()),
             Some(record) if !inbox::truthy(record) => return Some(()),
@@ -132,7 +127,7 @@ impl Recorded {
     }
 
     /// `from_record` of `inbox.candidates`, for one result row.
-    fn answers(&self, row: &Value, title: &str) -> Option<bool> {
+    pub(super) fn answers(&self, row: &Value, title: &str) -> Option<bool> {
         let mut link = "";
         for field in ["url", "ref"] {
             match &row[field] {

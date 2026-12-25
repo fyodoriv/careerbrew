@@ -251,6 +251,9 @@ seconds as `:00`.
 The first count on 25 December 2026 was 23 commands. That is above the limit
 of 15 in #2144, so they are split by area: `day` (#2165), `notify`, live status
 and focus (#2166), and `start` with the watcher (#2167).
+`notify check`, `notify list` and `work live status` now run in Rust there: a
+stamp may end in `Z`, and a saved standup dates the row review. `work focus`
+stays open in #2166.
 
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
@@ -4343,9 +4346,8 @@ the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
 unread notifications, decided items and `work/projects.yaml`. It asks where
 the notes of each project tree go, as Python does.
 
-It still hands over with results of today, feed rules, connectors, signal
-resets, a home Jira source, a dismissed feed ask, a proposed project source,
-or three skipped questions when it has a question to ask.
+It still hands over with feed rules, connectors or signal resets. The
+`day.inbox` rows of `config/handover-ledger.csv` name the other cases.
 
 It also hands over, before any write, each saved shape Python stops on (#1835):
 
@@ -4396,6 +4398,19 @@ lock. Python's `add_promise` then refuses a name another writer took in
 between. Reading under the lock leaves no such gap. Other due forms
 (`20261123`, a week day), sealed folders and files in another shape still go
 to Python.
+
+#### `day inbox` with `inbox_expire_done` set (#2181)
+
+A `settings.yaml` that sets `inbox_expire_done` to `true` or `false` no longer hands over.
+With it on, the check of what is done elsewhere now also covers plugin suggestions and assigned tickets.
+Before, the native inbox kept a done plugin suggestion open while Python hid it.
+A value that is not `true` or `false` still uses Python.
+
+- Hypothesis: the setting needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust13`.
+- Success: 0 differences from Python with the setting absent, `true` and `false`.
+- Pivot: 1 difference that 2 fix rounds do not remove; then a home with the setting keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 #### Populated inbox and task writes (#929, 2026-12-15)
 
@@ -6022,6 +6037,9 @@ So an `init` home, the census's used home and a home with a local calendar
 re-plan in Rust. A file the shared rule does not name still hands over; the
 wider measurement is #2168. A run with `--fetch` builds the plan once, before
 the first request.
+A ladder or level name may hold any printable ASCII text, such as spaces and
+brackets, as in Python. A name with `/` or of more than 100 characters stays
+with Python.
 
 #### Project rules under the writer lock (#1582, #303)
 
@@ -8201,9 +8219,8 @@ test_issue_309 cases now run natively or as Rust library tests: the source
 add, the item-link refusal and the absorb channel id in
 `crates/cbcli/tests/step_rust28absorb.rs`; the sync repair, the malformed
 link and both promise cases in `crates/memory/tests/component.rs`. The
-`[refresh]` case still needs Python: the refresh reads the repaired sources
-with `research.read`, which has no Rust port yet, so
-`tests/unit/test_issue_309.py` stays.
+`[refresh]` case is native since #2129 (`crates/cbcli/tests/checkup_refresh.rs`),
+but its assertions are not mapped yet, so `tests/unit/test_issue_309.py` stays.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). A missing `field-salt` is written as Python writes it, after the last refusal (#1278). It refuses (exit 64) unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
@@ -13051,7 +13068,14 @@ Not ported yet: a plugin home on a terminal, because the plugin policy for task 
 Checkup can read stored goals and projects on a personal machine.
 It skips archived projects and reference sources when checking freshness.
 An offline report names the stalest source and flags a notes path that points to a memory index.
-An online refresh, a policy-dependent reader, an ambiguous age or unreadable input goes to Python before collection.
+An ambiguous age or unreadable input goes to Python before collection.
+The online run makes the source refresh itself (#2129): it repairs old refs, reads each stale source, writes the notes, marks, stamps and proposals.
+It checks the plugin policy `secret_backends` before it reads a token, and reads `env:`, `keychain:` and `op://` tokens as Python does.
+A failed read is recorded as Python records it, with or without an HTTP status.
+`work project absorb` uses the same readers, so it records the same reasons.
+Every read happens before the first write; the writes then load the records again under the locks, so a change made during the reads is kept.
+A web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an `api` with a query still goes to Python, before the first request (#2194).
+The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
 
@@ -13214,6 +13238,13 @@ Groups, links and agent tasks are served, piped and on a terminal with no plugin
 Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
 
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
+
+`day inbox` in normal use is native since #1835: results of today, a home Jira source, three dismissed feed asks from one place, proposed project sources and muted questions.
+It hands a home to Python when a saved value has another type, and when a Jira summary is null.
+A done assigned ticket leaves the list, and its key is matched as it is, so a project such as `SHA` is not read as a standard (#2181).
+The inbox reads and checks its files before the Jira request.
+A feed event with a stored agent review is native too (#2154).
+The reasons are the `day.inbox` rows of `config/handover-ledger.csv`.
 
 ## The order of `work/projects.yaml` (#2006)
 
@@ -13692,9 +13723,15 @@ without `events::emit_command` calls `events::ran()` beside it. Tests:
 
 An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
-A watcher turn with tasks, goals or results notes that change in Python, and so runs each later watcher turn that day.
-A ladder or plugin change needs a re-plan, so that start still runs in Python.
-The two ledger rows for it stay `port` until the re-plan is native.
+A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
+It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
+A changed plugin set is served only when every installed plugin is terms-only; a removed plugin is the tested case.
+A later start serves the home with those files while the plan is empty.
+A model reply that gives no summary marks the `changes` source failed in `day/cursors.json`, and the start goes on.
+As in Python, that cycle adds no result row, counts 0 new items and keeps a saved log.
+The page is made before the model call, so a start whose rebuilt goal differs from the stored one hands over.
+The suite runs a ladder change, a removed plugin and both together with `CAREERBREW_LLM=off`, and a watcher turn with tasks after a ladder change.
+It runs a start and a watcher turn with a model that fails, and a folder at the promotion document, which hands the start over.
 
 The watcher's turn in a home with tasks, goals or results is native on such a day too.
 A row the cycle adds rebuilds the inbox and the saved log, as `watch._rebuild` does.
@@ -13705,7 +13742,9 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
-A plugin home with such pages, and an address that needs a proxy, still run in Python.
+The pages go through the proxy that Python's `urllib` picks; a proxy the Rust client cannot use, such as SOCKS, still runs in Python (#1835).
+A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
+It runs in Python only when a page change would rebuild the job strategy from scored reports, because that rebuild reads plugin files.
 The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
@@ -13785,6 +13824,13 @@ An older writer left such dates, and both commands handed them to Python.
 Neither command writes the ledger.
 A native `teach` read makes no `teach` folder, as in Python (#2152).
 
+### Damaged files and the piped Outlook sign-in (#2116, #2128, #2150)
+
+`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
+A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
+`connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
+The damaged inputs of `learn list` and `work feed transcript` are not ported; their ledger rows stay `port`.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
@@ -13833,6 +13879,7 @@ The native cycle now runs the evidence source in a home with tasks, goals or res
 It adds the marked events to `work/evidence.jsonl` and today's evidence to today's results.
 The inbox is planned again after that, so it reads the new rows.
 The writes read the feed events and the evidence again, so a mark taken back while the turn plans is not saved.
+A note saved while the turn plans is found by that read, and the turn then rebuilds the day log and the inbox.
 A home with no work and saved evidence, a feed, or a marked event of today still hands over.
 
 - Hypothesis: new evidence needs no Python in a watcher turn of a home with work.

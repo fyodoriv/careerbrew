@@ -203,9 +203,11 @@ impl Ctx<'_> {
     /// this permission. Match cli._test_owner without creating either path.
     fn owner_input(&self) -> bool {
         use std::io::IsTerminal;
-        if owner_ui() || std::io::stdin().is_terminal() {
-            return true;
-        }
+        owner_ui() || std::io::stdin().is_terminal() || self.test_owner()
+    }
+
+    /// The marked test home alone, as `cli._test_owner` reads it.
+    pub(super) fn test_owner(&self) -> bool {
         if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
             return false;
         }
