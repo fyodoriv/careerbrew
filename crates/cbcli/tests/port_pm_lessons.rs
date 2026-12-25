@@ -188,6 +188,15 @@ fn the_report_the_web_save_and_signals_use_the_lessons() {
         slack_source: false,
         ladder: ("generic-swe", "senior"),
     };
+    // The control build comes first: it stores its own shown draft, which
+    // the report below then replaces.
+    let rebuild = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .arg("__web-daylog")
+            .output();
+        out.unwrap().status.success()
+    };
+    assert!(rebuild(), "the day log builds before the damage");
     let pm = pm_report::report(&data, &day, &settings, &[], &workday).unwrap();
     assert_eq!(pm["left_out"], json!([]));
     let save = |text: &str| {
@@ -197,13 +206,6 @@ fn the_report_the_web_save_and_signals_use_the_lessons() {
         careerbrew_feed::read_jsonl(&data, pm_learn::HISTORY).unwrap()
     };
     // A save never rebuilds the day: it still works on results that stop a build.
-    let rebuild = || {
-        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-            .arg("__web-daylog")
-            .output();
-        out.unwrap().status.success()
-    };
-    assert!(rebuild(), "the day log builds before the damage");
     fs::write(data.join("day/2026-10-21.jsonl"), "{[not: valid\n").unwrap();
     assert!(!rebuild(), "a rebuild must fail on the damaged results");
     let rows = save("My own words.");
