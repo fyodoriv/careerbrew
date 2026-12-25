@@ -71,6 +71,7 @@ const STOPPED: &str =
     "the LinkedIn server stopped before it answered: start a new agent session to reconnect.";
 const STUCK: &str =
     "the LinkedIn server did not stop when asked, so careerbrew ended it and its browser.";
+const NO_DATA: &str = "careerbrew cannot find its data folder, so it cannot read this machine's role: run `careerbrew init`, or point CAREERBREW_HOME at the folder.";
 const CORPORATE: &str = "LinkedIn search is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).";
 
 struct NowClock;
@@ -540,10 +541,19 @@ fn serve() -> i32 {
         }
     });
     // The client thread may still wait on the agent: it is never joined.
+    let mut exited: Option<Instant> = None;
     let upstream_first = loop {
         match done.recv_timeout(Duration::from_millis(100)) {
             Ok(upstream) => break upstream,
-            Err(mpsc::RecvTimeoutError::Timeout) if !INTERRUPTED.load(Ordering::SeqCst) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) if !INTERRUPTED.load(Ordering::SeqCst) => {
+                // The launcher is gone, but a child of it holds the output
+                // open: no end of output will come.
+                let gone = matches!(child.try_wait(), Ok(Some(_)));
+                if gone && exited.get_or_insert_with(Instant::now).elapsed() >= wait_limit(10) {
+                    signal(&child, libc::SIGKILL);
+                    break true;
+                }
+            }
             Err(_) => break false,
         }
     };
@@ -555,6 +565,10 @@ fn serve() -> i32 {
     // A grandchild may still hold the upstream's output: Python's 10 s limit.
     if pumped.recv_timeout(wait_limit(10)).is_err() {
         signal(&child, libc::SIGKILL);
+        // A child outside the group may still hold it: answer what is owed.
+        if pumped.recv_timeout(Duration::from_secs(1)).is_err() {
+            proxy.upstream_gone();
+        }
     }
     if upstream_first {
         event(
@@ -587,7 +601,14 @@ pub fn main(args: &[String]) -> i32 {
     }
     match data_root(std::env::var("CAREERBREW_HOME").ok(), crate::checkout()) {
         // No thread has started yet.
-        Ok(root) => std::env::set_var("CAREERBREW_HOME", root),
+        Ok(root) if std::path::Path::new(&root).is_dir() => {
+            std::env::set_var("CAREERBREW_HOME", root);
+        }
+        // The role is read from this folder: without it, nothing starts.
+        Ok(_) => {
+            eprintln!("{NO_DATA}");
+            return 2;
+        }
         Err(why) => {
             eprintln!("{why}");
             return 2;

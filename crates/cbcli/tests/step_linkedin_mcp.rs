@@ -21,6 +21,8 @@ case "$*" in *--login|*--status) exit 0 ;; esac
 [ "$FAKE_MODE" = ignore-term ] && { sleep 60 >/dev/null 2>&1 & echo "child $!" >>"$FAKE_LOG"; }
 # This one keeps the output open.
 [ "$FAKE_MODE" = holds-output ] && { sleep 20 2>/dev/null & echo "child $!" >>"$FAKE_LOG"; }
+# A launcher that exits and leaves a child with the output.
+[ "$FAKE_MODE" = leaves-child ] && { sleep 60 2>/dev/null </dev/null & echo "child $!" >>"$FAKE_LOG"; }
 while IFS= read -r line; do
   printf 'got %s\n' "$line" >>"$FAKE_LOG"
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
@@ -30,7 +32,9 @@ while IFS= read -r line; do
       echo 'Downloading chromium...'
       printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"search_jobs"},{"name":"send_message"},{"name":"get_feed"}]}}\n' "$id" ;;
     *'"tools/call"'*)
-      [ "$FAKE_MODE" = crash-on-call ] && exit 3
+      case "$FAKE_MODE" in crash-on-call|leaves-child) exit 3 ;; esac
+      # Ends its side first, then waits for the end of its input.
+      [ "$FAKE_MODE" = closes-output ] && { exec >&-; cat >/dev/null; echo eof >>"$FAKE_LOG"; exit 0; }
       printf '{"jsonrpc":"2.0","id":%s,"result":{"done":true}}\n' "$id"
       [ "$FAKE_MODE" = exit-after-answer ] && exit 0 ;;
     *'"id"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
@@ -91,12 +95,26 @@ impl Home {
             writeln!(input, "{line}").unwrap();
         }
         drop(input);
-        child.wait_with_output().unwrap()
+        ended(child)
     }
 
     fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.path(name)).unwrap_or_default()
     }
+}
+
+/// The proxy's output; one that does not end fails the test, never hangs it.
+fn ended(child: Child) -> Output {
+    let id = child.id().to_string();
+    let (said, hear) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = said.send(child.wait_with_output());
+    });
+    let Ok(output) = hear.recv_timeout(Duration::from_secs(30)) else {
+        let _ = Command::new("/bin/kill").args(["-9", &id]).status();
+        panic!("the proxy did not end");
+    };
+    output.unwrap()
 }
 
 /// The proxy's first answer; a proxy that says nothing fails, never hangs.
@@ -469,7 +487,75 @@ fn a_tilde_data_folder_keeps_its_corporate_role() {
     let env = [("CAREERBREW_HOME", "~/data")];
     let output = home.serve(&[call(1, "search_jobs")], &env);
     refusal(&replies(&output)[0], -32602, "personal-only");
+    for mode in ["login", "status"] {
+        let output = home.command(mode, &env).output().unwrap();
+        assert_eq!(output.status.code(), Some(3), "{mode}: {output:?}");
+    }
     assert!(!home.path("fake.log").exists());
+}
+
+#[test]
+fn a_data_folder_that_is_not_there_starts_nothing() {
+    let home = Home::new();
+    let env = [("CAREERBREW_HOME", "~/no-such-folder")];
+    for mode in ["serve", "login", "status"] {
+        let output = home.command(mode, &env).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{mode}: {output:?}");
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(said.contains("cannot find its data folder"), "{said}");
+    }
+    let checkout = Checkout::new("personal");
+    std::fs::remove_dir_all(checkout.home.path("repo/private")).unwrap();
+    for mode in ["serve", "login", "status"] {
+        let output = checkout.command(mode).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{mode}: {output:?}");
+    }
+    assert!(!home.path("fake.log").exists());
+    assert!(!checkout.home.path("fake.log").exists());
+}
+
+#[test]
+fn a_launcher_that_leaves_a_child_with_the_output_ends_the_session() {
+    let home = Home::new();
+    let env = [
+        ("FAKE_MODE", "leaves-child"),
+        ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
+    ];
+    let mut child = home
+        .command("serve", &env)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // Stdin stays open: the agent is still there.
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", call(2, "search_jobs")).unwrap();
+    let output = ended(child);
+    drop(input);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    refusal(&replies(&output)[0], -32603, "stopped");
+    let log = home.read("fake.log");
+    let left = log.lines().find_map(|l| l.strip_prefix("child ")).unwrap();
+    assert!(!alive(left), "the child is still alive");
+}
+
+#[test]
+fn an_upstream_that_ends_its_side_first_gets_end_of_input() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve", &[("FAKE_MODE", "closes-output")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{}", call(2, "search_jobs")).unwrap();
+    let output = ended(child);
+    drop(input);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(home.read("fake.log").contains("eof\n"));
 }
 
 #[test]
