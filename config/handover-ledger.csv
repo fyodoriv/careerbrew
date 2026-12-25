@@ -683,3 +683,5 @@ open;notify.open,"day/notifications.json or a notify setting cannot be read, so 
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"The key is missing but data files are encrypted, so restore the key from your password manager.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::one_mark,state,port,#1835
+day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208
+day.inbox,"List the inbox with a plugin suggestion that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
