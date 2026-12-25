@@ -13839,7 +13839,7 @@ It names these on the page and does not read them: a job-switch file past its li
 These still hand over: a `target.yaml` that is not valid YAML or has duplicate or non-text keys, a study week that starts after 1 December 9999 and a job-switch file that cannot be read.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 step_web_config_inputs"`.
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
@@ -13958,3 +13958,11 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+### Recorded web and promotion inputs (#2247)
+
+The renamed web input suites record server responses and saved settings.
+Promotion tests replay output from synthetic ladder and local model cases.
+The three Python refresh tests have the same assertions as their
+`native_refresh_*` counterparts in `web_build.rs`. Those native tests remain.
+`storage_contracts` already runs in Rust: `Rules::python()` selects a validation rule set.

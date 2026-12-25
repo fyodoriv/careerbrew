@@ -2,9 +2,12 @@
 //! home `init` made (issue #1279). With the model off, Python and Rust write
 //! the fixed summary. With it on, a fake local model answers.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 #[path = "common/model.rs"]
 mod model;
-use common::{assert_same, observe, strict, Home, Scenario, Side};
+use common::{observe, strict, Home, Setup, Side};
 use std::sync::atomic::Ordering;
 
 const NOW: &str = "2026-12-03T10:00:00+00:00";
@@ -21,13 +24,10 @@ const GOALS: (&str, &str) = (
 
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
     strict(NOW);
-    let mut h = common::prepare(&Scenario {
+    let mut h = prepare_setup(&Setup {
         id,
         cli: &[&["init"]],
         files,
-        serves: &[],
-        must_refuse: false,
-        odd_key_path: false,
     });
     h.env.push(("CAREERBREW_LLM".into(), "off".into()));
     h
@@ -155,16 +155,26 @@ fn an_unusable_reply_fails_as_python_does_and_asks_once() {
         ),
     ];
     for (id, reply) in cases {
-        let (port, asked) = model::fake_reply(reply);
+        let (port, asked) = model::fake_reply(reply.clone());
         let h = model_home(id, port);
-        let python = observe(&h, &["work", "promo"], &Side::Python);
-        assert_eq!(asked.swap(0, Ordering::SeqCst), 1, "{id}");
+        let args = ["work", "promo"];
+        let expected = oracle::answer(
+            id,
+            serde_json::json!([oracle::start(&h, &args), reply]),
+            || {
+                let python = observe(&h, &args, &Side::Python);
+                assert_eq!(asked.swap(0, Ordering::SeqCst), 1, "{id}");
+                serde_json::json!([python.code, python.stdout, python.events])
+            },
+        );
         let native = observe(&h, &["work", "promo"], &Side::Native);
         assert_eq!(asked.load(Ordering::SeqCst), 1, "{id}");
         assert_eq!(native.code, Some(1), "{id}: {}", native.stdout);
-        assert_eq!(python.code, native.code, "{id}");
-        assert_eq!(python.stdout, native.stdout, "{id}");
-        assert_eq!(python.events, native.events, "{id}");
+        assert_eq!(
+            serde_json::json!([native.code, native.stdout, native.events]),
+            expected,
+            "{id}"
+        );
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }
 }

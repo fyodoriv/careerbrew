@@ -1,11 +1,14 @@
 //! The review, report, time, setup and checklist views answer as Python from
-//! populated records (#1838). Live Python, synthetic data only.
+//! populated synthetic records (#1838).
 
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::server::{serve_one, State};
-use common::{base, prepare_setup, repo, with_env, Home, Setup};
+use common::{base, repo, with_env, Home, Setup};
+use oracle::prepare_setup;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -76,6 +79,15 @@ fn python(home: &Home, path: &str) -> Value {
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
+fn recorded_view(home: &Home, path: &str) -> Value {
+    // The half-written report is planted after setup.
+    common::keep(home);
+    let key = format!("get/{}", oracle::next_case());
+    oracle::answer(&key, json!([oracle::start(home, &[]), path]), || {
+        python(home, path)
+    })
+}
+
 /// One GET through the real server, as `[status, body]`.
 fn native(home: &Home, path: &str) -> Value {
     std::env::set_var("HOME", &home.home);
@@ -108,6 +120,7 @@ fn native(home: &Home, path: &str) -> Value {
 /// One test: the handlers read the data folder from the process environment.
 #[test]
 fn populated_views_answer_as_python() {
+    common::strict(NOW);
     for path in [
         "/api/reports",
         "/api/reports/latest",
@@ -123,7 +136,7 @@ fn populated_views_answer_as_python() {
         "/api/checklist",
     ] {
         let (old, new) = (home("web-views"), home("web-views"));
-        let expected = python(&old, path);
+        let expected = recorded_view(&old, path);
         let got = native(&new, path);
         assert_eq!(got, expected, "{path}");
     }
@@ -138,7 +151,7 @@ fn populated_views_answer_as_python() {
         )
         .unwrap();
     }
-    let expected = python(&old, "/api/reports");
+    let expected = recorded_view(&old, "/api/reports");
     assert_eq!(expected[0], 200, "{expected}");
     assert_eq!(native(&new, "/api/reports"), expected);
 
