@@ -1192,6 +1192,7 @@ jobs.log,used,native,handled
 jobs.market,used,native,handled
 jobs.metric,used,native,handled
 jobs.plan,used,native,handled
+jobs.profession,used,native,handled
 jobs.search-start,used,native,handled
 jobs.strategy,used,native,handled
 jobs.unchoose,used,native,handled
