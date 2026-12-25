@@ -1157,6 +1157,10 @@ shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
 and in `crates/learn/src/cards.rs` (project decks), which only the
 `learn-component` harness reaches.
 
+A review time with a date or a time that does not exist (second 60, month 13)
+is damaged: `cards next`, `cards grade` and `cards review` hand over to Python
+and write nothing (#2118).
+
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
 `[A-Za-z0-9_.-]` made one `_`, `root` for no path, query and fragment
