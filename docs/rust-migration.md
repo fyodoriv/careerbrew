@@ -13056,7 +13056,14 @@ Not ported yet: a plugin home on a terminal, because the plugin policy for task 
 Checkup can read stored goals and projects on a personal machine.
 It skips archived projects and reference sources when checking freshness.
 An offline report names the stalest source and flags a notes path that points to a memory index.
-An online refresh, a policy-dependent reader, an ambiguous age or unreadable input goes to Python before collection.
+An ambiguous age or unreadable input goes to Python before collection.
+The online run makes the source refresh itself (#2129): it repairs old refs, reads each stale source, writes the notes, marks, stamps and proposals.
+It checks the plugin policy `secret_backends` before it reads a token, and reads `env:`, `keychain:` and `op://` tokens as Python does.
+A failed read is recorded as Python records it, with or without an HTTP status.
+`work project absorb` uses the same readers, so it records the same reasons.
+Every read happens before the first write; the writes then load the records again under the locks, so a change made during the reads is kept.
+A web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an `api` with a query still goes to Python, before the first request (#2194).
+The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
 

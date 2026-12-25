@@ -678,8 +678,8 @@ watcher,Run the watch loop with saved goals in a home in daily use (census home 
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,done,#1995
 checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1995
-checkup,"A stale source that the refresh would read, in a terminal or with an installed plugin.",crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
-checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,port,#2129
+checkup,"A stale source that the refresh would read, in a terminal or with an installed plugin.",crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,done,#2129
+checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/steps/rust28a_checkup.rs::projects_step,normal,done,#2129
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
 learn.list,A project deck in the home that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust12.rs::list,state,port,#1995
@@ -751,5 +751,6 @@ POST /api/session/open,"No browser can open from the web app, so the answer says
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
 jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
 work.project.absorb;work.project.source,"The plugin policy does not allow the token store of this connector, so use an allowed store in its token reference.",crates/cbcli/src/steps/rust24.rs::env_token,state,refuse,
+checkup,"The refresh meets a web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an api with a query",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,normal,port,#2194
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
