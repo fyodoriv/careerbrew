@@ -346,6 +346,16 @@ pub(in crate::steps) fn save_for_watch(
     }
 }
 
+/// `daylog.save()` for a start in a home in daily use: the saved day.
+pub(in crate::steps) fn save_for_start(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+) -> Option<serde_json::Value> {
+    let (saved, ()) = save(ctx, wall, View::Log(None), also, |_| Some(()))??;
+    Some(saved.day)
+}
+
 pub(super) fn save_log(
     ctx: &Ctx,
     wall: i64,

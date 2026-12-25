@@ -12,7 +12,7 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
         format!("- {{name: {name}, kind: graph, token: 'env:CB_MAIL', api: 'https://{host}'}}\n")
     };
     let mail = format!(
-        "accounts:\n{}{}",
+        "accounts:\n{}{}- {{name: fastmail, kind: jmap, token: 'env:CB_MAIL'}}\n",
         account("nulls", "one.example.com"),
         account("work", "two.example.com")
     );
@@ -32,6 +32,17 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
         )
         .unwrap();
     }
+    let session = json!({"primaryAccounts": {"urn:ietf:params:jmap:mail": "acc-1"},
+        "apiUrl": "https://api.fastmail.com/jmap/api/"});
+    let answers = json!({"methodResponses": [
+        ["Mailbox/query", {"ids": ["box1"]}, "0"],
+        ["Email/query", {"ids": ["j1"], "total": 1}, "0"],
+        ["Email/get", {"list": [{"id": "j1", "messageId": null, "from": null,
+            "subject": null, "receivedAt": null}]}, "1"]]});
+    let dir = fixtures.join("api.fastmail.com");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("jmap_session.json"), session.to_string()).unwrap();
+    std::fs::write(dir.join("jmap_api.json"), answers.to_string()).unwrap();
     let envs = [
         ("CB_MAIL", "synthetic-value"),
         ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
@@ -43,6 +54,10 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
     );
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("1 interview or recruiter email"), "{out}{err}");
+    assert!(
+        !format!("{out}{err}").contains("account error"),
+        "{out}{err}"
+    );
 }
 
 const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\n");
@@ -155,7 +170,9 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
     for decision in ["accept", "dismiss"] {
         let home = Home::new(&[SETTINGS]);
         let task = ["work", "task", "Refactor billing"];
-        assert_eq!(home.run(now, &task).0, 2, "no why");
+        let (code, out, err) = home.run(now, &task);
+        let said = format!("{out}{err}");
+        assert!(code == 2 && said.contains("--why"), "no why: {said}");
         let claimed = [&task[..], &["--source", "user"]].concat();
         assert_eq!(
             home.run(now, &claimed).0,
@@ -170,6 +187,15 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         .concat();
         let said = home.ok(now, &asked);
         assert!(said.contains("waits in the inbox"), "{said}");
+        let added = home.read("work/tasks.yaml");
+        for part in [
+            "status: proposed",
+            "source: agent",
+            "why: PR review asked for it",
+            "added_at:",
+        ] {
+            assert!(added.contains(part), "{part}: {added}");
+        }
         let inbox = home.read("day/inbox.json"); // the reason shows on the item
         assert!(inbox.contains("added by agent: PR review asked for it"));
         let id = said
@@ -188,7 +214,69 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         let (code, out, err) = home.run_with(now, &owner, &["day", decision, id]);
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(planned(), decision == "accept", "{decision}");
+        let status = home.read("work/tasks.yaml");
+        assert_eq!(
+            status.contains("status: dismissed"),
+            decision == "dismiss",
+            "{status}"
+        );
     }
+}
+
+#[test]
+fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
+    let now = "2026-10-16T17:45:00"; // after work hours: both are Monday's
+    let owner = [("CAREERBREW_TEST_OWNER", "1")];
+    let home = Home::new(&[SETTINGS]);
+    // The switch counts only beside the fixture's empty marker.
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    let task = ["work", "task", "Write the design doc", "--hours", "1"];
+    let (code, out, err) = home.run_with(now, &owner, &task);
+    assert_eq!(code, 0, "{out}{err}");
+    let tasks = home.read("work/tasks.yaml");
+    assert!(
+        tasks.contains("status: open") && tasks.contains("source: user"),
+        "{tasks}"
+    );
+    let asked = ["work", "task", "Fix flaky test", "--why", "CI failed twice"];
+    let said = home.ok(now, &asked);
+    let id = said.split("(inbox ").nth(1).unwrap().split(';').next();
+    let (code, out, err) = home.run_with(now, &owner, &["day", "accept", id.unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+    home.ok(now, &["day", "log"]);
+    let log = home.read("day/log-2026-10-16.md");
+    assert!(log.contains("added by agent: CI failed twice"), "{log}");
+    assert!(log.contains("Write the design doc"), "{log}");
+}
+
+// After the checkout moves, `.venv/bin` scripts still name the old folder.
+#[test]
+fn the_doctor_names_venv_scripts_from_an_old_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().canonicalize().unwrap().join("moved");
+    std::fs::create_dir_all(repo.join("scripts")).unwrap();
+    std::fs::create_dir_all(repo.join(".venv/bin")).unwrap();
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/doctor.sh");
+    std::fs::copy(script, repo.join("scripts/doctor.sh")).unwrap();
+    let doctor = |shebang: &str| {
+        std::fs::write(repo.join(".venv/bin/pytest"), format!("#!{shebang}\n")).unwrap();
+        let mut bash = std::process::Command::new("bash");
+        bash.env_clear() // nothing of the runner's own setup
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", tmp.path());
+        let out = bash.arg("scripts/doctor.sh").current_dir(&repo).output();
+        String::from_utf8_lossy(&out.unwrap().stdout).into_owned()
+    };
+    let old = "/old/place/.venv/bin/py";
+    let said = doctor(old);
+    let want = format!("FAIL  venv scripts point at another folder ({old})");
+    assert!(said.contains(&want), "{said}");
+    assert!(said.contains("uv sync --reinstall"), "{said}");
+    let said = doctor(&format!("{}/.venv/bin/py", repo.display()));
+    assert!(
+        said.contains("ok    venv scripts point at this repo"),
+        "{said}"
+    );
 }
 
 fn history(days: &[(u32, u32)]) -> String {

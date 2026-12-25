@@ -24,6 +24,11 @@ fn team_file_must_be_an_owned_mapping_of_teams_to_settings() {
     ] {
         assert!(!validate(rel));
     }
+    for rel in [json!(null), json!([]), json!("")] {
+        let data = json!({"name": "example-plugin", "version": "1", "team_settings": rel});
+        let facts = manifest_facts(&data, &root).unwrap();
+        assert!(validate_manifest_data(&data, &facts, "1", &|_, _| None).is_err());
+    }
     for body in [
         "null",
         "[team-a]",

@@ -49,7 +49,10 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
                 let http = url.split_once("://").is_some_and(|(scheme, _)| {
                     scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
                 });
-                if url.is_empty() || url.contains('\t') || (http && url_key(&url).is_none()) {
+                if url.is_empty()
+                    || url.contains('\t')
+                    || (http && !no_host(&url) && url_key(&url).is_none())
+                {
                     return None;
                 }
             }
@@ -79,7 +82,11 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
             }
             let mut fields = line.split('\t');
             let raw_url = fields.next().unwrap_or_default().trim();
-            if raw_url.is_empty() || !raw_url.contains("://") {
+            // A link of another scheme has no key, so its verdict marks nothing.
+            let web = raw_url.split_once("://").is_some_and(|(scheme, _)| {
+                scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+            });
+            if !web || no_host(raw_url) {
                 continue;
             }
             let url = url_key(raw_url)?;
@@ -110,10 +117,9 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
             }
         }
         for row in &mut rows {
-            row.expired = !row.url.is_empty()
-                && verdicts
-                    .get(&url_key(&row.url)?)
-                    .is_some_and(|(_, expired)| *expired);
+            row.expired = url_key(&row.url)
+                .and_then(|url| verdicts.get(&url))
+                .is_some_and(|(_, expired)| *expired);
         }
     }
     Some(rows)
@@ -179,6 +185,14 @@ struct PostingUrlKey {
     port: Option<u16>,
     path: String,
     query: Vec<(String, String)>,
+}
+
+/// A link with a scheme and no host has no key, so it marks nothing.
+fn no_host(url: &str) -> bool {
+    let rest = url.split_once("://").map_or("", |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    host.split(':').next().unwrap_or_default().is_empty()
 }
 
 fn url_key(url: &str) -> Option<PostingUrlKey> {
