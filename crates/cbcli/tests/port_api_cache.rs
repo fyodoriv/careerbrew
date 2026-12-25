@@ -11,6 +11,7 @@ const NINE: &str = "2026-10-19T09:00:00";
 
 /// The status, the cache header and the body of one request.
 fn ask(state: &State, method: &str, path: &str, sent: &Value) -> (u16, Option<String>, Value) {
+    let text = sent.to_string();
     let request = Request {
         method: method.into(),
         target: path.into(),
@@ -18,10 +19,10 @@ fn ask(state: &State, method: &str, path: &str, sent: &Value) -> (u16, Option<St
             ("Host".into(), "127.0.0.1:4173".into()),
             ("X-Careerbrew-Token".into(), "synthetic-token".into()),
             ("Content-Type".into(), "application/json".into()),
+            ("Content-Length".into(), text.len().to_string()),
         ],
         http09: false,
     };
-    let text = sent.to_string();
     let Outcome::Answer(answer) = state.handle(&request, text.as_bytes()) else {
         panic!("{method} {path} was forwarded");
     };

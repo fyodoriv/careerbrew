@@ -681,7 +681,7 @@ fn hours_per_outcome_counts_only_the_outcomes_of_recorded_bet_days() {
 #[test]
 fn an_indie_trial_wants_more_outcomes_not_fewer() {
     // At the close (10 December) only the later commits are inside the window.
-    for (before, after, verdict) in [(0, 4, "KEEP"), (4, 3, "REVERT"), (4, 5, "KEEP")] {
+    for (before, after, verdict) in [(0, 4, "KEEP"), (4, 3, "REVERT"), (4, 8, "KEEP")] {
         let home = bet_home(&november(before));
         let mut args = vec!["experiment", "--side", "indie", "--start"];
         args.extend(["Ship smaller changes", "--metric", "outcomes_per_week"]);
@@ -701,7 +701,8 @@ fn an_indie_trial_wants_more_outcomes_not_fewer() {
 #[test]
 fn closed_work_trials_are_carried_once_to_a_personal_machine() {
     let trial = |change: &str, closed: &str| {
-        let row = json!({"side": "work", "change": change, "closed": closed, "lesson": "",
+        let row = json!({"id": change, "side": "work", "change": change, "started": STARTED_AT, "closed": closed,
+            "lesson": "",
             "metric": "step_fail_rate", "value": 0.2, "baseline": 0.4, "verdict": "KEEP"});
         format!("{row}\n")
     };
