@@ -13846,6 +13846,7 @@ The turn now serves each daily setting that it does not read, with the type that
 It honors `questions_per_day`, `inbox_expire_done` and `notify_backend`.
 `notify_events: true` still hands over, because the native turn sends no pop-up about single events.
 A value of another type still hands over.
+Six of them also stopped the day log, which does not read them: `questions_per_day`, `inbox_expire_done`, `inbox_group_min`, `standup_me`, `growth_share_max` and `feed_ask_overdue_hours`. It now passes them.
 
 - Hypothesis: a saved daily setting needs no Python in a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.

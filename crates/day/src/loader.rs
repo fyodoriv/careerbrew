@@ -157,6 +157,13 @@ pub struct Cfg {
 /// planner, the day log and the PM update): any value is served.
 const UNREAD: &[&str] = &[
     "work_wrap_minutes",
+    // Read by the inbox, the standup, the growth goal and the feed summary.
+    "questions_per_day",
+    "inbox_expire_done",
+    "inbox_group_min",
+    "standup_me",
+    "growth_share_max",
+    "feed_ask_overdue_hours",
     "backup_targets",
     "backup_icloud",
     "serve_port",
