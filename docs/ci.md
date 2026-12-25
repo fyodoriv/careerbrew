@@ -120,7 +120,7 @@ then. It guesses from file names, so a suite it leaves out can still fail in
 the whole gate.
 
 - **Hypothesis**: Most drafts change at most four suites, so a short run ends in under 12 minutes.
-- **Measurement**: `gh run list -R fyodoriv/careerbrew --event workflow_dispatch --workflow CI --limit 40 --json databaseId,startedAt,updatedAt`, and the wait of the first job of each train.
+- **Measurement**: `gh run list --event workflow_dispatch --workflow CI --limit 40 --json databaseId,startedAt,updatedAt`, and the wait of the first job of each train.
 - **Success**: The median short run takes 12 minutes or less in the first 20 runs, and at most 1 of 10 trains turns red in a suite that a short run of a member skipped.
 - **Pivot**: Split the part by package if the median is over 15 minutes after 10 runs, or 2 of 10 trains turn red for a skipped suite.
 - **Anchor**: [nextest filtersets](https://nexte.st/docs/filtersets/).
