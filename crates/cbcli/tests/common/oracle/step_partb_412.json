@@ -1,0 +1,425 @@
+{
+  "cases": {
+    "invalid_updates_keep_the_profile#0": {
+      "args": [
+        "data",
+        "set",
+        "other.yaml",
+        "--name",
+        "CANARY-INVALID"
+      ],
+      "label": "another file",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 34 66290045e5d72c87"
+        ],
+        "stdout": "data set supports only profile.yaml\n"
+      },
+      "served": true,
+      "start": "a77be53ee42ab6bb61e31d69bd7183bd74cd50c4b2a63e37c6088099774d4dad"
+    },
+    "invalid_updates_keep_the_profile#1": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        ""
+      ],
+      "label": "an empty name",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 34 66290045e5d72c87"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true,
+      "start": "24c01a3273cf08cd50dce2847f83ac80ae794203a2b716fb0b2bc600a8c75081"
+    },
+    "invalid_updates_keep_the_profile#2": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "line\nbreak"
+      ],
+      "label": "a line break",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 34 66290045e5d72c87"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true,
+      "start": "6cbf362c655c341c2443b22c417f0f5c96c5b72570d70d80e1a9233e7e5eab76"
+    },
+    "invalid_updates_keep_the_profile#3": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml"
+      ],
+      "label": "no field",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 34 66290045e5d72c87"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true,
+      "start": "d934825ad521f5b11002aa8fab3df7502fb57d1bff03f35c4e033cb793ab9d3a"
+    },
+    "invalid_updates_keep_the_profile#4": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Valid",
+        "--employer",
+        ""
+      ],
+      "label": "one bad field of two",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 34 66290045e5d72c87"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true,
+      "start": "7941df3a3ffddf50d23f6d7e6be6581493cb419b727c8a88bddf76ed3b276590"
+    },
+    "invalid_updates_keep_the_profile#5": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Synthetic"
+      ],
+      "label": "412-broken",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 14 3428b7a3ff62283e"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": false,
+      "start": "40a50cf42899eea871bc566f18f85e615bf456c57f32ea8a0b66653734bb6317"
+    },
+    "invalid_updates_keep_the_profile#6": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Synthetic"
+      ],
+      "label": "412-twice",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 20 903700c40ec85097"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": false,
+      "start": "182eec4bdc2aa268e0634f83380a4e4380f9796552cdb2148c4081b02f5b53dd"
+    },
+    "invalid_updates_keep_the_profile#7": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Synthetic"
+      ],
+      "label": "412-anchor",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 36 8038f1dc6f74322b"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": false,
+      "start": "d218233b81ef49e9be43609c4a2297333b87801941aa12e9311f6292f05ea471"
+    },
+    "invalid_updates_keep_the_profile#8": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Synthetic"
+      ],
+      "label": "412-block",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 20 937cacfea4e8a09d"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": false,
+      "start": "c573743c249fce0af1663d9ca02a9624c40972cd29219671db902a8a5a31ed8f"
+    },
+    "profile_fields_are_set_as_python_sets_them#0": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "SYNTHETIC-CANARY"
+      ],
+      "label": "--name",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 102 afd9bd982e6f9731"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "served": true,
+      "start": "8ae891cd5df85c285a6698fd5ebad3687c59e4d82c13ebeb1aec82ca299cc0ca"
+    },
+    "profile_fields_are_set_as_python_sets_them#1": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "SYNTHETIC-CANARY"
+      ],
+      "label": "--employer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 98 49113ef5777a63b3"
+        ],
+        "stdout": "saved profile.yaml fields: employer\n"
+      },
+      "served": true,
+      "start": "277629a0e9b87d8c26814cbd325a0e75d34cbd86fce23f7b70b5462bbd029bac"
+    },
+    "profile_fields_are_set_as_python_sets_them#2": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name=-Synthetic"
+      ],
+      "label": "a name that starts with a dash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 96 1286b7450001e0f9"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "served": true,
+      "start": "06ffefbca90c983bf5afe0d5c96341d47b3a4122a028fac9f54c903014e5fc35"
+    },
+    "profile_fields_are_set_as_python_sets_them#3": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer=-Synthetic Employer"
+      ],
+      "label": "an employer that starts with a dash",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 101 22bcf11650dc1c66"
+        ],
+        "stdout": "saved profile.yaml fields: employer\n"
+      },
+      "served": true,
+      "start": "ff27015427a5c35e3e9b615029b75a8d09c3806357c3f7b1bef325691dc15dd1"
+    },
+    "profile_fields_are_set_as_python_sets_them#4": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "SYNTHETIC-CANARY"
+      ],
+      "label": "an encrypted folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 233"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "served": true,
+      "start": "2434ecda619497e97ba0ae787b27ea47374298fcbb78738ecc5fff12bddfb7c7"
+    },
+    "profile_fields_are_set_as_python_sets_them#5": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Synthetic Name",
+        "--employer",
+        "Synthetic Employer"
+      ],
+      "label": "empty fields with comments",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 98 975d198a35309319"
+        ],
+        "stdout": "saved profile.yaml fields: employer, name\n"
+      },
+      "served": true,
+      "start": "72f2f10be5b3f4baf950eb1218627359add92b08ddb0f7d2c3bb90dafce7699e"
+    },
+    "profile_fields_are_set_as_python_sets_them#6": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Synthetic Name"
+      ],
+      "label": "an invalid term list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 50 d65b3e6f3e08a1db"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "served": true,
+      "start": "361121f78d6803da9bbb864ec58998af23f3c5009458a0f7d03b10a7feaa09bf"
+    },
+    "profile_fields_are_set_as_python_sets_them#7": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "Synthetic Employer"
+      ],
+      "label": "corporate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "profile.yaml 41 5f4bb044f690e88c"
+        ],
+        "stdout": "saved profile.yaml fields: employer\n"
+      },
+      "served": true,
+      "start": "8462edb40ddfa2118937a7c24b39389b574c5155933abbefb9f46088e2457b94"
+    }
+  },
+  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+}
