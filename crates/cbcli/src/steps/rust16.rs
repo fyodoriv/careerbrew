@@ -408,8 +408,14 @@ pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
     std::panic::set_hook(Box::new(|_| {}));
     let got = std::panic::catch_unwind(|| {
         let at = careerbrew_teacher::now_local(root);
+        // Microseconds at most, as `stamp_form` reads a pin back.
+        let parts = if at.timestamp_subsec_nanos() == 0 {
+            chrono::SecondsFormat::Secs
+        } else {
+            chrono::SecondsFormat::Micros
+        };
         (
-            at.to_rfc3339(),
+            at.to_rfc3339_opts(parts, false),
             at.date_naive().to_string(),
             at.offset().local_minus_utc(),
         )
@@ -478,6 +484,17 @@ fn restore_now(pinned: Option<&str>) {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
         None => std::env::remove_var("CAREERBREW_NOW"),
     }
+}
+
+/// `pin_clock`'s refusals, with `CAREERBREW_NOW` left as it was.
+pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
+    let pinned = std::env::var_os("CAREERBREW_NOW");
+    let found = check();
+    match pinned {
+        Some(text) => std::env::set_var("CAREERBREW_NOW", text),
+        None => std::env::remove_var("CAREERBREW_NOW"),
+    }
+    found
 }
 
 /// Pins the components' clock to `calendar.now()`, and returns the

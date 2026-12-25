@@ -1170,7 +1170,10 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
 /// asks before its project refresh sends the first request.
 pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
     let mut counts = None;
-    collect(ctx, &mut false, Some(&mut counts), &mut || (), true).map(drop)
+    // The checks pin the clock; the refresh after them reads it unpinned.
+    super::rust16::keeping_clock(|| {
+        collect(ctx, &mut false, Some(&mut counts), &mut || (), true).map(drop)
+    })
 }
 
 /// `evidence.collect()` as `checkup` runs it: the counts `(new, errors)`,

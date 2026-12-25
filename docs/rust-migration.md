@@ -304,13 +304,18 @@ a free port and a fake browser, and fails unless each one really starts:
 a refusal to start would count as native too (#1952).
 
 **Checkup with a stale source.** The online `checkup` refreshes stale project
-sources first. In a terminal, or with any plugin, that reads each source
-and stays in Python. In any other run Python reads nothing: it marks each
-source as not read. Rust does the same, after every other input is checked, the
-saved inputs of the evidence collection included, so a hand-over sends no
-request. The collection can still refuse while it reads its own sources. A
-ref that the refresh would repair still hands over. So does a home with
-encryption on and a plaintext `work/projects.yaml`, which Python seals first.
+sources first. In a terminal, or with any plugin, it reads each source. In any
+other run it reads nothing and marks each source as not read. The refresh runs
+after every other check, the saved inputs of the evidence collection included.
+It also checks what the answers are saved into before it sends the first
+request: the notes path, the `proposed` list and the clock. So these hand-overs
+send no request. A pull request answer of another shape is recorded as the
+reason on its source. Two hand-overs can still follow a request: the evidence
+collection can refuse while it reads its own sources (`gh`, `git` or a
+connector), and so can the second pin of the clock on a day whose UTC offset
+changes. A ref that the refresh would repair still hands over, before any
+request. So does a home with encryption on and a plaintext
+`work/projects.yaml`, which Python seals first.
 
 **Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
 path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
