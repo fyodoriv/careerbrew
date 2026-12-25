@@ -415,6 +415,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/web/src/profession/cli.rs",
+        [0, 0, 0, 0, 1],
+        "checks the shape of the profile skills before the native command answers",
+    ),
+    (
         "crates/web/src/profession/mod.rs",
         [0, 0, 0, 0, 1],
         "reads the profile for the profession page's own inputs",
