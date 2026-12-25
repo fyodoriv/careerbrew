@@ -13481,11 +13481,10 @@ A start in a home with planned tasks, goals or results handed over, because the 
 The native start now runs the watcher's work turn as its refresh, saves the log as `day log` does, and lists the overdue tasks, open questions and open proposals on the run page, at most 12 next actions.
 Every text on that page is redacted and cut to 300 characters, as Python's `report` does.
 A home with projects, promises, evidence, a work feed or configured sources still uses Python, and so does a paused watcher that the start turns on.
-A home with goals and no task list also stays on Python, because the native day log refuses it.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.
-- Success: the answer, events and files equal Python's in 5 synthetic used homes.
+- Success: the answer, events and files equal Python's in 6 synthetic used homes.
 - Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
