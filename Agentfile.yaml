@@ -23,7 +23,7 @@ mcp:
     type: http
   # Read-only LinkedIn (issue #554, docs/decisions/0011-linkedin-read-only-browser.md): careerbrew's proxy runs the
   # pinned linkedin-mcp-server in its own browser profile and passes only read tools. It finds this checkout with the
-  # `careerbrew` launcher (scripts/install-launcher.sh). Sign in once: `"$(careerbrew where)/target/release/careerbrew-native" linkedin-mcp login`.
+  # `careerbrew` launcher (scripts/install-launcher.sh; `--native` starts it with no Python, `--python` goes back). Sign in once: `"$(careerbrew where)/target/release/careerbrew-native" linkedin-mcp login`.
   # With no built program the Python server starts, while it exists.
   - name: careerbrew-linkedin
     command: sh

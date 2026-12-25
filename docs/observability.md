@@ -23,6 +23,7 @@ reading user data. Built in from the first commit, not added later.
 | Event | When | Fields |
 |---|---|---|
 | `check.step` | each step of `scripts/check.sh` | `name`, `seconds`, `ok` |
+| `cli.start`, `cli.launcher` | the installed `careerbrew` launcher started a command (`cli.start`), or `scripts/install-launcher.sh` changed its mode (`cli.launcher`) (#2245); local log only | `status` (`native` or `python`: the side). Days with native starts: `jq -r 'select(.event=="cli.start" and .status=="native").ts[:10]' private/logs/events.jsonl \| sort -u \| wc -l`. Switches back: `grep -c '"cli.launcher", "status": "python"' private/logs/events.jsonl` |
 | `cli.run`, `cli.error` | every command | `command`, `status` / `error` (exception class, lowercase), `via` (where it ran: `cli` a terminal, `ui` the web app's Actions, `agent` an agent's shell, read from `CLAUDECODE` or `CODEX_SANDBOX`); `cli.run` also `ms` (duration) and, for an action that replaces manual work, `saves` (its id in `time_saved.ACTIONS`; read by `careerbrew metrics time-saved` and `metrics field`) |
 | `cli.native_fallback`, `cli.native_unsupported` | The console could not launch the binary, the native command refused with exit 64, or it delegated execution to Python | `command`, `via`, fixed `reason` from [the local report](#python-hand-overs) |
 | `web.python_handoff` | The native web server wrote a request to the Python handler | `command` from the static route table and fixed `reason`. No request values. |
