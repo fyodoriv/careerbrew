@@ -4225,7 +4225,7 @@ cases.
 Any turn:
 
 - a project file (`work/projects.yaml`), or a configured connector;
-- a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
+- a broken PM record beside a sent update: a saved text, shown draft, edit history or reset date;
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
@@ -13809,4 +13809,18 @@ A yes is saved before any count is sent, and the test points the send at a close
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_start_question`.
 - Success: 0 differences from Python over 4 answers in a synthetic fresh home.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A watcher turn learns the sent updates (#1835)
+
+A watcher turn or a start with a sent PM update handed over, because `watch._learn_sent` learns from it.
+The native cycle now learns too: from yesterday, today and the days of the own Slack messages the feed keeps.
+It serves the `pm_slack` setting, which says where to find the sent message.
+A promise in a message that the turn finds can make `work/projects.yaml`. The same turn then plans beside it.
+A record that Python cannot read still hands over before the first write.
+
+- Hypothesis: a home with a sent PM update needs no Python for a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 3 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

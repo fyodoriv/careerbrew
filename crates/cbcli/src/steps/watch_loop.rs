@@ -54,7 +54,7 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
             return false;
         };
         let typed = match name.as_str() {
-            "timezone" | "ladder" | "target_level" => matches!(value, Canon::Str(_)),
+            "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
             "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
@@ -628,10 +628,12 @@ fn work_turn(
         ));
         return Some(0);
     }
-    if !planned && plan_work(ctx, &store, today, &extra).is_none() {
+    // A promise in a message learned just now makes the project file.
+    let learned = |rel: &str| extra(rel) || rel == "work/projects.yaml";
+    if !planned && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &extra, &terms).is_none() {
+    if suggest(ctx, &store, &learned, &terms).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(cycle.added() as u64)
@@ -713,6 +715,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || results_file(rel)
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
+        // The sent updates the cycle learns from, and the drafts beside them.
+        || rel.starts_with("day/pm-")
         // The daily scan keeps its own record and career-ops its own data.
         || rel == "jobs/daily-scan.json"
         || rel.starts_with("career-ops/")

@@ -73,6 +73,8 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "first_run_checklist",
     "jobs_last_funnel",
     "jobs_weakest_first",
+    // Where the PM update goes: the cycle finds the sent one in the feed.
+    "pm_slack",
     "indie_roots",
     "indie_repos",
     "indie_agent_time_command",
@@ -118,7 +120,8 @@ struct Work {
 /// One planned cycle, checked before any write.
 pub(super) struct Refresh {
     day: String,
-    yesterday: String,
+    /// The days the cycle learns sent updates of.
+    sent: Vec<String>,
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
@@ -454,6 +457,71 @@ pub(super) fn plan_work(
     Some(cycle)
 }
 
+/// The days `watch._learn_sent` reads: yesterday, today and the days of
+/// retained own Slack originals. None for a record Python cannot read, or
+/// reads another way: it then words the error.
+fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<Vec<String>> {
+    use careerbrew_day::pm_learn;
+    let mut days = pm_learn::retained_sent_days(root).ok()?;
+    days.insert(day.pred_opt()?.to_string());
+    days.insert(day.to_string());
+    days.retain(|d| *d <= day.to_string());
+    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
+    let target = match crate::steps::rust28a::field(&settings, "pm_slack") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Str(to)) => !to.trim().is_empty(),
+        Some(_) => return None,
+    };
+    // Only a day with a saved text, or with a shown draft an own message
+    // can match, reads the records below.
+    let mut read = false;
+    for d in &days {
+        let sent = root.join(pm_learn::sent_relative(d));
+        let shown = root.join(pm_learn::shown_relative(d));
+        if absent(&sent) && (!target || absent(&shown)) {
+            continue;
+        }
+        read = true;
+        store.read_text(&sent, None, false).ok()?;
+        let seen = store.read_json(&shown, Canon::Null, false).ok()?;
+        text_fields(&seen, &["raw", "shown"])?;
+    }
+    if read {
+        for row in store
+            .read_jsonl(&root.join(pm_learn::HISTORY), false)
+            .ok()?
+        {
+            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])?;
+        }
+        let resets = store
+            .read_json(&root.join(pm_learn::RESETS), Canon::Null, false)
+            .ok()?;
+        match &resets {
+            Canon::Null => {}
+            Canon::Map(pairs) if pairs.iter().all(|(_, at)| matches!(at, Canon::Str(_))) => {}
+            _ => return None,
+        }
+    }
+    Some(days.into_iter().collect())
+}
+
+/// An absent file, or a map whose `names` are text where set.
+fn text_fields(value: &Canon, names: &[&str]) -> Option<()> {
+    match value {
+        Canon::Null => Some(()),
+        Canon::Map(_) => names
+            .iter()
+            .all(|name| {
+                matches!(
+                    crate::steps::rust28a::field(value, name),
+                    None | Some(Canon::Null | Canon::Str(_))
+                )
+            })
+            .then_some(()),
+        _ => None,
+    }
+}
+
 /// `watch._weekly_metrics`: a failed step is named and the cycle goes on.
 fn weekly_metrics(ctx: &Ctx) {
     if crate::steps::rust28e3::watch_weekly(ctx).is_none() {
@@ -505,18 +573,7 @@ fn plan_as(
     }
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
-    let yesterday = day.pred_opt()?;
-    // A sent update or its receipt makes `pm_learn` learn from it.
-    for d in [yesterday, day] {
-        for rel in [
-            format!("day/pm-sent-{d}.md"),
-            format!("day/pm-sent-receipt-{d}.json"),
-        ] {
-            if !absent(&root.join(rel)) {
-                return None;
-            }
-        }
-    }
+    let sent = sent_days(store, root, day)?;
     let state = read_state(store, root)?;
     let paused = !watch_on && get_pair(&state, "state") == Some(&key("paused"));
     match get_pair(&state, "cpu_history") {
@@ -615,7 +672,7 @@ fn plan_as(
     };
     Some(Refresh {
         day: day.to_string(),
-        yesterday: yesterday.to_string(),
+        sent,
         runs,
         cursors,
         snapshot,
@@ -739,6 +796,21 @@ impl Refresh {
         careerbrew_day::results::append(&ctx.root, &rows, self.day.parse().ok()?).ok()
     }
 
+    /// `watch._learn_sent`: a failed day is named and ends the learning.
+    fn learn_sent(&self, ctx: &Ctx) {
+        let writer = careerbrew_day::promises::WithWriter(crate::steps::rust17::save_pm_projects);
+        for day in &self.sent {
+            if careerbrew_day::pm_learn::learn_sent(&ctx.root, day, &writer).is_err() {
+                emit_fields(
+                    &ctx.root,
+                    "day.source.error",
+                    &[("source_kind", key("pm-sent")), ("error", key("OSError"))],
+                );
+                return;
+            }
+        }
+    }
+
     /// The cycle's writes, in Python's order. `extra`: the files the
     /// start's `daylog.save` accepts. Err names the step that failed.
     pub(super) fn run(
@@ -811,12 +883,6 @@ impl Refresh {
                 .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
                 .map_err(|_| "refresh")?;
         }
-        let sent_locks = || -> Result<(), &'static str> {
-            for d in [&self.yesterday, &self.day] {
-                touch(&root.join(format!("day/.pm-sent-{d}.lock"))).ok_or("refresh")?;
-            }
-            Ok(())
-        };
         // `_rebuild`'s notice, against the state as it is now.
         let notice = |p: usize, q: usize| -> Result<(), &'static str> {
             let wanted = format!("{p}:{q}");
@@ -852,7 +918,7 @@ impl Refresh {
             {
                 return Err("day-log");
             }
-            sent_locks()?;
+            self.learn_sent(ctx);
             weekly_metrics(ctx);
             notice(p, q)?;
         } else if let Some(inbox) = &self.rebuild {
@@ -883,11 +949,11 @@ impl Refresh {
             crate::steps::rust28c::prepare_save(ctx, extra)
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
-            sent_locks()?;
+            self.learn_sent(ctx);
             weekly_metrics(ctx);
             notice(p, q)?;
         } else {
-            sent_locks()?;
+            self.learn_sent(ctx);
         }
         emit_fields(
             root,

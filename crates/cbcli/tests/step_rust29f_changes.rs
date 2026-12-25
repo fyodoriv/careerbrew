@@ -622,6 +622,71 @@ fn a_work_turn_proposes_feed_rules_like_python() {
     assert_eq!(inbox.matches("\"feed-rule-").count(), 3, "{inbox}");
 }
 
+/// The turn learns the sent updates: a saved text, and an own message the
+/// feed keeps from an earlier day. A promise in it makes the project file.
+#[test]
+fn a_work_turn_learns_sent_updates_like_python() {
+    strict(NOW);
+    let shown = r#"{"raw": "sample: shipped the parser.", "shown": "sample: shipped the parser."}"#;
+    let saved = "sample: shipped the parser; next: write the parser notes.\n";
+    let event = "{\"actor\": \"me\", \"at\": \"2026-11-26T12:00:00Z\", \"channel\": \"sample-updates\", \"id\": \"s1\", \"kind\": \"message\", \"origin\": \"user\", \"source\": \"slack\", \"title\": \"A sample update\"}\n";
+    let original = "{\"id\": \"s1\", \"text\": \"sample: shipped the parser and its tests.\"}\n";
+    for (id, files, log) in [
+        (
+            "rust29f-sent-saved",
+            &[
+                ("day/pm-shown-2026-11-30.json", shown),
+                ("day/pm-sent-2026-11-30.md", saved),
+                (
+                    "day/pm-sent-receipt-2026-11-29.json",
+                    r#"{"id": "not a receipt"}"#,
+                ),
+                (
+                    "day/pm-resets.json",
+                    r#"{"sample": "2026-11-20T10:00:00+00:00"}"#,
+                ),
+            ][..],
+            false,
+        ),
+        (
+            "rust29f-sent-feed",
+            &[
+                ("settings.yaml", "pm_slack: '#sample-updates'\n"),
+                ("day/pm-shown-2026-11-26.json", shown),
+                ("work/feed/events.jsonl", event),
+                ("work/feed/originals.jsonl", original),
+            ][..],
+            false,
+        ),
+        (
+            "rust29f-sent-kept-log",
+            &[
+                ("day/pm-shown-2026-11-30.json", shown),
+                ("day/pm-sent-2026-11-30.md", saved),
+            ][..],
+            true,
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(&h, &[("work/tasks.yaml", TASKS)]);
+        plant(&h, files);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        if !log {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        age_cursors(&h);
+        same_turn(&h, id);
+        let history = std::fs::read_to_string(h.data.join("day/pm-edits.jsonl")).unwrap();
+        assert!(history.contains("\"sent\""), "{id}: {history}");
+    }
+}
+
 /// `_merge` hides or marks a proposal that is done elsewhere, and asks no
 /// impact question that a noted result answers.
 #[test]

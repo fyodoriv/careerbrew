@@ -635,6 +635,30 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "a sent update beside a broken edit history",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/pm-sent-2026-12-03.md", "sample: shipped.\n".to_owned()),
+                ("day/pm-edits.jsonl", "[1]\n".to_owned()),
+            ],
+        ),
+        (
+            "a sent update beside a broken shown draft",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/pm-sent-2026-12-03.md", "sample: shipped.\n".to_owned()),
+                ("day/pm-shown-2026-12-03.json", "{\"shown\": 5}".to_owned()),
+            ],
+        ),
+        (
+            "a sent update beside PM resets that are not dates",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("day/pm-sent-2026-12-03.md", "sample: shipped.\n".to_owned()),
+                ("day/pm-resets.json", "{\"sample\": 5}".to_owned()),
+            ],
+        ),
+        (
             "daily job scan with a broken record",
             vec![
                 ("work/tasks.yaml", open),
