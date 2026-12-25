@@ -311,6 +311,17 @@ __pycache__/
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
+!/crates/cbcli/tests/rows_watch_idle.rs
+!/crates/cbcli/tests/rows_voice.rs
+!/crates/cbcli/tests/rows_time_saved.rs
+!/crates/cbcli/tests/rows_session_parity.rs
+!/crates/cbcli/tests/rows_projects.rs
+!/crates/cbcli/tests/rows_issue_718.rs
+!/crates/cbcli/tests/rows_issue_68.rs
+!/crates/cbcli/tests/rows_issue_373.rs
+!/crates/cbcli/tests/rows_issue_276.rs
+!/crates/cbcli/tests/rows_issue_272.rs
+!/crates/cbcli/tests/rows_issue_239.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/web_config_inputs.rs
@@ -771,6 +782,7 @@ __pycache__/
 !/crates/exercises/tests/
 /crates/exercises/tests/*
 !/crates/exercises/tests/wrong_answers.rs
+!/crates/exercises/tests/rows_exercise_diagnostics.rs
 !/crates/tutor/tests/wrong_answers.rs
 !/crates/voice/tests/wrong_answers.rs
 !/crates/cbcli/tests/wrong_answers.rs

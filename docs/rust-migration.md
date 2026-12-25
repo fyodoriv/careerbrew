@@ -7056,6 +7056,8 @@ The second open-row pass (#2064) closed four rows with tests only:
 the Python program.
 Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
+The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
+
 #### Developer tool parity
 
 **Hypothesis.** The native event lists, work-day counters and model
