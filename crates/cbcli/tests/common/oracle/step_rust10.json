@@ -391,7 +391,7 @@
         ],
         "stdout": ""
       },
-      "served": false,
+      "served": true,
       "start": "8e35740e10ec61373f11ae30ee68ae66522d418bfc9a0aab3af061951a6ef1a9"
     },
     "draft_fit_matches_python#0": {
@@ -412,19 +412,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: emoji (the newest message is a small acknowledgement: react, do not reply)\nemoji: :pray:\n"
       },
       "served": true,
-      "start": "e9619dd59c0e8cc5be2cde6a55253cf5bf4874f866835e7b7ebc59e3c8805ef1"
+      "start": "fe4b365f64b7ea4bfd44929d881287e44e76b91d965f927507d1dfd82add27de"
     },
     "draft_fit_matches_python#1": {
       "args": [
@@ -445,19 +448,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "{\"kind\": \"emoji\", \"emoji\": \"pray\", \"text\": null, \"keep_draft\": false, \"newest_ts\": \"1700000000.000200\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"the newest message is a small acknowledgement: react, do not reply\"}\n"
       },
       "served": true,
-      "start": "a7a7718ee4397fe071a6e2cd7a57ac812bb327b2712e1bec1349aaa2c48cc38f"
+      "start": "dea4a8a073bfc18c3a998e72a8663409c752fb1f2c06637c938910d9b997c7b2"
     },
     "draft_fit_matches_python#10": {
       "args": [
@@ -479,19 +485,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: emoji (your draft is a small acknowledgement: react instead)\nemoji: :pray:\n"
       },
       "served": true,
-      "start": "1daedddfad5333ff320f34c7d91757b53895505234f4527584f7de3405f6a4ec"
+      "start": "fe66094f2754455947e8ef7ca0c20c680360dcafc85fc3da2bb050c0622aff72"
     },
     "draft_fit_matches_python#11": {
       "args": [
@@ -515,19 +524,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: reply (1 newer message(s) since your draft: re-read them and redraft)\nstale: 1 newer message(s) since the one your draft answers\n"
       },
       "served": true,
-      "start": "fb2c5083bf33b99e36b9ab9af73ff41ff3dbdadf7b46d576ab41d6c9195ca0f8"
+      "start": "384f49d6ca9b9edef9b8942c92f0224cbd8a421c153bbfcd539d3c6fd78f7c85"
     },
     "draft_fit_matches_python#12": {
       "args": [
@@ -550,19 +562,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": false, \"newest_ts\": 11, \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"write the reply to the newest message\"}\n"
       },
       "served": true,
-      "start": "c05125ca6cae5cd94bfb87525353dc65e1cf02db494ebc0fad0af8f4f620e067"
+      "start": "1d13e031b6f4880f3154ea63d4cf80826d3a01e60238b99885dea070352a6f9d"
     },
     "draft_fit_matches_python#13": {
       "args": [
@@ -582,19 +597,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: none (your message is the newest; wait for a reply)\n"
       },
       "served": true,
-      "start": "8abbad889fcef9ab0601097073437583fb5a056db21348c2b9788c5bd6b588ce"
+      "start": "185f00fa81d832d5345f8b18251b4d23cf87aa1afc632737eaa365ce8bd856ff"
     },
     "draft_fit_matches_python#14": {
       "args": [
@@ -615,19 +633,124 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "{\"kind\": \"none\", \"emoji\": null, \"text\": null, \"keep_draft\": false, \"newest_ts\": 1, \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"your message is the newest; wait for a reply\"}\n"
       },
       "served": true,
-      "start": "2ea583652b498ad13ae3294a69ac6b65ec46fb9ed551f042428d222987995afa"
+      "start": "2ac25e2a950f3a4fa809bd9b4150372114f6ec7367aef4b4f8873615c0e62379"
+    },
+    "draft_fit_matches_python#15": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/in/channels.json"
+      ],
+      "label": "in/channels.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/ack.json 159 b31c436d46c46526",
+          "in/bad.json 15 3c0f4d67d7203279",
+          "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
+          "in/deploy.json 162 7c0232b2ca2a906f",
+          "in/draft-ack.txt 7 91d1d93668a1144e",
+          "in/draft-approve.txt 20 001b3fcd84f237e2",
+          "in/draft-change.txt 37 6a9a83cd98bee652",
+          "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
+          "in/float.json 50 1ca9c7344fef2947",
+          "in/mine.json 112 35e6b5fb78d019a5",
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
+        ],
+        "stdout": "error: the thread has no messages: pass {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\": false}, ...]} (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "209f0d8d66a29b5c692dd9c973f9957ec5f6476162343d456cc35c0f9999da4a"
+    },
+    "draft_fit_matches_python#16": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/in/empty.json"
+      ],
+      "label": "in/empty.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/ack.json 159 b31c436d46c46526",
+          "in/bad.json 15 3c0f4d67d7203279",
+          "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
+          "in/deploy.json 162 7c0232b2ca2a906f",
+          "in/draft-ack.txt 7 91d1d93668a1144e",
+          "in/draft-approve.txt 20 001b3fcd84f237e2",
+          "in/draft-change.txt 37 6a9a83cd98bee652",
+          "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
+          "in/float.json 50 1ca9c7344fef2947",
+          "in/mine.json 112 35e6b5fb78d019a5",
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
+        ],
+        "stdout": "error: the thread has no messages: pass {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\": false}, ...]} (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "4c0b7faec516ecbcac7b312b1be1cd951c63414a5c678b5b103853cc0a9d4204"
+    },
+    "draft_fit_matches_python#17": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/in/word.json"
+      ],
+      "label": "in/word.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/ack.json 159 b31c436d46c46526",
+          "in/bad.json 15 3c0f4d67d7203279",
+          "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
+          "in/deploy.json 162 7c0232b2ca2a906f",
+          "in/draft-ack.txt 7 91d1d93668a1144e",
+          "in/draft-approve.txt 20 001b3fcd84f237e2",
+          "in/draft-change.txt 37 6a9a83cd98bee652",
+          "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
+          "in/float.json 50 1ca9c7344fef2947",
+          "in/mine.json 112 35e6b5fb78d019a5",
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
+        ],
+        "stdout": "error: the thread has no messages: pass {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\": false}, ...]} (breaks US-98)\n"
+      },
+      "served": true,
+      "start": "1bc005ae10d082a1b18492ce8286a3596cd865aecc532b36a304d461950e5766"
     },
     "draft_fit_matches_python#2": {
       "args": [
@@ -649,19 +772,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: emoji (the newest message is a small acknowledgement: react, do not reply)\nemoji: :pray:\nstale: 1 newer message(s) since the one your draft answers\n"
       },
       "served": true,
-      "start": "1673e364d8fefab9125d878df3fcd86d830fe09118a1f0c246e0acb74ecf29c4"
+      "start": "6474d42a1df502755f055f831c97a72691e5081c48a1866aa12c5d521cb4fbda"
     },
     "draft_fit_matches_python#3": {
       "args": [
@@ -681,19 +807,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: ack (a release has started: approve or acknowledge)\ntext: Looks good, approved. Thanks for shipping this.\nsave it: careerbrew draft replace <target> --file <draft file>\n"
       },
       "served": true,
-      "start": "3360f043cb46a03599695bd061f46cafdd405608cf817f0f2672e5f6c7f8b858"
+      "start": "f78d09ba5a32d7c4826f93aa9bb55f7f1d2063b9feb976db9c3aa414e5d8f2c1"
     },
     "draft_fit_matches_python#4": {
       "args": [
@@ -715,19 +844,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: ack (a release has started: approve or acknowledge)\nsave it: careerbrew draft replace <target> --file <draft file>\n"
       },
       "served": true,
-      "start": "c5d2d3810668a816f150f358f4f35aa00b85bfa777eef1dbf5282a3bb20aa314"
+      "start": "b59204a2f235eb8bb4628bd9b585e694f675db16c11b3801f6505660f7915870"
     },
     "draft_fit_matches_python#5": {
       "args": [
@@ -750,19 +882,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "{\"kind\": \"ack\", \"emoji\": null, \"text\": \"Looks good, approved. Thanks for shipping this.\", \"keep_draft\": false, \"newest_ts\": \"2\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started: approve or acknowledge; your draft asked for changes, so it was replaced\"}\n"
       },
       "served": true,
-      "start": "fcf9efa7855086534d1a5025c2021d4cddc7164e657b42b529440aae7b51ee89"
+      "start": "3122b93e5215ba71d1cd16ad7c9fb10c6d64449967815b19b78630f56068d134"
     },
     "draft_fit_matches_python#6": {
       "args": [
@@ -784,19 +919,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: stop (a release has started and you named a major issue)\ntext: Please hold the release: the totals are wrong\nsave it: careerbrew draft replace <target> --file <draft file>\n"
       },
       "served": true,
-      "start": "349c4916ff6bdba7752ca7b10f4d59ecded6d8bcd5edeb7bc55edbbe75b01b7f"
+      "start": "e22bc78fc2c0ffea20aa7e34ec03fca6384b7f13cbfbf0b9c7f1d5604254f4b5"
     },
     "draft_fit_matches_python#7": {
       "args": [
@@ -819,19 +957,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "{\"kind\": \"stop\", \"emoji\": null, \"text\": \"Please hold the release: the totals are wrong\", \"keep_draft\": false, \"newest_ts\": \"2\", \"newer\": 0, \"stale\": false, \"deploy_started\": true, \"reason\": \"a release has started and you named a major issue\"}\n"
       },
       "served": true,
-      "start": "6f4dda71fbd6eda9ec05b29b6e0b643b4e0316a1f3067d9ab094b2d06b51c35f"
+      "start": "44bd353636f821c22634ee1ccabe0b58ebe0d0a0c7007a2b72de74205e7b5d58"
     },
     "draft_fit_matches_python#8": {
       "args": [
@@ -851,19 +992,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: reply (write the reply to the newest message)\n"
       },
       "served": true,
-      "start": "64231ff0e25c355a06f42157a9f8004ea9a18edf5f44a48dea7880cff34a3da9"
+      "start": "5110684c73042eeaa16538ce814ab66404f6cf9526c012a88d63a155f593315c"
     },
     "draft_fit_matches_python#9": {
       "args": [
@@ -885,19 +1029,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: reply (your draft fits; keep it)\nsave it: careerbrew draft replace <target> --file <draft file>\n"
       },
       "served": true,
-      "start": "787175f04bc0c611c74663662719dbc0ed4b58fe213b8ca1dc91d390723ad01d"
+      "start": "c8a5f08485dfef81c8b6e6779cf9909e58453761ec468c3fe8fcba8121c8613f"
     },
     "draft_fit_refuses_what_it_does_not_port#0": {
       "args": [
@@ -917,19 +1064,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: reply (write the reply to the newest message)\n"
       },
       "served": true,
-      "start": "df363812e51bba0eb34d11eb64b1fa26e812d4a6f9f38b68c15f076206c99c68"
+      "start": "8569aca042ebf31a7b2437e1d6698f78d52ba539001d65131549d7c82cd487a5"
     },
     "draft_fit_refuses_what_it_does_not_port#1": {
       "args": [
@@ -949,19 +1099,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: ack (a release has started: approve or acknowledge)\ntext: Looks good, approved. Thanks for shipping this.\nsave it: careerbrew draft replace <target> --file <draft file>\n"
       },
       "served": true,
-      "start": "3d5ce8c1db343e1cfa7d2f0938994a45ff18fdb9ce1d5040ab225b6b22625099"
+      "start": "a615ef45b622e300bfa4024c2727b4125798fc22addbe42562778dd390f71743"
     },
     "draft_fit_refuses_what_it_does_not_port#2": {
       "args": [
@@ -980,19 +1133,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
       },
       "served": false,
-      "start": "32565f5ccb80de06bec4734bc17677aeb8c8636e3ecaacceb53daa001808caf4"
+      "start": "903534e49d90ca887c15c3d755d766d91599214d42dc585f7ede003f936c66c4"
     },
     "draft_fit_refuses_what_it_does_not_port#3": {
       "args": [
@@ -1011,19 +1167,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
       "served": true,
-      "start": "bb3cc0e9d1fd5c6c147660a9fc7b8a9a7dd1c8f9b19b63be5b7979297cd27d85"
+      "start": "4f6a616e6b79dbb78dca688b2b4be7ab00fe3d827a4a2ba6b1d08697272ffc37"
     },
     "draft_fit_refuses_what_it_does_not_port#4": {
       "args": [
@@ -1042,19 +1201,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
       "served": true,
-      "start": "24b5b8b10cfd6f4cb11ab93d86e51b8a0c67bfddd5100c89bb9b9cb2001b740f"
+      "start": "efddb6a5bceaaa72f28b99464ff412dd5b59a971565cc4d0dcce4636cb1593ab"
     },
     "draft_fit_refuses_what_it_does_not_port#5": {
       "args": [
@@ -1076,19 +1238,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: emoji (the newest message is a small acknowledgement: react, do not reply)\nemoji: :pray:\n"
       },
       "served": true,
-      "start": "96cc11d0b210333049271e0cf78e031d3c2f2d865fc169645e80426b7575cb71"
+      "start": "9e9f18f19b167e40c495244ec799bbdf783b11f16307420336bbcb2556684f19"
     },
     "draft_fit_refuses_what_it_does_not_port#6": {
       "args": [
@@ -1110,19 +1275,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "draft: emoji (the newest message is a small acknowledgement: react, do not reply)\nemoji: :pray:\n"
       },
       "served": false,
-      "start": "6aceec67fcdd116f1b41c036c8097b1f2f9736b0c7b2d8902ff64293b73cbd0e"
+      "start": "8ef7aa2f55026cce9b032929553a61f41d3143f47bab553f7f96f1afa5757d0b"
     },
     "draft_fit_refuses_what_it_does_not_port#7": {
       "args": [
@@ -1143,19 +1311,22 @@
           "in/ack.json 159 b31c436d46c46526",
           "in/bad.json 15 3c0f4d67d7203279",
           "in/change.json 139 f885ed4c135e92fb",
+          "in/channels.json 17 a6aa0001a669aaef",
           "in/deploy.json 162 7c0232b2ca2a906f",
           "in/draft-ack.txt 7 91d1d93668a1144e",
           "in/draft-approve.txt 20 001b3fcd84f237e2",
           "in/draft-change.txt 37 6a9a83cd98bee652",
           "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+          "in/empty.json 2 09612b07b5ecb5a5",
           "in/float.json 50 1ca9c7344fef2947",
           "in/mine.json 112 35e6b5fb78d019a5",
-          "in/unicode.json 51 344132acad1c8b1e"
+          "in/unicode.json 51 344132acad1c8b1e",
+          "in/word.json 10 b52c7e69f3c50e75"
         ],
         "stdout": "error: --major: say why in one line (1 to 200 characters) (breaks US-98)\n"
       },
       "served": false,
-      "start": "d171bdb5eef7c62016fe37a2e442ccd304eb5817bcf907294c411921eaacb11b"
+      "start": "cb7f489fc360711c35be3ca6c6325e170736e7b22758e75e6887579ab77f6767"
     },
     "draft_fit_refuses_what_it_does_not_port#8": {
       "args": [
@@ -3586,19 +3757,22 @@
             "in/ack.json 159 b31c436d46c46526",
             "in/bad.json 15 3c0f4d67d7203279",
             "in/change.json 139 f885ed4c135e92fb",
+            "in/channels.json 17 a6aa0001a669aaef",
             "in/deploy.json 162 7c0232b2ca2a906f",
             "in/draft-ack.txt 7 91d1d93668a1144e",
             "in/draft-approve.txt 20 001b3fcd84f237e2",
             "in/draft-change.txt 37 6a9a83cd98bee652",
             "in/draft-crlf.txt 12 d1737c2edd1e8e67",
+            "in/empty.json 2 09612b07b5ecb5a5",
             "in/float.json 50 1ca9c7344fef2947",
             "in/mine.json 112 35e6b5fb78d019a5",
-            "in/unicode.json 51 344132acad1c8b1e"
+            "in/unicode.json 51 344132acad1c8b1e",
+            "in/word.json 10 b52c7e69f3c50e75"
           ],
           "stdout": "draft: ack (a release has started: approve or acknowledge)\ntext: Looks good, approved. Thanks for shipping this.\nsave it: careerbrew draft replace <target> --file <draft file>\n"
         }
       },
-      "start": "0eb14cd53c0a3f390b55a1cfb5942b37b825f0c1bd42ae9e2097618c94646325"
+      "start": "a6279a65d2fbd79d768e78d0aea80f8a251826703efbd32c14c4714351e08ff8"
     },
     "wave10_comparison_detects_a_planted_difference#0": {
       "answer": {
@@ -5711,5 +5885,5 @@
       "start": "7ebc8996c10a186fc4e9f3b2948a574a0a9c8325260ee712e40bcc2922a33f8b"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }

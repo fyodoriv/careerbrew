@@ -721,6 +721,55 @@
       "served": true,
       "start": "3c2ae7257830f09b8a681c896511c71db1d9c8466283db5b44b11baba7e62ffe"
     },
+    "cards_grade_and_review_read_a_state_with_one_more_key#1": {
+      "args": [
+        "cards",
+        "grade",
+        "kb-b34d21ae5816",
+        "hard"
+      ],
+      "label": "cards.grade with one more key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cards.review\";status\": \"hard\";v\": \"0.1.0\";",
+          "command\": \"cards.grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "tutor/card-reviews.jsonl 210 84cd4caadf992445",
+          "tutor/card-state.json 228 aeb5b632f784dbc3",
+          "tutor/decks/mine.yaml 113 8367ccf673099915"
+        ],
+        "stdout": "kb-b34d21ae5816: hard; next review 2026-11-20\n"
+      },
+      "served": true,
+      "start": "65da4337962396d816bda3c6c22744893341882b261c21c595963c3ade002b56"
+    },
+    "cards_grade_and_review_read_a_state_with_one_more_key#2": {
+      "args": [
+        "cards",
+        "review",
+        "--count",
+        "1"
+      ],
+      "label": "cards.review with one more key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/card-state.json 212 96065fc90f29710a",
+          "tutor/decks/mine.yaml 113 8367ccf673099915"
+        ],
+        "stdout": "[review] ai  (kb-b34d21ae5816)\nQ: How can AI solve customer problems?\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... \nsession done: 0 card(s); due now 1, reviewed today 0\n"
+      },
+      "served": true,
+      "start": "314a575b6396182a05c3cb10ab79c05d9c77b2023b4935edc3e54054d066ef11"
+    },
     "cards_grade_later_reviews_match_python_byte_for_byte#1": {
       "args": [
         "cards",
@@ -3898,6 +3947,36 @@
       },
       "start": "69aa570331ec9555f574aef4a65f1755f67c7da73f3ccf18fbf1c577f2a41a4d"
     },
+    "setup/cards_grade_and_review_read_a_state_with_one_more_key#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "tutor/card-state.json": {
+            "sealed": false,
+            "text": "{\"kb-b34d21ae5816\": {\"card_id\": 7, \"difficulty\": 2.118103970459016, \"due\": \"2026-11-20T08:00:00+00:00\", \"last_review\": \"2026-11-20T07:50:00+00:00\", \"stability\": 2.3065, \"state\": 1, \"step\": 1, \"suspended\": true}}\n"
+          },
+          "tutor/decks/mine.yaml": {
+            "sealed": false,
+            "text": "cards:\n- id: mine-caa840fff5\n  question: What is a heap?\n  answer: A tree with order\n  topic: general\n  tags: []\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "cards",
+              "add",
+              "What is a heap?",
+              "A tree with order"
+            ]
+          ],
+          "start": "24e789f4c9b070109a9509c283b626d5c8090c23d9017123fd35c6a002e21700"
+        }
+      },
+      "start": "0edf1f45f097c7920a4ad1305bf02d6c4cacda344c5dfd798dd5425b1164ba24"
+    },
     "setup/cards_grade_first_reviews_match_python#0": {
       "answer": {
         "files": {
@@ -5404,5 +5483,5 @@
       "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }

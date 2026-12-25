@@ -1084,11 +1084,11 @@ backup.restore,used,native,handled
 backup.verify,used,native,handled
 cards.add,used,native,handled
 cards.explain-queue,used,native,handled
-cards.grade,used,python,exit-64
+cards.grade,used,native,handled
 cards.next,used,native,handled
 cards.public-check,used,native,handled
 cards.publish,used,native,handled
-cards.review,used,python,exit-64
+cards.review,used,native,handled
 cards.stats,used,native,handled
 cards.unsuspend,used,native,handled
 career.gain.add,used,native,handled
@@ -1144,7 +1144,7 @@ day.update,used,python,exit-64
 day.watch,used,native,handled
 day.wrap,used,native,handled
 draft.check,used,native,handled
-draft.fit,used,python,exit-64
+draft.fit,used,native,handled
 draft.judge,used,native,handled
 draft.replace,used,native,handled
 draft.route,used,native,handled
@@ -1344,7 +1344,7 @@ work.proofs.correct,used,native,handled
 work.proofs.import,used,native,handled
 work.proofs.list,used,native,handled
 work.proofs.retire,used,native,handled
-work.proofs.save,used,python,exit-64
+work.proofs.save,used,native,handled
 work.proofs.view,used,native,handled
 work.review-ask,used,native,handled
 work.session.ask,used,native,handled

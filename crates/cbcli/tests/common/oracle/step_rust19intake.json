@@ -55,6 +55,51 @@
       "args": [
         "work",
         "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "work.proofs.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1277"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true,
+      "start": "acc9486376f119da9d79fb0e031b1a83c5da7c50e5431d654f8028c673515d58"
+    },
+    "route302_new_proofs#11": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "no proof list",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "b0d0d8f826acca423977907166f651c97a88673c5751dff37354b6ea9c058103"
+    },
+    "route302_new_proofs#12": {
+      "args": [
+        "work",
+        "proofs",
         "save",
         "--file",
         "<root>/save.json",
@@ -73,10 +118,10 @@
         ],
         "stdout": "{\"added\": 1, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
       },
-      "served": false,
+      "served": true,
       "start": "b0d0d8f826acca423977907166f651c97a88673c5751dff37354b6ea9c058103"
     },
-    "route302_new_proofs#11": {
+    "route302_new_proofs#13": {
       "args": [
         "work",
         "proofs",
@@ -100,7 +145,7 @@
       "served": false,
       "start": "acc9486376f119da9d79fb0e031b1a83c5da7c50e5431d654f8028c673515d58"
     },
-    "route302_new_proofs#12": {
+    "route302_new_proofs#14": {
       "args": [
         "work",
         "proofs",
@@ -126,7 +171,7 @@
       "served": true,
       "start": "ab6f1ec8d56e1b72ac481b0a84cc5d36d693d272a2f005b5544e9a17d3068f46"
     },
-    "route302_new_proofs#13": {
+    "route302_new_proofs#15": {
       "args": [
         "work",
         "proofs",
@@ -153,7 +198,7 @@
       "served": true,
       "start": "67ca131442190826e77915403ca0edec11350fd9581411b7532f6e42549812ef"
     },
-    "route302_new_proofs#14": {
+    "route302_new_proofs#16": {
       "args": [
         "work",
         "proofs",
@@ -178,7 +223,7 @@
       "served": true,
       "start": "9565ba321f132571ec0c153f2fddbdb9e476449019f6c92b90f3c6670e9b61a1"
     },
-    "route302_new_proofs#15": {
+    "route302_new_proofs#17": {
       "args": [
         "work",
         "proofs",
@@ -204,7 +249,31 @@
       "served": true,
       "start": "db20e0d95e1a3c7fcfca5bb2550fc9ba1d34cd3abafe415b86c6310345a1c0af"
     },
-    "route302_new_proofs#16": {
+    "route302_new_proofs#18": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "no proof list",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4"
+        ],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "67ca131442190826e77915403ca0edec11350fd9581411b7532f6e42549812ef"
+    },
+    "route302_new_proofs#19": {
       "args": [
         "work",
         "proofs",
@@ -228,34 +297,8 @@
         ],
         "stdout": "{\"added\": 1, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
       },
-      "served": false,
+      "served": true,
       "start": "67ca131442190826e77915403ca0edec11350fd9581411b7532f6e42549812ef"
-    },
-    "route302_new_proofs#17": {
-      "args": [
-        "work",
-        "proofs",
-        "import",
-        "<root>/cache",
-        "--json"
-      ],
-      "label": "snapshot",
-      "python": {
-        "code": 0,
-        "events": [
-          "action\": \"import\";added\": 3;event\": \"work.proofs\";merged\": 0;skipped\": 1;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
-          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "profile.yaml 36 070744e81e6654d4",
-          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
-          "work/proofs/records.jsonl 1248 5f2ef8e236791320"
-        ],
-        "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
-      },
-      "served": false,
-      "start": "db20e0d95e1a3c7fcfca5bb2550fc9ba1d34cd3abafe415b86c6310345a1c0af"
     },
     "route302_new_proofs#2": {
       "args": [
@@ -280,6 +323,32 @@
       },
       "served": true,
       "start": "26e7cf5d125fcbc705cdefaa40f0355899a63414586641c57a7c4e70c2ddd9a6"
+    },
+    "route302_new_proofs#20": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "snapshot",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 3;event\": \"work.proofs\";merged\": 0;skipped\": 1;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1248 5f2ef8e236791320"
+        ],
+        "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": false,
+      "start": "db20e0d95e1a3c7fcfca5bb2550fc9ba1d34cd3abafe415b86c6310345a1c0af"
     },
     "route302_new_proofs#3": {
       "args": [
@@ -315,6 +384,30 @@
         "<root>/save.json",
         "--json"
       ],
+      "label": "no proof list",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 50 c6d61b5be48a9832"
+        ],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "0c250b9a0deb11b47404e73e6f4f02c89eeb44dbaf395de8b7b13bcdea346568"
+    },
+    "route302_new_proofs#5": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
       "label": "merge",
       "python": {
         "code": 0,
@@ -329,10 +422,10 @@
         ],
         "stdout": "{\"added\": 1, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
       },
-      "served": false,
+      "served": true,
       "start": "0c250b9a0deb11b47404e73e6f4f02c89eeb44dbaf395de8b7b13bcdea346568"
     },
-    "route302_new_proofs#5": {
+    "route302_new_proofs#6": {
       "args": [
         "work",
         "proofs",
@@ -357,7 +450,7 @@
       "served": false,
       "start": "11dbf38b714cc04f37f2fcbcab4320ae3638c46e04c313208e0fd953f5357cfc"
     },
-    "route302_new_proofs#6": {
+    "route302_new_proofs#7": {
       "args": [
         "work",
         "proofs",
@@ -381,7 +474,7 @@
       "served": true,
       "start": "e9e6b395c01f34228f8613b2942a8e84f1735eae46c523f4a73f46910ab7a532"
     },
-    "route302_new_proofs#7": {
+    "route302_new_proofs#8": {
       "args": [
         "work",
         "proofs",
@@ -406,7 +499,7 @@
       "served": true,
       "start": "b0d0d8f826acca423977907166f651c97a88673c5751dff37354b6ea9c058103"
     },
-    "route302_new_proofs#8": {
+    "route302_new_proofs#9": {
       "args": [
         "work",
         "proofs",
@@ -428,31 +521,7 @@
       },
       "served": true,
       "start": "131ad5e8993ed4c065b6cfe08552794ec2aa18f6a1987972d24804518f30aea1"
-    },
-    "route302_new_proofs#9": {
-      "args": [
-        "work",
-        "proofs",
-        "import",
-        "<root>/cache",
-        "--json"
-      ],
-      "label": "work.proofs.import",
-      "python": {
-        "code": 0,
-        "events": [
-          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
-          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
-          "work/proofs/records.jsonl 1277"
-        ],
-        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
-      },
-      "served": true,
-      "start": "acc9486376f119da9d79fb0e031b1a83c5da7c50e5431d654f8028c673515d58"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
 }
