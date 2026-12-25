@@ -7011,7 +7011,8 @@ They also check the existing plugin path and the two shell warnings.
 The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
-index has exactly one row and each row names an indexed file. Untracked
+index has exactly one row and each row names an indexed file. Each name in
+the `rust_test` column must be `path.rs::function`, a runnable Rust test. Untracked
 scratch files do not affect the check. The hosted `checks` part runs it.
 
 The [proof lines](plans/unit-test-proofs.csv) have the columns
