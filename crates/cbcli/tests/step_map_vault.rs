@@ -35,7 +35,11 @@ fn plaintext_files_are_counted_then_sealed() {
     let plain = prepare_setup(&Setup {
         id: "hand-written",
         cli: &[],
-        files: &[("settings.yaml", "ladder: generic-swe\n")],
+        files: &[
+            ("settings.yaml", "ladder: generic-swe\n"),
+            ("logs/x.jsonl", "{}\n"),
+            ("out/promo.md", "Synthetic report\n"),
+        ],
     });
     assert_same(&plain, &["data", "status"], true, "status with plaintext");
     assert_same(&plain, &["data", "encrypt"], true, "encrypt plaintext");
