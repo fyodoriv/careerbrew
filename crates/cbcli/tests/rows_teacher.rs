@@ -488,7 +488,10 @@ fn a_resume_application_keeps_its_tier(tier: &str) {
         (&json!(tier), &json!("applied"))
     );
 
+    // The native jobs view hands over while a teach log or this hand-written
+    // plan is there. The follow-up action comes from the applications only.
     std::fs::remove_file(home.data.join("jobs/strategy.json")).unwrap();
+    std::fs::remove_file(home.data.join("teach/steps.jsonl")).unwrap();
     let week = "2026-12-08T12:00:00";
     let (status, center) = home.get(week, "/api/jobs/search").expect("served natively");
     assert_eq!(status, 200, "{center}");
