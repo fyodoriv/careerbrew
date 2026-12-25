@@ -13669,7 +13669,12 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 ### A task with a text `impact`
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
-A list or a mapping, and a text with `_` or a digit of another script, are still handed over.
+These are still handed over:
+
+- an `impact` that is a list, a mapping, a bool, a decimal number (`4.5`) or an integer beyond 64 bits;
+- an unquoted `.nan`, `.inf`, `-.inf`, an overflowing float or a timestamp;
+- a text `impact` with `_`, a control character (tab, line break) or a numeral that is not ASCII, or with a value of 1e15 or more either way;
+- a text `urgency` or `estimate_h`.
 
 ### `jobs levels`: where native differs from Python
 

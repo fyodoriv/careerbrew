@@ -804,6 +804,10 @@ pub fn planner_with_sources(
     at: &DateTime<FixedOffset>,
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
+    // Staged rows come from the same file, so the check covers both.
+    if files.tasks {
+        plan::impacts_convert(root, store)?;
+    }
     let tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
         plan::tasks_from_rows(rows)?
     } else if files.tasks {

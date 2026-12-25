@@ -490,6 +490,32 @@ fn due_shape(text: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
+/// Refuses a saved `impact` that the JSON rows lose: a float with no finite
+/// value becomes `null` there, and a timestamp keeps its `T`, where Python
+/// prints `inf`, `nan` or a space. A home with no readable task file passes.
+pub fn impacts_convert(root: &Path, store: &Store) -> Option<()> {
+    let saved = store
+        .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
+        .ok()?;
+    let Canon::Map(fields) = &saved else {
+        return Some(());
+    };
+    let Some(Canon::List(rows)) = field(fields, "tasks") else {
+        return Some(());
+    };
+    let lost = |row: &Canon| {
+        let Canon::Map(row) = row else {
+            return false;
+        };
+        match field(row, "impact") {
+            Some(Canon::Float(value)) => !value.is_finite(),
+            Some(Canon::DateTime(_)) => true,
+            _ => false,
+        }
+    };
+    (!rows.iter().any(lost)).then_some(())
+}
+
 /// `priorities.load()` checked for this port; None refuses.
 pub fn load(root: &Path) -> Option<Vec<Task>> {
     tasks_from_rows(&careerbrew_projects::priorities::load(root).ok()?)
@@ -509,7 +535,9 @@ fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
             }) =>
         {
             let number = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
-            Some((text.clone(), number.unwrap_or(3.0)))
+            // Python prints a score this large with an exponent.
+            let number = number.unwrap_or(3.0);
+            (number.abs() < 1e15).then(|| (text.clone(), number))
         }
         Some(_) => None,
     }
