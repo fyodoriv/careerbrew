@@ -63,8 +63,9 @@ pub fn aware_at(text: &str) -> Option<DateTime<FixedOffset>> {
 /// character, `HH[:MM[:SS]]` (or `HHMMSS`) with an optional `.f+` or `,f+`
 /// fraction, cut to microseconds as Python does (the wall clock on Linux has
 /// nine digits), and an offset `Z`, `+HH`, `+HHMM`, `+HH:MM` or `+HH:MM:SS`.
-/// As Python 3.12, one stray character may stand between the time and the
-/// offset. Refused, unlike Python: a fraction of a second in an offset.
+/// As Python 3.12, some text may stand before an offset (see `fields`).
+/// Refused, unlike Python: a fraction of a second in an offset that is not
+/// zero, and a NUL character before the offset.
 pub fn parse(text: &str) -> std::result::Result<(NaiveDateTime, Option<FixedOffset>), String> {
     iso(text).ok_or_else(|| format!("Invalid isoformat string: {text:?}"))
 }
@@ -81,27 +82,25 @@ fn iso(text: &str) -> Option<(NaiveDateTime, Option<FixedOffset>)> {
         return Some((day.and_time(NaiveTime::MIN), None));
     }
     let rest = rest.as_str();
-    if !rest.is_ascii() {
-        return None;
-    }
     let at = rest.find(['Z', '+', '-']).unwrap_or(rest.len());
     let (clock, zone) = rest.split_at(at);
-    let (hour, minute, second, micros) = fields(clock).or_else(|| {
-        let (head, last) = clock.split_at(clock.len().checked_sub(1)?);
-        fields(head).filter(|_| !zone.is_empty() && !matches!(last, "." | ","))
-    })?;
+    let ([hour, minute, second, micros], follows) = fields(clock.as_bytes())?;
+    if follows && zone.is_empty() {
+        return None;
+    }
     let time = NaiveTime::from_hms_micro_opt(hour, minute, second, micros)?;
     let offset = match zone {
         "" => None,
         "Z" => Some(Utc.fix()),
         _ if zone.starts_with('Z') => return None,
         _ => {
-            let (hour, minute, second, micros) = fields(&zone[1..])?;
-            if micros != 0 {
+            let ([hour, minute, second, micros], follows) = fields(&zone.as_bytes()[1..])?;
+            let seconds = i32::try_from(hour * 3600 + minute * 60 + second).ok()?;
+            // Python reads an offset of zero seconds as UTC, fraction or not.
+            if follows || (micros != 0 && seconds != 0) {
                 return None;
             }
             let sign = if zone.starts_with('-') { -1 } else { 1 };
-            let seconds = i32::try_from(hour * 3600 + minute * 60 + second).ok()?;
             Some(FixedOffset::east_opt(sign * seconds)?)
         }
     };
@@ -179,38 +178,45 @@ fn iso_day(text: &str) -> Option<NaiveDate> {
     (year > 0 && (1..=9999).contains(&day.year())).then_some(day)
 }
 
-/// `HH[[:]MM[[:]SS]]` with an optional fraction: hour, minute, second, micros.
-fn fields(text: &str) -> Option<(u32, u32, u32, u32)> {
-    let bytes = text.as_bytes();
-    let colons = bytes.get(2) == Some(&b':');
-    let mut out = [0u32; 3];
+/// CPython 3.12's `parse_hh_mm_ss_ff`, over the time or over the offset:
+/// `[hour, minute, second, micros]`, and whether something follows them.
+/// The time may have such a rest only before an offset. It is one character
+/// after a whole field (`12:00x`, `12:00.`), or anything after a fraction of
+/// six digits.
+fn fields(text: &[u8]) -> Option<([u32; 4], bool)> {
+    let digit = |at: usize| {
+        text.get(at)
+            .filter(|b| b.is_ascii_digit())
+            .map(|b| u32::from(b - b'0'))
+    };
+    let mut out = [0u32; 4];
     let mut at = 0;
+    let mut colons = false;
     for index in 0..3 {
-        let pair = bytes.get(at..at + 2)?;
-        if !pair.iter().all(u8::is_ascii_digit) {
-            return None;
+        out[index] = digit(at)? * 10 + digit(at + 1)?;
+        let next = text.get(at + 2);
+        at += 3;
+        if index == 0 {
+            colons = next == Some(&b':');
         }
-        out[index] = u32::from(pair[0] - b'0') * 10 + u32::from(pair[1] - b'0');
-        at += 2;
-        match bytes.get(at) {
-            None => return Some((out[0], out[1], out[2], 0)),
+        if at >= text.len() {
+            return Some((out, next.is_some()));
+        }
+        match next {
+            Some(b':') if colons => {}
             Some(b'.' | b',') => break,
-            Some(_) if index == 2 => return None,
-            Some(b':') if colons => at += 1,
-            Some(_) if colons => return None,
-            Some(_) => {}
+            _ if !colons => at -= 1,
+            _ => return None,
         }
     }
-    let fraction = &bytes[at + 1..];
-    if fraction.is_empty() || !fraction.iter().all(u8::is_ascii_digit) {
-        return None;
+    let rest = &text[at..];
+    let mut scale = 100_000;
+    for place in 0..rest.len().min(6) {
+        out[3] += digit(at + place)? * scale;
+        scale /= 10;
     }
-    let micros = fraction
-        .iter()
-        .chain(b"000000")
-        .take(6)
-        .fold(0, |sum, b| sum * 10 + u32::from(b - b'0'));
-    Some((out[0], out[1], out[2], micros))
+    let follows = rest.iter().any(|b| !b.is_ascii_digit());
+    Some((out, follows))
 }
 
 /// `date.fromisoformat` for `YYYY-MM-DD`.
@@ -277,7 +283,10 @@ mod tests {
                 "{text}"
             );
         }
-        assert!(parse("2026-10-19T23:30:00.-05:00").is_err());
+        // Python takes a dot with no digits before an offset, and nowhere else.
+        let at = aware_at("2026-10-19T23:30:00.-05:00").unwrap();
+        assert_eq!(at.to_rfc3339(), "2026-10-19T23:30:00-05:00");
+        assert!(parse("2026-10-19T23:30:00.").is_err());
     }
 
     #[test]

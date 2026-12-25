@@ -223,6 +223,7 @@ __pycache__/
 !/crates/vault/tests/
 /crates/vault/tests/*
 !/crates/vault/tests/saved_time.rs
+!/crates/vault/tests/saved_time.json
 !/crates/depvec/
 /crates/depvec/*
 !/crates/depvec/Cargo.toml
