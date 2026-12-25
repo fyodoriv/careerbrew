@@ -13906,7 +13906,8 @@ A link with non-ASCII text, a control character (tab, newline) or a bracketed ho
 A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
 `day send` with a task that holds an impact builds the saved day's update, which prints the impact.
 An `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls still goes to Python, before anything is written.
-So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE`, also to `0`.
+So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE` to a value other than `0`.
+The web day plan reads that variable the same way.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers and files.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_2171"`.
