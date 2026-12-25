@@ -1375,7 +1375,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     fs::create_dir_all(data.join("day")).unwrap();
     fs::write(data.join(".plaintext"), "").unwrap();
     // The stored web token is the owner's proof for a web action.
-    let token = json!({"token": "a".repeat(43), "created": format!("{STANDUP}+00:00")});
+    // The command checks its age against the wall clock.
+    let token = json!({"token": "a".repeat(43), "created": chrono::Utc::now().to_rfc3339()});
     fs::write(data.join("day/web-token.json"), token.to_string()).unwrap();
     for (name, text) in standup_files() {
         match name.strip_prefix("$R/") {
