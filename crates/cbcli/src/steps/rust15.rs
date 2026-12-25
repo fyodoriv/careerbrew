@@ -1317,6 +1317,53 @@ fn stores_ok(root: &Path) -> bool {
             }));
     sessions
         && (!root.join("day/loops.json").exists() || careerbrew_workexec::watch::load(root).is_ok())
+        && agent_events_ok(root)
+        && promises_ok(root)
+}
+
+/// `agents.load` reads each row as a mapping.
+fn agent_events_ok(root: &Path) -> bool {
+    let rel = root.join("work/agents/events.jsonl");
+    if !rel.exists() {
+        return true;
+    }
+    careerbrew_vault::transfer::Context::from_env().is_ok_and(|vault| {
+        vault
+            .store()
+            .read_jsonl(&rel, false)
+            .is_ok_and(|rows| rows.iter().all(|row| matches!(row, Canon::Map(_))))
+    })
+}
+
+/// Python stops on a promise with no title.
+fn promises_ok(root: &Path) -> bool {
+    if !root.join("work/projects.yaml").exists() {
+        return true;
+    }
+    let Some(file) = read_yaml(root, "work/projects.yaml") else {
+        return false;
+    };
+    let Some(Canon::Map(projects)) = get(&file, "projects") else {
+        return true;
+    };
+    projects.iter().all(|(_, project)| {
+        get(project, "promise").is_none_or(|promise| {
+            !matches!(promise, Canon::Map(_)) || string(project, "title").is_some()
+        })
+    })
+}
+
+/// The day command reads today's file and carries from yesterday's. A damaged
+/// one gets another answer, or other words, from Python.
+fn recent_day_files_ok(root: &Path) -> bool {
+    let today = careerbrew_workday::today();
+    [Some(today), today.pred_opt()]
+        .into_iter()
+        .flatten()
+        .all(|day| {
+            let rel = format!("day/work-{day}.json");
+            !root.join(&rel).exists() || matches!(read_json(root, &rel), Some(Canon::Map(_)))
+        })
 }
 
 fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
@@ -1413,6 +1460,13 @@ fn plan_home_with(
         }
         // A linked day folder inside the root is already checked under day/.
         if meta.is_dir() {
+            // A folder where a command expects a file stops Python.
+            if [".json", ".jsonl", ".yaml"]
+                .iter()
+                .any(|end| rel.ends_with(end))
+            {
+                return None;
+            }
             if Some(path.as_path()) != linked_day {
                 plan_home_with(root, &path, linked_day, extra)?;
             }
@@ -1480,12 +1534,10 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
-        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" | "feed_tool_sources"
-            if opts.records =>
-        {
+        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
             value.is_string()
         }
-        "project_priority" if opts.records => strings_ok(value),
+        "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
         "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
@@ -1845,6 +1897,9 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || plugin_file(rel)
     })?;
     // A home in daily use holds these; a broken one stops Python.
+    if (opts.used || opts.records) && !recent_day_files_ok(root) {
+        return None;
+    }
     if opts.records {
         super::rust28b::day::machine_ok(root)?;
         if !stores_ok(root) {
@@ -2363,6 +2418,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
             ) => return None,
+            // Python words a damaged record of today or yesterday, or works
+            // beside it: it is Python's.
+            _ if offset <= 1 => return None,
             _ => return Some(false),
         }
         if std::fs::symlink_metadata(root.join(format!("day/.work-{day}.json.lock")))

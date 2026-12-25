@@ -1483,8 +1483,14 @@ fn day_writers_refuse_damaged_records_and_lock_paths_before_writing() {
             ][..],
         ] {
             let result = observe_current(&home, argv, &Side::Native);
-            assert_eq!(result.code, Some(2), "{result:?}");
-            assert!(result.stdout.contains("Restore the work-day record"));
+            // A damaged record of today is Python's; a lock path that is
+            // not a file is refused here.
+            if locked {
+                assert_eq!(result.code, Some(2), "{result:?}");
+                assert!(result.stdout.contains("Restore the work-day record"));
+            } else {
+                assert_eq!(result.code, Some(64), "{result:?}");
+            }
             assert_eq!(result.files, before.files);
         }
     }
@@ -3269,4 +3275,41 @@ fn the_work_day_refuses_a_broken_loop_store() {
 #[test]
 fn the_work_day_refuses_a_broken_machine_file() {
     refused_with("broken-machine", "machine.yaml", &["{", "[1]", "role: ["]);
+}
+
+/// An agent event row that is not a mapping stops Python.
+#[test]
+fn the_work_day_refuses_a_broken_agent_log() {
+    refused_with("used-agents", "work/agents/events.jsonl", &["{", "[1]\n"]);
+}
+
+#[test]
+fn the_work_day_refuses_a_promise_with_no_title() {
+    refused_with(
+        "used-promise",
+        "work/projects.yaml",
+        &["projects:\n  p:\n    kind: promise\n    promise: {event: e, to: t, due: '2026-12-10'}\n"],
+    );
+}
+
+#[test]
+fn the_work_day_refuses_a_damaged_day_file() {
+    refused_with("used-day-file", "day/work-2026-11-19.json", &["[1]", "{"]);
+}
+
+/// A folder where the job search settings belong. It holds nothing, so the
+/// file list alone cannot see it.
+#[test]
+fn the_work_day_refuses_a_folder_in_place_of_a_file() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "used-folder",
+        cli: &[],
+        files: &[(".plaintext", ""), ("jobs/strategy.json", "{}")],
+    });
+    let live = home.home.parent().unwrap();
+    for root in [live.to_path_buf(), live.with_file_name("snap")] {
+        std::fs::create_dir_all(root.join("data/jobs/search.json")).unwrap();
+    }
+    assert!(!assert_same(&home, &["day", "check"], false, "used-folder"));
 }
