@@ -13902,10 +13902,9 @@ Both are native now. With no plugin, Python reads no project source, so the turn
 A project that is a promise still uses Python at the start.
 A later start is native when the day's log is saved and there is no new result.
 `day watch once` beside a project file can still use Python.
-A notes file inside the data folder also keeps the turn on Python.
-So do a project name or source ref outside printable ASCII, and `stale_after_days` saved as text.
+A project name or source ref outside printable ASCII, and `stale_after_days` saved as text, keep the turn on Python.
 The turn previews the notes import before its first write.
-An import that adds a ref outside printable ASCII, or with a plugin a link, keeps the whole turn on Python.
+An import that adds a ref outside printable ASCII or one the refresh cannot read, or with a plugin a link, keeps the whole turn on Python.
 A damaged `work/memory-sync.json` fails only the `memory` source: the turn records the error on its cursor and goes on, as Python does.
 
 - Hypothesis: a watcher turn and a start beside a project file need no Python.

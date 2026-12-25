@@ -749,7 +749,8 @@ day.inbox,List the inbox when the feed holds an event with a stored agent review
 config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, so correct it and set it again.",crates/cbcli/src/steps/rust05.rs::config_set,rare,refuse,
 day.run;day.update,"A work step holds a bad field, or steps wait for each other or for one that never ends, so correct work_steps or the plugin manifest.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,rare,refuse,
 day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
-start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
+start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
+start;day.watch,"A later start of a day with no tasks next to a kept work record, or a first `day watch once` of a day with no tasks next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 start,"A later start of a day next to a project file, with its log saved and no new result.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
 start,A start next to a project that is a promise.,crates/cbcli/src/steps/rust28a_used.rs::stale,normal,port,#1835
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
@@ -762,7 +763,7 @@ checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_ch
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
 work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
-day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::sent_days,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2138
 jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19levels.rs::fetch,normal,done,#2127
@@ -798,5 +799,4 @@ start,A bare start in a home that holds a handoff from an earlier day.,crates/cb
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
 day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,port,#1835
 day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, such as '7', which Python accepts.",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,state,port,#1835
-day.watch;POST /api/watch/on;start,A project notes file is inside the data folder.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,state,port,#1835
-day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, or with a plugin a link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,port,#1835
+day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,port,#1835

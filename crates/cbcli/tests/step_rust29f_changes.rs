@@ -1329,11 +1329,16 @@ fn a_work_turn_that_rebuilds_beside_a_project_file_is_like_python() {
 #[test]
 fn a_work_turn_with_a_damaged_notes_record_is_like_python() {
     strict(NOW);
-    let id = "rust29f-projects-damaged-sync";
-    let h = unbuilt_project_home(id, NOTED, NOTES);
-    plant(&h, &[("work/memory-sync.json", "{")]);
-    keep(&h);
-    same_turn(&h, id);
+    // An empty list is no damage: Python reads it as no record.
+    for (id, record) in [
+        ("rust29f-projects-damaged-sync", "{"),
+        ("rust29f-projects-empty-sync", "[]"),
+    ] {
+        let h = unbuilt_project_home(id, NOTED, NOTES);
+        plant(&h, &[("work/memory-sync.json", record)]);
+        keep(&h);
+        same_turn(&h, id);
+    }
 }
 
 /// A note written for an event that is personal now is removed, and logged.
@@ -1375,6 +1380,12 @@ fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
             "see https://example.com/spec\u{2026}\n",
         ),
         (
+            "rust29f-projects-percent",
+            NOTED,
+            "notes/parser.md",
+            "https://%s.example.com/api\n",
+        ),
+        (
             "rust29f-projects-cafe",
             cafe.as_str(),
             "notes/caf\u{e9}.md",
@@ -1385,6 +1396,34 @@ fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
         std::fs::write(h.home.join(file), notes).unwrap();
         assert_refused_unwritten(&h, &["day", "watch", "once"], id);
     }
+}
+
+/// A plugin that only adds redaction terms is served, until the notes add a
+/// link: its rules decide who may read one.
+#[test]
+fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
+    strict(NOW);
+    let id = "rust29f-projects-terms";
+    let h = unbuilt_project_home(id, NOTED, NOTES);
+    plant(
+        &h,
+        &[
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo/terms.txt", "Cinderholt\n"),
+            (
+                "plugins.lock.json",
+                "{\"plugins\": {\"demo\": {\"origin\": \"plugin:demo\"}}}",
+            ),
+        ],
+    );
+    keep(&h);
+    same_turn(&h, id);
+    restore(&h);
+    std::fs::write(h.home.join("notes/parser.md"), "https://example.com/spec\n").unwrap();
+    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
 }
 
 /// `feed.mark` takes a mark back while the turn plans: the row is not saved

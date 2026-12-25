@@ -544,8 +544,8 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
 
 /// The later steps of a turn read what the notes import saves, and by then
 /// the turn has written. So the import is previewed here: a new source or
-/// proposal outside printable ASCII, and with a plugin a new link, leaves the
-/// whole turn to Python.
+/// proposal outside printable ASCII, with a plugin a new link, and a record
+/// the refresh cannot read leave the whole turn to Python.
 fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
     let now = careerbrew_projects::projects::load(root).ok()?;
     let next = careerbrew_memory::memory_sync::preview_in(root).ok()?;
@@ -570,7 +570,17 @@ fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
             }
         }
     }
-    Some(())
+    if next == now {
+        return Some(());
+    }
+    // The refresh after the import reads every record again, so it says
+    // here which of them it cannot read.
+    let records = next
+        .as_object()?
+        .iter()
+        .map(|(name, project)| (name.clone(), careerbrew_setup::value::to_canon(project)))
+        .collect();
+    crate::steps::rust28a::refresh_serves(ctx, records)
 }
 
 /// The days `watch._learn_sent` reads: yesterday, today and the days of
