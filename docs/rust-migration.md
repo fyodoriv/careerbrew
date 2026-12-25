@@ -13852,3 +13852,17 @@ A value of another type still hands over.
 - Success: files and events equal Python's with 40 settings saved.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that setting keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A watcher turn refuses a file the app never writes (#1835, #2083)
+
+A watcher turn handed a broken saved file or work record to Python, which stopped on it or read it another way.
+The turn now says one sentence that names the file and the fix, writes nothing and starts no Python.
+`day watch once` says the same and exits 2.
+A shape that the app can write still runs: an evidence time with no zone is now served.
+A configured connector, two evidence notes with one id, and a broken daily scan or weekly record still go to Python.
+
+- Hypothesis: a broken saved file needs no Python in a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=watch_loop`.
+- Success: 17 synthetic broken homes print the file name, with 0 Python starts and 0 writes.
+- Pivot: 1 report of a refused file that the app wrote; then that shape is served or goes back to Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

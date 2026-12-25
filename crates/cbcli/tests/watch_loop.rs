@@ -345,6 +345,37 @@ fn twenty_turns_with_work_need_no_python() {
 /// writes nothing first (#1665).
 #[test]
 fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
+    const NEVER_WRITTEN: &[(&str, &str)] = &[
+        ("a result row with no id", "day/2026-12-03.jsonl"),
+        ("a result title that is not text", "day/2026-12-03.jsonl"),
+        ("an original with no id", "work/feed/originals.jsonl"),
+        ("a task id that is a time", "work/tasks.yaml"),
+        ("task links that are not a list", "work/tasks.yaml"),
+        ("a task link that is a number", "work/tasks.yaml"),
+        ("an empty long-term goal line", "goals.yaml"),
+        ("long-term goals that are a number", "goals.yaml"),
+        ("a mail check time that is no time", "day/cursors.json"),
+        ("a saved plan with no schedule", "day/plan-2026-12-03.json"),
+        ("an evidence row with no time", "work/evidence.jsonl"),
+        (
+            "an agent review that is no review",
+            "work/feed/events.jsonl",
+        ),
+        (
+            "a feed rule with a flag that is text",
+            "work/feed-rules.yaml",
+        ),
+        (
+            "a feed event whose channel is a number",
+            "work/feed/events.jsonl",
+        ),
+        (
+            "a notice whose refs hold a number",
+            "day/notifications.json",
+        ),
+        ("a feed rule with a number to match", "work/feed-rules.yaml"),
+        ("notices with no list", "day/notifications.json"),
+    ];
     let tasks = |extra: &str| {
         format!("tasks:\n- id: t1\n  title: Ship the parser cleanup\n{extra}  source: user\n")
     };
@@ -644,8 +675,18 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         for (path, text) in &files {
             home.write(path, text);
         }
-        home.turn();
-        assert_eq!(home.python_starts().len(), 1, "{name}");
+        let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
+        assert!(out.status.success(), "{name}: {out:?}");
+        // A file the app never writes stops the turn with one sentence; a
+        // shape Python reads goes to Python.
+        let refused = NEVER_WRITTEN.iter().find(|(case, _)| *case == name);
+        let python = usize::from(refused.is_none());
+        assert_eq!(home.python_starts().len(), python, "{name}");
+        if let Some((_, file)) = refused {
+            let said = String::from_utf8_lossy(&out.stdout);
+            let sentence = format!("{file} is damaged or holds an entry");
+            assert!(said.contains(&sentence), "{name}: {said}");
+        }
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
             "day/cursors.json",
