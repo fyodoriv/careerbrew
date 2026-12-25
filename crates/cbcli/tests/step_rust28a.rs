@@ -1901,7 +1901,7 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
             "{id}: {events}"
         );
         assert_eq!(
-            events.matches("\"WebLaunch\"").count(),
+            events.matches("\"weblaunch\"").count(),
             usize::from(legacy),
             "{id}: {events}"
         );
