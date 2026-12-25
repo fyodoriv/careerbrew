@@ -488,34 +488,39 @@ fn a_remote_source_does_not_hand_the_log_over() {
 fn a_refused_day_log_changes_nothing() {
     let settings = "timezone: America/New_York\n";
     let pinned = "2026-11-05T09:30:00";
-    // (case, data file, text, clock)
+    // (case, data file, text, clock, exit code)
     let cases = [
         (
-            "a project with a source",
+            // Python stops here too: `'str' object has no attribute 'get'`.
+            "a source that is text, not a mapping",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
             pinned,
+            1,
         ),
         (
             "a checked note needs an offset",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: a.md, checked_at: '2026-09-01T12:00:00'}\n",
             pinned,
+            64,
         ),
         (
             "a row only Python can read",
             "work/feed/events.jsonl",
             "{\"id\": 5, \"personal\": true}\n",
             pinned,
+            64,
         ),
         (
             "a pin with an offset",
             "settings.yaml",
             settings,
             "2026-11-05T23:30:00-08:00",
+            64,
         ),
     ];
-    for (name, file, text, now) in cases {
+    for (name, file, text, now, exit) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let mut files = serde_json::Map::new();
@@ -524,9 +529,15 @@ fn a_refused_day_log_changes_nothing() {
         let (root, _) = home_of(&json!({ "files": files }), &base);
         let before = folder(&root);
         let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
-        let code = out.status.code();
-        assert_eq!(code, Some(64), "{name}");
-        assert_eq!(folder(&root), before, "{name}");
+        assert_eq!(out.status.code(), Some(exit), "{name}");
+        let mut after = folder(&root);
+        if exit == 1 {
+            // An answer writes its event row and nothing else.
+            after.retain(|(path, _)| !path.starts_with(root.join("logs")));
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert!(error.contains("cannot read work/projects.yaml"), "{error}");
+        }
+        assert_eq!(after, before, "{name}");
     }
 }
 
