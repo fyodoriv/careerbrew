@@ -1,0 +1,173 @@
+//! A yes covers only what is recorded after it (#2106). In both programs, on
+//! each path that turns consent on, a row logged while consent is off is in no
+//! request to a loopback receiver, and a row logged after the yes is. Live
+//! Python, so this suite holds no recorded answers. Synthetic data only.
+
+#[path = "common/collector.rs"]
+mod collector;
+mod common;
+
+use careerbrew_vault::transfer::Context;
+use collector::collector;
+use common::{base, prepare_setup, python, repo, restore, strict, Home, Setup, BIN};
+use std::process::Command;
+
+/// `POST /api/config`, the settings page action, as the Python web app runs it.
+const POST: &str = "from careerbrew import server
+server.post('/api/config', {'key': 'telemetry_consent', 'value': 'yes'})";
+
+#[derive(Clone, Copy, Debug)]
+enum Off {
+    /// `telemetry off`.
+    Command,
+    /// `config set telemetry_consent no`.
+    Set,
+    /// A person edits `settings.yaml`; no careerbrew code saves the answer.
+    Hand,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Yes {
+    TelemetryOn,
+    ConfigSet,
+    SettingsPage,
+    /// A person edits `settings.yaml`; the next command reads it.
+    Hand,
+}
+
+fn save_by_hand(home: &Home, answer: &str) {
+    let path = home.data.join("settings.yaml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let kept: String = text
+        .lines()
+        .filter(|line| !line.starts_with("telemetry_consent:"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    std::fs::write(path, format!("{kept}telemetry_consent: '{answer}'\n")).unwrap();
+}
+
+/// One made-up row, stamped now, as any command logs it.
+fn log_row(home: &Home, command: &str) {
+    use std::io::Write as _;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let row = format!(
+        "{{\"ts\": \"{}\", \"event\": \"cli.run\", \"command\": \"{command}\", \"status\": \"ok\"}}\n",
+        careerbrew_cli::events::stamp(now)
+    );
+    std::fs::create_dir_all(home.data.join("logs")).unwrap();
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(home.data.join("logs/events.jsonl"))
+        .unwrap()
+        .write_all(row.as_bytes())
+        .unwrap();
+}
+
+fn settings_page(home: &Home, native: bool) {
+    if native {
+        std::env::set_var("HOME", &home.home);
+        std::env::set_var("CAREERBREW_HOME", &home.data);
+        std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+        std::env::set_var("CAREERBREW_EVENTS", "on");
+        let ctx = Context::from_env().unwrap();
+        let body = serde_json::json!({"key": "telemetry_consent", "value": "yes"});
+        let answer = careerbrew_web::views::config_post(&ctx, &body).expect("forwarded");
+        assert!(answer.is_ok(), "the settings page refused the yes");
+    } else {
+        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", POST]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+}
+
+/// One test: the native settings page reads the process environment.
+#[test]
+fn a_yes_sends_nothing_from_the_time_without_consent() {
+    strict("2026-11-30T09:00:00");
+    let h = prepare_setup(&Setup {
+        id: "consent-covers-after",
+        cli: &[&["init"]],
+        files: &[
+            (".plaintext", ""),
+            // An earlier yes, the case in which an old consent time stays.
+            (
+                "telemetry.json",
+                "{\"telemetry_consent_time\": \"2026-01-01T00:00:00Z\", \"offset\": 0}\n",
+            ),
+        ],
+    });
+    let (url, received) = collector();
+    let run = |native: bool, args: &[&str]| {
+        let mut cmd = if native {
+            let mut cmd = Command::new(BIN);
+            base(&mut cmd, &h);
+            cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+            cmd.args(args);
+            cmd
+        } else {
+            let mut cmd = python(&h, args);
+            cmd.env("CAREERBREW_NATIVE", "off");
+            cmd
+        };
+        let out = cmd
+            .env("DO_NOT_TRACK", "0")
+            .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+            .env("CAREERBREW_TELEMETRY_URL", &url)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "native {native} {args:?}: {out:?}");
+    };
+    let cases = [
+        (Off::Command, Yes::TelemetryOn),
+        (Off::Command, Yes::ConfigSet),
+        (Off::Command, Yes::SettingsPage),
+        (Off::Command, Yes::Hand),
+        (Off::Set, Yes::TelemetryOn),
+        (Off::Set, Yes::ConfigSet),
+        (Off::Set, Yes::SettingsPage),
+        (Off::Set, Yes::Hand),
+        (Off::Hand, Yes::TelemetryOn),
+        (Off::Hand, Yes::ConfigSet),
+        (Off::Hand, Yes::SettingsPage),
+    ];
+    let mut wrong = Vec::new();
+    for native in [false, true] {
+        for (off, yes) in cases {
+            let case = format!("native {native}, off by {off:?}, on by {yes:?}");
+            restore(&h);
+            save_by_hand(&h, "yes");
+            match off {
+                Off::Command => run(native, &["telemetry", "off"]),
+                Off::Set => run(native, &["config", "set", "telemetry_consent", "no"]),
+                Off::Hand => save_by_hand(&h, "no"),
+            }
+            log_row(&h, "review");
+            match yes {
+                Yes::TelemetryOn => run(native, &["telemetry", "on"]),
+                Yes::ConfigSet => run(native, &["config", "set", "telemetry_consent", "yes"]),
+                Yes::SettingsPage => settings_page(&h, native),
+                Yes::Hand => {
+                    save_by_hand(&h, "yes");
+                    // The first read of a hand-made yes starts its time.
+                    run(native, &["telemetry", "status"]);
+                }
+            }
+            log_row(&h, "changes");
+            run(native, &["telemetry", "send"]);
+            let sent = received.try_iter().collect::<String>().replace(' ', "");
+            let has = |command: &str| sent.contains(&format!("\"command\":\"{command}\""));
+            if has("review") {
+                wrong.push(format!("{case}: sent a row from the time without consent"));
+            }
+            if !has("changes") {
+                wrong.push(format!("{case}: did not send the row after the yes"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

@@ -324,6 +324,7 @@ __pycache__/
 !/crates/cbcli/tests/day_plan_phase.rs
 !/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/ported_inputs.rs
+!/crates/cbcli/tests/consent_covers_after.rs
 !/crates/cbcli/tests/argparse_parity.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
