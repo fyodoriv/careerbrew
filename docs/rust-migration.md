@@ -208,6 +208,12 @@ Web rows come from the fixed route list, so no web route runs in this home.
 Backups lie outside the data folder, so the home holds none. A command that needs Python only there
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
+**The seeded home (#2144).** The fifth home, `seeded`, is the one the browser
+tests use. The census runs `tests/e2e/web_seed.py` to build it
+(`crates/cbcli/tests/python_need/seeded.rs`), then runs each command with the
+browser server's settings and its clock pinned to the minute
+(`CAREERBREW_NOW=2026-10-19T09:00`). The pin itself sent `work feed add` to
+Python: Rust now reads a pin without seconds as `:00`.
 The first count on 24 December 2026 was 26 commands. It was 34 after the
 home got records under the ids that the census arguments use. The rows of
 `serve`, `open` and `notify.open` closed under #1952; the other 31 went to

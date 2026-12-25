@@ -16,8 +16,22 @@ pub const VAR: &str = "CAREERBREW_NOW";
 
 /// The variable's text, for a caller that refuses an empty or a non-text pin.
 /// A final `Z` reads as `+00:00`, as Python writes that time back (#2081).
+/// A `T` time to the minute reads with `:00` seconds, for the same reason (#2144).
 pub fn read() -> Result<String, VarError> {
-    std::env::var(VAR).map(numeric_utc)
+    std::env::var(VAR).map(numeric_utc).map(with_seconds)
+}
+
+fn with_seconds(mut text: String) -> String {
+    let b = text.as_bytes();
+    let to_the_minute = b.len() >= 16
+        && b[10] == b'T'
+        && b[13] == b':'
+        && [11, 12, 14, 15].iter().all(|&i| b[i].is_ascii_digit())
+        && matches!(b.get(16), None | Some(b'+' | b'-'));
+    if to_the_minute {
+        text.insert_str(16, ":00");
+    }
+    text
 }
 
 /// Several readers check the pin's length and offset, so `Z` changes here once.
@@ -159,6 +173,22 @@ mod tests {
             "2026-11-20T09:00:00-04:00"
         );
         assert!(parse(&read("2026-11-20Z")).is_err());
+    }
+
+    #[test]
+    fn a_time_to_the_minute_reads_with_seconds() {
+        let read = |text: &str| with_seconds(text.to_owned());
+        for (text, want) in [
+            ("2026-10-19T09:00", "2026-10-19T09:00:00"),
+            ("2026-10-19T09:00-04:00", "2026-10-19T09:00:00-04:00"),
+            ("2026-10-19T09:00:30", "2026-10-19T09:00:30"),
+            ("2026-10-19 09:00", "2026-10-19 09:00"),
+            ("2026-10-19", "2026-10-19"),
+            ("2026-10-19T09", "2026-10-19T09"),
+            ("2026-10-19T9:00:00", "2026-10-19T9:00:00"),
+        ] {
+            assert_eq!(read(text), want);
+        }
     }
 
     #[test]
