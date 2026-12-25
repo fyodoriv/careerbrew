@@ -160,6 +160,7 @@ day.watch,"Another watcher is already running, so check careerbrew day watch sta
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a home with a results file of an earlier day",crates/cbcli/src/steps/watch_loop.rs::native_turn;crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2052
 day.watch;POST /api/watch/on,A watcher turn with the daily job scan on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#2083
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,A watcher turn with a task that holds a recorded impact,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,"A watcher turn whose saved goal dates have all passed",crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
@@ -360,6 +361,7 @@ work.live.start;work.live.cycle;work.feed.cycle,"Show live acquisition hints on 
 work.live.stop;work.live.status,"The live worker record cannot be read, so check the existing worker before trying again.",crates/cbcli/src/steps/rust14.rs::live_stop;crates/cbcli/src/steps/rust14.rs::live_status,state,refuse,
 work.note;day.log,Writing evidence from an existing day log or note cannot complete safely,crates/cbcli/src/steps/rust18.rs::work_note;crates/cbcli/src/steps/rust18.rs::day_log,state,done,#1922
 work.note;day.log,"The evidence log contains an incomplete record, so restore work/evidence.jsonl from a good backup before writing a note or rebuilding the log.",crates/cbcli/src/steps/rust18.rs::work_note;crates/cbcli/src/steps/rust28c_daylog.rs::invalid_log_record,rare,refuse,
+day.log,"The evidence log is a symbolic link, which Python writes the day log through, so replace work/evidence.jsonl with the file itself before rebuilding the log.",crates/cbcli/src/steps/rust28c_daylog.rs::invalid_log_record,rare,refuse,
 work.note;ladder.list;ladder.levels;ladder.import;work.gaps;work.plan;work.standup,"A ladder or evidence record has invalid text fields, so restore a valid copy before opening the report.",crates/cbcli/src/steps/rust18.rs::canon_str;crates/cbcli/src/steps/rust18.rs::work_gaps;crates/cbcli/src/steps/rust18.rs::work_standup,rare,refuse,
 work.plan;work.standup,"Supported saved priorities, project fields or source links outside native summary shape",crates/cbcli/src/steps/rust18.rs::work_plan;crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#1922
 work.priority.*,Team defaults alter project ranking or a supported change cannot be applied to the merged settings,crates/cbcli/src/steps/rust09.rs::run;crates/cbcli/src/steps/rust09.rs::set;crates/cbcli/src/steps/rust09.rs::remove,normal,done,#1896
@@ -638,7 +640,8 @@ day.start;day.run,Start or run the work day in a home in daily use (census home 
 day.inbox,List the inbox in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2059
 day.inbox,"List the inbox with results of today, a home Jira source, a dismissed feed ask, a proposed project source or three skipped questions with one to ask; a shape Python reads but Rust does not (a number as a project name, ref, parent, memory, source kind or dismissed notification key, or a list as a source host)",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
 day.log,Show the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust18.rs::day_log,normal,done,#1995
-day.next;day.plan;day.end;day.log,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,rare,port,#1995
+day.next;day.plan,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
+day.end;day.log,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::day_inputs_ok,state,port,#1995
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995

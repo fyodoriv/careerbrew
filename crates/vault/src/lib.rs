@@ -128,6 +128,61 @@ mod tests {
     use super::*;
     const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
+    /// The vectors keep no plaintext, so it is written here. Old sealed files
+    /// must still open after Python is gone, noisy tokens included.
+    #[test]
+    fn the_fixed_vectors_open_to_their_plaintext() {
+        // Read at run time: an embedded file must be an input of the native build.
+        let vectors = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../xtask/tests/fixtures/depvec/fernet.json"
+        );
+        let file = std::fs::read_to_string(vectors).unwrap();
+        let set: serde_json::Value = serde_json::from_str(&file).unwrap();
+        let text = "caf\u{e9} \u{2603}";
+        let rust_text = format!("{text} rust");
+        let expected = [
+            ("open-python-token", "hello from python"),
+            ("open-python-token-unicode", text),
+            ("open-python-token-empty", ""),
+            ("open-rust-token", "sealed by rust"),
+            ("open-rust-token-unicode", &rust_text),
+            ("open-old-plaintext-record", "goal: promotion\nready: yes\n"),
+            ("open-old-token-2020", "old record"),
+            ("open-key-file-with-newline", "hello from python"),
+            ("open-future-token", "future"),
+            ("open-appended-after-padding", "padded"),
+        ];
+        let mut opened = 0;
+        for vector in set["vectors"].as_array().unwrap() {
+            if vector["op"] != "open" {
+                continue;
+            }
+            let id = vector["id"].as_str().unwrap();
+            let key = vector["input"]["cipher_file"].as_str().unwrap().trim();
+            let data = vector["input"]["data"].as_str().unwrap().as_bytes();
+            let got = super::open(Some(key), data);
+            let Some((_, want)) = expected.iter().find(|(name, _)| *name == id) else {
+                assert!(got.is_err(), "{id} must be refused");
+                continue;
+            };
+            assert_eq!(got.unwrap(), want.as_bytes(), "{id}");
+            opened += 1;
+            if data.starts_with(super::MAGIC) {
+                // A line end or other bytes added by an editor.
+                for noise in ["\n", "\r\n", " \n"] {
+                    let noisy = [data, noise.as_bytes()].concat();
+                    assert_eq!(
+                        super::open(Some(key), &noisy).unwrap(),
+                        want.as_bytes(),
+                        "{id}"
+                    );
+                }
+            }
+        }
+        assert_eq!(opened, expected.len());
+    }
+
     #[test]
     fn plaintext_needs_no_key() {
         assert!(matches!(open(None, b"CBV1"), Ok(bytes) if bytes == b"CBV1"));

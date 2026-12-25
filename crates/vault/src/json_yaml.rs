@@ -1290,6 +1290,20 @@ fn to_yaml(value: &Canon) -> Result<Yaml, String> {
         Canon::Date(v) => Yaml::Real(v.clone()),
         // PyYAML writes a datetime as an unquoted timestamp with a space.
         Canon::DateTime(v) => Yaml::Real(v.replacen('T', " ", 1)),
+        // PyYAML cannot read these four raw, so they are written as escapes.
+        Canon::Str(v) if v.contains(['\u{7f}', '\u{85}', '\u{2028}', '\u{2029}']) => Yaml::Real(
+            serde_json::to_string(v)
+                .map_err(|_| "cannot write YAML".to_owned())?
+                .replace('\u{7f}', "\\x7F")
+                .replace('\u{85}', "\\N")
+                .replace('\u{2028}', "\\L")
+                .replace('\u{2029}', "\\P"),
+        ),
+        // yaml-rust2 leaves some strings bare that PyYAML reads as a date or a
+        // number (`2026-11-03`, `0b101`, `1_000`). PyYAML quotes them.
+        Canon::Str(v) if !v.contains('\'') && !matches!(resolve(v), Ok(Canon::Str(_))) => {
+            Yaml::Real(format!("'{v}'"))
+        }
         Canon::Str(v) => Yaml::String(v.clone()),
         Canon::List(items) => Yaml::Array(items.iter().map(to_yaml).collect::<Result<_, _>>()?),
         Canon::Map(pairs) => {
@@ -1359,6 +1373,35 @@ pub fn yaml_write(value: &Canon) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unprintable_character_is_escaped_and_reads_back() {
+        for (text, escape) in [("\u{7f}", "\\x7F"), ("\u{85}", "\\N"), ("\u{2028}", "\\L")] {
+            let value = Canon::Str(format!("a \"{text}\" b"));
+            let written = yaml_write(&value).unwrap();
+            assert!(
+                written.contains(escape) && !written.contains(text),
+                "{written}"
+            );
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
+
+    #[test]
+    fn a_string_that_looks_like_a_date_or_number_stays_a_string() {
+        for text in [
+            "2026-11-03",
+            "2026-13-45",
+            "2026-11-03 10:00:00",
+            "0b101",
+            "1_000",
+        ] {
+            let value = Canon::Map(vec![(Canon::Str("due".into()), Canon::Str(text.into()))]);
+            let written = yaml_write(&value).unwrap();
+            assert_eq!(written, format!("due: '{text}'\n"));
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
 
     #[test]
     fn yaml_keeps_the_digits_of_a_large_integer() {

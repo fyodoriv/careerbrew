@@ -1,0 +1,496 @@
+{
+  "cases": {
+    "drafts_are_checked_as_python_checks_them#0": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md"
+      ],
+      "label": "a clean draft",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "68b4cb38b4c116eb07c6f6553b26bd6eef515636029d2e39939f116d728f671d"
+    },
+    "drafts_are_checked_as_python_checks_them#1": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/term.md"
+      ],
+      "label": "term.md",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/term.md:2: t-60f728c4 (whole word)\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "44859ef299b7998157fbf9292c407ba77b7e423a31ed7eb8070e323e6680b4e1"
+    },
+    "drafts_are_checked_as_python_checks_them#10": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-5.md"
+      ],
+      "label": "${CAREERBREW_HOME}/private/x",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-5.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "490bfa9d4fe0035121366cf684bfe40b5a9f0a5d40dcf36f159ef56ba1cf8e51"
+    },
+    "drafts_are_checked_as_python_checks_them#11": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-6.md"
+      ],
+      "label": "/private/work/evidence.jsonl",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-6.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "d3572d7f1932ad24dbaf7fbb3248f41a052ae9b17a487f65a515fd001059bfc6"
+    },
+    "drafts_are_checked_as_python_checks_them#12": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-7.md"
+      ],
+      "label": "<repo>/private/tmp/x",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-7.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "459b700474a1320695456f22c537509250ac32e97e03b680b8da40a8b0046c0b"
+    },
+    "drafts_are_checked_as_python_checks_them#13": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-8.md"
+      ],
+      "label": "$HOME/private/var/x",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-8.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "16167ed7547aa142e6c32c5ce811699c8a41ba6b7927283aa674a8289c7195b1"
+    },
+    "drafts_are_checked_as_python_checks_them#14": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-2.md",
+        "--file",
+        "<home>/root.md"
+      ],
+      "label": "private path and data root",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-2.md: mentions-private-path\nLEAK  <home>/root.md: mentions-data-root\nprivacy scan: 2 file(s), 2 finding(s)\n"
+      },
+      "served": true,
+      "start": "18325ce08d396059da41a442d0c5c51469286d4299cb0db478258a6b556e7415"
+    },
+    "drafts_are_checked_as_python_checks_them#15": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<root>/live/data/out/draft.md"
+      ],
+      "label": "a file inside the data root",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <root>/live/data/out/draft.md: path-under-private\nprivacy scan: 0 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "a14dea65645f91adbcdfa0b5f630f70c65296180b7c467cd2be00c842c67f49e"
+    },
+    "drafts_are_checked_as_python_checks_them#16": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/title.txt",
+        "--file",
+        "<home>/body.md"
+      ],
+      "label": "two drafts, one finding",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/title.txt:1: t-989eae15 (whole word)\nprivacy scan: 2 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "8fec05f26e4558ce66d474a36f5768bd453c5b4f13b296bdc4d365a7402ea1ec"
+    },
+    "drafts_are_checked_as_python_checks_them#17": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--file",
+        "<home>/body.md"
+      ],
+      "label": "two clean drafts",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "privacy scan: 2 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "c84195464507390b19218d41fb77b535eda4aacab2f8d87a60ee4feee1ae6e92"
+    },
+    "drafts_are_checked_as_python_checks_them#18": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/nope.md"
+      ],
+      "label": "a missing draft",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "error: privacy scan: no such draft file: <home>/nope.md\n"
+      },
+      "served": true,
+      "start": "8129611106ca55c8b1892891d9153aba9ccaad5539b53ffd61b2b7ae5e908491"
+    },
+    "drafts_are_checked_as_python_checks_them#19": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--staged"
+      ],
+      "label": "--staged",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "error: --file scans the files you name only; drop --staged and --repo\n"
+      },
+      "served": true,
+      "start": "9b12e41f2902e9e26774069c5085c1a4b8296e8233b1c6c7ab21b26dd7aef691"
+    },
+    "drafts_are_checked_as_python_checks_them#2": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/spread.md"
+      ],
+      "label": "spread.md",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/spread.md:2: t-60f728c4 (letters spread across 18 words, likely a false match)\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "7acc4fc5917f14d4bd971271e4c920c7dadaffb1bef02f782bd11e8d618394b3"
+    },
+    "drafts_are_checked_as_python_checks_them#20": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/clean.md",
+        "--repo=."
+      ],
+      "label": "--repo=.",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"privacy.scan\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "error: --file scans the files you name only; drop --staged and --repo\n"
+      },
+      "served": true,
+      "start": "bc1e06313fb98321660621c5be068fc4e4083818933253b63fcac8b807714e42"
+    },
+    "drafts_are_checked_as_python_checks_them#3": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/broken.md"
+      ],
+      "label": "broken.md",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/broken.md:2: t-60f728c4 (letters spread over 2 lines, likely a false match)\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+      },
+      "served": true,
+      "start": "b44eca01d18be418b0b5d9830eea48ca495f0424d7c602a90231b3e7719ab03b"
+    },
+    "drafts_are_checked_as_python_checks_them#4": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/words.md"
+      ],
+      "label": "words.md",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "privacy scan: 1 file(s), 0 finding(s)\n"
+      },
+      "served": true,
+      "start": "3df882c0aa5dca57a92c7ed44a020771a9424abd688121ba4771ee0f8359a0c8"
+    },
+    "drafts_are_checked_as_python_checks_them#5": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-0.md"
+      ],
+      "label": "see ./private/day/log.md",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-0.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "2f79d430916595232b4639002badc72af886300a2f005cec41eda30fe4ed2a6d"
+    },
+    "drafts_are_checked_as_python_checks_them#6": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-1.md"
+      ],
+      "label": "in ~/apps/careerbrew/private/out/a.md",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-1.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "ba3b7e9df509c95e6ecc8be081decc3c21051b8b28d92c5206c3f2639ec3faf8"
+    },
+    "drafts_are_checked_as_python_checks_them#7": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-2.md"
+      ],
+      "label": "(private/profile.yaml)",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-2.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "8f4c5dcc1374f026f51203ceccd52a6f1a61f4d78acfad1400780c1a1a187b71"
+    },
+    "drafts_are_checked_as_python_checks_them#8": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-3.md"
+      ],
+      "label": "`private/work/x`",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-3.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "cb7e71ebef5155693e90dc54313b7a2776885dbdd53d885715cd46fdb1f8b897"
+    },
+    "drafts_are_checked_as_python_checks_them#9": {
+      "args": [
+        "privacy",
+        "scan",
+        "--file",
+        "<home>/path-4.md"
+      ],
+      "label": "<repo>/private/work/evidence.jsonl",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"privacy.scan\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/draft.md 18 020502f3219a2338",
+          "profile.yaml 52 aa650f1b9491bb0a"
+        ],
+        "stdout": "LEAK  <home>/path-4.md: mentions-private-path\nprivacy scan: 1 file(s), 1 finding(s)\n"
+      },
+      "served": true,
+      "start": "eb72c5f5e3ce70ea999d0f9c48626e85bccc22a649208f516dc96e0bcde93854"
+    }
+  },
+  "revision": "614c32cf6b710fb9f82a57d45dbce858ee287fd7"
+}

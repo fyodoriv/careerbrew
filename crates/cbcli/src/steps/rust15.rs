@@ -1437,6 +1437,11 @@ fn pm_promise_ok(promise: &Canon) -> bool {
         && text_or_absent("identity_digest")
         && map_or_empty("pm_observation")
         && map_or_empty("pm_decision")
+        // Python hashes it and stops on a list or a map.
+        && !matches!(
+            get(promise, "parent"),
+            Some(Canon::List(_) | Canon::Map(_))
+        )
 }
 
 /// The day command reads today's file and carries from yesterday's. A damaged
