@@ -144,7 +144,7 @@ fn a_script_runs_on_the_data_root_as_python_runs_it() {
     ] {
         // Relative input paths are expanded against the harness checkout.
         let receipt = |mut seen: Observed| {
-            seen.stdout = seen.stdout.replace(repo().to_str().unwrap(), "<cwd>");
+            seen.stdout = seen.stdout.replace(repo().to_str().unwrap(), "<repo>");
             oracle::result(&seen)
         };
         let key = format!("run/{}", oracle::next_case());
