@@ -3214,7 +3214,8 @@ fn the_work_day_serves_the_used_home() {
 /// the empty mail list and an unmarked url source (#1995).
 #[test]
 fn the_plan_log_and_end_serve_the_used_home() {
-    strict("2026-12-03T10:00:00+00:00");
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
     let home = prepare_setup(&Setup {
         id: "used-plan-end",
         cli: &[&["init"]],
@@ -3238,7 +3239,8 @@ fn the_plan_log_and_end_serve_the_used_home() {
 /// leave it to Python (#1995).
 #[test]
 fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
-    strict("2026-12-03T10:00:00+00:00");
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
     let home = prepare_setup(&Setup {
         id: "folder-plan",
         cli: &[&["init"]],
@@ -3252,7 +3254,8 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
 /// commands leave them to it (#1995).
 #[test]
 fn the_plan_commands_refuse_shapes_the_app_never_writes() {
-    strict("2026-12-03T10:00:00+00:00");
+    // `day plan` hands over a pin with an offset.
+    strict("2026-12-03T10:00:00");
     for (rel, text, command) in [
         ("goals.yaml", "long_term: x\n", "next"),
         (
