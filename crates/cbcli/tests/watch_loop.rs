@@ -1,6 +1,9 @@
 //! The native day watcher loop (#1421). The expected answers are Python's,
 //! recorded by `tests/oracles/day_watch_loop.py`. Every home is synthetic,
 //! and the only "Python" is a script that counts its starts.
+#[path = "common/collector.rs"]
+mod collector;
+
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_workexec::watch::day_watcher_running;
 use serde_json::Value;
@@ -1127,15 +1130,32 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
     let goal = "queue:\n- {id: g1, kind: interview, title: Onsite, company: Datadog, date: '2026-12-07'}\n";
     let task = "- id: t1\n  title: Ship the parser cleanup\n  status: open\n  impact: 2\n  est: 2\n  source: user\n";
     let urgent = "- id: t2\n  title: Send a synthetic thank-you\n  status: open\n  impact: 5\n  est: 0.5\n  due: '2026-12-03'\n  source: user\n";
-    for (goals, later, said) in [
-        (goal, "", "study:goal:"),
-        ("queue: []\n", urgent, "task:t2"),
+    for (goals, later, said, title) in [
+        (goal, "", "study:goal:", "Next: Coding: "),
+        (
+            "queue: []\n",
+            urgent,
+            "task:t2",
+            "Send a synthetic thank-you",
+        ),
     ] {
         let home = Home::new();
+        // A stand-in for the notifier: one line for each call, with its words.
+        let osascript = home.dir.path().join("osascript");
+        fs::write(
+            &osascript,
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/osascript.log\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&osascript, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = format!("{}:/usr/bin:/bin", home.dir.path().display());
+        let calls =
+            || fs::read_to_string(home.dir.path().join("osascript.log")).unwrap_or_default();
         let turn = || {
             let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
-            let at_nine = cmd.env("CAREERBREW_NOW", "2026-12-03T09:00:00");
-            let out = at_nine.output().unwrap();
+            cmd.env("CAREERBREW_NOW", "2026-12-03T09:00:00");
+            cmd.env("PATH", &path).env_remove("CAREERBREW_NOTIFY");
+            let out = cmd.output().unwrap();
             assert!(out.status.success(), "{out:?}");
         };
         let read = |name: &str| fs::read_to_string(home.data().join(name)).unwrap_or_default();
@@ -1146,13 +1166,84 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
         let plan = read("day/plan-2026-12-03.json");
         assert!(!plan.is_empty());
         home.write("work/tasks.yaml", &format!("tasks:\n{task}{later}"));
+        let before = calls().len();
         turn();
+        // Only macOS shows notifications, so only its run can count them.
+        let from = if later.is_empty() { 0 } else { before };
+        let added = calls().split_off(from);
+        let popped: Vec<_> = added
+            .lines()
+            .filter(|line| line.contains("Next: "))
+            .collect();
+        assert_eq!(
+            popped.len(),
+            usize::from(cfg!(target_os = "macos")),
+            "{added}"
+        );
+        for line in popped {
+            assert!(line.contains("with title \"careerbrew\""), "{line}");
+            assert!(line.contains(title), "{line}");
+        }
+        let calls_after = calls();
         let last = home.state()["last_suggestion"].clone();
         assert!(last.as_str().unwrap().contains(said), "{last}");
         let rows = read("day/suggestions.jsonl");
         turn();
+        assert_eq!(calls(), calls_after);
         assert_eq!(home.state()["last_suggestion"], last);
         assert_eq!(read("day/suggestions.jsonl"), rows);
         assert_eq!(read("day/plan-2026-12-03.json"), plan);
+    }
+}
+
+/// A watcher turn makes the day's one send with a saved yes, and none
+/// without it, as Python's cycle does (#1947). The old `telemetry` key next
+/// to the answer keeps the home native, for a turn and for a `start`.
+#[test]
+fn a_watcher_turn_makes_the_daily_send() {
+    let (url, received) = collector::collector();
+    let cases = [
+        ("'yes'", 1),
+        ("'no'", 0),
+        ("'yes'\ntelemetry: false", 1),
+        ("'yes'\ntelemetry: true", 1),
+    ];
+    for (answer, sends) in cases {
+        let started = Home::new();
+        let settings = fs::read_to_string(started.data().join("settings.yaml")).unwrap();
+        started.write(
+            "settings.yaml",
+            &format!("{settings}telemetry_consent: {answer}\n"),
+        );
+        let out = started.run(&["start", "--no-web", "--no-watch"]);
+        assert!(out.status.success(), "{answer}: {out:?}");
+        assert_eq!(started.python_starts(), Vec::<String>::new(), "{answer}");
+        let home = Home::new();
+        let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
+        home.write(
+            "settings.yaml",
+            &format!("{settings}telemetry_consent: {answer}\n"),
+        );
+        home.write(
+            "telemetry.json",
+            "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+        );
+        // A row that is pending however the turn's own rows are dated.
+        home.write(
+            "logs/events.jsonl",
+            "{\"command\": \"start\", \"event\": \"cli.run\", \"status\": \"ok\", \"ts\": \"2099-01-01T00:00:00Z\"}\n",
+        );
+        for _ in 0..2 {
+            let out = home
+                .command(&["__day-watch", "--interval=1", "--turns=1"])
+                .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+                .env("CAREERBREW_TELEMETRY_URL", &url)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{answer}: {out:?}");
+        }
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{answer}");
+        assert_eq!(home.cycles(), 2, "{answer}");
+        assert_eq!(received.try_iter().count(), sends, "{answer}");
     }
 }

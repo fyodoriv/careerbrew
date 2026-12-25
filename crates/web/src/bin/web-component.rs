@@ -43,9 +43,8 @@ fn serve(args: &[String]) -> ExitCode {
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
     let dist = dist.unwrap_or_else(|| PathBuf::from("web/dist"));
-    let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
-        .ok()
-        .filter(|t| !t.is_empty());
+    let pinned = server::take_pinned_token();
+    careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let state = Arc::new(server::State::new(ctx, port, pinned, dist));
     server::exit_on_signals(&[libc::SIGTERM, libc::SIGINT, libc::SIGHUP]);
     if let Some(python) = python {
