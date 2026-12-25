@@ -143,7 +143,11 @@ fn a_captured_run_gives_the_script_one_private_stream_and_writes_it_out() {
 
 #[test]
 fn a_terminal_run_lets_the_script_keep_the_callers_streams() {
-    let temp = home("echo to-out\necho to-err >&2\n");
+    // The script reads its own lines back from the caller's files while it runs:
+    // a captured and replayed stream would leave them empty until it ends.
+    let temp = home(
+        "echo to-out\necho to-err >&2\ngrep -q to-out \"$HOME/out.txt\" && echo same-out\ngrep -q to-err \"$HOME/err.txt\" && echo same-err >&2\n",
+    );
     let out = temp.path().join("out.txt");
     let err = temp.path().join("err.txt");
     let status = ops_run(temp.path())
@@ -156,4 +160,6 @@ fn a_terminal_run_lets_the_script_keep_the_callers_streams() {
     let err = fs::read_to_string(err).unwrap();
     assert!(out.contains("to-out") && !out.contains("to-err"), "{out}");
     assert!(err.contains("to-err"), "{err}");
+    assert!(out.contains("same-out"), "{out}");
+    assert!(err.contains("same-err"), "{err}");
 }
