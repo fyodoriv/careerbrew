@@ -272,7 +272,11 @@ fn switch_files_that_python_refuses(recorded: &Value) {
 
     let borrowed = "switch borrows past a broken file";
     for (name, case, path) in [
-        ("a locked newest file", case("switch with good files"), newest),
+        (
+            "a locked newest file",
+            case("switch with good files"),
+            newest,
+        ),
         (
             "a locked older file",
             case(borrowed),
