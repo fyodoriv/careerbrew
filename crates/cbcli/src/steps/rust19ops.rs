@@ -276,7 +276,16 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         "ops.status" => {
             // Python stops on a time zone it does not know.
             if zone_file_name(ctx).is_none() {
-                return blame("timezone setting is not a known zone");
+                // A damaged file, `TZ` or `/etc/localtime` can fail here too.
+                let set = peek_map_yaml(&ctx.root.join("settings.yaml")).is_some_and(|s| {
+                    s.get("timezone")
+                        .and_then(|zone| zone.as_str())
+                        .is_some_and(|zone| !zone.is_empty())
+                });
+                if set {
+                    return blame("timezone setting is not a known zone");
+                }
+                return None;
             }
             let daily = match daily_scan(ctx, &data)? {
                 Ok(daily) => daily,

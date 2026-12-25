@@ -3809,15 +3809,12 @@ fn url_has_host(netloc: &str) -> Option<bool> {
     }
     let host = netloc.rsplit('@').next().unwrap_or("");
     if netloc.contains(['[', ']']) {
-        let bracketed = || {
-            let (address, tail) = host.strip_prefix('[')?.split_once(']')?;
-            if tail.contains(['[', ']']) || !(tail.is_empty() || tail.starts_with(':')) {
-                return None;
-            }
-            address.parse::<std::net::Ipv6Addr>().ok()?;
-            Some(true)
-        };
-        return bracketed().or_else(|| blame("malformed bracketed host"));
+        let (address, tail) = host.strip_prefix('[')?.split_once(']')?;
+        if tail.contains(['[', ']']) || !(tail.is_empty() || tail.starts_with(':')) {
+            return None;
+        }
+        address.parse::<std::net::Ipv6Addr>().ok()?;
+        return Some(true);
     }
     Some(!host.split(':').next().unwrap_or("").is_empty())
 }
@@ -3835,7 +3832,16 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
     if evidence.chars().any(char::is_control) {
         return None;
     }
-    url_has_host(rest.split(['/', '?', '#']).next().unwrap_or(""))
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let read = url_has_host(netloc);
+    // Blamed here: `ask_refs` recovers from a None of `url_has_host`. A zone
+    // id and the `[v...]` form are addresses that Python takes.
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    let bracket_host = host.starts_with('[') && !host.starts_with("[v") && !host.contains('%');
+    if read.is_none() && netloc.is_ascii() && bracket_host {
+        return blame("malformed bracketed host");
+    }
+    read
 }
 
 fn record_id(q: &Value) -> &str {

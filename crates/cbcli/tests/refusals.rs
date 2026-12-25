@@ -213,6 +213,14 @@ const CASES: &[Case] = &[
             "name: team-plugin\nversion: '1'\n",
         )],
         &["plugin", "add", "{home}"],
+        "data folder lies inside the plugin folder",
+    ),
+    (
+        &[(
+            "data/source/careerbrew-plugin.yaml",
+            "name: team-plugin\nversion: '1'\n",
+        )],
+        &["plugin", "add", "{home}/data/source"],
         "plugin folder and the data folder overlap",
     ),
     (
@@ -276,51 +284,100 @@ const CASES: &[Case] = &[
     ),
 ];
 
+/// Refused inputs near a named cause that have another cause, with the part
+/// that must not print.
+const OTHER_CAUSES: &[Case] = &[
+    (
+        &[("data/settings.yaml", "- a\n")],
+        &["ops", "status"],
+        "timezone setting is not a known zone",
+    ),
+    (
+        &[],
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "did a thing",
+            "--url",
+            "https://example.com/r?to=http://[x]",
+        ],
+        "uses a bracketed IPv6 address",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-02-30T10:00\"}\n",
+        )],
+        &["work", "project", "sync"],
+        "compact or week-form time",
+    ),
+];
+
+/// The exit code and stderr of one case on its own home.
+fn run_case(files: &[(&str, &str)], args: &[&str]) -> (Option<i32>, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let data = home.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    for (name, body) in files {
+        let path = home.join(name);
+        if name.ends_with('/') {
+            std::fs::create_dir_all(path).unwrap();
+            continue;
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+    let at = home.to_str().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(args.iter().map(|arg| arg.replace("{home}", at)))
+        .current_dir(&home)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &home)
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
+        .env("CAREERBREW_CAREER_OPS_DIR", home.join("ops"))
+        .env("CAREERBREW_LLM", "off")
+        .env("CAREERBREW_NOTIFY", "off")
+        .env("DO_NOT_TRACK", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
 #[test]
 fn a_named_refusal_on_its_own_home_prints_its_row_alone() {
     let mut wrong = Vec::new();
     for (files, args, part) in CASES {
-        let dir = tempfile::tempdir().unwrap();
-        let home = dir.path().canonicalize().unwrap();
-        let data = home.join("data");
-        std::fs::create_dir_all(&data).unwrap();
-        std::fs::write(data.join(".plaintext"), "").unwrap();
-        for (name, body) in *files {
-            let path = home.join(name);
-            if name.ends_with('/') {
-                std::fs::create_dir_all(path).unwrap();
-                continue;
-            }
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, body).unwrap();
-        }
-        let at = home.to_str().unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-            .args(args.iter().map(|arg| arg.replace("{home}", at)))
-            .current_dir(&home)
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", &home)
-            .env("CAREERBREW_HOME", &data)
-            .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
-            .env("CAREERBREW_CAREER_OPS_DIR", home.join("ops"))
-            .env("CAREERBREW_LLM", "off")
-            .env("CAREERBREW_NOTIFY", "off")
-            .env("DO_NOT_TRACK", "1")
-            .stdin(std::process::Stdio::null())
-            .output()
-            .unwrap();
-        let stderr = String::from_utf8(output.stderr).unwrap();
+        let (code, stderr) = run_case(files, args);
         let lines: Vec<&str> = stderr.lines().collect();
-        let named = output.status.code() == Some(64)
+        let named = code == Some(64)
             && lines.len() == 3
             && lines[1].starts_with("refused: - ")
             && lines[1].contains(part);
         if !named {
-            wrong.push(format!("{args:?} {:?}: {stderr}", output.status.code()));
+            wrong.push(format!("{args:?} {code:?}: {stderr}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn another_cause_does_not_print_as_the_named_one() {
+    for (files, args, part) in OTHER_CAUSES {
+        let (code, stderr) = run_case(files, args);
+        assert_eq!(code, Some(64), "{args:?}: {stderr}");
+        let alone = stderr.lines().count() == 3 && stderr.contains(part);
+        assert!(!alone, "{args:?}: {stderr}");
+    }
 }
 
 /// A part that names no row, or two, would print every cause of the command.

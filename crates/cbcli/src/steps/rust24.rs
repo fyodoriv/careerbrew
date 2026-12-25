@@ -5055,11 +5055,10 @@ fn proven_item(row: &Canon) -> bool {
                 // Python cuts the day out of this text, so only a date
                 // written `YYYY-MM-DD` is proven here.
                 let dashed = at.get(4..5) == Some("-") && at.get(7..8) == Some("-");
-                let read = !year || (dashed && careerbrew_vault::clock::parse(at).is_ok());
-                if !read {
+                if year && !dashed {
                     blame::<()>("compact or week-form time");
                 }
-                read
+                !year || (dashed && careerbrew_vault::clock::parse(at).is_ok())
             }
             _ => true,
         }

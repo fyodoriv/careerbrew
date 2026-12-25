@@ -262,7 +262,10 @@ pub(super) fn prepare_source(
     let local = std::fs::canonicalize(&source_path).ok()?;
     let local_text = local.to_str()?.to_owned();
     let real_root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real_root.starts_with(&local)
+    if real_root != local && real_root.starts_with(&local) {
+        return blame("data folder lies inside the plugin folder");
+    }
+    if real_root == local
         || (!matches!(mode, SourceMode::Git { .. }) && local.starts_with(&real_root))
     {
         return blame("plugin folder and the data folder overlap");
