@@ -14004,7 +14004,8 @@ Where native differs from Python:
 ## Stories run the native program (#2246)
 
 `cb` in `tests/e2e/lib.sh` now runs `careerbrew-native` from the release build.
-It starts Python only when the program hands a command over, when a story chooses a route, or when there is no release build.
+It starts Python only when the program hands a command over or when a story chooses another route.
+On CI a missing release build fails the story; off CI Python runs it.
 The data helpers, the free port and the web app pid use `xtask/src/bin/story-data.rs` in place of Python.
 `scripts/e2e.sh` prints how often each story still starts Python through `cb`, and which commands do.
 
@@ -14013,8 +14014,6 @@ The data helpers, the free port and the web app pid use `xtask/src/bin/story-dat
 - **Success**: every story passes, and the printed counts give the next commands to port.
 - **Pivot**: more than 10 stories fail because a handler still needs Python.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
-||||||| 2c3c441bc
-
 
 ## A watcher turn learns the sent updates (#1835)
 

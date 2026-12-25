@@ -35,26 +35,84 @@ CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
 # cb runs the native program (#2246). Python starts only when the program hands a command over
-# (exit 64), when a story chooses a route (CAREERBREW_NATIVE, CAREERBREW_NATIVE_BIN, CAREERBREW_ROUTE_*),
-# or when there is no release build. Each such start is noted in $E2E_PYTHON_STARTS (scripts/e2e.sh).
+# (exit 64), when a story chooses another route (CAREERBREW_NATIVE, another CAREERBREW_NATIVE_BIN,
+# CAREERBREW_ROUTE_*), or, off CI, when there is no release build. Each start is noted in
+# $E2E_PYTHON_STARTS (scripts/e2e.sh).
 NATIVE="$ROOT/target/release/careerbrew-native"
+python_start() { # python_start <by> <command words>
+  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\n' "$(basename "$0" .sh)" "$*" >> "$E2E_PYTHON_STARTS"
+}
 python_cb() {
-  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s %s\n' "$(basename "$0" .sh)" "${1:-start}" "${2:-}" >> "$E2E_PYTHON_STARTS"
+  python_start "${1:-start}" "${2:-}"
   if [ -x "$ROOT/.venv/bin/careerbrew" ]; then HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"; else HOME="$CAREERBREW_CLIENT_HOME" uv run --quiet --project "$ROOT" careerbrew "$@"; fi
 }
+# `start` and `checkup` start Python themselves when they hand over. They get this stand-in for
+# the checkout's Python, so that those starts are counted too.
+story_python() {
+  local stand_in="$SCRATCH/bin/story-python"
+  if [ ! -x "$stand_in" ]; then
+    {
+      printf '#!/bin/sh\n'
+      printf '[ -z "${E2E_PYTHON_STARTS:-}" ] || printf '\''%s\\t%%s by-itself\\n'\'' "$E2E_STARTED_BY" >> "$E2E_PYTHON_STARTS"\n' "$(basename "$0" .sh)"
+      printf 'exec "%s" "$@"\n' "$ROOT/.venv/bin/python"
+    } > "$stand_in"
+    chmod +x "$stand_in"
+  fi
+  printf '%s\n' "$stand_in"
+}
+# True for a command that reads standard input, so a hand-over must give Python the same text.
+reads_stdin() {
+  case "${1:-} ${2:-}" in "drill session"|"cards review"|"day sessions-page"|"pair join"|"work live") return 0 ;; esac
+  local word
+  for word in "$@"; do [ "$word" != - ] || return 0; done
+  return 1
+}
 cb() {
-  if [ ! -x "$NATIVE" ] || [ -n "${CAREERBREW_NATIVE:-}${CAREERBREW_NATIVE_BIN:-}" ] || env | grep -q '^CAREERBREW_ROUTE_'; then
+  if [ -n "${CAREERBREW_NATIVE:-}" ] || [ "${CAREERBREW_NATIVE_BIN:-$NATIVE}" != "$NATIVE" ] || [ -n "$(compgen -e CAREERBREW_ROUTE_ || true)" ]; then
     python_cb "$@"; return
   fi
-  # These stream and hand over to Python by themselves, in the same process.
-  case "${1:-start} ${2:-}" in start\ *|checkup\ *|serve\ *|"ops run"|"ops install") HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@"; return ;; esac
-  local errors status=0
+  if [ ! -x "$NATIVE" ]; then
+    [ "${CI:-}" != true ] || fail "no release program at $NATIVE: on CI a story does not run on Python instead (scripts/build-native.sh)"
+    python_cb "$@"; return
+  fi
+  local status=0
+  # These stream, so a refusal shows its lines, as it does through the console script.
+  case "${1:-start} ${2:-}" in
+    start\ *|checkup\ *)
+      if [ -z "${CAREERBREW_NATIVE_PYTHON:-}" ] && [ -x "$ROOT/.venv/bin/python" ]; then
+        HOME="$CAREERBREW_CLIENT_HOME" E2E_STARTED_BY="${1:-start}" CAREERBREW_NATIVE_PYTHON="$(story_python)" "$NATIVE" "$@" || status=$?
+      else
+        HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
+      fi
+      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      return "$status" ;;
+    serve\ *|"ops run"|"ops install")
+      HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
+      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      return "$status" ;;
+  esac
+  local errors piped=""
   errors="$(mktemp "$SCRATCH/cb-errors.XXXXXX")"
-  HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
-  if [ "$status" = 64 ]; then rm -f "$errors"; python_cb "$@"; return; fi
-  cat "$errors" >&2; rm -f "$errors"
+  if [ ! -t 0 ] && reads_stdin "$@"; then
+    piped="$(mktemp "$SCRATCH/cb-stdin.XXXXXX")"
+    cat > "$piped"
+    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" < "$piped" 2>"$errors" || status=$?
+  else
+    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
+  fi
+  if [ "$status" = 64 ]; then
+    rm -f "$errors"
+    status=0
+    if [ -n "$piped" ]; then python_cb "$@" < "$piped" || status=$?; else python_cb "$@" || status=$?; fi
+  else
+    cat "$errors" >&2
+  fi
+  rm -f "$errors" ${piped:+"$piped"}
   return "$status"
 }
+# Build the release program. scripts/build-native.sh does nothing when it is current, and otherwise
+# puts the new one in place with one rename, so a story beside this one never finds it half written.
+native_build() { bash "$ROOT/scripts/build-native.sh" >&2; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # A here-string, not `printf | grep -q`: with pipefail, grep -q exiting on an early
 # match sent SIGPIPE to printf and failed the pipe (test: xtask/tests/story_controls.rs).
@@ -72,7 +130,14 @@ story_data() {
 }
 data_cat() { story_data cat "$1"; }
 data_write() { story_data write "$1"; }
-data_has() { story_data has "$1"; } # true when any data file holds the term once decrypted (a leak check must not pass because of ciphertext)
+# True when a data file holds the term once decrypted (a leak check must not pass because of
+# ciphertext). A read that fails stops the story: it is not "not found".
+data_has() {
+  local status=0
+  story_data has "$1" || status=$?
+  [ "$status" -le 1 ] || fail "data_has could not read the data folder (status $status)"
+  return "$status"
+}
 event_seen() { grep -q "\"event\": \"$1\"" "$CAREERBREW_HOME/logs/events.jsonl" || fail "event $1 not logged"; }
 # xtask_tool <bin>: build one careerbrew-xtask repository check (check-sources, check-stories) and print its path.
 # The checks read the folder they run in, so run the binary from the repo root or a scratch copy (rust-27b, #452).
@@ -172,7 +237,7 @@ growth_home() { # a corporate home with a made-up company plugin, on a pinned da
   export CAREERBREW_NOW=2026-11-02T09:00
   cb machine set corporate >/dev/null
   cb init >/dev/null
-  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+  native_build || fail "careerbrew-native did not build"
   export CAREERBREW_NATIVE_BIN="$ROOT/target/release/careerbrew-native"
   mkdir -p "$SCRATCH/plugin-acme"
   printf 'name: acme\nversion: 0.1.0\n' > "$SCRATCH/plugin-acme/careerbrew-plugin.yaml"

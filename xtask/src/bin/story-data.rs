@@ -7,6 +7,7 @@
 //! `field <name>` prints one field of the JSON object on standard input.
 //! `<file>` is relative to `CAREERBREW_HOME`, whose key is `CAREERBREW_KEY_FILE`.
 
+use careerbrew_vault::bulk;
 use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
 use std::io::{Read, Write};
@@ -67,8 +68,16 @@ fn run(args: &[&str]) -> Result<bool, String> {
                         .map_err(|_| format!("cannot write {}", path.display()))?;
                 }
                 _ => {
-                    for path in files(&root)? {
-                        if read(&path)?.contains(target) {
+                    // The files Python's `vault.files()` names, searched as bytes.
+                    for path in bulk::files(&store).map_err(|_| "cannot list the data files")? {
+                        let bytes = store
+                            .read_bytes(&path, false)
+                            .map_err(|_| format!("cannot read {}", path.display()))?
+                            .unwrap_or_default();
+                        if bytes
+                            .windows(target.len().max(1))
+                            .any(|w| w == target.as_bytes())
+                        {
                             return Ok(true);
                         }
                     }
@@ -94,22 +103,4 @@ fn input() -> Result<String, String> {
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
     Ok(text)
-}
-
-/// Every regular file under the data folder. A link is not followed.
-fn files(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut found = Vec::new();
-    let mut folders = vec![root.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let kind = entry.file_type().map_err(|e| e.to_string())?;
-            if kind.is_dir() {
-                folders.push(entry.path());
-            } else if kind.is_file() {
-                found.push(entry.path());
-            }
-        }
-    }
-    Ok(found)
 }
