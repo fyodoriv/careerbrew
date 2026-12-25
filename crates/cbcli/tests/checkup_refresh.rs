@@ -486,11 +486,13 @@ fn a_notes_path_or_proposal_list_that_cannot_be_saved_sends_no_request() {
             "memory: work/notes.md",
             "memory: /nonexistent-synth/notes.md",
         ),
-        ("memory: work/notes.md", "proposed: {synthetic: 1}\n    memory: ''"),
+        ("proposed: []", "proposed: {synthetic: 1}"),
     ] {
         let (home, _) = stale_repo("[]");
         github(&home, &api);
-        let ledger = home.read(LEDGER).replace(old, new);
+        let saved = home.read(LEDGER);
+        assert!(saved.contains(old), "{saved}");
+        let ledger = saved.replace(old, new);
         home.write(LEDGER, &ledger);
         let env = [("SYNTH_TOKEN", "synthetic")];
         let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
