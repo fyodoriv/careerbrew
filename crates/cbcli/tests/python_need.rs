@@ -231,11 +231,14 @@ fn measure(cases: &Cases) -> String {
         }
         let mut cli = 0;
         let mut usage = Vec::new();
+        let mut errors = Vec::new();
         for (name, words) in cases {
             common::restore(&h);
             let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
-            if reason == "exit-2" {
-                usage.push(name.as_str());
+            match reason {
+                "exit-2" => usage.push(name.as_str()),
+                "native-error" => errors.push(name.as_str()),
+                _ => {}
             }
             cli += row(&mut table, name, kind, reason);
         }
@@ -274,6 +277,11 @@ fn measure(cases: &Cases) -> String {
             usage.push("watcher");
         }
         println!("{kind} exit 2 ({}): {}", usage.len(), usage.join(", "));
+        println!(
+            "{kind} native errors ({}): {}",
+            errors.len(),
+            errors.join(", ")
+        );
         let watcher = row(&mut table, "watcher", kind, reason);
         println!(
             "{kind}: {cli}/{} CLI + {web}/{} web + {watcher} watcher = {} need Python",
@@ -596,4 +604,40 @@ fn only_a_new_home_takes_a_first_count() {
     let worse = format!("{HEADER}init,init,python,exit-64\n");
     assert_eq!(first_count(&before, &worse).unwrap(), "");
     assert_eq!(first_count(HEADER, &after).unwrap(), "");
+}
+
+/// A shorter list would hide the hand-overs it stopped measuring.
+#[test]
+fn the_used_home_keeps_its_kinds_of_data() {
+    let files = used::files();
+    for rel in [
+        "approvals.json",
+        "career/gains.jsonl",
+        "day/calendars.yaml",
+        "day/handoff-2026-12-03.json",
+        "day/inbox.json",
+        "day/pm-shown-2026-12-03.json",
+        "day/web-token.json",
+        "day/work-history.json",
+        "goals.yaml",
+        "growth/days.jsonl",
+        "indie/bets.yaml",
+        "indie/goal.yaml",
+        "indie/income.jsonl",
+        "indie/measures.jsonl",
+        "jobs/applications.jsonl",
+        "out/reports/latest.json",
+        "settings.yaml",
+        "teach/steps.jsonl",
+        "tutor/attempts.jsonl",
+        "work/evidence.jsonl",
+        "work/feed/events.jsonl",
+        "work/projects.yaml",
+        "work/sessions.json",
+        "work/sources.yaml",
+        "work/tasks.yaml",
+    ] {
+        assert!(files.get(rel).is_some_and(|text| !text.is_empty()), "{rel}");
+    }
+    assert!(files["work/sessions.json"].contains("\"resource\": \"file:sample\""));
 }

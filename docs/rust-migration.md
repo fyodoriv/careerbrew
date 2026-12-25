@@ -202,8 +202,10 @@ Python (#1278).
 **The used home (#1995).** A fresh home hides hand-overs: a step that
 refuses a home because of one more file looks native there. The fourth home,
 `used`, holds made-up data of every kind the app writes in daily use
-(`crates/cbcli/tests/python_need/used.rs`). Add a file there when the app
-starts to write a new one. A command that needs Python only there
+(`crates/cbcli/tests/python_need/used.json`, written through
+`used.rs`). Add a file there when the app starts to write a new one.
+Web rows come from the fixed route list, so no web route runs in this home.
+Backups lie outside the data folder, so the home holds none. A command that needs Python only there
 has an open row in `config/handover-ledger.csv`. A step must not refuse a home
 because of a file that it does not read.
 
