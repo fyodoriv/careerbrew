@@ -117,6 +117,23 @@ with placeholders for values that each run makes new.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record day start, work day and plugin init suites (#2247)
+
+`step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
+The cases that cannot be recorded stay live in `day_start_live`, `work_day_live` and `plugin_init_live`.
+`plugin_init_native` holds the Linux cases that need no Python.
+`step_rust16` and `step_rust24` still start Python.
+
+**Hypothesis.** The recorder keeps the same proof for these suites.
+
+**Measurement.** `part=record-steps` for the three suites, then the hosted `native-cli-replay` job.
+
+**Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a case live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
@@ -278,6 +295,11 @@ five minutes on hosted Linux. One planted regression must fail the check.
 and reasons and count them until an offline test proves otherwise.
 **Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
 
+**What the last delete removes (#304, #2460).**
+It deletes only `.py` files, `pyproject.toml` and `uv.lock`.
+The other files under `tests/` stay where they are: the native program embeds `tests/fixtures`, and `tests/e2e` holds the shell stories.
+So product code must not embed a `.py` file; `xtask/tests/rust_layout.rs` fails on one.
+
 **Parallel port check (#1246).** A reduction should pass without a table
 edit. Run `cargo xtask python-need` and check the planted comparisons in
 the hosted CLI job. Expect one improvement to pass and a new refusal, a
@@ -360,6 +382,7 @@ The connector list: it is now read as the source list is, and an Outlook entry i
 `CAREERBREW_EXTRA_KNOWLEDGE=0`: Python reads it only for interview companies and sources.
 `day inbox` still needs Python there until it reads a day with saved results (PR #2156).
 `day plan` and `day next` also read a task estimate saved as text, as Python's `float()` does; a text with `_`, another alphabet's digits or a control character still hands over (#2047).
+In a home with no data folder yet, a native command that reads or writes data makes it first with mode 0700, as Python does, so `day plan` and `day next` answer there (#2512).
 
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
@@ -2687,6 +2710,18 @@ unexpectedly accepted destination.
     storage routes remain Python; activation still needs the complete native
     closure, fresh acceptance records and rollback evidence.
 
+#### Recorded transfer, work and policy inputs (#2247)
+
+The transfer suite records the opened synthetic bundle bytes and the Python
+archive tar stream. The unpinned export checks the live UTC stamp to whole
+seconds and saves the rest of the bundle verbatim. Day receipts check that
+the draft timestamp is current and in UTC before masking it. The work and plugin suites replay parity
+receipts. The Outlook proxy case checks both HTTP operations against a Rust
+loopback TLS fixture.
+
+The train BO recordings include the stale-note redaction, missing team and
+plugin work-step label cases.
+
 ### rust-07: Port plugin, machine and account setup
 
 **Hypothesis.** Shared plugins can flag personal values for a second
@@ -4627,8 +4662,10 @@ A dismissed notice with an event name that is not text still hands over.
 
 `start` with `run_pages` off is native too.
 It writes no run page and no `report.write` event.
-It prints each step, the getting started line, the first five inbox items and the stale sources as text.
-It hands over before any write when it cannot read one of these lists, or when the watcher or the web app cannot start.
+It prints each step, the open promises count, the getting started line, the first five inbox items and the stale sources as text.
+It hands over before any write when it cannot read one of these lists.
+A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
+It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
@@ -7508,6 +7545,7 @@ receive the same error.
 
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
+The web replay (`xtask/tests/web_answers.rs`) counts as a proof: it names no Python, because `scripts/web-oracle.sh record` passes the recorder in `CB_WEB_PYTHON`.
 It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
 A native-only test may use the harness.
 In a file under `tests/`, one live test makes the check refuse every test of that file.
@@ -7736,13 +7774,12 @@ See [the prediction and commands](agent-hosts-development.md#repository-checkup-
 
 #### Python source checks (#303, 2026-12-19)
 
-The [affected-test selector](agent-commands.md#python-source-checks-in-rust-303-2026-12-19)
-and `xtask/tests/clock_reads.rs` use the same Ruff parser and public
-file reader. They replace `scripts/tests_affected.py`,
-`test_tests_affected.py` and `test_clock_reads.py`. The selector tests
-exercise seven Git histories, including invalid inputs and cancellation.
-The clock check counts the direct reads by function and reports any
-new read with its line number. The selected tests still run in Python.
+`xtask/tests/clock_reads.rs` reads the public Python sources with a Ruff
+parser. It replaces `test_clock_reads.py`, counts the direct clock reads by
+function and reports any new read with its line number. The affected-test
+selector that shared its reader is removed,
+because it only listed Python tests and tests run on hosted CI (#2463).
+See [the prediction and command](agent-commands.md#python-source-checks-in-rust-303-2026-12-19).
 
 #### Installer and doctor tests (#303, 2026-12-16)
 
@@ -8313,8 +8350,7 @@ now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
 any clock, with today's plan missing or kept: it writes the same plan file
 and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
 value Python could read another way (a non-string id or title, a duplicate
-id, an impact of 1e15 or more, an urgency or estimate that is not a number or
-a text, a due that is not
+id, an impact of 1e15 or more, a due that is not
 `YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
 plan with a gate or goal block, and every other career file (settings,
 calendar, metrics, projects, goals, feed, evidence, results), as before.
@@ -8551,7 +8587,7 @@ Python can redact a sensitive term that spans both lines in a single message.
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) unreadable terms, a plugin lock, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
-**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
+**rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in a sealed part of the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 
 **Stop by PID (known gap, #1796):** a server stop checks the process, then
 signals its PID with `kill`. The system can give that PID to a new process
@@ -9021,8 +9057,12 @@ checkout heads, and agent client roots) under an exclusive lock on the data
 root. Both Python and `rust28b_start.rs` skip fetches and repairs when the
 stamp is under 30 minutes old and every checkout is still clean and at the
 recorded head (`--force` refreshes anyway; `--force` without `--update-only`
-is refused with exit 2). The launcher routes every `--update-only` and
-`--force` call to Python so all callers share one stamp owner. Adding
+is refused with exit 2). Since #2482 the launcher runs `--update-only` and
+`--force` natively: both programs use the same stamp and the same `.update.lock`.
+With a released program and no `.venv`, the install and this refresh run nothing through `uv`.
+A person with `uv` keeps the Python launcher until 11 January 2027, while the ledger has `port` rows; only an install without `uv` writes the native one.
+`uv` still runs `sync` and `plugin refresh` on a checkout with a `.venv` or a program built there, and any step the program hands over.
+On the native launcher, an input that still needs Python ends with `native: unsupported`. Adding
 `--force` to `day.start` makes `actions-reference-refresh-v21.json` and
 `http-reference-refresh-v21.json` the successor to merge-train-v20 (276 actions).
 
@@ -13428,7 +13468,10 @@ A sync reads a memory file with Windows line endings, and repairs old source ref
 An `https://` proxy for an `http` address is spoken to over TLS, and an address with a user name goes to the proxy as written (`crates/sources/src/proxy_send.rs`).
 A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
-These go to Python before the first request (#2327): an address with `{`, `}`, `^`, a backtick, `\`, `"`, `<`, `>`, a dot segment or `'` in the query, a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
+Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
+A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
+These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
@@ -13565,6 +13608,7 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
 A malformed later line hands over before the first row is written.
 Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
+A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, when it is the first thing wrong in the line.
 
 #### Review cases for feed import (#1714)
 
@@ -14191,8 +14235,11 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 
 
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
+A start or a watcher turn also runs your own GitHub connector natively.
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
+Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
+Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 The census home `used` still hands over (see "The start path on 2026-12-26" below).
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
@@ -14294,11 +14341,11 @@ More cases go to Python before the first write (#2116, #2139, #2140):
 A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
 An unquoted `.nan`, `.inf` or timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
 A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
+A bool `urgency` counts as 1 or 0, and a list or a mapping counts as 3; a bool, a list or a mapping `estimate_h` counts as 1 hour (#2171).
 These are still handed over:
 
 - an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
 - a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
-- an `urgency` or `estimate_h` that is a bool, a list or a mapping;
 - a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
 
 ### A promotion replan with linked outputs (#1995)
@@ -14333,7 +14380,11 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved file with a lone surrogate or a number too large for this client goes to Python, before the token is read and before any request.
+A saved pay-band file with a lone surrogate is read and shown as Python does it (#2127).
+With a company to fetch, such a file goes to Python, before the token is read and before any request.
+A number such as `1e400` or a very big integer was already read natively.
+A saved levels.fyi reply with a lone surrogate still goes to Python, before the token is read and before any request.
+So does a band file with a lone surrogate inside a list or a map, or beside a character from U+E000 up (#2562).
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14342,7 +14393,7 @@ With no company, it says that careerbrew cannot make the `jobs` folder and exits
 
 - Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
-- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the saved file this client cannot hold.
+- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the input this client cannot hold.
 - Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
@@ -14391,9 +14442,12 @@ Both are native now. With no plugin, Python reads no project source, so the turn
 - the start page lists up to 3 stale sources and counts all of them.
 
 A start counts the open promises, as Python does.
+A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only voice practice reads them.
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
-`checkup` and a refresh that reads sources still take printable ASCII only: a `port` row in `config/handover-ledger.csv`, under #1835.
+`checkup` and a refresh that reads sources take them too.
+With source reading on, a tracker, chat or repo ref, or a doc ref that is no local file, still holds only the characters its reader takes: a `port` row in `config/handover-ledger.csv`, under #1835.
+With `PYTHONIOENCODING` set, `checkup` hands over a home whose projects hold text outside ASCII.
 A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.
@@ -14440,12 +14494,24 @@ The send also posts to its collector over plain HTTP, as Python does, once the h
 - Pivot: 2 or more cases need a port; then leave them on Python and name each one.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Metrics folder in a plaintext folder, and four more map rows (#2088)
+
+`metrics weekly` now writes into `plugins/`, `out/` and the other plaintext folders of the data folder, as Python does.
+It still refuses a folder whose files would be encrypted.
+The unit test map rows of `test_metrics_share.py`, `test_issue_423_metrics_output.py`, `test_privacy_index.py` and `test_plugins_privacy.py` are now `covered`.
+
+- Hypothesis: each open case of the four rows has a native proof.
+- Measurement: `gh workflow run ci.yml -f part=native-cli -f suites="step_rust28e3 step_map_b2_remaining map_2088_plugins_privacy"`.
+- Success: all tests pass and 4 rows are `covered`.
+- Pivot: a case needs a port larger than one rule; then its row stays `partly`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.
 Two checks kept it on Python.
 It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
-Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native then refused only those kinds and an entry with no kind (#2517 serves those kinds).
 A file that cannot be read or is not a mapping, a `connectors` value that is not a list, and a `kind` that is not text go to Python too.
 It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
 
@@ -14705,10 +14771,11 @@ These four no longer hand over to Python:
 - `work agent event --session` with a session that does not exist prints Python's error.
 - `work session ask` reads the saved quiet date: it refuses before that day and asks from that day on.
 - `work project check --since` reads a tracker, chat, doc or repo source saved as a link, as Python does: the whole link goes where the key or name goes, and the line says what the service answered.
+  A link with a `.` or `..` part, a backslash or a character that `ureq` encodes is sent as written.
 
 These forms of a saved link still go to Python, before any request:
 
-- A tracker, doc or repo link whose sent part holds a `.` or `..` path part (also written `%2e`), a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
+- A tracker, doc or repo link that holds one of those marks, when the GitHub or Jira API host is outside ASCII or holds `%xx`.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
 - Any link with a control character, or a host outside ASCII.
 - Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.
@@ -14786,7 +14853,9 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `ops coverage --checkout <folder> --write-lock` is native (#2355): it writes `config/career-ops-features.txt` in one rename.
 
-`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
+`day inbox` reads `work/feed-rules.yaml` natively (#1835).
+A merge key, a key written twice and an alias read as PyYAML reads them.
+Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 
@@ -14839,12 +14908,33 @@ The five whole-home rows of `config/handover-ledger.csv` keep their text, and th
 With the git source skipped, the seeded watcher turn showed no further reason.
 With the daily work records skipped, the used watcher turn ran with no Python, so #2456 is the only reason left for it.
 None of the five rows closes yet.
+`run_pages: false` is ported by #2426, so it stops being a reason when that change joins.
+
+The daily work records are ported after this table (#2456).
+The watcher and `start` pass over the sessions, loops, team, growth days, day work files and the `machine.yaml` of a personal machine, as `day log` does.
+A damaged record gives Python's answer.
+A `machine.yaml` or `work/team.yaml` that Python cannot read hands over before the first write, because Python logs a source error for it: a cut file, a value that is not a mapping, or a `team` that is a number.
+An empty file is fine, and Python reads an empty `machine.yaml` as personal.
+A corporate machine hands over, because Python drops the study blocks of a job goal there (#1995).
+The check runs before every watcher turn and `start`, not only at the day log save, so a later run of the day has it too.
+A team file next to a meeting that ended today still hands over (#1995, its own ledger row).
+`day watch once` takes the work turn in the same homes as the watcher loop, so planned tasks with no project file no longer hand over.
+In the same throwaway build, the used watcher then has no reason left, and the used `start` has only `run_pages`.
+The seeded homes keep the connector, the git source, `notify_events` and, for `start`, `stt_command`.
+
+- Hypothesis: the daily work records need no Python.
+- Measurement: the hosted `step_start_day_records` suite.
+- Success: the output, the events and the written files equal Python's recorded answers in 8 homes, and the damaged machine record and team file hand over before any write.
+- Pivot: 1 difference; then that record keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
 
 - Hypothesis: an edited term list and the two settings need no Python.
 - Measurement: the hosted `step_start_terms` suite (Python's recorded answers) and `start_profile`.
 - Success: the output, the events and the written files equal Python's recorded answers in the 4 cases of `step_start_terms`, and a term on the page still hands over.
 - Pivot: 1 difference; then that input keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+
 
 ## The browser seed is native (#2246)
 
@@ -14884,6 +14974,7 @@ The ladder blocks of one minute and data version share one promotion assessment.
 
 The job news reader reads a page as Python's `html.parser` does: script and style text is omitted,
 and named and numeric character references are decoded.
+A comment that holds `--!>` or starts with `>` or `->` still goes to Python, which may end it earlier.
 
 - Hypothesis: these three web cases need no Python.
 - Measurement: the hosted `step_map_d_more` suite.
@@ -14910,6 +15001,22 @@ The same suite replays a fixed sample of 1,000 small texts built from 23 YAML pa
 On `yaml-rust2` the reader gave 68,673 wrong answers.
 On the port with the refusal rules it gave 0.
 
+### The web job-hunt guard reads machine.yaml as PyYAML does (#2331)
+
+The guard of the native web front reads `machine.yaml` with `careerbrew_vault::pyyaml_read::read`.
+Merge keys, anchors and explicit tags give the role that Python gives.
+A file that Python fails on gets one sentence with the status Python sends (500, or 400 for a POST with a list or non-UTF-8 text), and no guarded request is answered.
+A POST with a file that PyYAML rejects goes to Python before any write, as Python's status then depends on the error type.
+A text that the reader leaves to PyYAML also goes to Python, for example a broken text inside brackets.
+Without Python that request is refused, so a corporate block stays in force.
+The old ledger row is `done`; a narrower `port` row holds the two cases that still go to Python.
+
+- Hypothesis: the shared reader makes the guard native for every file except the forms it refuses.
+- Measurement: the hosted `step_web_guard` suite.
+- Success: 0 differences in status from Python for the 29 `machine.yaml` texts.
+- Pivot: 1 file gets a different role: hand that form over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
+
 ## A first start on a clean install (#2488)
 
 The install writes `private/machine.yaml`, and the native start did not list it, so the first `careerbrew start` refused on a machine with no `uv`.
@@ -14922,3 +15029,61 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
+
+### `day inbox` with a Jira or GitHub connector (#2517)
+
+`day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
+The first Jira source of `work/sources.yaml` is asked for assigned tickets, then the first Jira connector, then a plugin source, as Python orders them.
+The inbox view already read that file for ticket and repo links.
+An entry with no text `kind`, or a file of another shape, still goes to Python.
+The ticket search gives no ticket for a Jira entry with no text `base_url` or `token`, or with a token that does not resolve, as in Python.
+A `base_url` that is a list or a decimal number still goes to Python, because the ticket links read it.
+Native waits for `security` or `op` as Python does (one day stands for no limit).
+A missing secret writes `secret.missing`, and no hand-over follows the password tool.
+
+- Hypothesis: the connector row holds the fields that the served Jira source holds, so the same reader can take it.
+- Measurement: the hosted `step_rust13` suite, with a fake Jira server.
+- Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
+- Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A feed import next to an odd project file (#2496)
+
+On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
+Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
+Native now does the same, with one sentence in the place of the traceback.
+Both first forget the notes of events that became personal, and log `work.memory.forget`.
+With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
+A file that cannot be opened and is no folder, such as one with no read permission, still uses Python.
+
+- **Hypothesis**: native gives Python's screen and exit code in these cases.
+- **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
+- **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
+- **Pivot**: more than 40 net lines of product code; then keep the hand-over.
+- **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+### `metrics weekly` over an output link (#2592)
+
+Rust refused every output file that was a link, and the message did not name the link.
+Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
+The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
+
+- Hypothesis: with Python's rule, a link to a plain file is replaced and a link to a protected file is still refused.
+- Measurement: the hosted `step_map_b` suite, test `weekly_numbers_over_an_output_link`.
+- Success: 2 of 2 cases equal the recorded answers.
+- Pivot: a case writes through the link to a protected file: keep the refusal and name the link.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Recorded work input cases (#2247)
+
+`remaining_work_handover` compared 22 work input cases with live Python on each run.
+17 cases now replay recorded Python answers and start no Python.
+2 cases stay live in `remaining_work_live`: one reads the account's home under a random name, and one runs Python from a checkout that the test builds.
+3 lock race cases run the native binary only, on Linux, in `remaining_work_native`.
+
+- **Hypothesis**: the recorded answers keep the 22 behavior checks, and 17 of them replay with no Python.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="remaining_work_handover remaining_work_live remaining_work_native"`.
+- **Success**: 0 failures and 0 lost cases, by 8 January 2027.
+- **Pivot**: 1 unstable answer or lost assertion: keep that case live.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.

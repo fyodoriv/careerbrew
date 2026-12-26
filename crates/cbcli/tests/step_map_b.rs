@@ -385,6 +385,21 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 said.push(json!(home.data.join(fill(&step[1])).exists()));
                 continue;
             }
+            "!link" => {
+                let link = home.data.join(fill(&step[1]));
+                fs::create_dir_all(link.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink(home.data.join(fill(&step[2])), link).unwrap();
+                continue;
+            }
+            "!is-link" => {
+                said.push(json!(home.data.join(fill(&step[1])).is_symlink()));
+                continue;
+            }
+            "!read" => {
+                let text = fs::read_to_string(home.data.join(fill(&step[1]))).unwrap();
+                said.push(json!(text));
+                continue;
+            }
             "!stamp" => {
                 stamp = stamps(&home.data);
                 continue;
@@ -1388,6 +1403,41 @@ fn weekly_numbers() {
         .files
         .push((format!("$R/p/{PLUGIN}"), manifest.into()));
     same(forbidden);
+}
+
+/// An output file that is a link: Python replaces a link to a plain file, and
+/// refuses a link to a protected record (#2592).
+#[test]
+fn weekly_numbers_over_an_output_link() {
+    const OUT: &str = "$R/metrics/weekly-2026-W43.json";
+    // The name, the file written first, and what the output link leads to.
+    for (name, file, target) in [
+        ("metrics-link-plain", "$R/plain.txt", "$R/plain.txt"),
+        (
+            "metrics-link-protected",
+            "$D/work/protected.txt",
+            "$D/work/protected.txt",
+        ),
+        ("metrics-link-folder", "$R/folder/kept.txt", "$R/folder"),
+        (
+            "metrics-link-plugins",
+            "$D/plugins/plain.txt",
+            "$D/plugins/plain.txt",
+        ),
+        ("metrics-link-out", "$D/out/plain.txt", "$D/out/plain.txt"),
+    ] {
+        let script = format!("config set metrics_share true\n!write {file} old\n!link {OUT} {target}\nmetrics weekly\n!is-link {OUT}\n!read {file}");
+        let mut case = metrics(name, &[], &script);
+        case.errors = true;
+        case.events = true;
+        same(case);
+    }
+    // A broken link is replaced, and nothing appears where it led.
+    let script = format!("config set metrics_share true\n!link {OUT} $R/missing.txt\nmetrics weekly\n!is-link {OUT}\n!exists $R/missing.txt");
+    let mut broken = metrics("metrics-link-broken", &[], &script);
+    broken.errors = true;
+    broken.events = true;
+    same(broken);
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a
@@ -2472,13 +2522,13 @@ fn weekly_numbers_never_land_in_protected_data() {
         let external = home.home.join("external");
         fs::create_dir(&external).unwrap();
         std::os::unix::fs::symlink(&original, external.join("weekly-2026-W44.json")).unwrap();
-        for dir in [protected.join("metrics"), link.join("metrics"), external] {
+        for dir in [protected.join("metrics"), link.join("metrics")] {
             with_env(&mut home, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
             let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
             assert!(
                 code == Some(1)
                     && out.starts_with("error: The weekly metrics")
-                    && out.contains("outside the data folder"),
+                    && out.contains("outside the protected folders of the data folder"),
                 "{sealed} {dir:?}: {code:?} {out}"
             );
             assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
@@ -2487,5 +2537,104 @@ fn weekly_numbers_never_land_in_protected_data() {
             // The collection writes the machine id, so it did not run.
             assert!(!home.data.join("metrics-share.json").exists());
         }
+        // A link to a record is refused with Python's words, and stays.
+        with_env(
+            &mut home,
+            "CAREERBREW_METRICS_DIR",
+            external.to_str().unwrap(),
+        );
+        let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
+        assert!(
+            code == Some(2)
+                && out.starts_with("error: metrics output cannot be in a protected data root"),
+            "{sealed}: {code:?} {out}"
+        );
+        assert!(external.join("weekly-2026-W44.json").is_symlink());
+        assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+        assert_eq!(fs::read_dir(&protected).unwrap().count(), 1);
     }
+}
+
+fn map_session(home: &Home, args: &[&str]) {
+    let (code, out) = native(home, ASK, args);
+    assert_eq!(code, Some(0), "{args:?}: {out}");
+}
+
+fn page_counts(home: &Home) -> [i64; 4] {
+    let report: Value = serde_json::from_str(&latest(home, "json")).unwrap();
+    ["now", "soon", "working", "done"].map(|key| report["counts"][key].as_i64().unwrap())
+}
+
+#[test]
+fn host_and_careerbrew_sessions_merge_by_id_and_sort_by_attention() {
+    let home = made_up_home();
+    for (project, id) in [("alpha", "h-run"), ("gamma", "cb-only"), ("beta", "h-idle")] {
+        map_session(&home, &["work", "project", "add", project]);
+        map_session(&home, &["work", "session", "open", project, "--id", id]);
+    }
+    map_session(
+        &home,
+        &["work", "session", "handoff", "h-idle", "All pushed"],
+    );
+    let day = json!({"day": "2026-10-28", "handled": {}, "rows": [], "questions": [{"id": "q1", "step": "session:h-run", "text": "approve the plan?", "options": [], "pick": "", "createdAt": ASK, "recheck": "", "source": "agent"}]});
+    fs::create_dir_all(home.data.join("day")).unwrap();
+    fs::write(home.data.join("day/work-2026-10-28.json"), day.to_string()).unwrap();
+    let input = host(json!([
+        {"id": "h-run", "title": "zulu-run", "running": true},
+        {"id": "h-idle", "title": "yank-idle"},
+    ]));
+    let (code, out) = day_page(&home, &[], &input);
+    assert_eq!(code, Some(0), "{out}");
+    // Three sessions, not five: the host and careerbrew rows merge by id.
+    // The open ask keeps h-run at `now` although the host says it runs.
+    assert_eq!(page_counts(&home), [1, 1, 0, 1]);
+    let page = latest(&home, "html");
+    // The "Needed from you" table stands above, so read the Sessions table only.
+    let table = page
+        .split_once("<h2 id=\"t-sessions\">")
+        .and_then(|(_, rest)| rest.split_once("</section>"))
+        .unwrap_or_else(|| panic!("no Sessions table: {page}"))
+        .0;
+    let rows: Vec<&str> = table
+        .split("<tr>")
+        .filter(|row| row.contains("<td"))
+        .take(3)
+        .collect();
+    assert_eq!(rows.len(), 3, "{table}");
+    // now, soon, done
+    for (row, title) in rows.iter().zip(["zulu-run", "gamma", "yank-idle"]) {
+        assert!(row.contains(title), "{title}: {table}");
+    }
+    assert!(rows[0].contains("approve the plan?"), "{table}");
+}
+
+#[test]
+fn a_running_host_session_lifts_a_careerbrew_session_to_working() {
+    let home = made_up_home();
+    map_session(&home, &["work", "project", "add", "alpha"]);
+    map_session(
+        &home,
+        &["work", "session", "open", "alpha", "--id", "h-run"],
+    );
+    let (code, out) = day_page(&home, &[], &usual_host());
+    assert_eq!(code, Some(0), "{out}");
+    // careerbrew alone says `soon` for h-run; h-idle is host-only.
+    assert_eq!(page_counts(&home), [0, 1, 1, 0]);
+}
+
+#[test]
+fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
+    let home = made_up_home();
+    map_session(&home, &["work", "project", "add", "alpha"]);
+    map_session(&home, &["work", "session", "open", "alpha", "--id", "cb"]);
+    map_session(&home, &["work", "session", "handoff", "cb", "All pushed"]);
+    let path = home.data.join("work/sessions.json");
+    let mut saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    saved["sessions"][0]["handoff_link"] = json!("javascript:alert(1)");
+    fs::write(&path, saved.to_string()).unwrap();
+    let (code, out) = day_page(&home, &[], &usual_host());
+    assert_eq!(code, Some(0), "{out}");
+    let page = latest(&home, "html");
+    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
+    assert!(!page.contains("href=\"javascript:"), "{page}");
 }

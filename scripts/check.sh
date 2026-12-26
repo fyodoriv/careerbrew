@@ -145,6 +145,7 @@ step tasks no_task_file
 
 # A row of a .csv table is one record. True when the branch already holds every
 # row edit of the incoming side: then its whole table dropped nothing.
+table_rows() { git show "$1:$2" | awk 'NR == 1 { $0 = tolower($0) } { print }'; }
 table_has_edits() {
   local branch="$1" incoming="$2" file="$3" base rev added removed
   local -x LC_ALL=C
@@ -153,11 +154,12 @@ table_has_edits() {
   for rev in "$base" "$incoming"; do
     git rev-parse --verify --quiet "$rev:$file" >/dev/null || return 1
   done
-  added="$(comm -13 <(git show "$base:$file" | sort) <(git show "$incoming:$file" | sort))"
-  removed="$(comm -23 <(git show "$base:$file" | sort) <(git show "$incoming:$file" | sort))"
+  added="$(comm -13 <(table_rows "$base" "$file" | sort) <(table_rows "$incoming" "$file" | sort))"
+  removed="$(comm -23 <(table_rows "$base" "$file" | sort) <(table_rows "$incoming" "$file" | sort))"
   [ -n "$added$removed" ] || return 1
-  [ -z "$(comm -23 <(printf '%s\n' "$added") <(git show "$branch:$file" | sort))" ] || return 1
-  [ -z "$(comm -12 <(printf '%s\n' "$removed") <(git show "$branch:$file" | sort))" ]
+  # The branch holds at least as many copies of each added row as the incoming side.
+  [ -z "$added" ] || [ -z "$(comm -23 <(table_rows "$incoming" "$file" | grep -Fxf <(printf '%s\n' "$added") | sort) <(table_rows "$branch" "$file" | sort))" ] || return 1
+  [ -z "$(comm -12 <(printf '%s\n' "$removed") <(table_rows "$branch" "$file" | sort))" ]
 }
 
 # A whole-file conflict resolution (checkout --ours, or merge -s ours) drops incoming
@@ -226,11 +228,32 @@ if [ -f pyproject.toml ]; then
   if [[ -z "$steps_filter" || "$only" == *" types "* ]] && uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
   # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
+fi
+# #304 removed the Python code, and these four checked only it. The names stay
+# because the workflows ask for them: a named step that does not run is refused.
+# A half-done delete (no pyproject.toml, Python files left) fails these steps.
+if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
+  if cargo xtask python-retired; then
+    python_retired() { echo "retired: #304 removed the Python code"; }
+  else
+    python_retired() {
+      echo "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
+      return 1
+    }
+  fi
+  step format python_retired
+  step lint python_retired
+  step types python_retired
+  step unit python_retired
+fi
+# These two read no Python, so they stay when pyproject.toml goes (#2462).
+if [ -f pyproject.toml ] || [ -d crates/cbcli/registry ]; then
   # The committed action registry and route table agree with each other (rust-03). It reads no Python: the
   # live parser comparison is a Rust test (xtask/tests/gen_registry.rs). It never caches.
   registry_checks() {
     cargo xtask gen-registry --check || return 1
-    # Catch stale day-run session instructions in the checks job (#882).
+    # Catch stale day-run session instructions in the checks job (#882). The test
+    # itself stops once #304 removed the Python file it compares with.
     cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
   }
   step registry registry_checks
@@ -275,7 +298,13 @@ if [ -f Cargo.toml ]; then
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
-          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" || return 1
+          # The replay job of the same gate runs the suites with recorded answers. A suite with a
+          # live comparison stays here too, because only a share has Python (docs/ci.md).
+          local recorded suite replayed=''
+          recorded="$(scripts/native-suites.sh replay-only)" || return 1
+          [ -n "$recorded" ] || { echo 'check.sh: the list of suites that only the replay job runs is empty' >&2; return 1; }
+          for suite in $recorded; do replayed+="${replayed:+ | }binary(=$suite)"; done
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed)" || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi

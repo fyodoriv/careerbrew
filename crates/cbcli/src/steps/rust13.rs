@@ -2147,18 +2147,45 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
     careerbrew_vault::json_yaml::plain_document(&text, &value).then_some(())
 }
 
+/// PyYAML's value of a file, when JSON holds it with the same types. None for
+/// text PyYAML raises on or may read otherwise, and for a date, a number
+/// that is not finite or a key that is not text.
+fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
+    fn holds(value: &Canon) -> bool {
+        match value {
+            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
+            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
+            Canon::Float(number) => number.is_finite(),
+            Canon::List(items) => items.iter().all(holds),
+            Canon::Map(pairs) => pairs
+                .iter()
+                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
+            Canon::Date(_) | Canon::DateTime(_) => false,
+        }
+    }
+    let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
+    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
+    holds(&value).then(|| careerbrew_setup::value::from_canon(&value))
+}
+
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
 /// inner None is Python's `FeedError`: no rule is proposed, and the inbox
 /// still works. The outer None hands over YAML that Rust may read in another
 /// way, or that stops Python.
+///
+/// YAML that the store reader refuses (a merge key, a repeated key) is read
+/// with the PyYAML reader.
 fn inbox_feed_rules(store: &Store, root: &Path) -> Option<Option<Vec<serde_json::Value>>> {
     const RULES: &str = "work/feed-rules.yaml";
     let path = root.join(RULES);
     if absent(&path) {
         return Some(Some(Vec::new()));
     }
-    plain_yaml(store, &path)?;
-    let Some(data) = load(store, root, RULES).ok()?.filter(filled) else {
+    let data = match plain_yaml(store, &path) {
+        Some(()) => load(store, root, RULES).ok()?,
+        None => Some(pyyaml_value(store, &path)?),
+    };
+    let Some(data) = data.filter(filled) else {
         return Some(Some(Vec::new()));
     };
     let Some(map) = data.as_object() else {
@@ -2534,8 +2561,18 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     cli_error(ctx, "work.feed", "feederror", &message)
 }
 
+/// True when Python prints this JSON number as it is written: a whole
+/// number, or a decimal in the form of `repr`.
+fn printed_alike(written: &str) -> bool {
+    written.len() <= 200
+        && (written.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+            || written
+                .parse::<f64>()
+                .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
+}
+
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, ready_for_add, Ingest};
+    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2562,15 +2599,30 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     // interpret the same way.
     for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
         let row: Value = serde_json::from_str(line).ok()?;
+        // Python's `not str(item.get(key) or "").strip()`, and a line that is
+        // no object. `add_lines` names the line; Python reads no later line.
+        let lacks = !row.is_object()
+            || ["id", "at", "title"].iter().any(|key| {
+                !careerbrew_feed::truthy(row.get(key))
+                    || row[key].as_str().is_some_and(|said| said.trim().is_empty())
+            });
+        if lacks {
+            break;
+        }
+        // Python takes the `str` of a number. Rust holds the number as the
+        // line writes it, so only the form that Python prints is served.
         for key in ["id", "at", "title"] {
-            row.get(key)?.as_str()?;
+            match row.get(key)? {
+                Value::String(_) => {}
+                Value::Number(number) if printed_alike(&number.to_string()) => {}
+                _ => return None,
+            }
         }
         for key in [
             "actor",
             "actor_id",
             "source",
             "kind",
-            "title",
             "text",
             "url",
             "thread",
@@ -2591,7 +2643,18 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         {
             return None;
         }
-        feed::clean(&row, "event").ok()?;
+        if let Err(refusal) = feed::clean(&row, "event") {
+            // `add_lines` names a time that no ISO form can be: each one has
+            // six digits or more. Python reads every other refusal, also one
+            // that `clean` meets before the time.
+            let at = row.get("at")?;
+            let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
+            let time = feed::utc(at).err();
+            if digits < 6 && time.is_some_and(|time| time.message == refusal.message) {
+                break;
+            }
+            return None;
+        }
     }
     let allowed = ready_for_add(ctx)?;
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
@@ -2603,6 +2666,13 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         count => format!(", {count} skipped (no id, time, or title)"),
     };
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
+    if let Some(class) = memory_stop(ctx, allowed) {
+        let mut stopped = cli_error(ctx, "work.feed", class, "")?;
+        stopped.stdout = stdout;
+        stopped.stderr = "error: work/projects.yaml is a list, a bare value or a folder, so the project memory was not updated; fix it.\n".into();
+        stopped.code = 1;
+        return Some(stopped);
+    }
     if !memory(ctx, allowed, &mut stdout) {
         return cli_error(
             ctx,
@@ -2690,55 +2760,37 @@ fn python_count(value: &serde_json::Value) -> Option<usize> {
     }
 }
 
-/// The first Jira source of `work/sources.yaml`, which `evidence.sources_list`
-/// gives before any plugin source. None refuses a shape Python may read.
+/// The first Jira source of `work/sources.yaml`, then of
+/// `work/connectors.yaml`, which `evidence.sources_list` gives before any
+/// plugin source. A row of another kind gives the inbox only links, which
+/// `inbox::open_view` reads. None refuses a shape Python may read.
 fn home_jira(store: &Store<'_>, root: &Path) -> Option<Option<Canon>> {
-    let data = store
-        .read_yaml(&root.join("work/sources.yaml"), Canon::Null, false)
-        .ok()?;
-    if !careerbrew_day::inbox::truthy(&data) {
-        return Some(None);
-    }
-    if !matches!(data, Canon::Map(_)) {
-        return None;
-    }
-    match super::rust14::get(&data, "sources") {
-        None => Some(None),
-        Some(Canon::Map(sources)) if sources.is_empty() => Some(None),
-        Some(Canon::List(sources)) => {
-            let mut jira = None;
-            for source in sources {
-                if cstr(source, "kind")? == "jira" && jira.is_none() {
-                    jira = Some(source.clone());
+    let mut jira = None;
+    for (file, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        let data = store.read_yaml(&root.join(file), Canon::Null, false).ok()?;
+        if !careerbrew_day::inbox::truthy(&data) {
+            continue;
+        }
+        if !matches!(data, Canon::Map(_)) {
+            return None;
+        }
+        match super::rust14::get(&data, key) {
+            None => {}
+            Some(Canon::Map(rows)) if rows.is_empty() => {}
+            Some(Canon::List(rows)) => {
+                for row in rows {
+                    if cstr(row, "kind")? == "jira" && jira.is_none() {
+                        jira = Some(row.clone());
+                    }
                 }
             }
-            Some(jira)
+            Some(_) => return None,
         }
-        Some(_) => None,
     }
-}
-
-/// Python's inbox reads a connector of `work/connectors.yaml` only for Jira
-/// tickets and for Jira or GitHub links. Other kinds, such as the Slack one
-/// that `connect slack` saves, change nothing. None refuses.
-fn other_connectors(store: &Store<'_>, root: &Path) -> Option<()> {
-    let data = store
-        .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-        .ok()?;
-    if !careerbrew_day::inbox::truthy(&data) {
-        return Some(());
-    }
-    if !matches!(data, Canon::Map(_)) {
-        return None;
-    }
-    match super::rust14::get(&data, "connectors") {
-        None => Some(()),
-        Some(Canon::List(rows)) => rows
-            .iter()
-            .all(|row| !matches!(cstr(row, "kind"), None | Some("jira" | "github" | "gh")))
-            .then_some(()),
-        Some(_) => None,
-    }
+    Some(jira)
 }
 
 /// The saved notifications, for `signals.feed_rule_proposals`. None refuses a
@@ -3120,11 +3172,17 @@ struct TicketSearch {
 }
 
 impl TicketSearch {
-    /// Every check of the source that can hand over to Python. It reads the
-    /// token, which may run a password tool, and sends nothing.
-    fn check(config: &Canon) -> Option<TicketSearch> {
+    /// Every check of the source that can hand over to Python, then the token,
+    /// which may run a password tool. It sends nothing. `Some(None)` is a
+    /// source Python gets no ticket from: no hand-over may follow the tool.
+    fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
         use careerbrew_sources::{allowed_hosts, connectors, http, transport};
 
+        // Python stops on these before it asks for the token.
+        let (Some(base), Some(reference)) = (cstr(config, "base_url"), cstr(config, "token"))
+        else {
+            return Some(None);
+        };
         let policy = careerbrew_setup::plugins::effective_policy().ok()?;
         if !policy["allowed_connectors"].is_null()
             && !policy["allowed_connectors"]
@@ -3134,34 +3192,49 @@ impl TicketSearch {
         {
             return None;
         }
-        let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
+        let transport = transport::Transport::from_env();
         if transport.requires_proxy_handoff() {
             return None;
         }
-        let base = cstr(config, "base_url")?.trim_end_matches('/');
+        let base = base.trim_end_matches('/');
         let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
         let allowed = allowed_hosts().ok()?;
         http::check_host(&url, allowed.as_deref()).ok()?;
-        let email = cstr(config, "email").unwrap_or_default();
-        let token = transport::secret(cstr(config, "token")?).ok()?;
-        let headers = [("Authorization", connectors::jira_auth(email, &token))];
-        Some(TicketSearch {
+        // Python puts `str(email)` in the header when the value is truthy.
+        let email = match super::rust14::get(config, "email") {
+            Some(value) if careerbrew_day::inbox::truthy(value) => {
+                careerbrew_day::py_str_ordered(value)?
+            }
+            _ => String::new(),
+        };
+        let token = match transport::secret_waiting(reference) {
+            Ok(token) => token,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(reference) {
+                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
+                    }
+                }
+                return Some(None);
+            }
+        };
+        let headers = [("Authorization", connectors::jira_auth(&email, &token))];
+        Some(Some(TicketSearch {
             transport,
             url,
             headers,
             allowed,
-        })
+        }))
     }
 
     /// The first installed Jira source provides assignments before inbox
     /// writes. It asks once, and the caller never hands over after it: None
     /// is an answer this port cannot list.
     fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+        // Python's 30 seconds start at the request, after the password tool.
+        let transport = self.transport.within(std::time::Duration::from_secs(30));
         let (answer, body) =
-            match self
-                .transport
-                .get_json_text(&self.url, &self.headers, self.allowed.as_deref())
-            {
+            match transport.get_json_text(&self.url, &self.headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
                 Err(_) => return Some(Vec::new()),
             };
@@ -3276,7 +3349,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let context = vault_context()?;
     let store = context.store();
     let owner_rules = inbox_feed_rules(&store, root)?;
-    other_connectors(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
@@ -3534,9 +3606,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let mut checked = merge(stored.clone(), &dry)?;
     if let Some(config) = &jira {
-        let search = TicketSearch::check(config)?;
-        // From this request on, nothing goes to Python.
-        let Some(assigned) = search.send(&tracked.join(" ")) else {
+        let search = TicketSearch::check(ctx, config)?;
+        // From the token on, nothing goes to Python.
+        let assigned = match search {
+            Some(search) => search.send(&tracked.join(" ")),
+            None => Some(Vec::new()),
+        };
+        let Some(assigned) = assigned else {
             return failed();
         };
         fresh.splice(tickets_at..tickets_at, assigned);

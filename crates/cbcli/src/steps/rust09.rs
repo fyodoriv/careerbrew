@@ -1358,30 +1358,68 @@ pub(super) mod populated {
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false, true)
+        ready_with_plugins(ctx, false, false, true)
     }
 
     /// `ready` for `work feed add`: Python keeps the events when the project
     /// file cannot be loaded, and logs a `work.promise` error.
     /// Two cases stay with Python, before the first write: YAML that this
-    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and a
-    /// terminal, where Python prints the `added` line before it stops.
+    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
+    /// terminal a file that cannot be opened and is no folder.
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
-        let allowed = ready_with_plugins(ctx, false, false)?;
+        let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
-            Ok(Canon::Null | Canon::Map(_)) => Some(allowed),
             Err(StoreError::Codec(_)) => None,
-            _ => (!allowed).then_some(allowed),
+            Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
+            _ => Some(allowed),
         }
     }
 
-    pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, true, true)
+    /// The class of the exception Python's project memory sync stops with on
+    /// this project file, after the `added` line (#2496). It reads the file
+    /// only on a terminal with the sync on, and a false value such as `[]`
+    /// holds no project.
+    pub(crate) fn memory_stop(ctx: &Ctx, allowed: bool) -> Option<&'static str> {
+        if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).ok()? {
+            return None;
+        }
+        let path = ctx.root.join("work/projects.yaml");
+        let class = if path.is_dir() {
+            "isadirectoryerror"
+        } else {
+            let context = careerbrew_feed::context().ok()?;
+            let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+            if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
+                return None;
+            }
+            "attributeerror"
+        };
+        // Python forgets the personal notes before it reads the file.
+        let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);
+        if removed > 0 {
+            work::emit(
+                ctx,
+                "work.memory.forget",
+                &[("dropped", removed.to_string()), ("status", quote("ok"))],
+            );
+        }
+        Some(class)
     }
 
-    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool, needs_projects: bool) -> Option<bool> {
+    pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
+        ready_with_plugins(ctx, true, false, true)
+    }
+
+    /// `source_rules`: the caller records a bad feed rules file for each
+    /// source, as Python's `pull` does.
+    fn ready_with_plugins(
+        ctx: &Ctx,
+        live_cycle: bool,
+        source_rules: bool,
+        needs_projects: bool,
+    ) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1463,7 +1501,11 @@ pub(super) mod populated {
         if needs_projects {
             rust14::read_yaml(root, "work/projects.yaml")?;
         }
-        feed::rules(root).ok()?;
+        match feed::rules(root) {
+            Ok(_) => {}
+            Err(error) if source_rules && error.class == "FeedError" => {}
+            Err(_) => return None,
+        }
         Provider.declaration(root).ok()?;
         ctx.business_visibility()
     }
@@ -1584,7 +1626,7 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
-        let allowed = ready(ctx)?;
+        let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,
             Err(e) => {

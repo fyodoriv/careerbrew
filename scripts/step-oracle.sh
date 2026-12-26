@@ -10,8 +10,7 @@ source scripts/oracle-suite.sh
 
 # Derive the default list from the tests, even when recording a missing file.
 step_suites() {
-    grep -El '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"/*.rs |
-        sed -e 's|.*/||' -e 's/\.rs$//' | LC_ALL=C sort
+    scripts/native-suites.sh recorded "$1"
 }
 
 check_pairs() {
@@ -149,6 +148,11 @@ if (( $# == 0 )); then
 fi
 validate_suites() {
     local tests=$1 fixtures=$2 names=$3 suite inputs
+    # Two runs of one suite would share their files, so one pass could hide one failure.
+    if [[ -n $(printf '%s\n' "${suites[@]}" | sort | uniq -d) ]]; then
+        echo 'Name each suite once' >&2
+        return 2
+    fi
     for suite in "${suites[@]}"; do
         if [[ ! "$suite" =~ ^[a-zA-Z0-9_]+$ ]]; then
             echo 'Invalid suite name. Expected ^[a-zA-Z0-9_]+$' >&2
@@ -207,7 +211,7 @@ stage_answers() {
 # Reject the Python interpreter and installed console during replay,
 # including absolute paths and ignored failures.
 without_live_cli() {
-    local label=$1 trace="$scratch/exec" status=0
+    local label=$1 trace="$scratch/exec.$1" status=0
     shift
     if [[ $trace_replay == true ]]; then
         strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
@@ -276,18 +280,44 @@ replay|hosted)
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
     for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
-    for suite in "${suites[@]}"; do
-        binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json-render-diagnostics |
-            jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
-        # Run every suite and check that each successful suite used every answer.
-        used="$scratch/used"
+    # A hanging test must not wait for the job limit. A plain Mac has neither tool: no limit holds there.
+    seconds=${REPLAY_SUITE_SECONDS:-900}
+    limit=()
+    for tool in timeout gtimeout; do
+        ! command -v "$tool" >/dev/null || { limit=("$tool" -k 30 "$seconds"); break; }
+    done
+    # One build for all suites, so cargo links them side by side.
+    targets=()
+    for suite in "${suites[@]}"; do targets+=(--test "$suite"); done
+    cargo test --locked --no-run -p careerbrew-cli "${targets[@]}" --message-format=json-render-diagnostics > "$scratch/built"
+    # One suite: fail it unless it passes and uses every recorded answer.
+    run_suite() {
+        local suite=$1 binary used="$scratch/run/$1.used" output="$scratch/run/$1.out" status=0
+        binary="$(jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable' "$scratch/built")" || return 1
         : > "$used"
-        if ! without_live_cli "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
-            failed+=("$suite")
-        elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
-            echo "$suite has no tests, no cases or unused records, record again" >&2
-            failed+=("$suite")
+        without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$output" || status=$?
+        if (( status != 0 )); then
+            (( status != 124 && status != 137 )) || echo "$suite: stopped at the time limit of $seconds s" >&2
+            return 1
         fi
+        complete_suite "$output" "$used" "$fixtures/$suite.json" step ||
+            { echo "$suite has no tests, no cases or unused records, record again" >&2; return 1; }
+    }
+    # The suites run side by side, one for each processor. Each prints when it ends.
+    side_by_side=${REPLAY_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+    [[ $side_by_side =~ ^[1-9][0-9]*$ ]] || { echo 'REPLAY_JOBS must be a whole number of 1 or more' >&2; exit 2; }
+    mkdir "$scratch/run"
+    for suite in "${suites[@]}"; do
+        while (( $(jobs -rp | wc -l) >= side_by_side )); do sleep 0.2; done
+        {
+            ! run_suite "$suite" > "$scratch/run/$suite.log" 2>&1 || : > "$scratch/run/$suite.ok"
+            cat "$scratch/run/$suite.log"
+        } &
+    done
+    wait
+    # Every suite runs, whatever the others do.
+    for suite in "${suites[@]}"; do
+        [[ -e "$scratch/run/$suite.ok" ]] || failed+=("$suite")
     done
     (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
     if [[ $mode == hosted ]]; then

@@ -435,8 +435,8 @@ fn digits(text: &str, lo: u32, hi: u32) -> bool {
 }
 
 /// A `CAREERBREW_NOW` that `datetime.fromisoformat` reads for sure:
-/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` (days up to 28, so every month has it). The
-/// shared clock has added the seconds to a pin to the minute.
+/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` on a day of the calendar. The shared clock
+/// has added the seconds to a pin to the minute.
 fn simple_now(text: &str) -> bool {
     if !text.is_ascii() {
         return false;
@@ -463,7 +463,13 @@ fn simple_now(text: &str) -> bool {
         && b[13] == b':'
         && digits(&stamp[..4], 1, 9999)
         && digits(&stamp[5..7], 1, 12)
-        && digits(&stamp[8..10], 1, 28)
+        && digits(&stamp[8..10], 1, 31)
+        && civil_days(
+            stamp[..4].parse().unwrap_or(0),
+            stamp[5..7].parse().unwrap_or(0),
+            stamp[8..10].parse().unwrap_or(0),
+        )
+        .is_some()
         && digits(&stamp[11..13], 0, 23)
         && digits(&stamp[14..16], 0, 59)
 }
@@ -1864,11 +1870,7 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     let path = kind != "chat";
     // A repository link with a fragment loses `/pulls`, and Python then
     // fails on the answer.
-    if path
-        && (careerbrew_sources::http::rewritten(sent)
-            || reference.matches('#').count() > 1
-            || (kind == "repo" && sent != reference))
-    {
+    if path && (reference.matches('#').count() > 1 || (kind == "repo" && sent != reference)) {
         return None;
     }
     // `http.client` refuses a space in a path, then a letter outside ASCII,
@@ -1880,8 +1882,17 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     } else {
         (!sent.is_ascii()).then_some("UnicodeEncodeError")
     };
+    // `urllib` decodes a connector host with `%xx` or a letter outside ASCII.
+    // Only Python sends an odd link to such a host.
+    let odd_host = |api: &Api| {
+        path && refused.is_none()
+            && api
+                .transport
+                .urllib_needs_python(&format!("{}/{sent}", api.address))
+    };
     if kind == "repo" {
         return Some(match repo_source_target(vault, reference)? {
+            Ok(target) if odd_host(&target.api) => return None,
             Ok(target) => match refused {
                 Some(class) => unread(target.api.unsent(kind, class)),
                 None => repo_read(target, stamp),
@@ -1890,6 +1901,7 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
         });
     }
     Some(match source_target(vault, kind, reference)? {
+        Ok(target) if odd_host(&target.api) => return None,
         Ok(target) => match refused {
             Some(class) => unread(target.api.unsent(kind, class)),
             None => item_read(target, stamp),
@@ -3285,11 +3297,6 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             links
         };
         let errors = graph_messages(&every)?;
-        if errors.iter().any(|error| {
-            error.contains("parents loop:") || error.ends_with("a project cannot be its own parent")
-        }) {
-            return None;
-        }
         if !errors.is_empty() {
             return Some(Change::Error(errors.join("; ")));
         }

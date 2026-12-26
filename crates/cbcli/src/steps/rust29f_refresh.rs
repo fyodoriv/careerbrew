@@ -273,6 +273,32 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
     }
 }
 
+/// The mail cursor's `last_good` as `run_cycle` reads it: the saved one, else
+/// the `at` of a check that did not fail.
+pub(super) fn mail_last_good(cursors: &Canon) -> Option<&Canon> {
+    let entry = crate::steps::rust14::get(cursors, "mail")?;
+    let field = |name| crate::steps::rust14::get(entry, name);
+    field("last_good")
+        .filter(|at| truthy(at))
+        .or_else(|| field("at").filter(|at| truthy(at) && field("ok").is_none_or(truthy)))
+}
+
+/// What `_mail_days` does with that time: `Some(None)` reads it, `Some(class)`
+/// raises. None for text only Python can judge.
+pub(super) fn mail_time_error(at: &Canon) -> Option<Option<&'static str>> {
+    let Canon::Str(text) = at else {
+        return Some(Some("TypeError"));
+    };
+    match careerbrew_vault::clock::parse(text) {
+        Ok((_, None)) => Some(None),
+        // Python takes no time with an offset from a time without one.
+        Ok(_) => Some(Some("TypeError")),
+        // The parser refuses some fractions and NULs that Python takes.
+        Err(_) if text.contains(['.', ',', '\0']) => None,
+        Err(_) => Some(Some("ValueError")),
+    }
+}
+
 /// Python's truth value of a JSON value.
 fn truthy(value: &Canon) -> bool {
     match value {
@@ -526,7 +552,7 @@ pub(super) fn plan_work(
     // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
     // rows are not known yet, so its turn gets these checks too.
     if cycle.added > 0
-        || cycle.evidence.connectors()
+        || cycle.evidence.collects()
         || absent(&ctx.root.join(format!("day/log-{day}.md")))
     {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
@@ -850,6 +876,10 @@ fn plan_as(
         other if !truthy(&other) => Vec::new(),
         _ => return None,
     };
+    // A mail check time only Python can judge hands over before any write.
+    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+        mail_time_error(at)?;
+    }
     let now = wall_now();
     let mut runs = Vec::new();
     if !paused {
@@ -937,7 +967,9 @@ fn plan_as(
                 "{} change(s) in ladders, plugins, or company data: careerbrew re-planned. Details: careerbrew day results",
                 pivots.len()
             );
-            notice = Some(careerbrew_policy::outputs::redact(&text, &ctx.say_terms()?));
+            // An unreadable term list hands over here; `pop_up` redacts.
+            ctx.say_terms()?;
+            notice = Some(text);
         }
     }
     let log = root.join(format!("day/log-{day}.md"));
@@ -1046,12 +1078,21 @@ pub(super) fn pop_up(root: &Path, message: &str) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
+    pop_up_through(root, message, &show)
+}
+
+/// `pop_up` without the platform gate, with `send` in place of `osascript`.
+pub(super) fn pop_up_through(
+    root: &Path,
+    message: &str,
+    send: &dyn Fn(&[String]) -> Option<()>,
+) -> Option<()> {
     let (terms, ties) = crate::all_terms(root)?;
-    show(&pop_up_args(&popup_text(message, &terms, ties)))
+    send(&pop_up_args(&popup_text(message, &terms, ties)))
 }
 
 /// The message stays one argument: it is never part of the script.
-pub(super) fn pop_up_args(message: &str) -> Vec<String> {
+fn pop_up_args(message: &str) -> Vec<String> {
     [
         "-e",
         "on run argv",
@@ -1172,7 +1213,7 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    if self.evidence.connectors() {
+                    if self.evidence.collects() {
                         // The step logs its own rows.
                         crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
                     } else {
@@ -1226,6 +1267,17 @@ impl Refresh {
                 }
                 _ => {}
             }
+            // A last good time Python cannot read fails the mail source, and
+            // stays for the next check.
+            let mut kept = None;
+            if *name == "mail" {
+                if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+                    if let Some(class) = mail_time_error(at).ok_or("refresh")? {
+                        failed = Some(class.to_owned());
+                        kept = Some(at.clone());
+                    }
+                }
+            }
             if failed.is_none() {
                 touch(&results_lock).ok_or("refresh")?;
             }
@@ -1247,8 +1299,8 @@ impl Refresh {
                 cursor.push((key("error"), Canon::Str(class)));
             }
             if let Some(started) = mail_started {
-                let last_good = started.format("%Y-%m-%dT%H:%M:%S").to_string();
-                cursor.push((key("last_good"), Canon::Str(last_good)));
+                let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
+                cursor.push((key("last_good"), kept.unwrap_or(now)));
             }
             super::set_pair(&mut cursors, name, Canon::Map(cursor));
             store
@@ -1353,19 +1405,32 @@ impl Refresh {
         } else {
             self.learn_sent(ctx);
         }
-        emit_fields(
-            root,
-            "notify.check",
-            &[
-                ("batched", canon_int(0)),
-                ("capped", canon_int(0)),
-                ("held", canon_int(0)),
-                ("new", canon_int(0)),
-                ("sent", canon_int(0)),
-                ("source_kind", key(self.backend)),
-                ("status", key("off")),
-            ],
-        );
+        // `watch._notify_events`: a failure never stops the cycle.
+        if !crate::steps::rust14::watch_notify_on(root) {
+            emit_fields(
+                root,
+                "notify.check",
+                &[
+                    ("batched", canon_int(0)),
+                    ("capped", canon_int(0)),
+                    ("held", canon_int(0)),
+                    ("new", canon_int(0)),
+                    ("sent", canon_int(0)),
+                    ("source_kind", key(self.backend)),
+                    ("status", key("off")),
+                ],
+            );
+        } else if let Err(error) = crate::steps::rust14::watch_notify(ctx) {
+            emit_fields(
+                root,
+                "day.source.error",
+                &[
+                    ("error", Canon::Str(error.class.to_ascii_lowercase())),
+                    ("source_kind", key("notify")),
+                    ("story", key("us-62")),
+                ],
+            );
+        }
         // `watch._telemetry`: a watcher makes the day's send too (#1947).
         crate::steps::rust24::daily_send(ctx);
         crate::steps::rust19ops::watch_scan(ctx, store, pop_up);

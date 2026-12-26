@@ -78,9 +78,9 @@ fn the_eval_commands_answer_as_python() {
     }
 }
 
-/// Python reads a pipe itself, so the program must leave it unread when it
-/// hands over. A redirected file is served, and must be read once: macOS
-/// shares its offset with `/dev/stdin`, so only there can a second read fail.
+/// A pipe and a redirected file on `/dev/stdin` are both served, and read
+/// once: macOS shares a file's offset with `/dev/stdin`, so only there can a
+/// second read fail.
 #[test]
 fn a_note_on_stdin_with_saved_rows_is_read_at_most_once() {
     use std::io::{Read, Write};
@@ -110,12 +110,72 @@ fn a_note_on_stdin_with_saved_rows_is_read_at_most_once() {
         (output.status.code(), stderr)
     };
     let (code, stderr) = run(reader.try_clone().unwrap().into());
-    assert_eq!(code, Some(64), "{stderr}");
+    assert_eq!(code, Some(0), "{stderr}");
     let mut left = String::new();
     reader.read_to_string(&mut left).unwrap();
-    assert_eq!(left, "[]\n");
+    assert_eq!(left, "");
     let note = dir.path().join("note.json");
     std::fs::write(&note, "[]\n").unwrap();
     let (code, stderr) = run(std::fs::File::open(note).unwrap().into());
     assert_eq!(code, Some(0), "{stderr}");
+}
+
+/// The two rows that stayed: a note from standard input before any rows, and a
+/// full folder written as `./name` (#2440).
+#[test]
+fn a_note_on_stdin_and_a_dotted_folder_answer_as_python() {
+    use std::io::{Seek, Write};
+    strict(NOW);
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "eval-rest",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    native_checkout(&mut home);
+    for folder in ["./docs", "./docs/", "././docs"] {
+        let args = [
+            "plugin",
+            "new",
+            "Example Org",
+            "--dir",
+            folder,
+            "--no-prompt",
+        ];
+        let (seen, _) = oracle::compare_live(&home, &args, true, folder);
+        assert_eq!(seen.code, Some(2), "{}", seen.stdout);
+    }
+    let cases = [
+        ("-", "-"),
+        ("/dev/stdin", "/dev/stdin"),
+        ("pipe", "/dev/stdin"),
+    ];
+    for (case, name) in cases {
+        let args = ["work", "standup", "--extra", name];
+        let observe = |side| {
+            restore(&home);
+            let stdin: std::process::Stdio = if case == "pipe" {
+                let (reader, mut writer) = std::io::pipe().unwrap();
+                writer.write_all(b"[]\n").unwrap();
+                reader.into()
+            } else {
+                let mut file = tempfile::tempfile().unwrap();
+                file.write_all(b"[]\n").unwrap();
+                file.rewind().unwrap();
+                file.into()
+            };
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.stdin(stdin)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let inputs = serde_json::json!([
+            oracle::start(&home, &args),
+            oracle::portable_args(&home, &args),
+        ]);
+        let expected = oracle::answer(&format!("stdin-before-rows/{case}"), inputs, || {
+            oracle::result(&observe(Side::Python))
+        });
+        assert_eq!(expected["code"], 2, "{case}: {expected}");
+        assert_eq!(oracle::result(&observe(Side::Native)), expected, "{case}");
+    }
 }

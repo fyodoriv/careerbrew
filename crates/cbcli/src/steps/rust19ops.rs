@@ -64,22 +64,36 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "jobs.profession" {
         return super::jobs_profession::run(args, ctx, &terms);
     }
-    let result = dispatch(name, args, ctx, &terms)?;
+    // What an install's `git` and `npm` printed, already redacted.
+    let mut shown = String::new();
+    let result = dispatch(name, args, ctx, &terms, &mut shown)?;
+    let mut answer = redacted(name, args, result, &terms)?;
+    answer.stdout.insert_str(0, &shown);
+    Some(answer)
+}
+
+fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Option<Outcome> {
     // A script writes its own output; there is nothing left to redact.
     if name == "ops.run" && result.stdout.is_empty() {
         return Some(result);
     }
     if result.code == 2 {
-        return super::said(result, &terms, super::Said::One);
+        return super::said(result, terms, super::Said::One);
     }
     // Mode prints the path verbatim. The ops commands use print for JSON.
     if name == "ops.mode" || args.flag("json") {
         return Some(result);
     }
-    super::said(result, &terms, super::Said::Lines)
+    super::said(result, terms, super::Said::Lines)
 }
 
-fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn dispatch(
+    name: &str,
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    shown: &mut String,
+) -> Option<Outcome> {
     if !same_repo() {
         return None;
     }
@@ -248,7 +262,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 let upstream = manifest["upstream"].as_str()?;
                 fs::create_dir_all(&home).ok()?;
                 // From this write onward no exit may send the run to Python.
-                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                if let Err(message) = fetch_checkout(&home, upstream, pin, terms, shown) {
                     return error(&message);
                 }
             }
@@ -262,7 +276,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
-                if let Err(message) = install_dependencies(&home, &data) {
+                if let Err(message) = install_dependencies(&home, &data, terms, shown) {
                     return error(&message);
                 }
                 return status(None).or_else(|| error("could not read the installed status"));
@@ -820,17 +834,50 @@ fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
     }))
 }
 
-fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
-    let exit = Command::new("npm")
+/// Python puts no limit on an install. A day ends one that hangs.
+const INSTALL_LIMIT: Duration = Duration::from_secs(86_400);
+
+/// The `step` of `career_ops.install`: a terminal run shares this process's
+/// streams; a web run keeps the child's output, redacted as `say` does.
+fn install_step(
+    mut command: Command,
+    what: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let failed = || format!("could not run {what}");
+    let exit = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+        let (output, exit) = run_captured(command, INSTALL_LIMIT).ok_or_else(failed)?;
+        let text = String::from_utf8_lossy(&output)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if !text.is_empty() {
+            let text = text.strip_suffix('\n').unwrap_or(&text);
+            shown.push_str(&super::say_text(text, terms));
+        }
+        exit.ok_or_else(|| format!("{what} did not end"))?
+    } else {
+        command.status().map_err(|_| failed())?
+    };
+    if exit.success() {
+        return Ok(());
+    }
+    let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+    Err(format!("{what} failed with exit {code}"))
+}
+
+fn install_dependencies(
+    home: &Path,
+    data: &Path,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut command = Command::new("npm");
+    command
         .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
         .env("CAREER_OPS_ROOT", data)
-        .current_dir(home)
-        .status()
-        .map_err(|_| "could not run npm install")?;
-    if !exit.success() {
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        return Err(format!("npm install failed with exit {code}"));
-    }
+        .current_dir(home);
+    install_step(command, "npm install", terms, shown)?;
     let asks = data.join("data/.community-asks");
     let disable = || -> std::io::Result<()> {
         fs::create_dir_all(&asks)?;
@@ -844,19 +891,17 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
 }
 
 /// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
-fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
-    let step = |what: &str, args: &[&str]| {
-        let exit = Command::new("git")
-            .arg("-C")
-            .arg(home)
-            .args(args)
-            .status()
-            .map_err(|_| format!("could not run {what}"))?;
-        if exit.success() {
-            return Ok(());
-        }
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        Err(format!("{what} failed with exit {code}"))
+fn fetch_checkout(
+    home: &Path,
+    upstream: &str,
+    pin: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut step = |what: &str, args: &[&str]| {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(home).args(args);
+        install_step(command, what, terms, shown)
     };
     if !home.join(".git").exists() {
         step("git init", &["init", "--quiet"])?;
@@ -1147,8 +1192,10 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     let vault = Context::from_env().ok()?;
-    let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
-        Some(Ok(data)) => data,
+    // Only a run with no company shows a file with lone surrogates: a fetch
+    // would rewrite it, so `fetch` hands that run over before any request.
+    let (data, stood_in) = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(data)) => (data, false),
         Some(Err(answer)) => return Some(answer),
         // A request has left the machine: this answer is never Python's.
         None if fetched => {
@@ -1157,27 +1204,43 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 1,
             ))
         }
-        None => return None,
+        None => (super::rust19levels::python_bands(&vault, ctx)?, true),
     };
-    Some(match show_bands(data, &wanted, json_out, terms) {
-        Some(text) => out(text, 0),
+    Some(match show_bands(data, &wanted, json_out, stood_in, terms) {
+        Some(Ok(text)) => out(text, 0),
+        // Python says why after the lines before the one it cannot encode.
+        Some(Err((text, error))) => {
+            let class = "unicodeencodeerror";
+            let mut stop = super::rust14::cli_error(ctx, "jobs.levels", class, &error);
+            stop.stdout.insert_str(0, &text);
+            stop
+        }
         None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
     })
 }
 
-/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
-/// None for a row that stops Python too.
-fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -> Option<String> {
+/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands, or
+/// what it printed and the error of a line it cannot encode. None for a row
+/// that stops Python too.
+fn show_bands(
+    data: Canon,
+    wanted: &[Canon],
+    json_out: bool,
+    stood_in: bool,
+    terms: &[String],
+) -> Option<Result<String, (String, String)>> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     if json_out {
-        return Some(super::say_text(
-            &json_write(&Canon::Map(pairs)).ok()?,
-            terms,
-        ));
+        let json = json_write(&Canon::Map(pairs)).ok()?;
+        let json = match stood_in {
+            true => super::rust19levels::with_surrogates(json),
+            false => json,
+        };
+        return Some(Ok(super::say_text(&json, terms)));
     }
     let str_of = super::rust19levels::py_str;
     let mut rows: Vec<(String, Canon)> = pairs
@@ -1188,15 +1251,28 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
     let count = rows.len();
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
-    let mut say = |row: &str| text.push_str(&super::say_text(row, terms));
-    say(&format!(
+    let mut failed = None;
+    // False at the line Python cannot print: it reads nothing after that one.
+    let mut say = |row: &str| {
+        let row = super::say_text(row, terms);
+        if stood_in {
+            failed = super::rust19levels::print_error(&row);
+        }
+        if failed.is_none() {
+            text.push_str(&row);
+        }
+        failed.is_none()
+    };
+    let header = say(&format!(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
     ));
-    for (key, row) in rows {
+    'rows: for (key, row) in rows.into_iter().take_while(|_| header) {
         let word =
             |name: &str| from_canon_field(&row, name).map_or_else(|| "None".to_owned(), str_of);
-        say(&format!("{key} ({}, {})", word("location"), word("family")));
+        if !say(&format!("{key} ({}, {})", word("location"), word("family"))) {
+            break;
+        }
         // `band.get("levels") or []`: a text or a map that holds something
         // gives keys or letters, which have no `get`.
         let levels = match from_canon_field(&row, "levels") {
@@ -1228,13 +1304,18 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
                 Some(name) => str_of(name),
             };
             let label = format!("  {level} {name}");
-            say(&format!(
+            if !say(&format!(
                 "{}: {pay} USD a year (median total pay)",
                 label.trim_end()
-            ));
+            )) {
+                break 'rows;
+            }
         }
     }
-    Some(text)
+    Some(match failed {
+        Some(error) => Err((text, error)),
+        None => Ok(text),
+    })
 }
 
 fn from_canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {

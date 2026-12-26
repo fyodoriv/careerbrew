@@ -1,5 +1,507 @@
 {
   "cases": {
+    "a_folder_as_the_loop_file_refuses_every_control#0": {
+      "args": [
+        "day",
+        "watch",
+        "on"
+      ],
+      "label": "folder on",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.watch\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.loop.lock/keep 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: <root>/live/data/day/watch.loop.lock is a folder: remove it, then repeat the command\n"
+      },
+      "served": false,
+      "start": "71200d0952f413bc519fdf69202225ae319ef67208264f4c0b2eb4914db664e1"
+    },
+    "a_folder_as_the_loop_file_refuses_every_control#1": {
+      "args": [
+        "day",
+        "watch",
+        "off"
+      ],
+      "label": "folder off",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.watch\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.loop.lock/keep 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: <root>/live/data/day/watch.loop.lock is a folder: remove it, then repeat the command\n"
+      },
+      "served": false,
+      "start": "18e810b99ab4b911326b80b382584dc7d1b10cdad3cb97d7c4302540d1df5089"
+    },
+    "a_folder_as_the_loop_file_refuses_every_control#2": {
+      "args": [
+        "day",
+        "watch",
+        "pause"
+      ],
+      "label": "folder pause",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.watch\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.loop.lock/keep 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: <root>/live/data/day/watch.loop.lock is a folder: remove it, then repeat the command\n"
+      },
+      "served": false,
+      "start": "ff7769a9adca154e5fc3c38b21b33dfa00e1a1f57ea63b7a2f18e065f1bdf6ea"
+    },
+    "a_folder_as_the_loop_file_refuses_every_control#3": {
+      "args": [
+        "day",
+        "watch",
+        "resume"
+      ],
+      "label": "folder resume",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.watch\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.loop.lock/keep 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: <root>/live/data/day/watch.loop.lock is a folder: remove it, then repeat the command\n"
+      },
+      "served": false,
+      "start": "d72a8d79558f4c5bf5833974ea7cf9fe905a7f798effda4d96434aa7f600fe15"
+    },
+    "a_folder_as_the_loop_file_refuses_every_control#4": {
+      "args": [
+        "day",
+        "watch",
+        "reload"
+      ],
+      "label": "folder reload",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.watch\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.loop.lock/keep 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: <root>/live/data/day/watch.loop.lock is a folder: remove it, then repeat the command\n"
+      },
+      "served": false,
+      "start": "6e0780cf7402458d8b864f78961807e65e0bf977f6caf5b0ef71aa136a0c391a"
+    },
+    "day_watch_controls_without_a_watcher#0": {
+      "args": [
+        "day",
+        "watch",
+        "off"
+      ],
+      "label": "controls-fresh off",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 73 92dae52f18b7cf22",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher off (still running: False)\n"
+      },
+      "served": false,
+      "start": "d5d3712824f4a4bd351f918a0a5ba56b51b9c1fd4580c87aabed3660b8e1b6e2"
+    },
+    "day_watch_controls_without_a_watcher#1": {
+      "args": [
+        "day",
+        "watch",
+        "resume"
+      ],
+      "label": "controls-fresh resume",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 72 9765aade2d30457e",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher resumed from its last checkpoint\n"
+      },
+      "served": false,
+      "start": "59c901c923479e247148dd731604a00715f893e41b260f613ddc5b6c35d2043c"
+    },
+    "day_watch_controls_without_a_watcher#10": {
+      "args": [
+        "day",
+        "watch",
+        "reload"
+      ],
+      "label": "controls-old reload",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 19 a689963231fbee64",
+          "day/watch.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "watcher is not running; `careerbrew day watch on` starts it with the current code\n"
+      },
+      "served": false,
+      "start": "331986cdcfa8e8fbff054020e4f1cb16c2ccd9c15839cf4939748cec838b4fa2"
+    },
+    "day_watch_controls_without_a_watcher#11": {
+      "args": [
+        "day",
+        "watch",
+        "off",
+        "--interval",
+        "5"
+      ],
+      "label": "controls-old off interval",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 73 92dae52f18b7cf22",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher off (still running: False)\n"
+      },
+      "served": false,
+      "start": "1624f24e50f3d4845f3549a83f38ec1c3ea5247ed2b0045b829965889e9a84d7"
+    },
+    "day_watch_controls_without_a_watcher#12": {
+      "args": [
+        "day",
+        "watch",
+        "off"
+      ],
+      "label": "controls-terms off",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 87 78285ee3730e4de1",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 8 c7fbc1e763bb0d4f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day [REDACTED] off (still running: False)\n"
+      },
+      "served": false,
+      "start": "caec8a06fe71acd0f03f38a75e915c891371a50ab50eabb42a3d6fa947abbbf7"
+    },
+    "day_watch_controls_without_a_watcher#13": {
+      "args": [
+        "day",
+        "watch",
+        "resume"
+      ],
+      "label": "controls-terms resume",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 86 276a40dbcc7f8c9b",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 8 c7fbc1e763bb0d4f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day [REDACTED] resumed from its last checkpoint\n"
+      },
+      "served": false,
+      "start": "7544d39fd7701f8a2c0f3f2b15e4ef3233fb998609d25516ee91c8c548569c4c"
+    },
+    "day_watch_controls_without_a_watcher#14": {
+      "args": [
+        "day",
+        "watch",
+        "reload"
+      ],
+      "label": "controls-terms reload",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 8 c7fbc1e763bb0d4f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] is not running; `careerbrew day watch on` starts it with the current code\n"
+      },
+      "served": false,
+      "start": "cdffb82a0d01c6d43ad6d48247f841b6e5e63b15650ff0bce2fd5f28a1fd0924"
+    },
+    "day_watch_controls_without_a_watcher#15": {
+      "args": [
+        "day",
+        "watch",
+        "off",
+        "--interval",
+        "5"
+      ],
+      "label": "controls-terms off interval",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 87 78285ee3730e4de1",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 8 c7fbc1e763bb0d4f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day [REDACTED] off (still running: False)\n"
+      },
+      "served": false,
+      "start": "8145905198d444631546949e4a199e746576d145cbb79849a276fdbc614e48c7"
+    },
+    "day_watch_controls_without_a_watcher#2": {
+      "args": [
+        "day",
+        "watch",
+        "reload"
+      ],
+      "label": "controls-fresh reload",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "watcher is not running; `careerbrew day watch on` starts it with the current code\n"
+      },
+      "served": false,
+      "start": "9ece2af51e0aeb10de822532a3053e5b77d133f1f2aa9aa84d426a6e2f01d3b8"
+    },
+    "day_watch_controls_without_a_watcher#3": {
+      "args": [
+        "day",
+        "watch",
+        "off",
+        "--interval",
+        "5"
+      ],
+      "label": "controls-fresh off interval",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 73 92dae52f18b7cf22",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher off (still running: False)\n"
+      },
+      "served": false,
+      "start": "dee9bd4cd0bc830e6980739efce6d0e9536f513274bd46fef75daaabbe5fc9d2"
+    },
+    "day_watch_controls_without_a_watcher#4": {
+      "args": [
+        "day",
+        "watch",
+        "off"
+      ],
+      "label": "controls-on off",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 87 78285ee3730e4de1",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher off (still running: False)\n"
+      },
+      "served": false,
+      "start": "5639fcc0580ee6baf2387a78eb4425ab7205b41dc48c5e80fb4a69bafb4eb9bc"
+    },
+    "day_watch_controls_without_a_watcher#5": {
+      "args": [
+        "day",
+        "watch",
+        "resume"
+      ],
+      "label": "controls-on resume",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 86 276a40dbcc7f8c9b",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher resumed from its last checkpoint\n"
+      },
+      "served": false,
+      "start": "56d4d685d5cc6874da118f5f2437f453f600462a7b9319c908da39b1417ae7cf"
+    },
+    "day_watch_controls_without_a_watcher#6": {
+      "args": [
+        "day",
+        "watch",
+        "reload"
+      ],
+      "label": "controls-on reload",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 65 27169f3403222137",
+          "day/watch.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "watcher is not running; `careerbrew day watch on` starts it with the current code\n"
+      },
+      "served": false,
+      "start": "f5fa2d6ae076d30de066427908ba43329b7846cf38d73a953985ed16785b85f3"
+    },
+    "day_watch_controls_without_a_watcher#7": {
+      "args": [
+        "day",
+        "watch",
+        "off",
+        "--interval",
+        "5"
+      ],
+      "label": "controls-on off interval",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 87 78285ee3730e4de1",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher off (still running: False)\n"
+      },
+      "served": false,
+      "start": "3fa203da78d8797a81d046a5d6973f622687e744a357d806bee443780ab24348"
+    },
+    "day_watch_controls_without_a_watcher#8": {
+      "args": [
+        "day",
+        "watch",
+        "off"
+      ],
+      "label": "controls-old off",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 73 92dae52f18b7cf22",
+          "day/watch.lock 0 cbf29ce484222325",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher off (still running: False)\n"
+      },
+      "served": false,
+      "start": "afb8dc403dd422aada69e31d4dd87e0116d3a739826e68fc588eb93f26cf0e3d"
+    },
+    "day_watch_controls_without_a_watcher#9": {
+      "args": [
+        "day",
+        "watch",
+        "resume"
+      ],
+      "label": "controls-old resume",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.watch\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/watch.json 72 9765aade2d30457e",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "day watcher resumed from its last checkpoint\n"
+      },
+      "served": false,
+      "start": "f1ebd7978e4195af5a6ceddd61df021267e6f7490de2fc710fecccc08b7664c2"
+    },
     "day_watch_reports_saved_state_and_results#0": {
       "args": [
         "day",
@@ -271,5 +773,5 @@
       "start": "45d54f6583c79e7713d480a98581b67cc91ce0621e558fe23f317fc4e64b15a6"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

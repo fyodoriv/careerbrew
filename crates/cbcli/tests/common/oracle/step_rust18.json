@@ -1582,6 +1582,178 @@
       "served": true,
       "start": "801fdc038921845c68c805155df4f6500ec544e6619abfe72f14d7534014f0be"
     },
+    "standup_rows_that_python_refuses_save_nothing#0": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/title.json"
+      ],
+      "label": "title.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "matchless.json 54 40e044e3298055d6",
+          "reserved.json 59 ed1f5f810c906411",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "taken.json 86 461885c60cc8d671",
+          "title.json 24 8b2e4d24526bab9a",
+          "unnamed.json 50 2837c2be8a91baec",
+          "valid.json 80 5cc1e010642c0e37"
+        ],
+        "stdout": "error: row 1: missing title (fix: every row needs a title)\n"
+      },
+      "served": false,
+      "start": "962edf1f68d546e6e1fdc5c4287d6ce5bdbc2b4624d911cfb7e47fbc7571d673"
+    },
+    "standup_rows_that_python_refuses_save_nothing#1": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/taken.json"
+      ],
+      "label": "taken.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "matchless.json 54 40e044e3298055d6",
+          "reserved.json 59 ed1f5f810c906411",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "taken.json 86 461885c60cc8d671",
+          "title.json 24 8b2e4d24526bab9a",
+          "unnamed.json 50 2837c2be8a91baec",
+          "valid.json 80 5cc1e010642c0e37"
+        ],
+        "stdout": "error: group 2: the label tools is taken (Other work is kept for work that nothing matched)\n"
+      },
+      "served": false,
+      "start": "ce86c6c1a1e529b6702e0c13097a11b8ddce6c103d7647017176c4e61469d813"
+    },
+    "standup_rows_that_python_refuses_save_nothing#2": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/reserved.json"
+      ],
+      "label": "reserved.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "matchless.json 54 40e044e3298055d6",
+          "reserved.json 59 ed1f5f810c906411",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "taken.json 86 461885c60cc8d671",
+          "title.json 24 8b2e4d24526bab9a",
+          "unnamed.json 50 2837c2be8a91baec",
+          "valid.json 80 5cc1e010642c0e37"
+        ],
+        "stdout": "error: group 1: the label OTHER work is taken (Other work is kept for work that nothing matched)\n"
+      },
+      "served": false,
+      "start": "06ce4d43509f1479bcdde738d1bd9219561818157d9331d8cee2e9f3baf68ab1"
+    },
+    "standup_rows_that_python_refuses_save_nothing#3": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/unnamed.json"
+      ],
+      "label": "unnamed.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "matchless.json 54 40e044e3298055d6",
+          "reserved.json 59 ed1f5f810c906411",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "taken.json 86 461885c60cc8d671",
+          "title.json 24 8b2e4d24526bab9a",
+          "unnamed.json 50 2837c2be8a91baec",
+          "valid.json 80 5cc1e010642c0e37"
+        ],
+        "stdout": "error: group 1: missing label (fix: every group needs a label, such as Tooling)\n"
+      },
+      "served": false,
+      "start": "6231e0290379161a0360594a2d4e4e1f47598a6668a92f940c1361187042b6e5"
+    },
+    "standup_rows_that_python_refuses_save_nothing#4": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/matchless.json"
+      ],
+      "label": "matchless.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "matchless.json 54 40e044e3298055d6",
+          "reserved.json 59 ed1f5f810c906411",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "taken.json 86 461885c60cc8d671",
+          "title.json 24 8b2e4d24526bab9a",
+          "unnamed.json 50 2837c2be8a91baec",
+          "valid.json 80 5cc1e010642c0e37"
+        ],
+        "stdout": "error: group 1: a group needs at least one of project, keys, repos, aliases (fix: for example {label: Tooling, repos: [agentbrew], never_rows: true})\n"
+      },
+      "served": false,
+      "start": "6c2ed9d9f022f492c1a450d2477b742467e0a2645a48f50a75a22bc059f781bc"
+    },
+    "standup_rows_that_python_refuses_save_nothing#5": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/valid.json"
+      ],
+      "label": "work.standup one valid row and group",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 1;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 1;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "matchless.json 54 40e044e3298055d6",
+          "out/standup.html 2176 d9d3ea86f4a13e28",
+          "reserved.json 59 ed1f5f810c906411",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "taken.json 86 461885c60cc8d671",
+          "title.json 24 8b2e4d24526bab9a",
+          "unnamed.json 50 2837c2be8a91baec",
+          "valid.json 80 5cc1e010642c0e37",
+          "work/standup.json 466 7a5221847b6b7825"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden, updated 09:00\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "5b03ec9f1ab6ad3a8974ea16e74e79074284a609530e20bb4654c69a7c0c0037"
+    },
     "stdin/--extra": {
       "answer": {
         "code": 0,

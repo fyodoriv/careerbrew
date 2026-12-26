@@ -1730,6 +1730,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "agent_keep_days" | "agent_quiet_minutes" | "work_session_cap" if opts.used => {
             small_int(value)
         }
+        // `steps.validate` reads null and an empty text as no step.
+        "work_steps" if value.is_null() || value.as_str() == Some("") => true,
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
@@ -1812,7 +1814,8 @@ fn question_ok(question: &Value, opts: Opts) -> bool {
 /// needs `Opts::after_start`: a failed sign-in probe changes the stages.
 fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     let Some(map) = data.as_object() else {
-        return false;
+        // `status._data` reads it as an empty record, and the end writes over it.
+        return opts.ended;
     };
     map.iter().all(|(key, value)| match key.as_str() {
         "day" => value.as_str().is_some_and(day_form),
@@ -2093,7 +2096,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || plugin_file(rel)
     })?;
     // A home in daily use holds these; a broken one stops Python.
-    if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days) {
+    if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days || opts.ended) {
         return None;
     }
     if opts.records {

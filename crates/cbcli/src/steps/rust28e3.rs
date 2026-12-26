@@ -22,7 +22,9 @@ use careerbrew_reports::review::{
 };
 use careerbrew_reports::run::{evaluate, record};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
 use std::io::{self, Write};
@@ -41,7 +43,7 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// The sentence for a home the report cannot be built from.
-pub const WEEKLY_REFUSED: &str = "The weekly metrics cannot be built, so check settings.yaml, metrics-share.json and the other data files with careerbrew data show, and keep CAREERBREW_METRICS_DIR a full folder path outside the data folder.";
+pub const WEEKLY_REFUSED: &str = "The weekly metrics cannot be built, so check settings.yaml, metrics-share.json and the other data files with careerbrew data show, and keep CAREERBREW_METRICS_DIR a full folder path outside the protected folders of the data folder.";
 
 /// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -364,14 +366,33 @@ fn out_dir() -> Option<String> {
     (full && !spelled.split('/').any(|part| part == "..")).then(|| spelled.to_owned())
 }
 
-fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
-    !dir.starts_with(root)
-        && super::rust28c_policy::outside_root(dir, root) == Some(true)
-        && dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
-        && !dir.join(name).is_symlink()
+/// Python refuses only a file it would encrypt (`vault.sealable`): `plugins/`,
+/// `out/` and the other plaintext folders of the data folder take the file.
+fn stays_plain(dir: &Path, name: &str, root: &Path) -> bool {
+    let (Some(full), Ok(real)) = (super::rust28c_policy::resolved(dir), root.canonicalize()) else {
+        return false;
+    };
+    let no_key = |_| Err(StoreError::NoKey);
+    !Store::new(&real, true, &no_key).sealable(&full.join(name))
 }
 
-fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
+fn folder_or_none(dir: &Path) -> bool {
+    dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
+}
+
+/// A link at the output is followed here, and the writer replaces the link.
+fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
+    stays_plain(dir, name, root) && folder_or_none(dir)
+}
+
+/// An output link that leads to a protected record.
+fn protected_link(dir: &Path, name: &str, root: &Path) -> bool {
+    dir.join(name).is_symlink() && folder_or_none(dir) && !stays_plain(dir, name, root)
+}
+
+/// The real export folder, made if it is missing. It refuses a sealed place
+/// again, because a link can change while the numbers are collected.
+pub fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     if !safe_destination(dir, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -379,7 +400,8 @@ fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
 }
 
-fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
+/// Checks the place once more, then replaces the file in one step, mode 0600.
+pub fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
     if !safe_destination(parent, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -513,7 +535,8 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None
     } else {
         let dir = out_dir()?;
-        if !safe_destination(Path::new(&dir), &name, &ctx.root) {
+        let out = Path::new(&dir);
+        if !safe_destination(out, &name, &ctx.root) && !protected_link(out, &name, &ctx.root) {
             return None;
         }
         Some(dir)
@@ -537,6 +560,16 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = payload_text(&id, &week, &metrics);
     let stdout = match target {
         None => format!("{text}\n{note}"),
+        Some(dir) if protected_link(Path::new(&dir), &name, &ctx.root) => {
+            // Python refuses it before `write()` collects again.
+            let refusal = "metrics output cannot be in a protected data root folder (fix: choose a folder outside the data root)";
+            return Some(super::rust14::cli_error(
+                ctx,
+                "metrics.weekly",
+                "shareerror",
+                super::say_text(refusal, &terms).trim_end_matches('\n'),
+            ));
+        }
         Some(dir) => {
             // `write()` collects again: a second review row and event.
             let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;
@@ -578,5 +611,36 @@ mod tests {
         let result = write_private_export(&parent, "weekly.json", &root, "{}");
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_export_rechecks_a_link_and_an_output_changed_after_collection() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().join("records");
+        let protected = root.join("work");
+        let external = scratch.path().join("external");
+        std::fs::create_dir_all(&protected).unwrap();
+        std::fs::create_dir(&external).unwrap();
+        let link = scratch.path().join("link");
+        std::os::unix::fs::symlink(&external, &link).unwrap();
+        // The command checks before it collects, and the writer checks again.
+        assert!(safe_destination(&link, "weekly.json", &root));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&protected, &link).unwrap();
+        let refused = export_parent(&link, "weekly.json", &root).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read_dir(&protected).unwrap().count(), 0);
+
+        let kept = protected.join("existing.json");
+        std::fs::write(&kept, "synthetic original").unwrap();
+        assert!(safe_destination(&external, "weekly.json", &root));
+        std::os::unix::fs::symlink(&kept, external.join("weekly.json")).unwrap();
+        let refused = export_parent(&external, "weekly.json", &root).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert!(write_private_export(&external, "weekly.json", &root, "{}").is_err());
+        assert_eq!(
+            std::fs::read_to_string(&kept).unwrap(),
+            "synthetic original"
+        );
     }
 }

@@ -34,6 +34,11 @@ if [ "$1 $2" = "machine show" ]; then echo "role: $CURRENT label: -"; fi
         .unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    // Only a saved role is kept. This text has no role line, so the program must read it.
+    if current != "personal" {
+        fs::create_dir(root.join("private")).unwrap();
+        fs::write(root.join("private/machine.yaml"), "synthetic sealed file\n").unwrap();
+    }
     let mut cmd = Command::new("/bin/bash");
     cmd.current_dir(root)
         .arg("scripts/install.sh")
@@ -167,7 +172,8 @@ fn terminal_sets_or_preserves_the_role_and_refuses_unknown_answers() {
             out.contains(message) && out.contains(&format!("[{current}]")),
             "{out}"
         );
-        let calls = fs::read_to_string(dir.path().join("calls")).unwrap();
+        // No file: the installer stopped before it called a program.
+        let calls = fs::read_to_string(dir.path().join("calls")).unwrap_or_default();
         if code == 0 {
             assert!(calls.lines().any(|s| s == "machine set corporate"));
         } else {

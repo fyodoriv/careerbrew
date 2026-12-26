@@ -8,7 +8,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control};
+use oracle::{assert_same, compare_live, control, require_refusal};
 use serde_json::json;
 use terminal::assert_same_tty;
 
@@ -1636,4 +1636,168 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     );
     // Weight 2 divided by default effort 2, with a 1.5 goal boost.
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
+}
+
+/// A note on `/dev/stdin` that native refuses reaches Python as `-` with every
+/// byte. Python would read nothing from a shared, spent offset (#2529).
+#[test]
+fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
+    use std::io::{Seek, Write};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("work")).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    std::fs::write(data.join("work/standup.json"), r#"{"rows":[]}"#).unwrap();
+    let note = dir.path().join("note.json");
+    // Stands for Python: it shows the arguments and what it can still read.
+    // The replay guard rejects a program named `python`, hence this name.
+    let python = dir.path().join("stand-in");
+    std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
+    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |args: &[&str], stdin: std::process::Stdio| {
+        std::process::Command::new(BIN)
+            .args(["work", "standup"])
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_NATIVE_PYTHON", &python)
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(stdin)
+            .output()
+            .unwrap()
+    };
+    for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
+        std::fs::write(&note, bytes).unwrap();
+        for path in ["/dev/stdin", "/dev/fd/0"] {
+            let file = std::fs::File::open(&note).unwrap();
+            let output = run(&["--extra", path], file.into());
+            let mut expected = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
+            expected.extend_from_slice(bytes);
+            assert_eq!(
+                output.stdout,
+                expected,
+                "{path}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+    // A pipe named by a path is read once: a refused note reaches the stand-in
+    // as `-`, and a valid one is served.
+    let refused = &b"{\"not\": \"a list\"}\n"[..];
+    let mut replayed = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
+    replayed.extend_from_slice(refused);
+    let piped = |bytes: &[u8]| {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(bytes).unwrap();
+        drop(writer);
+        run(&["--extra", "/dev/stdin"], reader.into())
+    };
+    let output = piped(refused);
+    assert_eq!(output.stdout, replayed, "{output:?}");
+    // The stand-in also exits 0, so the output shows who served the note.
+    let served = |output: std::process::Output| {
+        assert!(output.stdout.starts_with(b"agent notes:"), "{output:?}");
+    };
+    served(piped(b"[]\n"));
+    let fifo = dir.path().join("note.fifo");
+    // No `mkfifo` program: the replay run does not have it on its `PATH`.
+    let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let named = |path: &str, bytes: &'static [u8]| {
+        let writer = std::thread::spawn({
+            let fifo = fifo.clone();
+            move || std::fs::write(fifo, bytes).unwrap()
+        });
+        let output = run(&["--extra", path], std::process::Stdio::null());
+        // Checked before the join: an unread pipe would leave the writer waiting.
+        assert!(output.status.success(), "{output:?}");
+        writer.join().unwrap();
+        output
+    };
+    let path = fifo.to_str().unwrap();
+    assert_eq!(named(path, b"{\"not\": \"a list\"}\n").stdout, replayed);
+    served(named(path, b"[]\n"));
+    served(named("~/note.fifo", b"[]\n"));
+    // No writer: opening the pipe here would hang. Python stops at the rows.
+    let missing = dir.path().join("missing.json");
+    let output = run(
+        &["--rows", missing.to_str().unwrap(), "--extra", path],
+        std::process::Stdio::null(),
+    );
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    // A pipe that cannot be opened is Python's to report.
+    std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let output = run(&["--extra", path], std::process::Stdio::null());
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    // Two names for one redirected file: Python takes the call before any read.
+    std::fs::write(&note, "[]\n").unwrap();
+    let mut file = std::fs::File::open(&note).unwrap();
+    let output = run(
+        &["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
+        file.try_clone().unwrap().into(),
+    );
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    assert_eq!(file.stream_position().unwrap(), 0);
+}
+
+/// An empty title, a taken or empty label and a group that matches nothing are
+/// Python's refusals, so nothing is saved (#2492).
+#[test]
+fn standup_rows_that_python_refuses_save_nothing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-bad-rows",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("title.json", r#"{"rows":[{"title":" "}]}"#),
+            (
+                "taken.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]},{"label":"tools","repos":["b"]}]}"#,
+            ),
+            (
+                "reserved.json",
+                r#"{"rows":[],"groups":[{"label":"OTHER work","repos":["a"]}]}"#,
+            ),
+            (
+                "unnamed.json",
+                r#"{"rows":[],"groups":[{"label":" ","repos":["a"]}]}"#,
+            ),
+            (
+                "matchless.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":[" "]}]}"#,
+            ),
+            (
+                "valid.json",
+                r#"{"rows":[{"title":"Synthetic task"}],"groups":[{"label":"Tools","repos":["a"]}]}"#,
+            ),
+        ],
+    });
+    let file = |name: &str| home.data.join(name).display().to_string();
+    for name in [
+        "title.json",
+        "taken.json",
+        "reserved.json",
+        "unnamed.json",
+        "matchless.json",
+    ] {
+        let path = file(name);
+        require_refusal(&home, &["work", "standup", "--rows", &path], name);
+        assert!(!home.data.join("work/standup.json").exists(), "{name}");
+    }
+    // A valid row and group are saved, so the refusals above are about the bad
+    // part.
+    let path = file("valid.json");
+    same(
+        &home,
+        &["work", "standup", "--rows", &path],
+        "work.standup one valid row and group",
+    );
 }

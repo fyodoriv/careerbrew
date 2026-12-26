@@ -110,6 +110,8 @@ Suites: step_rust28a step_rust20
   It also replays their recorded answers, as a [short run](#run-only-some-suites) does.
 - The line holds one to five names. A name that is not a suite fails the job at its start and lists the near names.
 - No line means quick checks only.
+- Every `Suites:` line at the start of a line counts, also inside a code block or an HTML comment. Two such lines fail the job.
+- An indented, bold or lowercase form is ignored without a message.
 - The job reads the text as it was at the push. A changed line counts from the next push; a job re-run keeps the old text.
 - A new push cancels the older job.
 
@@ -466,7 +468,17 @@ A missing probe or a failed check still changes the result.
 Its two halves do not need each other, so they run at the same time.
 `NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
 [`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
-nextest puts each test in one share by its name, so the shares add up to the whole run.
+nextest puts each test in one share by its name.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, so the three jobs add up to the whole run.
+A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
+The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
+The replay builds all suites in one `cargo` call and runs as many suites at a time as the machine has processors (`REPLAY_JOBS`).
+The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
+A recorded suite asks for Python only in that one form.
+A test refuses these other questions on a `.venv` path, direct or through a plain `let` variable: `.exists()`, `.try_exists()`, `.is_file()`, `.is_dir()` and `.metadata()`.
+It does not see other forms, such as a second `.join` before the question, `fs::metadata(..)` or a `let` with a type.
+On a replay that finds stale inputs, the test prints each signed input by name and short hash.
+An empty list fails the share.
 To compare, add the counts of the two `Summary [` lines.
 The two shares use one Rust cache key.
 `native-cli-replay` reads that key and never saves it.
@@ -587,6 +599,8 @@ in `scripts/check.sh` refuses that:
 - A `.csv` table also passes when the branch already holds every row that the
   incoming side added, and no row that it removed. Each row is one record, so
   nothing was dropped, also when the row stands in another place.
+  It counts copies: the branch holds at least as many copies of each added row as the incoming side.
+  The first line is compared without case.
 - On a hosted pull-request checkout, GitHub's synthetic merge commit has
   `origin/main` as parent 1 and the branch as parent 2. The step finds the
   parent on `origin/main` instead of assuming parent 1 is the branch.
@@ -719,6 +733,15 @@ checkout: pytest, cargo test or nextest, `scripts/check.sh`,
 It also blocks `scripts/step-oracle.sh record`, `replay` and `hosted`,
 which run `cargo test`. To record step answers, use the
 [hosted recorder](#record-step-answers-on-linux).
+A checkout holds `scripts/check.sh` and a name: `[workspace.metadata.careerbrew]`
+in `Cargo.toml`, or `pyproject.toml` until #304. With neither name, a folder that
+holds the hook's own file stays blocked, and the hook says so.
+The name, license and authors live in that `Cargo.toml` table. The version is the
+version of `crates/vault`, which the native program reports. Until #304
+`pyproject.toml` must hold the same values (`xtask/tests/project_identity.rs`).
+The checks that need Python retire only when `pyproject.toml` and every `.py` file
+under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
+A half-done delete fails `format`, `lint`, `types` and `unit`.
 Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
@@ -810,6 +833,7 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
 `pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
+Without `pyproject.toml` (#304) both move the version in `crates/vault/Cargo.toml` and `Cargo.lock`.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release

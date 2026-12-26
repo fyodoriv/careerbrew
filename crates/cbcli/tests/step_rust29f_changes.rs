@@ -12,6 +12,7 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
+use careerbrew_vault::canon::Canon;
 use common::*;
 use refresh::*;
 
@@ -78,9 +79,6 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
-/// The refresh writes through a linked `changes` or `prep` folder as Python
-/// does (#1835): it shares the writes of `changes`.
-#[cfg(unix)]
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
@@ -384,6 +382,12 @@ fn a_work_turn_with_a_git_source_is_like_python() {
         }
     });
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    let evidence = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(evidence.contains("a side change"), "{evidence}");
+    assert!(
+        !evidence.contains("another author") && !evidence.contains("Merge the side"),
+        "{evidence}"
+    );
     age_cursors(&h);
     let cache = cache_entries(&h);
     assert!(!cache.is_empty());
@@ -447,6 +451,15 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     });
     age_cursors(&h);
     same_turn(&h, "rust29f-work-calendar");
+    // The facts of each meeting: the owner organized it, and it repeats.
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let weekly = rows.lines().find(|row| row.contains("Weekly review"));
+    assert!(
+        weekly.is_some_and(
+            |row| row.contains(r#""led": true"#) && row.contains(r#""recurring": true"#)
+        ),
+        "{rows}"
+    );
     let first = one_turn(&h, &Side::Native);
     assert!(
         first.events.iter().any(|e| e.contains("calendar.error")),
@@ -515,6 +528,129 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     same_turn(&h, "daily settings");
 }
 
+const GH_SOURCE: &str = "sources:\n- kind: gh\n  author: synthetic\n";
+
+/// A `gh search prs` that prints one pull request.
+fn pr(draft: bool, state: &str) -> String {
+    format!(
+        r#"echo '[{{"number":41,"title":"Build sample dashboard","url":"https://github.com/example/shop/pull/41","createdAt":"2026-11-30T08:00:00Z","isDraft":{draft},"state":"{state}","repository":{{"nameWithOwner":"example/shop"}}}}]'"#
+    )
+}
+
+/// A `gh` source gives one result for a pull request, and a turn replaces it
+/// when the draft or merge state changes. A failing `gh` is counted.
+#[test]
+fn a_work_turn_follows_a_pull_request_from_gh_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-work-gh",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[("work/tasks.yaml", TASKS), ("work/sources.yaml", GH_SOURCE)],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for (step, gh, fact) in [
+        ("draft", pr(true, "open"), Some(r#""draft": true"#)),
+        ("open", pr(false, "open"), Some(r#""draft": false"#)),
+        ("merged", pr(false, "merged"), Some(r#""state": "merged""#)),
+        ("failing", "exit 4".to_owned(), None),
+        ("not-json", "echo 'sample text'".to_owned(), None),
+    ] {
+        fake_tools(&mut h, &[("gh", &gh)]);
+        age_cursors(&h);
+        same_turn(&h, &format!("rust29f-work-gh-{step}"));
+        let first = one_turn(&h, &Side::Native);
+        match fact {
+            Some(fact) => {
+                let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+                assert!(rows.contains(fact), "{step}: {rows}");
+                assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
+            }
+            None => assert!(
+                first
+                    .events
+                    .iter()
+                    .any(|e| e.contains("work.collect.error")),
+                "{step}: {:?}",
+                first.events
+            ),
+        }
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    }
+}
+
+const ASK: &str = r#"{"actor": "other", "actor_id": "", "at": "2026-11-30T08:30:00Z", "channel": "", "evidence": false, "evidence_rule": "", "from": "", "id": "acme:1", "importance": "", "kind": "dm", "links": [], "origin": "user", "personal": false, "personal_by": "", "project": "", "rule": "asked-me", "signal": "", "source": "acme", "status": "", "tags": [], "team": [], "thread": "", "title": "Sample ask", "to_me": true, "triage": "act", "url": ""}
+"#;
+
+/// A notice an older careerbrew saved, without the later fields.
+const OLD_NOTICE: &str = r#"{"items": [{"acted_at": "", "at": "2026-11-29T13:00:00Z", "count": 1, "created_at": "2026-11-29T10:00:00-05:00", "headline": "Old sample", "id": "n-old", "item": "", "key": "feed:old", "kind": "dm", "next": "reply in acme", "popup": "off", "priority": 4, "priority_why": "4 for a direct message", "refs": ["old"], "resolved": "", "snooze_until": "", "source": "acme", "status": "dismissed", "sub": "dm", "updated_at": "2026-11-29T10:00:00-05:00", "why": "it was sent to you directly"}], "popups": []}"#;
+
+/// With pop-ups on, a turn adds the notice of a new ask and keeps the older
+/// one; a turn with nothing new does not write the file again.
+#[test]
+fn a_work_turn_with_notifications_on_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-notify",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", ASK),
+            ("day/notifications.json", OLD_NOTICE),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + "notify_events: true\n").unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-notify");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("notify.check")),
+        "{:?}",
+        first.events
+    );
+    let notices = h.data.join("day/notifications.json");
+    let saved = std::fs::read_to_string(&notices).unwrap();
+    assert!(
+        saved.contains("Old sample") && saved.contains("feed:acme:1"),
+        "{saved}"
+    );
+    let written = std::fs::metadata(&notices).unwrap().modified().unwrap();
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-notify-again");
+    assert_eq!(
+        std::fs::metadata(&notices).unwrap().modified().unwrap(),
+        written,
+        "a turn with nothing new wrote the notices"
+    );
+}
+
 /// A plugin command's evidence row may have no `title`, no `at`, or
 /// neither; a turn keeps such a home native.
 #[test]
@@ -543,6 +679,72 @@ const BARE_ROWS: &str = r#"{"id": "p:no-title", "at": "2026-11-30T08:00:00Z", "k
 {"id": "p:no-time", "title": "Sample", "origin": "plugin:p"}
 {"id": "p:id-only"}
 "#;
+
+/// A turn reads each saved time of the last good mail check as Python does: a
+/// time it cannot read fails the mail source and stays.
+#[test]
+fn a_work_turn_with_an_odd_mail_check_time_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-mail-time",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for (step, last_good) in [
+        ("date", Canon::Str("2026-11-29".into())),
+        ("word", Canon::Str("yesterday".into())),
+        ("offset", Canon::Str("2026-11-29T09:00:00Z".into())),
+        ("number", Canon::Int(5.into())),
+        ("true", Canon::Bool(true)),
+        ("list", Canon::List(vec![Canon::Int(1.into())])),
+        (
+            "map",
+            Canon::Map(vec![(Canon::Str("a".into()), Canon::Int(1.into()))]),
+        ),
+        // No saved time: the time of the last check that did not fail.
+        ("fallback", Canon::Null),
+    ] {
+        age_cursors(&h);
+        edit_mail_cursor(&h, last_good);
+        same_turn(&h, &format!("rust29f-work-mail-time-{step}"));
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    }
+}
+
+/// Set `last_good` of the mail cursor, sealed or not.
+fn edit_mail_cursor(h: &Home, last_good: Canon) {
+    use careerbrew_vault::canon::insert;
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let path = h.data.join("day/cursors.json");
+    let mut value = store.read_json(&path, Canon::Null, false).unwrap();
+    let Canon::Map(cursors) = &mut value else {
+        panic!("missing cursors")
+    };
+    let mail = cursors
+        .iter_mut()
+        .find(|(name, _)| *name == Canon::Str("mail".into()));
+    let Some((_, Canon::Map(fields))) = mail else {
+        panic!("no mail cursor")
+    };
+    insert(fields, Canon::Str("last_good".into()), last_good);
+    store.write_json(&path, &value).unwrap();
+    // Each side of a turn starts from the kept home.
+    keep(h);
+}
 
 /// A `/work` step as a mapping, the two `jobs_*` lists and an unanswered
 /// telemetry question leave a turn writing what Python writes.
@@ -1849,6 +2051,8 @@ fn a_turn_names_odd_feed_places_like_python() {
             ));
         }
     }
+    // A channel that is a number, on an event with no time.
+    events.push_str("{\"id\": \"no-time\", \"ask_mark\": \"not-ask\", \"channel\": 5}\n");
     std::fs::create_dir_all(h.data.join("work/feed")).unwrap();
     std::fs::write(h.data.join("work/feed/events.jsonl"), events).unwrap();
     std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
@@ -1913,6 +2117,28 @@ fn a_start_with_run_pages_off_prints_like_python() {
     same(&used, ARGS, false, "text start in daily use");
     let said = run(&used, ARGS, &Side::Native, false).stdout;
     assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+}
+
+/// A promise that is still open and past its day, as `work promise add` saves
+/// it.
+const PROMISED: &str = "projects:\n  promise-0a1b2c3d:\n    incarnation_id: eb0545af2e5943528118c819014d6c69\n    created_at: '2026-11-28T15:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Send the sample notes\n    promise:\n      event: ''\n      to: Sam\n      due: '2026-11-28'\n      made_at: '2026-11-28T10:00:00-05:00'\n      steps: {}\n";
+
+/// A text start counts the open promises before the getting started line.
+#[test]
+fn a_text_start_names_your_open_promises_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-text-start-promise",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(h.data.join("work/projects.yaml"), PROMISED).unwrap();
+    keep(&h);
+    same(&h, ARGS, false, "text start with a promise");
+    let said = run(&h, ARGS, &Side::Native, false).stdout;
+    let line = "promises you made: 1 open, 1 overdue (careerbrew work promise list)";
+    assert!(said.contains(line), "{said}");
 }
 
 /// A sensitive term (here the employer's name) that occurs in a line is
@@ -2161,6 +2387,72 @@ fn a_work_turn_runs_a_configured_connector_like_python() {
             age_cursors(&h);
         }
         connector_turn(&h, id, row, answer == FOUND);
+    }
+}
+
+/// A git log that is not UTF-8 fails its source in a turn with a connector,
+/// as Python's decode does, and the connector still runs.
+#[test]
+fn a_work_turn_with_a_connector_and_a_bad_git_log_is_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-git-bytes", CONNECTOR);
+    replies(&mut h, FOUND);
+    plant(&h, &[("work/sources.yaml", GIT_SOURCE)]);
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$*\" in *--no-merges*) printf 'caf\\351\\n';; *) PATH=/usr/bin:/bin exec git \"$@\";; esac",
+        )],
+    );
+    age_cursors(&h);
+    connector_turn(
+        &h,
+        "rust29f-connector-git-bytes",
+        "work.collect.error",
+        true,
+    );
+}
+
+/// A pull request a connector finds moves from draft to open to merged, and
+/// each turn saves the new state.
+#[test]
+fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-states", CONNECTOR);
+    for (step, state, draft, merged, fact) in [
+        ("draft", "open", true, "null", r#""draft": true"#),
+        ("open", "open", false, "null", r#""draft": false"#),
+        (
+            "merged",
+            "closed",
+            false,
+            "\"2026-11-30T08:30:00Z\"",
+            r#""merged_at": "2026-11-30T08:30:00Z""#,
+        ),
+    ] {
+        let found = FOUND
+            .replace("\"closed\"", &format!("\"{state}\""))
+            .replace("\"draft\": false", &format!("\"draft\": {draft}"))
+            .replace("\"2026-11-30T08:30:00Z\"}", &format!("{merged}}}"));
+        replies(&mut h, &found);
+        age_cursors(&h);
+        connector_turn(
+            &h,
+            &format!("rust29f-connector-{step}"),
+            "connector.run",
+            true,
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains(fact), "{step}: {rows}");
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
     }
 }
 

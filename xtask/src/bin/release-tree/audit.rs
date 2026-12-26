@@ -179,7 +179,8 @@ pub(super) fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
         .and_then(|name| name.as_str())
         .filter(|s| !s.is_empty())
     else {
-        return Ok(("error", 0, "no project name in pyproject.toml".into()));
+        let note = format!("no project name in {}", project_home(tree));
+        return Ok(("error", 0, note));
     };
     let link = regex::bytes::Regex::new(&format!(r"{}/(pull|issues)/[0-9]+", regex::escape(name)))
         .map_err(|_| io::Error::other("project name too large"))?;
@@ -191,17 +192,18 @@ pub(super) fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     ))
 }
 
+fn manifest(tree: &Tree, path: &str) -> Option<String> {
+    let file = tree.files.get(path)?;
+    Some(String::from_utf8_lossy(&file.bytes).into_owned())
+}
+
+/// The file that holds the project values of this tree.
+pub(super) fn project_home(tree: &Tree) -> &'static str {
+    careerbrew_xtask::project::home(|path| manifest(tree, path))
+}
+
 pub(super) fn project_table(tree: &Tree) -> toml::Table {
-    let manifest = tree
-        .files
-        .get("pyproject.toml")
-        .and_then(|file| toml::from_str::<toml::Table>(&String::from_utf8_lossy(&file.bytes)).ok())
-        .unwrap_or_default();
-    manifest
-        .get("project")
-        .and_then(|p| p.as_table())
-        .cloned()
-        .unwrap_or_default()
+    careerbrew_xtask::project::table(|path| manifest(tree, path))
 }
 
 pub fn owner_words(tree: &Tree, allow_override: bool) -> Result<ExitCode> {

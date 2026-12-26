@@ -166,6 +166,14 @@ pub(crate) const WARM_READERS: &[&str] = &[
     "/api/focus/stale",
 ];
 
+/// True for a view the warmer keeps built. A changed query is another view.
+pub(crate) fn warmed(target: &str) -> bool {
+    WARM_WRITERS
+        .iter()
+        .chain(WARM_READERS)
+        .any(|view| *view == target)
+}
+
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
@@ -198,7 +206,16 @@ struct FocusBuild {
 }
 
 /// One ladder assessment of a shared build, made by its first ladder block.
-pub(crate) type Assessment = Arc<OnceLock<promo::Assessment>>;
+pub(crate) type Assessment = Arc<OnceLock<Option<promo::Assessment>>>;
+
+/// Python's `Build._once("assessment")`: the first ask makes it and the other
+/// threads of the build wait for it.
+pub(crate) fn made_once(
+    assessment: &Assessment,
+    make: impl FnOnce() -> Option<promo::Assessment>,
+) -> Option<&promo::Assessment> {
+    assessment.get_or_init(make).as_ref()
+}
 
 #[derive(Default)]
 struct Entries {
@@ -273,8 +290,8 @@ impl ResponseCache {
     }
 
     /// Builds each warm view for data that is new since `last`: how many it
-    /// rebuilt and how many failed. A view the front cannot answer is left to
-    /// its request. `None` when nothing was to do.
+    /// rebuilt and how many failed. A view the front cannot build counts as
+    /// failed; its request still hands over. `None` when nothing was to do.
     pub(crate) fn warm_views_if_changed(
         &self,
         ctx: &Context,
@@ -293,8 +310,8 @@ impl ResponseCache {
                 if let Some(view) = View::from_path(path) {
                     match self.respond(ctx, view, dist, target) {
                         Some(Ok((_, hit))) => rebuilt += i64::from(!hit),
-                        Some(Err(_)) => failed += 1,
-                        None => {}
+                        // A hand-over builds nothing: the view failed.
+                        Some(Err(_)) | None => failed += 1,
                     }
                 }
             };
@@ -482,9 +499,11 @@ mod tests {
                 made.fetch_add(1, Ordering::SeqCst);
                 std::thread::sleep(Duration::from_millis(100));
                 let lad = serde_json::json!({});
-                promo::assess_inputs("l", "senior", &now, &lad, &[], &Default::default())
+                let made =
+                    promo::assess_inputs("l", "senior", &now, &lad, &[], &Default::default());
+                Some(made)
             };
-            std::ptr::from_ref(assessment.get_or_init(slow)) as usize
+            std::ptr::from_ref(made_once(&assessment, slow).unwrap()) as usize
         };
         let seen: Vec<usize> = std::thread::scope(|scope| {
             let threads: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
