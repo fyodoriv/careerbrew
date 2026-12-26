@@ -332,10 +332,10 @@ start,"A watcher file is a folder or cannot be read, so delete it and try again.
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#1835
 start,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,"Startup with configured refresh and watcher work.",crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
-start,"day/watch.json holds a version that is not a number, such as ""2"", so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
+start,"day/watch.json holds a version that is not a number, such as ""2"", so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
 start,"day/watch.lock is a folder, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,"day/watch.lock is a folder, so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#2207
-start,"day/web-token.json is valid and day/web.json holds another token: Python starts and the native start refuses",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
+start,"day/web-token.json is valid and day/web.json holds another token: Python starts and the native start refuses",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,done,#1835
 start,"A start that turns on a paused watcher in a home in daily use.",crates/cbcli/src/steps/rust28a_used.rs::start,state,done,#2207
 start,"A start with a refresh where a task title is very long or holds a profile term.",crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#2207
 start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,done,#1939
@@ -656,7 +656,7 @@ GET /api/jobs/search,"Read a saved job-switch file that is broken JSON, has anot
 GET /api/jobs/search,Read jobs/target.yaml when a week setting holds text.,crates/career/src/center.rs::target_settings,state,done,#2070
 GET /api/jobs/search;GET /api/state;POST /api/config,"An authenticated API request with unreadable machine.yaml or machine YAML using anchors and merge keys, explicit tags, raw controls, tab-only lines or a truthy non-mapping value.",crates/web/src/server.rs::guard,state,port,#2331
 config.set,Set jobs_weakest_first or jobs_last_funnel from the command line.,crates/cbcli/src/steps/rust05.rs::set_plan;crates/purevec/src/settings.rs,normal,done,#2070
-config.set;config.unset;time.baseline;telemetry.off;telemetry.on;work.priority.set;work.priority.remove;start;POST /api/config,"settings.yaml line N has a tab in its indentation, so replace the tab with spaces. A bare carriage return or raw control character also stops the rewrite with its line number and repair.",crates/vault/src/settings.rs::rewrite_preflight,rare,refuse,
+config.set;config.unset;time.baseline;telemetry.off;telemetry.on;work.priority.set;work.priority.remove;start;settings.team;sync.import;plugin.add;plugin.new;POST /api/config,"settings.yaml line N has a tab in its indentation, so replace the tab with spaces. A bare carriage return or raw control character also stops the rewrite with its line number and repair.",crates/vault/src/settings.rs::rewrite_preflight,rare,refuse,
 career.gains;career.gain.add;career.gain.judge,"career/gains.jsonl holds a row this command cannot read, so check it with careerbrew data show career/gains.jsonl --keys and fix it with careerbrew data edit career/gains.jsonl.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,
 indie.dashboard,"A saved Indie record or project cannot be read safely, so check the files in indie/ with careerbrew data show <file> --keys and fix the damaged one.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,
 indie.dashboard;career.gain.add;career.gain.judge;career.gains,"machine.yaml cannot be read safely, so run careerbrew machine set personal or careerbrew machine set corporate.",crates/cbcli/src/steps/rust28g.rs::run,rare,refuse,
@@ -686,10 +686,12 @@ day.next;day.plan,"A saved file holds a shape that the app does not write, so Py
 day.log,Show the day log in a home in daily use (census home used).,crates/cbcli/src/steps/rust18.rs::day_log,normal,done,#1995
 day.end;day.log,"A saved file holds a shape that the app does not write, so Python reads it.",crates/cbcli/src/steps/rust28c.rs::home,state,port,#1995
 day.inbox,The work feed holds an event with a stored agent review (work feed analyze).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
-day.inbox,A Jira source assigns a ticket with a null summary.,crates/cbcli/src/steps/rust13.rs::assigned_ticket_candidates,state,port,#1835
-day.inbox,A note in work/evidence.jsonl holds an impact that is not text on a day with results.,crates/day/src/inbox_candidates.rs::note_text,state,port,#1835
-day.inbox,The work feed holds a marked event or an ask mark (work feed mark).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
-day.inbox,"List legacy proposals with saved task IDs outside t followed by ASCII digits while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
+day.inbox,A Jira source assigns a ticket with a null summary.,crates/cbcli/src/steps/rust13.rs::assigned_ticket_candidates,state,done,#1835
+day.inbox,A note in work/evidence.jsonl holds an impact that is not text on a day with results.,crates/day/src/inbox_candidates.rs::note_text,state,done,#1835
+day.inbox,The work feed holds a marked event or an ask mark (work feed mark).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#1835
+day.inbox,"List legacy proposals with saved task IDs outside t followed by ASCII digits while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
+day.inbox,"List legacy proposals whose saved task IDs are distinct one-line text outside t followed by ASCII digits, while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
+day.inbox,"List legacy proposals whose saved task ID is a number, decimal, boolean or null, repeats another ID or, with a business-read grant, holds a line break.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
 day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c.rs::log_level_ok,state,port,#1995
 day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::day_locks_open,state,port,#1995
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
@@ -863,12 +865,18 @@ day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, su
 day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,done,#1835
 day.inbox,"A review of yours or a green CI run in the feed has no time and an open ask names it.",crates/day/src/done_elsewhere.rs::judge,state,done,#2242
 day.inbox,"A review or CI time in the feed is bad text, a number or has no zone and an open ask names it.",crates/day/src/done_elsewhere.rs::when,state,done,#2242
+day.inbox,"List the inbox with an agent's proposed task whose one-line text ID is not t plus ASCII digits.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 changes;jobs.levels,"A proxy setting cannot be used, so set it to an address such as http://proxy.example.com:8080 or unset it.",crates/cbcli/src/steps/mod.rs::unusable_proxy,state,refuse,
 changes,"A ladder or level name is too long for a file name, so rename it in the ladder file and settings.yaml.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A ladder writes a field in a form that cannot be used, so correct the field that the message names.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A ladder gives a number id and a text id to competencies of equal priority, so write every id the same way.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
+day.run;day.start,"An installed company plugin is refused, so the corporate plan has to name the corporate-setup track",crates/cbcli/src/steps/rust15.rs::plan_plugins,state,port,#2353
+backup.restore,"Python restored into a folder with files and kept its own machine.yaml, and the native restore refuses it.",crates/vault/src/snapshots.rs::check_unused_destination,state,port,#2409
+day.start;day.run,"goals.yaml holds a goal that is not a mapping, so fix that goal with careerbrew data edit goals.yaml.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
+day.run,"Python ignored a damaged jobs/search.json on a work machine, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::other_record,state,port,#2411
+day.run;day.update,"Python read a day status file that is no mapping as empty, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::recent_day_files_ok;crates/cbcli/src/steps/rust15.rs::day_write_ready,state,port,#2413
 checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2261
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,

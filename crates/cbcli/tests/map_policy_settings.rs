@@ -1,0 +1,956 @@
+//! Unit test map rows for policy and work settings (#2088): corporate exits,
+//! corporate readiness, the `/work` mode and grader findings. The native
+//! program runs on a made-up home. No Python runs.
+mod port_home;
+
+use careerbrew_vault::synthetic_transfer::write_legacy_fixture;
+use port_home::Home;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+const NOW: &str = "2026-12-02T10:00+00:00";
+const QUIET: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\nlabel: synthetic\n");
+const OWNER: [(&str, &str); 1] = [("CAREERBREW_TEST_OWNER", "1")];
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// The exit code and everything printed.
+fn said(home: &Home, envs: &[(&str, &str)], args: &[&str]) -> (i32, String) {
+    let (code, out, err) = home.run_with(NOW, envs, args);
+    (code, format!("{out}{err}"))
+}
+
+/// The command ends with an error that holds `want`. A hand-over is no refusal.
+fn refused(home: &Home, envs: &[(&str, &str)], args: &[&str], want: &str) {
+    let (code, out) = said(home, envs, args);
+    assert!(code != 0 && code != 64, "{args:?}: {code} {out}");
+    assert!(out.contains(want), "{args:?}: {out}");
+}
+
+/// A refusal the hand-over ledger decides as `refuse`. It prints exit 64 and
+/// its sentence, so each caller also checks that nothing was written.
+fn ledger_refused(home: &Home, envs: &[(&str, &str)], args: &[&str], want: &str) {
+    let (code, out) = said(home, envs, args);
+    assert!(code != 0, "{args:?}: {out}");
+    assert!(out.contains(want), "{args:?}: {out}");
+}
+
+/// A plugin source folder outside the data folder.
+fn plugin(home: &Home, name: &str, extra: &str) -> String {
+    let folder = home.base.join(format!("source-{name}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let manifest = format!("name: {name}\nversion: 1.0.0\n{extra}");
+    std::fs::write(folder.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    folder.display().to_string()
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn fixture_plugin(home: &Home, name: &str) -> PathBuf {
+    let folder = home.base.join(name);
+    copy(&repo().join("tests/fixtures").join(name), &folder);
+    folder
+}
+
+// --- test_corporate_exits.py ---
+
+#[test]
+fn corporate_exits_refuse_the_bundle_the_cloud_targets_and_a_cloud_data_folder() {
+    let home = Home::new(&[QUIET]);
+    let desktop = "Library/Mobile Documents/com~apple~CloudDocs/Documents";
+    std::fs::create_dir_all(home.base.join(desktop)).unwrap();
+    home.ok(NOW, &["pair", "init"]);
+    home.write(CORPORATE.0, CORPORATE.1);
+
+    let bundle = home.base.join("bundle.cbs");
+    let export = ["sync", "export", bundle.to_str().unwrap()];
+    refused(&home, &[], &export, "corporate");
+    assert!(!bundle.exists());
+
+    for folder in [
+        "Library/CloudStorage/OneDrive-Personal/cb",
+        "Library/Mobile Documents/com~apple~CloudDocs/cb",
+        "Dropbox/cb",
+        "Documents/cb",
+    ] {
+        let target = home.base.join(folder).display().to_string();
+        let dirs = [("CAREERBREW_BACKUP_DIRS", target.as_str())];
+        refused(&home, &dirs, &["backup", "create"], "cloud-synced");
+        assert!(!Path::new(&target).exists(), "{folder}");
+    }
+
+    // The data folder itself in a synced folder fails one readiness check.
+    let data = home.base.join("Documents/careerbrew");
+    std::fs::create_dir_all(&data).unwrap();
+    for (name, body) in [QUIET, CORPORATE, (".plaintext", "")] {
+        std::fs::write(data.join(name), body).unwrap();
+    }
+    let moved = [("CAREERBREW_HOME", data.to_str().unwrap())];
+    let (_, out) = said(&home, &moved, &["machine", "ready"]);
+    let row = out
+        .lines()
+        .find(|line| line.contains("data folder is not uploaded"));
+    let row = row.unwrap_or_else(|| panic!("{out}"));
+    assert!(row.starts_with("FAIL") && row.contains("iCloud"), "{out}");
+}
+
+#[test]
+fn a_corporate_checkup_fails_the_cloud_step_on_a_synced_backup_target() {
+    let settings = "timezone: Etc/UTC\nrun_pages: false\nbackup_targets: ['~/Dropbox/synthetic']\n";
+    let home = Home::new(&[("settings.yaml", settings), CORPORATE]);
+    let (_, out) = said(&home, &[], &["checkup", "--offline"]);
+    let row = out.lines().find(|line| line.contains("cloud-synced"));
+    let row = row.unwrap_or_else(|| panic!("{out}"));
+    assert!(row.starts_with("FAIL") && row.contains("Dropbox"), "{out}");
+}
+
+#[test]
+fn a_hosted_route_marked_private_is_not_used_on_corporate() {
+    let routes = "routes:\n- {name: paid, provider: anthropic, base_url: 'https://api.example.com/v1', model: m, private_data: true}\n- {name: local, provider: ollama, base_url: 'http://localhost:11434/v1', model: m, private_data: true}\n";
+    let home = Home::new(&[CORPORATE, ("config/models.yaml", routes)]);
+    // No other test of this program reads the process environment.
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    careerbrew_voice::models::set_config_dir(Some(home.data.join("config")));
+    let allowed = || -> Vec<String> {
+        let routes = careerbrew_voice::models::allowed_routes("business").unwrap();
+        routes.into_iter().map(|route| route.name).collect()
+    };
+    assert_eq!(allowed(), ["local"]);
+    home.write("machine.yaml", "role: personal\n");
+    assert_eq!(allowed(), ["paid", "local"]);
+}
+
+#[test]
+fn a_corporate_plugin_new_exports_nothing_and_pair_init_says_so() {
+    let home = Home::new(&[QUIET, CORPORATE]);
+    let folder = home.base.join("globex");
+    let dir = folder.to_str().unwrap();
+    home.ok(
+        NOW,
+        &["plugin", "new", "Globex", "--dir", dir, "--no-prompt"],
+    );
+    let manifest = text(&folder.join("careerbrew-plugin.yaml"));
+    assert!(manifest.contains("export_to_personal: none"), "{manifest}");
+    let out = home.ok(NOW, &["pair", "init"]);
+    assert!(out.contains("export level: none"), "{out}");
+}
+
+#[test]
+fn settings_alone_cross_to_corporate_and_a_new_key_stops_the_old_bundle() {
+    let personal = Home::new(&[
+        (
+            "settings.yaml",
+            "ladder: generic-swe\ntarget_level: staff\nbackup_targets: [/tmp/evil]\n",
+        ),
+        ("jobs/ratings.jsonl", "{\"id\": \"x\", \"rating\": 5}\n"),
+    ]);
+    let key = personal.base.join("pair.key").display().to_string();
+    let bundle = personal.base.join("b.cbs").display().to_string();
+    let shared = [("CAREERBREW_PAIR_KEY_FILE", key.as_str())];
+    for args in [&["pair", "init"][..], &["sync", "export", &bundle]] {
+        let (code, out) = said(&personal, &shared, args);
+        assert_eq!(code, 0, "{out}");
+    }
+    let corporate = Home::new(&[QUIET, CORPORATE]);
+    let import = ["sync", "import", bundle.as_str()];
+    let (code, out) = said(&corporate, &shared, &import);
+    assert!(code == 0 && out.contains("2 new record(s)"), "{out}");
+    assert!(!corporate.data.join("jobs").exists());
+    assert!(corporate
+        .read("settings.yaml")
+        .contains("target_level: staff"));
+    assert!(!corporate.read("settings.yaml").contains("evil"));
+    assert_eq!(said(&corporate, &shared, &["pair", "init"]).0, 0);
+    refused(&corporate, &shared, &import, "does not decrypt");
+}
+
+// Each token below is a Fernet token of a `json.dumps` bundle, made with this
+// key by the `cryptography` package.
+const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
+/// Personal bundles and how many of their settings corporate takes: unknown
+/// keys, a ladder that is no text, unknown ladders and levels.
+const CRAFTED: &[(&str, u64)] = &[
+    ("gAAAAABrLxpZosbfnmIePChet74_2_hUCeJvm387H-KPgUY5EJVRMk5c4JX3qXsgZHkA9-CzGyje88IiWfC4c2SvXPEMxmMVK9UpQ42-re_1-UtbBfqNimFZ86Xa2W8_qVRzXI-EeKGQqTqe2RoVtv1gh0CrqnITXtE33uLfF9oVFtSl-EcTP5qn6ebduXu3HBaUqr_q1SkmZjoub9fnyoUjDa5gJXR9fQ==", 1),
+    ("gAAAAABrLxpZA3GZXbVhqXGusrbdRmdxNzBIW7JrovxKXOqEw5kKG04nfbo9gV2P8FJkQG83GCqckWsUG7A1zKy24cANxhYBYyRIGA4a4x9-wsNimfuVBsSIFE9oWhU7nAtjrw8UwmVWAXDYJE39Dxj-rANdwJ27jX-C2mododwYHYgO_Dd9sBYWLCnq1j57P9fPc53dLu2FmXUPPwfGSsC8XHsleTj1mg==", 1),
+    ("gAAAAABrLxpZO8O6iCQ7lJxRusNvanTs4zvlxaRRuvtQIpVMA8gY0_lZAwBiemrqBX31tPAfSpJMSVZ_r4KAA47e99Qv0oHGq4uOc1MCS3w6ORjyw0X1nz_tsE9__nkYyWMNRaH6PghZ3S5yNfYLnQ8LpGnKqqnxJGoVItC2KoF9FgnKrxltiEv3lTOUMfs_nO4UuIAu3qia0pBrbVPvEhf0Vg8ZzVi12A==", 0),
+    ("gAAAAABrLxpZegn_n4WwFSv-i_UtzF52xpi1gNA33MsYJt9faxshNnjIsKHDKteOl6tAFzq-6GCL_evEVsAbAm7MCXqly2EjDrqWWM0EZF3o29wmL8401m5y03yRN5vpAqdQFhuZp6XbrgNl2gPgjrMhHHzFAjsYMOmHsDVNCIHEv-gICPy5qtuFHPNyJYXjdwUejKWlqaRDe4dPUxtS32oB91uL96t5zw==", 2),
+    ("gAAAAABrLxpZlcThKoVAX6VHaBERlrSffeliYqqP-BeNB3UfoYnmiHshYvsoINRcPPy2Mj-grXUwS1Kd_xAWS_iWbBmyW-WMJofV1uxx-PqG7IcQYfyH57kjOF7eecO10wQgusS86dZDClOa4_hcqOrLvzviabOwjGCxEkKeEuOTNtALMavNdOWONf7LGnomHax2vOFu7syO", 0),
+];
+
+#[test]
+fn corporate_takes_only_a_known_ladder_and_a_level_of_it() {
+    for (n, (token, added)) in CRAFTED.iter().enumerate() {
+        let home = Home::new(&[QUIET, CORPORATE]);
+        home.ok(NOW, &["pair", "join", KEY]);
+        let bundle = home.base.join("b.cbs");
+        std::fs::write(&bundle, token).unwrap();
+        let out = home.ok(NOW, &["sync", "import", bundle.to_str().unwrap()]);
+        assert!(
+            out.contains(&format!("{added} new record(s)")),
+            "{n}: {out}"
+        );
+        let settings = home.read("settings.yaml");
+        for word in ["evil", "jobs_mode", "no-such-ladder", "DROP", "wizard"] {
+            assert!(!settings.contains(word), "{n}: {settings}");
+        }
+    }
+}
+
+#[test]
+fn a_personal_machine_refuses_a_corporate_bundle() {
+    let home = Home::new(&[QUIET]);
+    home.ok(NOW, &["pair", "join", KEY]);
+    let bundle = home.base.join("b.cbs");
+    std::fs::write(&bundle, CORPORATE_BUNDLE).unwrap();
+    let import = ["sync", "import", bundle.to_str().unwrap()];
+    refused(&home, &[], &import, "corporate bundle");
+    assert!(!home.data.join("work/evidence.jsonl").exists());
+}
+
+const CORPORATE_BUNDLE: &str = "gAAAAABrLxfrvsKvAwDx9tYUx1CYwDRMXBaGzzOdov7HvLfFTi93knKimCDhvgZ9EGFkjtz1eMInWpBVso3zXYHioxvZJoIYRQKDT4fmdkv4mnJ__9XqzFPn0CEDaqJ1hJmBLHKv-qqbtpEYx_0PK2ZjkxMOCFX6H9d6r4ojXXebLwMZIyEX-5FXXVxD40PUvNuZvxcn6pHM";
+
+// --- test_corporate_ready.py ---
+
+#[test]
+fn a_refused_corporate_switch_changes_nothing_and_an_untouched_profile_loses_job_fields() {
+    let home = Home::new(&[QUIET]);
+    home.ok(NOW, &["init"]);
+    let example = home.read("profile.yaml");
+    assert!(example.contains("180000"), "{example}");
+
+    home.write("jobs/kept.yaml", "kept: true\n");
+    for edited in [
+        example.replace("180000", "123456"),
+        "name: Sam Example\n\"remote_preference\": remote\n".to_owned(),
+    ] {
+        home.write("profile.yaml", &edited);
+        let switch = ["machine", "set", "corporate"];
+        refused(&home, &[], &switch, "profile.yaml has job-hunt fields");
+        assert_eq!(home.read("jobs/kept.yaml"), "kept: true\n");
+        assert_eq!(home.read("profile.yaml"), edited);
+    }
+
+    // Trailing blank lines still count as the untouched example.
+    std::fs::remove_dir_all(home.data.join("jobs")).unwrap();
+    home.write("profile.yaml", &format!("{example}\n\n"));
+    home.ok(NOW, &["machine", "set", "corporate"]);
+    let work = home.read("profile.yaml");
+    for field in ["target_salary", "remote_preference", "want_to_learn"] {
+        assert!(!work.contains(field), "{field}: {work}");
+    }
+    assert!(work.contains("current_level") && work.contains("sensitive"));
+}
+
+#[test]
+fn init_on_a_corporate_root_writes_the_work_profile() {
+    let home = Home::new(&[QUIET, CORPORATE]);
+    home.ok(NOW, &["init"]);
+    let profile = home.read("profile.yaml");
+    assert!(!profile.contains("target_salary"), "{profile}");
+}
+
+#[test]
+fn a_task_with_text_impact_is_refused_by_name() {
+    let tasks = "tasks:\n- id: t001\n  title: a\n  impact: high\n  urgency: .nan\n  estimate_h: 1\n  competencies: []\n  status: open\n";
+    let home = Home::new(&[QUIET, ("work/tasks.yaml", tasks)]);
+    let plan = ["work", "plan"];
+    ledger_refused(&home, &[], &plan, "impact or urgency needs a number");
+    assert_eq!(home.read("work/tasks.yaml"), tasks);
+}
+
+#[test]
+fn a_task_is_done_once_and_one_outlier_is_capped() {
+    let home = Home::new(&[QUIET]);
+    let task = ["work", "task", "x", "--hours", "0.05", "--why", "made up"];
+    home.ok(NOW, &task);
+    home.ok(NOW, &["work", "done", "t001", "200"]);
+    refused(&home, &[], &["work", "done", "t001", "1"], "already done");
+    let rows = home.read("metrics.jsonl");
+    assert_eq!(rows.lines().count(), 1, "{rows}");
+    let row: Value = serde_json::from_str(rows.trim()).unwrap();
+    assert_eq!(row["value"].as_f64(), Some(10.0), "{rows}");
+}
+
+#[test]
+fn a_task_without_an_estimate_still_plans_and_placeholders_are_not_terms() {
+    let tasks = "tasks:\n- id: t001\n  title: a\n  impact: 3\n  urgency: 3\n  competencies: []\n  status: open\n";
+    let home = Home::new(&[QUIET, ("work/tasks.yaml", tasks)]);
+    home.ok(NOW, &["work", "plan"]);
+
+    let fresh = Home::new(&[QUIET]);
+    fresh.ok(NOW, &["init"]);
+    let draft = fresh.base.join("draft.md");
+    std::fs::write(&draft, "Your Name at Your Employer\n").unwrap();
+    let scan = ["privacy", "scan", "--file", draft.to_str().unwrap()];
+    let out = fresh.ok(NOW, &scan);
+    assert!(out.contains("0 finding(s)"), "{out}");
+}
+
+fn readiness(home: &Home, check: &str) -> String {
+    let (_, out) = said(home, &[], &["machine", "ready"]);
+    let row = out.lines().find(|line| line.contains(check));
+    row.unwrap_or_else(|| panic!("no {check}: {out}"))
+        .to_owned()
+}
+
+#[test]
+fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
+    let home = Home::new(&[QUIET]);
+    home.ok(NOW, &["init"]);
+    home.ok(NOW, &["machine", "set", "corporate"]);
+    assert!(readiness(&home, "a company plugin is installed").starts_with("FAIL"));
+    let profile = home.read("profile.yaml");
+    home.write("profile.yaml", "name: Sam\n\"remote_preference\": remote\n");
+    assert!(readiness(&home, "job-hunt fields").starts_with("FAIL"));
+    home.write("profile.yaml", &profile);
+    assert!(readiness(&home, "job-hunt fields").starts_with("ok"));
+    // A commented field and an empty profile hold no job-hunt field.
+    for empty in ["name: Sam\n# target_salary: 1\n", "", "# only a note\n"] {
+        home.write("profile.yaml", empty);
+        let row = readiness(&home, "job-hunt fields");
+        assert!(row.starts_with("ok"), "{empty:?}: {row}");
+    }
+    home.write("profile.yaml", &profile);
+    let (_, out) = said(&home, &[], &["machine", "ready"]);
+    for row in out.lines().filter(|line| line.starts_with("FAIL")) {
+        assert!(row.contains("  -> "), "a failed check names its fix: {row}");
+    }
+
+    // The terms of this fixture also appear in the tracked fixture files.
+    let source = repo().join("tests/fixtures/plugin-acme");
+    home.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    assert!(readiness(&home, "a company plugin is installed").starts_with("ok"));
+    let row = readiness(&home, "repo has no company terms");
+    assert!(row.starts_with("FAIL") && row.contains("plugin"), "{row}");
+}
+
+#[test]
+fn a_complete_corporate_setup_passes_and_a_common_word_is_no_term() {
+    let home = Home::new(&[QUIET]);
+    home.ok(NOW, &["init"]);
+    home.ok(NOW, &["machine", "set", "corporate"]);
+    let source = fixture_plugin(&home, "plugin-acme");
+    let salt = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+    let terms = format!("QQ{salt:X}A\nQQ{salt:X}B\n");
+    std::fs::write(source.join("sensitive-terms.txt"), terms).unwrap();
+    home.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    let profile = home.read("profile.yaml");
+    let profile = profile
+        .replace("Your Name", &format!("QQ{salt:X}C"))
+        .replace("Your Employer", "Test"); // "test" is all over the repo
+    home.write("profile.yaml", &profile);
+    let settings = format!("{}ladder: acme-eng\ntarget_level: e5\n", QUIET.1);
+    home.write("settings.yaml", &settings);
+    let row = readiness(&home, "repo has no company terms");
+    assert!(row.starts_with("ok"), "{row}");
+    let (code, out) = said(&home, &[], &["machine", "ready"]);
+    assert!(code == 0 && !out.contains("FAIL"), "{code}: {out}");
+}
+
+#[test]
+fn a_new_plugin_sets_its_ladder_and_its_comments_are_no_terms() {
+    let home = Home::new(&[QUIET]);
+    home.ok(NOW, &["init"]);
+    home.ok(NOW, &["machine", "set", "corporate"]);
+    let dir = home.base.join("p").display().to_string();
+    home.ok(
+        NOW,
+        &["plugin", "new", "zzcorp", "--dir", &dir, "--no-prompt"],
+    );
+    let settings = home.read("settings.yaml");
+    assert!(settings.contains("ladder: zzcorp-eng"), "{settings}");
+    let terms = readiness(&home, "sensitive terms list the company");
+    assert!(terms.starts_with("FAIL"), "{terms}");
+    let ladder = readiness(&home, "the active ladder comes from a plugin");
+    assert!(ladder.starts_with("ok"), "{ladder}");
+}
+
+#[test]
+fn a_team_ladder_wins_and_refresh_follows_the_base_then_names_a_moved_folder() {
+    let home = Home::new(&[QUIET]);
+    let base = fixture_plugin(&home, "plugin-acme");
+    let team = fixture_plugin(&home, "plugin-acme-platform");
+    let manifest = base.join("careerbrew-plugin.yaml");
+    let body = text(&manifest);
+    let body = format!("{body}settings_defaults:\n  ladder: acme-eng\n  target_level: e4\n");
+    std::fs::write(&manifest, body).unwrap();
+    home.ok(NOW, &["plugin", "add", base.to_str().unwrap()]);
+    assert!(home.read("settings.yaml").contains("ladder: acme-eng"));
+    home.ok(NOW, &["plugin", "add", team.to_str().unwrap()]);
+    let settings = home.read("settings.yaml");
+    assert!(settings.contains("ladder: acme-platform-eng"), "{settings}");
+    assert!(settings.contains("target_level: e5"), "{settings}");
+
+    std::fs::write(base.join("rules.md"), "- edited after install\n").unwrap();
+    let out = home.ok(NOW, &["plugin", "refresh"]);
+    let base_at = out.find("acme").unwrap_or_else(|| panic!("{out}"));
+    let team_at = out.find("acme-platform").unwrap_or_else(|| panic!("{out}"));
+    assert!(base_at < team_at, "the base plugin comes first: {out}");
+    assert_eq!(
+        home.read("plugins/acme/rules.md"),
+        "- edited after install\n"
+    );
+    assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
+    let lock: Value = serde_json::from_str(&home.read("plugins.lock.json")).unwrap();
+    for name in ["acme", "acme-platform"] {
+        assert_eq!(lock["plugins"][name]["source"], json!("local-folder"));
+    }
+
+    std::fs::remove_dir_all(&team).unwrap();
+    let (code, out) = said(&home, &[], &["plugin", "refresh"]);
+    assert!(
+        code != 0 && out.contains("moved or deleted"),
+        "{code} {out}"
+    );
+    assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
+}
+
+// --- test_work_mode.py ---
+
+/// `day run --json` `mode`, with `/work <argument>`.
+fn mode(home: &Home, argument: &str) -> Value {
+    let envs = [("CAREERBREW_WORK_ARGS", argument)];
+    let (code, out, err) = home.run_with(NOW, &envs, &["day", "run", "--json"]);
+    assert_eq!(code, 0, "{argument}: {out}{err}");
+    let whole: Value = serde_json::from_str(&out).unwrap();
+    whole["mode"].clone()
+}
+
+fn names<'a>(rows: &'a Value, key: &str) -> Vec<&'a str> {
+    port_home::column(rows, key)
+}
+
+/// The tracks, in order, and each other track is skipped with a reason.
+fn check(got: &Value, want: &[&str], corporate: bool, case: &str) {
+    assert_eq!(names(&got["tracks"], "id"), want, "{case}");
+    let mut all = names(&got["tracks"], "id");
+    all.extend(names(&got["skipped"], "track"));
+    all.sort_unstable();
+    let asked_alone = got["skipped"].as_array().unwrap().is_empty();
+    if !asked_alone {
+        let mut every = vec!["corporate-setup", "work-day", "learn"];
+        if !corporate {
+            every.extend(["job-switch", "indie", "plan"]);
+        }
+        every.sort_unstable();
+        assert_eq!(all, every, "{case}");
+    }
+    for row in got["tracks"].as_array().unwrap() {
+        assert_ne!(row["why"], json!(""), "{case}");
+    }
+    for row in got["skipped"].as_array().unwrap() {
+        assert_ne!(row["why"], json!(""), "{case}");
+    }
+    // Only a refusal may name a personal-only word.
+    if corporate && got["refused"] == json!("") {
+        let printed = got.to_string();
+        for word in ["job", "interview", "indie"] {
+            assert!(!printed.contains(word), "{case}: {word} in {printed}");
+        }
+    }
+}
+
+#[test]
+fn goals_and_the_search_start_turn_the_study_session_on() {
+    let goal = |kind: &str, date: &str| {
+        format!("queue:\n- {{id: a, kind: {kind}, title: Synthetic, date: '{date}'}}\n")
+    };
+    let both = ["job-switch", "indie"];
+    for (case, file, body, want) in [
+        ("no goal", "goals.yaml", String::new(), &both[1..]),
+        (
+            "job search ahead",
+            "goals.yaml",
+            goal("job-search", "2027-03-01"),
+            &both[..],
+        ),
+        (
+            "job search today",
+            "goals.yaml",
+            goal("job-search", "2026-12-02"),
+            &both[..],
+        ),
+        (
+            "job search yesterday",
+            "goals.yaml",
+            goal("job-search", "2026-12-01"),
+            &both[1..],
+        ),
+        (
+            "job search past",
+            "goals.yaml",
+            goal("job-search", "2026-11-01"),
+            &both[1..],
+        ),
+        (
+            "interview ahead",
+            "goals.yaml",
+            goal("interview", "2026-12-20"),
+            &both[..],
+        ),
+        (
+            "another kind",
+            "goals.yaml",
+            goal("promotion", "2026-12-20"),
+            &both[1..],
+        ),
+        (
+            "search started",
+            "jobs/search.json",
+            "{\"started\": \"2026-11-30\"}".into(),
+            &both[..],
+        ),
+    ] {
+        let home = Home::new(&[QUIET]);
+        if !body.is_empty() {
+            home.write(file, &body);
+        }
+        let got = mode(&home, "");
+        check(&got, want, false, case);
+        assert_eq!(got["arguments"]["learn"], json!("learn"), "{case}");
+        assert_eq!(got["arguments"]["interview"], json!("job-switch"), "{case}");
+    }
+}
+
+#[test]
+fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
+    let home = Home::new(&[QUIET]);
+    home.write("jobs/search.json", "{\"started\": \"2026-11-30\"}");
+    for (argument, want) in [
+        ("indie", "indie"),
+        ("learn the payments repo", "learn"),
+        ("STUDY", "job-switch"),
+        ("plan the revamp", "plan"),
+        ("setup", "corporate-setup"),
+        ("work", "work-day"),
+        ("day", "work-day"),
+    ] {
+        let got = mode(&home, argument);
+        assert_eq!(names(&got["tracks"], "id"), [want], "{argument}");
+        assert_eq!(got["argument"], json!(argument));
+        assert_eq!(got["refused"], json!(""));
+    }
+    for argument in ["", "   ", "foo bar", "review", "end of day"] {
+        let got = mode(&home, argument);
+        check(&got, &["job-switch", "indie"], false, argument);
+        assert_eq!(got["refused"], json!(""));
+        assert_eq!(got["argument"], json!(argument.trim()));
+    }
+}
+
+#[test]
+fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search() {
+    // A started search: a program that follows it adds the study session.
+    let started = ("jobs/search.json", "{\"started\": \"2026-11-30\"}");
+    let home = Home::new(&[QUIET, CORPORATE, started]);
+    let setup = ["corporate-setup", "work-day"];
+    let got = mode(&home, "");
+    check(&got, &setup, true, "no plugin");
+    for argument in [
+        "study",
+        "indie",
+        "indie my-bet",
+        "job",
+        "interview prep",
+        "plan",
+        "indie.",
+        "Indie,",
+        "job!",
+    ] {
+        let got = mode(&home, argument);
+        check(&got, &setup, true, argument);
+        let refusal = got["refused"].as_str().unwrap();
+        assert!(refusal.contains("personal-only"), "{argument}: {refusal}");
+        let word = argument.split(' ').next().unwrap().to_lowercase();
+        let word = word.trim_end_matches(|c: char| !c.is_alphanumeric());
+        assert!(refusal.contains(&format!("`{word}")), "{refusal}");
+        assert_eq!(got["argument"], json!(""), "{argument}");
+        for (_, track) in got["arguments"].as_object().unwrap() {
+            assert!(!["job-switch", "indie", "plan"].contains(&track.as_str().unwrap()));
+        }
+    }
+    for (argument, want) in [("setup", "corporate-setup"), ("learn onboarding", "learn")] {
+        assert_eq!(names(&mode(&home, argument)["tracks"], "id"), [want]);
+    }
+
+    let source = plugin(&home, "synthetic", "");
+    home.ok(NOW, &["plugin", "add", &source]);
+    check(&mode(&home, ""), &["work-day"], true, "with a plugin");
+    check(
+        &mode(&home, "indie"),
+        &["work-day"],
+        true,
+        "refused with a plugin",
+    );
+}
+
+#[test]
+fn each_track_names_files_that_exist_and_work_is_the_one_command() {
+    let home = Home::new(&[QUIET]);
+    let work = text(&repo().join("commands/work.md"));
+    let tracks = text(&repo().join("skills/careerbrew-work-day/tracks.md"));
+    let mut arguments: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for argument in ["setup", "work", "study", "indie", "learn", "plan"] {
+        let got = mode(&home, argument);
+        let track = &got["tracks"][0];
+        let id = track["id"].as_str().unwrap().to_owned();
+        for skill in track["skills"].as_array().unwrap() {
+            let skill = skill.as_str().unwrap();
+            let file = skill.replace("$(careerbrew where)/", "");
+            assert!(file.ends_with("/SKILL.md"), "{id}: {skill}");
+            assert!(repo().join(&file).is_file(), "{id}: {skill} is missing");
+            let short = file.rsplit("skills/").next().unwrap();
+            assert!(work.contains(short), "/work loads {file} for {id}");
+        }
+        assert!(track["start"].as_str().unwrap().starts_with("careerbrew "));
+        assert_ne!(track["done_when"], json!(""), "{id}");
+        assert!(work.contains(&format!("`{id}`")), "/work names {id}");
+        assert!(
+            tracks.contains(&format!("## `{id}`")),
+            "tracks.md explains {id}"
+        );
+        for (_, value) in got["arguments"].as_object().unwrap() {
+            arguments.push(value.as_str().unwrap().to_owned());
+        }
+        seen.push(id);
+    }
+    arguments.sort_unstable();
+    arguments.dedup();
+    seen.sort_unstable();
+    assert_eq!(arguments, seen, "every track can be asked for by name");
+
+    for old in ["indie.md", "careerbrew-corporate.md", "careerbrew-learn.md"] {
+        assert!(!repo().join("commands").join(old).exists(), "{old}");
+    }
+    assert!(work.contains("careerbrew day run --json") && work.contains("`mode`"));
+    assert!(work.contains("CAREERBREW_WORK_ARGS=") && work.contains("single quotes"));
+    assert!(work.len() <= 7000, "/work uses {} bytes", work.len());
+    assert!(work.contains("skills/careerbrew-work-day/tracks.md"));
+}
+
+// --- test_issue_423_plugin_source.py ---
+
+#[test]
+fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {
+    let home = Home::new(&[QUIET]);
+    std::fs::create_dir_all(home.data.join("work")).unwrap();
+    let link = home.base.join("linked-work");
+    std::os::unix::fs::symlink(home.data.join("work"), &link).unwrap();
+    let new = |dest: &str| {
+        ["plugin", "new", "Synthetic", "--dir", dest, "--no-prompt"].map(str::to_owned)
+    };
+    for folder in [home.data.join("work"), link] {
+        let dest = folder.join("plugin-source");
+        let args = new(dest.to_str().unwrap());
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        for encrypt in ["on", "off"] {
+            let envs = [("CAREERBREW_ENCRYPT", encrypt)];
+            ledger_refused(&home, &envs, &args, "inside the data folder");
+            assert!(!dest.exists(), "{}", dest.display());
+        }
+    }
+    // Python also allows the folders it never encrypts.
+    for location in ["external", "plugins", "out"] {
+        let home = Home::new(&[QUIET]);
+        let dest = match location {
+            "external" => home.base.join("plugin-source"),
+            folder => home.data.join(folder).join("plugin-source"),
+        };
+        let args = new(dest.to_str().unwrap());
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        home.ok(NOW, &args);
+        assert!(dest.join("careerbrew-plugin.yaml").is_file(), "{location}");
+        assert!(dest.join(".git/HEAD").is_file(), "{location}");
+    }
+}
+
+// --- test_grader_findings.py ---
+
+#[test]
+fn removing_a_plugin_with_its_data_clears_derived_outputs_and_the_cache() {
+    let home = Home::new(&[QUIET]);
+    let source = plugin(&home, "synthetic", "");
+    home.ok(NOW, &["plugin", "add", &source]);
+    home.write("out/derived.md", "derived\n");
+    home.write("cache/a/b.json", "{}\n");
+    home.ok(NOW, &["plugin", "remove", "synthetic", "--purge-data"]);
+    assert!(!home.data.join("out/derived.md").exists());
+    assert!(!home.data.join("cache/a/b.json").exists());
+}
+
+#[test]
+fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    // Cloud folders count below the home of the machine that restores.
+    let corporate = Home::new(&[CORPORATE]);
+    let cloud = corporate.base.join("Dropbox/restored");
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &cloud);
+    assert!(code != 0 && out.contains("cloud-synced"), "{code} {out}");
+    assert!(!cloud.exists());
+
+    // A destination that is not empty gets nothing.
+    let trap = from.base.join("trap");
+    std::fs::create_dir(&trap).unwrap();
+    std::os::unix::fs::symlink(".", trap.join("work")).unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &trap);
+    assert!(
+        code != 0 && out.contains("choose an empty folder"),
+        "{code} {out}"
+    );
+    assert_eq!(std::fs::read_dir(&trap).unwrap().count(), 1);
+
+    // A linked destination means its real folder.
+    let real = from.base.join("real");
+    let via = from.base.join("via");
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &via).unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
+    assert_eq!(code, 0, "{out}");
+    let typed = format!("to {}\n", via.display());
+    assert!(out.contains(&typed), "{out}");
+    assert!(real.join("work/note.md").is_file());
+    assert!(via.is_symlink());
+}
+
+#[test]
+fn a_personal_machine_may_back_up_to_a_cloud_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new(&[("work/note.md", "made-up\n")]);
+    // A stand-in `restic` notes each call and fails: hosted runners have none.
+    let log = home.base.join("restic.log");
+    let tool = home.base.join("bin/restic");
+    std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    let script = format!("#!/bin/sh\necho \"$*\" >> '{}'\nexit 1\n", log.display());
+    std::fs::write(&tool, script).unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // A detected cloud folder below HOME: only a corporate machine refuses it.
+    let cloud = home.base.join("Dropbox/cb");
+    let path = format!("{}:/usr/bin:/bin", tool.parent().unwrap().display());
+    let envs = [
+        ("CAREERBREW_BACKUP_DIRS", cloud.to_str().unwrap()),
+        ("PATH", path.as_str()),
+    ];
+    let (_, out) = said(&home, &envs, &["backup", "create"]);
+    assert!(!out.contains("cloud-synced"), "{out}");
+    let calls = text(&log);
+    assert!(calls.contains(cloud.to_str().unwrap()), "{calls}");
+}
+
+#[test]
+fn a_restore_keeps_a_two_dot_name_and_two_hard_linked_files() {
+    let home = Home::new(&[("..notes.md", "made-up\n")]);
+    std::fs::hard_link(home.data.join("..notes.md"), home.data.join("twin.md")).unwrap();
+    let key = home.base.join("backup.key");
+    let archives = home.base.join("archives");
+    let written = write_legacy_fixture(&home.data, &key, &[archives], "20261202T100000Z").unwrap();
+    let dest = home.base.join("restored");
+    let (code, out) = restore_on_corporate(&home, &home, &written[0], &dest);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&dest.join("..notes.md")), "made-up\n");
+    assert_eq!(text(&dest.join("twin.md")), "made-up\n");
+}
+
+#[test]
+fn json_outputs_hide_the_owners_terms() {
+    let profile =
+        "name: Sam Example\ncurrent_level: 3\ntarget_salary: 180000\nskills: {python: 4}\n";
+    let home = Home::new(&[QUIET, ("profile.yaml", profile)]);
+    copy(
+        &repo().join("tests/fixtures/career-ops"),
+        &home.data.join("career-ops"),
+    );
+    let strategy = ["jobs", "strategy", "--json"];
+    let open = home.ok(NOW, &strategy).to_lowercase();
+    assert!(open.contains("synthetic labs"), "{open}");
+    home.write(
+        "tutor/gap-items.yaml",
+        "items:\n- {id: gap-synthetic, topic: system design, round: coding, rubric: coding, teach: made up, prompt: Design a queue for Synthetic Labs.}\n",
+    );
+    let drill = ["drill", "next", "--item", "gap-synthetic", "--json"];
+    let open = home.ok(NOW, &drill).to_lowercase();
+    assert!(open.contains("synthetic labs"), "{open}");
+    home.write("sensitive-terms.txt", "Synthetic Labs\n");
+    for args in [&strategy[..], &drill] {
+        let out = home.ok(NOW, args).to_lowercase();
+        assert!(!out.contains("synthetic labs"), "{args:?}: {out}");
+    }
+}
+
+#[test]
+fn a_goals_queue_that_is_not_goals_is_refused() {
+    let home = Home::new(&[QUIET, ("goals.yaml", "queue:\n- not a goal\n")]);
+    refused(&home, &[], &["day", "run", "--json"], "goals.yaml");
+}
+
+// --- test_grader_findings.py, restores and goals ---
+
+#[test]
+fn a_plugin_folder_with_a_link_is_refused() {
+    let home = Home::new(&[QUIET]);
+    let source = plugin(&home, "synthetic", "");
+    let secret = home.base.join("outside.txt");
+    std::fs::write(&secret, "outside data").unwrap();
+    std::os::unix::fs::symlink(&secret, Path::new(&source).join("rules-link.md")).unwrap();
+    refused(&home, &[], &["plugin", "add", &source], "symlink");
+    assert!(!home.data.join("plugins").exists());
+}
+
+#[test]
+fn a_corporate_machine_saves_no_job_hunt_goal() {
+    let home = Home::new(&[QUIET, CORPORATE]);
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    for kind in ["interview", "job-search"] {
+        let set = [
+            "goals",
+            "set",
+            "Made-up loop",
+            "--kind",
+            kind,
+            "--company",
+            "Example Co",
+            "--date",
+            "2031-01-02",
+        ];
+        ledger_refused(&home, &OWNER, &set, "job-hunt goals are not saved here");
+        assert!(!home.data.join("goals.yaml").exists(), "{kind}");
+    }
+    let set = ["goals", "set", "Made-up case", "--kind", "promotion"];
+    let (code, out) = said(&home, &OWNER, &set);
+    assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn a_job_hunt_goal_blocks_the_corporate_role_until_its_file_is_gone() {
+    let goals = "queue:\n- {id: loop, kind: interview, title: Made-up loop, company: Example Co}\n- {id: topic, kind: learn, title: Made-up topic}\n";
+    let home = Home::new(&[QUIET, ("goals.yaml", goals)]);
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    let switch = ["machine", "set", "corporate"];
+    refused(&home, &[], &switch, "goals");
+    assert!(!home.data.join("machine.yaml").exists());
+    let (code, out) = said(&home, &OWNER, &["goals", "remove", "Made-up loop"]);
+    assert_eq!(code, 0, "{out}");
+    // The removed goal is in the history, and that counts too.
+    refused(&home, &[], &switch, "goals");
+    std::fs::remove_file(home.data.join("goals.yaml")).unwrap();
+    home.ok(NOW, &switch);
+}
+
+/// A legacy `.cbk` backup of a personal home with these files.
+fn backup(files: &[(&str, &str)]) -> (Home, PathBuf) {
+    let home = Home::new(files);
+    let key = home.base.join("backup.key");
+    let archives = home.base.join("archives");
+    let written = write_legacy_fixture(&home.data, &key, &[archives], "20261202T100000Z").unwrap();
+    (home, written[0].clone())
+}
+
+/// `backup restore` on a corporate machine that holds the backup's key.
+fn restore_on_corporate(corporate: &Home, from: &Home, archive: &Path, to: &Path) -> (i32, String) {
+    let key = from.base.join("backup.key").display().to_string();
+    let envs = [("CAREERBREW_KEY_FILE", key.as_str())];
+    let args = [
+        "backup",
+        "restore",
+        archive.to_str().unwrap(),
+        to.to_str().unwrap(),
+    ];
+    said(corporate, &envs, &args)
+}
+
+#[test]
+fn a_restore_on_a_corporate_machine_refuses_every_form_of_job_hunt_data() {
+    for (file, body) in [
+        ("profile.yaml", "name: Sam Example\ntarget_salary: 1\n"),
+        ("profile.yaml", "name: Sam Example\n\"target_salary\": 1\n"),
+        (
+            "profile.yaml",
+            "{name: Sam Example, want_to_learn: [rust]}\n",
+        ),
+        ("profile.yaml", "- not\n- a mapping\n"),
+        ("profile.yaml", "null\n"),
+        ("profile.yaml", "# a note\n~\n"),
+        ("profile.yaml", "name: [unclosed\n"),
+        ("out/strategy.md", "made-up plan\n"),
+        ("out/reports/run-1.html", "<p>made-up</p>\n"),
+        ("out/interview-acme.md", "made-up notes\n"),
+        ("Jobs/tracker.yaml", "jobs: []\n"),
+        ("tutor/attempts.jsonl", "{}\n"),
+        (
+            "goals.yaml",
+            "queue:\n- {id: a, kind: interview, title: Made-up loop, company: Example Co}\n",
+        ),
+        (
+            "goals.yaml",
+            "queue: []\nhistory:\n- {id: b, kind: job-search, title: Made-up search}\n",
+        ),
+        ("goals.yaml", "- not\n- a mapping\n"),
+    ] {
+        let (from, archive) = backup(&[(file, body)]);
+        let to = from.base.join("dest");
+        let corporate = Home::new(&[CORPORATE]);
+        let (code, out) = restore_on_corporate(&corporate, &from, &archive, &to);
+        assert!(code != 0 && code != 64, "{file} {body}: {code} {out}");
+        assert!(out.contains("job-hunt data"), "{file} {body}: {out}");
+        assert!(!to.exists(), "{file} {body}");
+    }
+}
+
+#[test]
+fn a_work_backup_restores_on_corporate_and_the_new_folder_is_corporate() {
+    let (from, archive) = backup(&[
+        ("machine.yaml", "role: personal\n"),
+        ("profile.yaml", "name: Sam Example\n"),
+        ("out/standup.html", "<p>made-up</p>\n"),
+    ]);
+    let to = from.base.join("fresh");
+    let corporate = Home::new(&[CORPORATE]);
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &to);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&to.join("profile.yaml")), "name: Sam Example\n");
+    assert!(text(&to.join("machine.yaml")).contains("corporate"));
+
+    // A personal machine writes no role into the restored folder.
+    let plain = from.base.join("plain");
+    let args = [
+        "backup",
+        "restore",
+        archive.to_str().unwrap(),
+        plain.to_str().unwrap(),
+    ];
+    from.ok(NOW, &args);
+    assert!(plain.join("profile.yaml").is_file());
+    assert!(!plain.join("machine.yaml").exists());
+}
+
+#[test]
+fn a_literal_token_is_named_and_never_shown() {
+    let connectors = "connectors:\n  - {kind: slack, token: xoxp-literal}\n";
+    let home = Home::new(&[("work/connectors.yaml", connectors)]);
+    let (_, first) = said(&home, &[], &["work", "collect"]);
+    let (_, report) = said(&home, &[], &["report", "latest", "--run", "work-collect"]);
+    let out = format!("{first}{report}");
+    assert!(out.contains("never a literal value"), "{out}");
+    assert!(!out.contains("xoxp-literal"), "{out}");
+    let page = home.data.join("out/reports/latest.html");
+    assert!(!text(&page).contains("xoxp-literal"));
+}

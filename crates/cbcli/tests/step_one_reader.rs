@@ -456,8 +456,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/tests/step_map_b.rs",
-        [0, 0, 0, 1, 5],
-        "writes a made-up profile and plugin lock into test homes",
+        [3, 0, 0, 1, 9],
+        "writes a made-up profile, term list and plugin lock into test homes",
     ),
 ];
 

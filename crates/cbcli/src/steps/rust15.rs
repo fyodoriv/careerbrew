@@ -2071,7 +2071,10 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
         if root.join(&rel).exists() {
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
-            if !day_file_shape_ok(&data, opts) {
+            // Python reads an older file that is not a map as empty (#2110).
+            // Only `day update` and `day question add` rely on that.
+            let empty_day = opts.linked_day && n > 1 && !data.is_object();
+            if !empty_day && !day_file_shape_ok(&data, opts) {
                 return None;
             }
         }
@@ -2228,6 +2231,7 @@ pub(super) fn step_source(
     root: &Path,
     step: &Value,
     installed: &[Installed],
+    lookup: &mut super::rust28b::start::CheckoutLookup,
 ) -> Option<Option<String>> {
     let origin = step.get("from").and_then(Value::as_str).unwrap_or("");
     if let Some(name) = origin.strip_prefix("plugin:") {
@@ -2238,7 +2242,7 @@ pub(super) fn step_source(
         return Some(if source.is_empty() {
             None
         } else {
-            super::rust28b::start::toplevel(Path::new(source))
+            super::rust28b::start::toplevel_in(Path::new(source), lookup)
         });
     }
     let Some(path) = step.get("path").and_then(Value::as_str) else {
@@ -2268,7 +2272,7 @@ pub(super) fn step_source(
     if copies.iter().any(|c| real.starts_with(c)) {
         return Some(None);
     }
-    Some(super::rust28b::start::toplevel(&real))
+    Some(super::rust28b::start::toplevel_in(&real, lookup))
 }
 
 /// `plugins.plugins_dir()` makes its folder when `start._copies` reads it
@@ -2316,12 +2320,14 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();
     let mut sources = Vec::new();
+    // Each folder's git root is asked once in one plan.
+    let mut lookup = Default::default();
     for step in &plan.steps {
         let from = step.get("from").and_then(Value::as_str)?;
         if !matches!(from, "careerbrew" | "settings") {
             return None;
         }
-        sources.push(step_source(root, step, &plan.installed)?);
+        sources.push(step_source(root, step, &plan.installed, &mut lookup)?);
     }
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -2623,6 +2629,8 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         let rel = format!("day/work-{day}.json");
         match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
             Ok(Canon::Map(_)) => {}
+            // Python reads an older record that is not a map as empty (#2110).
+            Ok(_) if offset > 1 => {}
             Err(
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
@@ -3597,6 +3605,16 @@ fn work_day_run(
 fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
+    match settings.get("work_steps") {
+        None | Some(Value::Null | Value::Array(_)) => {}
+        Some(Value::String(text)) if text.is_empty() => {}
+        Some(_) => {
+            return Some(workday_fail(
+                "work_steps from settings must be a list of step names",
+                "US-94",
+            ))
+        }
+    }
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     let plan = plan_with(
         ctx,

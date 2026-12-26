@@ -456,8 +456,6 @@ pub(super) fn plan(
         jobs.push((stale, since, job));
     }
     savable(ctx, &every, &jobs)?;
-    // What a note write or the synchronizer would add from the unread edits.
-    let imports = careerbrew_memory::memory_sync::preview_in(&ctx.root).unwrap_or_default();
     let mut memory = Vec::new();
     let mut synced = false;
     let mut changes = Vec::new();
@@ -492,7 +490,12 @@ pub(super) fn plan(
         let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
         // Asked before this source's own note is added: Python knows what
         // it knew before the read.
-        let imported = note_reached(&ctx.root, &every, &stale.project, &memory);
+        // What the write of an earlier note added from this file's edit.
+        let imported = note_reached(&ctx.root, &every, &stale.project, &memory)
+            .then(|| memory_of(&every, &stale.project))
+            .flatten()
+            .and_then(|file| careerbrew_memory::memory_sync::preview_of(&ctx.root, file).ok())
+            .unwrap_or_default();
         let record = record_mut(&mut every, &stale.project)?;
         let own_memory = get(record, "memory").is_some_and(truthy);
         let known = match get(record, "sources")? {
@@ -523,7 +526,7 @@ pub(super) fn plan(
             let is_known = known
                 .iter()
                 .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())))
-                || imported && imports_hold(&imports, &stale.project, &item.0, &item.1);
+                || imports_hold(&imported, &stale.project, &item.0, &item.1);
             if !is_known {
                 proposed += 1;
                 found.push(Change::Propose {

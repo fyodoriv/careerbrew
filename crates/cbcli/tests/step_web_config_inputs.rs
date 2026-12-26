@@ -1,15 +1,14 @@
 //! `POST /api/config` answers and saves as Python for the settings a person
 //! types (#1838), a web action without its program says so, and an owner action
-//! without a stored web token goes to Python. Live Python, so this suite holds
-//! no recorded answers. Synthetic data only.
+//! without a stored web token goes to Python. Replay uses recorded answers from synthetic data.
 
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_vault::transfer::Context;
-use common::{
-    assert_same, base, observe_current, prepare_setup, repo, restore, strict, Home, Setup, Side,
-    BIN,
-};
+use common::{base, observe_current, repo, restore, strict, Home, Setup, Side, BIN};
+use oracle::prepare_setup;
 use serde_json::{json, Value};
 
 const PYTHON: &str = "import json, sys
@@ -63,6 +62,7 @@ fn native(home: &Home, body: &Value) -> Value {
 /// One test: the handlers read the data folder from the process environment.
 #[test]
 fn web_settings_and_a_missing_program_answer_natively() {
+    strict("2026-11-20T09:00:00");
     let cases = [
         ("pm_report_title", json!("Mise à jour du jour")),
         ("pm_slack", json!("#équipe")),
@@ -95,9 +95,17 @@ fn web_settings_and_a_missing_program_answer_natively() {
     for (key, value) in cases {
         let body = json!({"key": key, "value": value});
         let (old, new) = (home(), home());
-        let expected = python(&old, &body);
-        assert_eq!(native(&new, &body), expected, "{body}");
-        assert_eq!(saved(&new), saved(&old), "{body}: settings.yaml");
+        let case = format!("post/{}", oracle::next_case());
+        let expected = oracle::answer(&case, json!([oracle::start(&old, &[]), body]), || {
+            let reply = python(&old, &body);
+            json!([reply, saved(&old)])
+        });
+        assert_eq!(native(&new, &body), expected[0], "{body}");
+        assert_eq!(
+            saved(&new),
+            expected[1].as_str().unwrap(),
+            "{body}: settings.yaml"
+        );
     }
 
     let refused = home();
@@ -176,7 +184,7 @@ fn config_set_job_rankings_match_python() {
             ["jobs_last_funnel", "9,4,2,x"],
             ["jobs_last_funnel", "1234567890,4,2,1"],
         ] {
-            assert_same(home, &["config", "set", key, value], true, "config.set");
+            oracle::assert_same(home, &["config", "set", key, value], true, "config.set");
         }
     }
     // A settings file that the native editor cannot keep: exit 64, no write.

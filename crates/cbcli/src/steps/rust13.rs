@@ -2344,7 +2344,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
                 .iter()
                 .any(|p| p.name == plugin))
     {
-        return None;
+        // Python records a failed source before it refuses the plugin.
+        if !source.is_empty() {
+            return None;
+        }
+        let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
+        return cli_error(ctx, "work.feed", "feederror", &message);
     }
     let raw = match serde_json::from_str::<Value>(text) {
         Ok(value) => match feed::raw_events(&value, source) {
@@ -2422,7 +2427,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python.
-const INBOX_ABSENT: [&str; 2] = ["work/feed-rules.yaml", "day/signal-resets.json"];
+const INBOX_ABSENT: [&str; 1] = ["work/feed-rules.yaml"];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
@@ -2894,27 +2899,75 @@ fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(Stri
     let email = cstr(config, "email").unwrap_or_default();
     let token = transport::secret(cstr(config, "token")?).ok()?;
     let headers = [("Authorization", connectors::jira_auth(email, &token))];
-    let answer = match transport.get_json(&url, &headers, allowed.as_deref()) {
+    let (answer, body) = match transport.get_json_text(&url, &headers, allowed.as_deref()) {
         Ok(answer) => answer,
         Err(_) => return Some(Vec::new()),
     };
+    let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
     let issues = match answer.get("issues") {
         Some(issues) => issues.as_array()?.as_slice(),
         None => &[],
     };
     let mut candidates = Vec::new();
-    for issue in issues {
+    for (at, issue) in issues.iter().enumerate() {
         let key = issue["key"].as_str()?;
         if !tracked.contains(key) {
-            let summary = match issue["fields"].get("summary") {
-                None => "",
-                // Python writes a null summary as `None` in the title.
-                Some(summary) => summary.as_str()?,
+            // Python's text holds `str(summary or "")`; its title holds
+            // `str(summary)`, so a null summary reads `None` there.
+            let summary = issue["fields"].get("summary");
+            let title = match summary {
+                Some(summary) => ordered
+                    .as_ref()
+                    .and_then(|answer| saved_summary(answer, at))
+                    .and_then(careerbrew_day::py_str_ordered)
+                    .or_else(|| careerbrew_day::py_str(summary))?,
+                None => String::new(),
             };
-            candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
+            let said = if careerbrew_day::truthy(summary) {
+                title.clone()
+            } else {
+                String::new()
+            };
+            candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
         }
     }
     Some(candidates)
+}
+
+/// `row` with each truthy value of `keys` replaced by Python's `str()` of
+/// it, taken while the object keys still have their saved order.
+fn printed(row: &Canon, keys: &[&str]) -> Canon {
+    let Canon::Map(pairs) = row else {
+        return row.clone();
+    };
+    let pairs = pairs.iter().map(|(key, value)| {
+        let wanted = matches!(key, Canon::Str(name) if keys.contains(&name.as_str()));
+        let printed = (wanted && careerbrew_day::inbox::truthy(value))
+            .then(|| careerbrew_day::py_str_ordered(value))
+            .flatten();
+        (
+            key.clone(),
+            printed.map_or_else(|| value.clone(), Canon::Str),
+        )
+    });
+    Canon::Map(pairs.collect())
+}
+
+/// `issues[at].fields.summary` of an answer read with its key order.
+fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
+    fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+        let Canon::Map(pairs) = value else {
+            return None;
+        };
+        let pair = pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == name));
+        pair.map(|(_, value)| value)
+    }
+    let Canon::List(issues) = get(answer, "issues")? else {
+        return None;
+    };
+    get(get(issues.get(at)?, "fields")?, "summary")
 }
 
 /// Refresh the promotion goal and ungrouped agent proposals.
@@ -2962,6 +3015,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     readable_work(&store, root)?;
     let goals = watch::wants_goal(&store, ctx, &today)?;
     let (before, stored) = inbox_items(&store, &path)?;
+    // Saved signal resets that Rust cannot count with hand over here, before
+    // any request: Python reads more shapes than Rust does.
+    let resets = inbox::signal_resets(&store, root).ok()?;
+    if resets.is_some() {
+        careerbrew_day::signals::inbox_counts(&stored, resets.as_ref(), at.to_utc()).ok()?;
+    }
     let mut when = day;
     for _ in 0..90 {
         when = when.succ_opt()?;
@@ -3019,12 +3078,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let tid = cstr(&task, "id")?;
         let title = cstr(&task, "title")?;
         let why = cstr(&task, "why")?;
-        if cstr(&task, "source")? != "agent"
-            || !tid
-                .strip_prefix('t')
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            || !ids.insert(tid.to_owned())
-        {
+        // A saved ID of any form is listed, as Python does; the view for an
+        // agent without a business grant shows only `t` and digits.
+        if cstr(&task, "source")? != "agent" || !ids.insert(tid.to_owned()) {
+            return None;
+        }
+        // The list cannot print an ID with a line break. With a Jira source,
+        // say so before Jira is asked, so Python asks it only once.
+        if show && jira.is_some() && tid.contains(['\n', '\r']) {
             return None;
         }
         let (id, item) = inbox::agent_task_item(tid, title, why).ok()?;
@@ -3035,17 +3096,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let reviewed_at = finished.len();
     fresh.splice(0..0, finished);
     use careerbrew_setup::value::from_canon;
-    let feed = store
+    let saved = store
         .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
+        .ok()?;
+    let feed = saved.iter().map(from_canon).collect::<Vec<_>>();
     if feed.iter().any(|r| {
         r["id"].as_str().is_none()
-            || ["ask_mark", "marked"]
-                .iter()
-                .any(|key| r.get(*key).is_some())
             || r.get("agent_analysis").is_some_and(|review| {
                 !(review["needs_user"].is_boolean()
                     && review["summary"].is_string()
@@ -3057,7 +3113,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
     let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
     fresh.splice(reviewed_at..reviewed_at, reviewed);
-    fresh.extend(inbox::candidates::feed_rules(&feed, &notices).ok()?);
+    // A rule names its place as Python prints it.
+    let places = saved
+        .iter()
+        .map(|row| from_canon(&printed(row, &["channel", "from", "source"])))
+        .collect::<Vec<_>>();
+    fresh.extend(inbox::candidates::feed_rules(&places, &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
@@ -3071,12 +3132,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
     }
-    let evidence = store
+    let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
+        .ok()?;
+    let evidence = noted.iter().map(from_canon).collect::<Vec<_>>();
     // `config.get("inbox_expire_done")`, on by default. Python takes any
     // truthy value, so only a plain true or false is read here.
     let settings = super::rust18::read_map_yaml(&root.join("settings.yaml"))?;
@@ -3134,7 +3193,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     // `inbox.candidates` asks these after the goal.
     if !results.is_empty() {
-        let notes = inbox::candidates::note_text(&evidence).ok()?;
+        let notes = noted
+            .iter()
+            .map(|row| from_canon(&printed(row, &["impact"])))
+            .collect::<Vec<_>>();
+        let notes = inbox::candidates::note_text(&notes).ok()?;
         let answered =
             |title: &str, link: &str| recorded.answers(&serde_json::json!({"url": link}), title);
         let asked =
@@ -3161,7 +3224,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let merge = |items| {
         merge_inbox(
             items,
-            &fresh,
+            (&fresh, resets.as_ref()),
             &proposed,
             signals.as_ref(),
             &created,
@@ -3294,7 +3357,7 @@ fn merge_fresh(
 
 fn merge_inbox(
     stored: Vec<Canon>,
-    fresh: &[(String, Pairs)],
+    (fresh, resets): (&[(String, Pairs)], Option<&Canon>),
     proposed: &[(String, Canon)],
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
@@ -3307,7 +3370,7 @@ fn merge_inbox(
         usize,
     ),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, None, created, utc, question_limit)?;
+    let mut items = merge_fresh(stored, fresh, resets, created, utc, question_limit)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),

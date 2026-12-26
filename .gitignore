@@ -310,6 +310,8 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/map_signal_rules.rs
+!/crates/cbcli/tests/map_pm_sent_learn.rs
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/secret_terminal.rs
 !/crates/cbcli/tests/cli.rs
@@ -327,6 +329,8 @@ __pycache__/
 !/crates/cbcli/tests/checkup_refresh.rs
 !/crates/cbcli/tests/connect_prompts.rs
 !/crates/cbcli/tests/goal_rules.rs
+!/crates/cbcli/tests/map_policy_settings.rs
+!/crates/cbcli/tests/map_workday.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
 !/crates/cbcli/tests/rows_teacher.rs
@@ -344,9 +348,9 @@ __pycache__/
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_hand_over_writes.rs
-!/crates/cbcli/tests/web_config_inputs.rs
+!/crates/cbcli/tests/step_web_config_inputs.rs
 !/crates/cbcli/tests/owner_proof.rs
-!/crates/cbcli/tests/web_view_inputs.rs
+!/crates/cbcli/tests/step_web_view_inputs.rs
 !/crates/cbcli/tests/peer_inputs.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs
@@ -686,6 +690,10 @@ __pycache__/
 !/crates/live/tests/
 /crates/live/tests/*
 !/crates/live/tests/private_terms.rs
+!/crates/live/tests/port_267.rs
+!/crates/live/tests/port_408.rs
+!/crates/cbcli/tests/map_406.rs
+!/crates/cbcli/tests/map_memory_sync.rs
 !/crates/cbcli/tests/one_reader.rs
 !/crates/cbcli/tests/gone_terms.rs
 !/crates/cbcli/tests/web_pm_send.rs
@@ -752,6 +760,10 @@ __pycache__/
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/port_home/
 !/crates/cbcli/tests/port_home/mod.rs
+!/crates/cbcli/tests/map_331.rs
+!/crates/cbcli/tests/map_72.rs
+!/crates/cbcli/tests/map_260b.rs
+!/crates/cbcli/tests/map_389_outcomes.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
 !/crates/cbcli/tests/map_cards.rs
@@ -761,3 +773,4 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/map_proof_store.rs

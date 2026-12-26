@@ -193,7 +193,11 @@ entry holds the synthetic installation lock with the checkout path removed.
 The `start` field is a SHA-256 digest of the normalized setup, snapshot,
 environment and arguments. Auxiliary probes store `start` and `answer`.
 Pass the actual inputs to `oracle::answer`, including any synthetic files
-outside the home. Never add personal data. Use temporary paths and keys
+outside the home. Add generated files or fixture folders outside the data
+snapshot to `Home::oracle_inputs` before signing. The clock and arguments
+are already signed. Keep knowledge prose out of saved answers. Compare the
+item ID and track when the case checks lesson selection.
+Never add personal data. Use temporary paths and keys
 only in the synthetic checkout. If the harness says to record again, check
 the input change and regenerate the affected suites. A full replay rejects
 any answer that no test read, an empty suite or a binary that ran zero
@@ -216,8 +220,8 @@ served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
 Python answer. Explicit refusal cases in the jobs and cards suites require
 both a recorded refusal and a native refusal. A refusal must return 64
-with no standard output or event. The console fallback is tested during
-recording because the console entry point still needs Python.
+with no standard output or event. The trace rejects both Python and the
+installed console script. The console fallback is tested during recording.
 
 ### `data set` on the profile: two differences (#2088)
 
@@ -4493,8 +4497,12 @@ before any write. Python reads some of them (`version: "2"`).
 the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
 unread notifications, decided items and `work/projects.yaml`. It asks where
 the notes of each project tree go, as Python does.
+A proposed task with a saved ID of any form is listed; a view without a
+business grant shows an ID only when it is `t` and digits (#2088).
 
-It still hands over with feed rules, connectors or signal resets. The
+It applies saved signal resets (#2088). A resets file or value that Rust
+cannot read as Python does hands over before any request.
+It still hands over with feed rules or connectors. The
 `day.inbox` rows of `config/handover-ledger.csv` name the other cases.
 
 It also hands over, before any write, each saved shape Python stops on (#1835):
@@ -4565,6 +4573,19 @@ As in Python, a time with no zone is local time, and the others count as after t
 This covers asks from plugin suggestions, agent tasks and pull request references.
 An ask with no readable `created_at` stays open as "maybe done".
 Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
+
+#### Summaries, impacts and feed marks in `day inbox` (#1835)
+
+A Jira summary or a note impact of any type now reads as Python writes it, with object keys in their saved order.
+A feed value such as `false` or `0` reads as empty, so an empty ask mark leaves the ask open.
+A dismissed notice that names an event with `channel: 0`, or another value that is not text or `false`, still hands over.
+A feed with marked events or ask marks no longer hands over, and three marks from one place propose a feed rule.
+
+- Hypothesis: these saved values need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust13`.
+- Success: 0 differences from Python in the new cases.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 #### Populated inbox and task writes (#929, 2026-12-15)
 
@@ -7950,8 +7971,12 @@ in leading whitespace or after a list dash, a carriage return without a line
 feed, or a raw control character. The message gives the line and the repair.
 The rule includes whitespace-only lines and applies even if a YAML reader
 accepts the file. Settings reads keep their existing behavior.
-The settings-write audit remains open for plugin lifecycle, corporate telemetry,
-team selection and other direct settings writes.
+`settings team`, `sync import` and `plugin new` check before changing the home.
+`plugin add` checks when it applies defaults or a company sink revokes a saved
+yes. The setup component checks before applying nonempty plugin defaults.
+Corporate `telemetry on` checks before changing a saved no.
+The settings-write audit remains open (#2201): `plugin refresh`, `plugin update`
+and `split-plugin-evidence` still rewrite settings without this check.
 
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned
@@ -11106,6 +11131,16 @@ source must all fail.
 **Pivot.** Keep the affected comparison live if one fault passes.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Recorded web and promotion inputs (#2247)
+
+The renamed web input suites record server responses and saved settings.
+Promotion tests replay output from synthetic ladder and local model cases.
+The three `python_refresh_*` tests in `web_build.rs` stay live while the
+launcher routes `day start --update-only` to Python. They check that a
+refresh builds changed pages once, preserves the old pages on failure,
+and rebuilds missing pages inside the freshness window.
+`storage_contracts` already runs in Rust: `Rules::python()` selects a validation rule set.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
@@ -12552,6 +12587,20 @@ The output is redacted one Python `say` text at a time, so a private word split 
 **Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
 
+### Recorded metrics, sessions, exercises and PM inputs (#2247)
+
+The rust-22, rust-28e, rust-28e2, rust-28g and populated rust-29g suites
+read pinned answers. Sessions-page receipts sign stdin. Telemetry signs
+synthetic service replies and checks the native request during replay.
+Field receipts verify the machine label against the saved salt and host name
+before replacing it with a placeholder in the report.
+
+Exercise solution execution still starts the configured language interpreter.
+`step_rust22_runtime.rs` checks Python's expected output, saved attempts,
+mistakes, and events for failure, repeat failure and success. It also checks
+the catalog and a reference solution that does not parse. The recorded
+exercise suite covers the CLI comparisons that need no language execution.
+
 ## `indie run` with a company plugin (#302)
 
 **Hypothesis.** `indie run` reads no plugin file, so the plugin guard can go.
@@ -13514,6 +13563,13 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
 
+### Recorded feed and project inputs (#2247)
+
+`step_feed_read`, `step_feed_retriage`, `step_project_input_parity`,
+`step_team_feed` and `step_ops_live` use the pinned Python answers.
+Feed and project terminal comparisons use a Rust terminal in replay.
+The ops suite uses the synthetic root placeholder for its checkout and data paths.
+
 ## Setup and receipt recovery (#1834)
 
 - **Hypothesis**: A used home can keep its existing machine settings and report receipt and pairing failures without retrying a write in Python.
@@ -14044,8 +14100,18 @@ This also holds for a later start of the day. Before, that start said "refreshed
 Two damaged states stop the start with their fix and write nothing: a `day/watch.json` that Python cannot read, and a `day/watch.lock` folder.
 Python cannot read a cut file, a non-empty value that is no map, or a `version` that `int()` rejects.
 An empty value such as `[]`, `0` or `false` reads as off and is served.
-Another odd `version` or `pid`, such as `"2"`, uses Python.
-A second web token in `day/web.json` still stops the native start; Python starts there, so that port is open (#1835).
+A `version` that is number text, such as `"2"`, is served, as Python's `int()` reads it.
+Another odd `version` or `pid` uses Python.
+A token in `day/web.json` next to the stored one is not read, as in Python.
+A server that this start launches rewrites the file with no token.
+
+Pre-registration for these two inputs (#1835):
+
+- Hypothesis: a text watcher version and a second web token need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28j step_rust29f_used step_rust28a"`.
+- Success: 0 differences from Python in the new cases.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.
@@ -14086,7 +14152,7 @@ It names these on the page and does not read them: a job-switch file past its li
 These still hand over: a `target.yaml` that is not valid YAML or has duplicate or non-text keys, a study week that starts after 1 December 9999 and a job-switch file that cannot be read.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 step_web_config_inputs"`.
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
@@ -14306,6 +14372,8 @@ A hand-over writes nothing (#2262):
   Python stops there with exit 1; native exits 2 (`day log`: 1).
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
+`day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
+
 ## Stories run the native program (#2246)
 
 `cb` in `tests/e2e/lib.sh` now runs `careerbrew-native` from the release build.
@@ -14436,3 +14504,16 @@ Python does when it matches projects and writes notes. An unread edit can
 send the command to Python before any source runs. Run pages read the
 current report list and assign a time and sequence after collection. A prior
 sequence stored as decimal text or as a JSON float can set the next number.
+
+### A proposed task with a hand-written ID (#2088)
+
+`day inbox` handed over when an agent's proposed task had an ID other than `t` plus ASCII digits.
+It now serves any one-line text ID that no other task has, as Python does.
+A number, a repeated ID or an ID with a line break still goes to Python (#2088).
+Without a business-read grant the list prints no such ID.
+
+- Hypothesis: the ID form needs no Python.
+- Measurement: the hosted `step_ledger_2249_ids` suite.
+- Success: 0 differences from Python in 3 cases, piped and on the owner terminal.
+- Pivot: 1 difference remains: keep the hand-over for that ID form.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.

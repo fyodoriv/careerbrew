@@ -70,6 +70,18 @@ impl Transport {
         self.json(url, headers, allowed, false)
     }
 
+    /// `get_json`, with the answer's text too: the value loses the key order.
+    pub fn get_json_text(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<(Value, String)> {
+        let body = self.body(url, headers, allowed, false)?;
+        let value = serde_json::from_slice(&body)?;
+        Ok((value, String::from_utf8_lossy(&body).into_owned()))
+    }
+
     /// GET through the configured HTTPS proxy, with every redirect refused.
     pub fn get_json_no_redirect(
         &self,
@@ -89,6 +101,25 @@ impl Transport {
     ) -> Result<Value> {
         match self {
             Self::Recorded(root) => http::get_json(root, url, allowed),
+            Self::Network { .. } => Ok(serde_json::from_slice(
+                &self.body(url, headers, allowed, review)?,
+            )?),
+        }
+    }
+
+    fn body(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        review: bool,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => {
+                // `get_json` checks a recorded error status first.
+                http::get_json(root, url, allowed)?;
+                http::get_bytes(root, url, allowed)
+            }
             Self::Network { deadline } => {
                 let mut all = vec![("Accept", "application/json".to_owned())];
                 for (name, value) in headers {
@@ -103,7 +134,7 @@ impl Transport {
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
-                Ok(serde_json::from_slice(&body)?)
+                Ok(body)
             }
         }
     }
@@ -1663,9 +1694,38 @@ pub fn outlook_device_poll(
     flow: OutlookDevice,
     allowed: Option<&[String]>,
 ) -> Result<OutlookTokens> {
+    let url = outlook_form_url(tenant, "token");
+    poll_token(transport, &url, client, flow, allowed)
+}
+
+/// Python's `OSError`: what `urllib` raises for the network and for a status.
+fn is_os_error(class: &str) -> bool {
+    matches!(
+        class,
+        "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError"
+    )
+}
+
+/// A refresh that got no answer: the sign-in may still be fine.
+fn sign_in_unreachable(error: SourceError) -> SourceError {
+    if !is_os_error(error.class) {
+        return error;
+    }
+    SourceError::connector(format!(
+        "outlook: could not reach Microsoft sign-in ({}) (fix: check the network, then try again)",
+        error.class
+    ))
+}
+
+fn poll_token(
+    transport: &Transport,
+    url: &str,
+    client: &str,
+    flow: OutlookDevice,
+    allowed: Option<&[String]>,
+) -> Result<OutlookTokens> {
     let deadline = Instant::now() + flow.expires;
     let mut interval = flow.interval;
-    let url = outlook_form_url(tenant, "token");
     let fields = [
         ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
         ("client_id", client),
@@ -1675,7 +1735,7 @@ pub fn outlook_device_poll(
         let remaining = deadline.saturating_duration_since(Instant::now());
         let answer = transport
             .within(remaining.min(Duration::from_secs(30)))
-            .post_form(&url, &fields, allowed);
+            .post_form(url, &fields, allowed);
         match answer {
             Ok(answer) => match careerbrew_setup::oauth::classify_poll(&answer).as_str() {
                 "done" => {
@@ -1698,7 +1758,7 @@ pub fn outlook_device_poll(
                 "wait" => {}
                 message => return Err(SourceError::connector(message)),
             },
-            Err(error) if matches!(error.class, "URLError" | "OSError" | "TimeoutError") => {}
+            Err(error) if is_os_error(error.class) => {}
             Err(error) => return Err(error),
         }
         if Instant::now() + interval > deadline {
@@ -1761,16 +1821,18 @@ pub fn outlook_bearer(
     }
     let url = outlook_form_url(&tenant, "token");
     let refresh = secret(&reference)?;
-    let answer = transport.post_form(
-        &url,
-        &[
-            ("grant_type", "refresh_token"),
-            ("client_id", &client),
-            ("refresh_token", &refresh),
-            ("scope", SCOPES),
-        ],
-        allowed,
-    )?;
+    let answer = transport
+        .post_form(
+            &url,
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", &client),
+                ("refresh_token", &refresh),
+                ("scope", SCOPES),
+            ],
+            allowed,
+        )
+        .map_err(sign_in_unreachable)?;
     let verdict = careerbrew_setup::oauth::classify_refresh(&answer);
     if verdict == "reconnect" {
         careerbrew_setup::oauth::write_reconnect(true)?;
@@ -2018,6 +2080,17 @@ mod tests {
         assert_eq!(value["error"], "invalid_grant");
         server.join().unwrap();
         assert_eq!(form_encode("a b/c"), "a+b%2Fc");
+    }
+
+    #[test]
+    fn a_proxy_page_in_place_of_a_form_answer_is_a_connector_error() {
+        let page = "<html>sign in to the proxy</html>";
+        let (base, server) = serve(vec![answer("401 Unauthorized", "", page)]);
+        let error = NET.post_form(&base, &[], None).unwrap_err();
+        assert_eq!(error.class, "ConnectorError");
+        assert!(error.message.contains("HTTP 401, not JSON"), "{error:?}");
+        assert!(!error.message.contains("sign in to the proxy"), "{error:?}");
+        server.join().unwrap();
     }
 
     #[test]
@@ -2369,6 +2442,45 @@ mod tests {
         let error = NET.get_json(&base, &[], Some(&allowed)).unwrap_err();
         assert!(error.message.contains("allowed_hosts"), "{error:?}");
         server.join().unwrap();
+    }
+
+    #[test]
+    fn the_sign_in_keeps_waiting_through_an_http_error() {
+        let (base, server) = serve(vec![
+            answer("503 Service Unavailable", "", ""),
+            answer("429 Too Many Requests", "", ""),
+            answer(
+                "200 OK",
+                "",
+                r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+            ),
+        ]);
+        let flow = OutlookDevice {
+            device_code: "synthetic-device-code".to_owned(),
+            user_code: "SYNTH000".to_owned(),
+            verification_uri: String::new(),
+            expires: Duration::from_secs(30),
+            interval: Duration::from_millis(10),
+        };
+        let tokens = poll_token(&NET, &base, "synthetic-client", flow, None).unwrap();
+        assert_eq!(tokens.access, "synthetic-access");
+        assert_eq!(server.join().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_refresh_with_no_answer_is_a_network_problem() {
+        for error in [
+            status_error(503, "Service Unavailable"),
+            SourceError::new("URLError", "no route"),
+            timed_out(),
+        ] {
+            let class = error.class;
+            let said = sign_in_unreachable(error).message;
+            let wanted = format!("could not reach Microsoft sign-in ({class})");
+            assert!(said.contains(&wanted), "{said}");
+        }
+        let kept = sign_in_unreachable(SourceError::connector("synthetic refusal"));
+        assert_eq!(kept.message, "synthetic refusal");
     }
 
     #[test]
