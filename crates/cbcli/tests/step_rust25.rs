@@ -1976,6 +1976,9 @@ fn changes_replan_gives_a_text_tag_no_bonus_for_a_number_id() {
     common::with_env(&mut home, "CAREERBREW_LLM", "off");
     common::with_env(&mut home, "TZ", "UTC");
     assert_same(&home, &["changes"], true, "text tag beside a number id");
+    for plan in [["day", "plan"], ["work", "plan"]] {
+        assert_same(&home, &plan, true, "text tag beside a number id");
+    }
 }
 
 /// `validate_ladder` refuses each of these, and `cli.main` prints its line.
