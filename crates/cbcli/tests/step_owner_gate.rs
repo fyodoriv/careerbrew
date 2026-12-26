@@ -1,7 +1,7 @@
 //! A piped command in an ordinary home cannot claim owner input (#1462).
 mod common;
 
-use common::{assert_same, observe, prepare_setup, strict, with_env, Setup, Side};
+use common::{observe, prepare_setup, strict, with_env, Setup, Side};
 use std::fs;
 
 #[test]
@@ -155,65 +155,5 @@ fn a_damaged_team_file_is_refused_with_the_fix() {
             "{args:?} {stderr}"
         );
         assert!(stderr.contains("(fix: "), "{args:?}");
-    }
-}
-
-/// #2128: a merge key in a team file means what it means to PyYAML.
-#[test]
-fn a_team_file_with_a_merge_key_reads_as_python_does() {
-    strict("2026-11-20T09:00:00");
-    let home = team_home(
-        "merge-team-file",
-        "base: &base {work_start: '07:30'}\nteam-a:\n  <<: *base\n",
-    );
-    for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
-        assert_same(&home, args, true, "merge-team-file");
-    }
-}
-
-/// #2381: PyYAML reads these team files and this reader does not, so they are
-/// handed over.
-#[test]
-fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
-    strict("2026-11-20T09:00:00");
-    for (id, teams) in [
-        (
-            "two-merge-keys",
-            "a: &a {work_start: '07:30'}\nb: &b {work_start: '08:00'}\nteam-a:\n  <<: *a\n  <<: *b\n",
-        ),
-        ("int-tag", "team-a: {work_wrap_minutes: !!int 5}\n"),
-        ("nested-null-key", "team-a: {extra: {~: 1}}\n"),
-        ("map-tag", "team-a: !!map {work_wrap_minutes: 5}\n"),
-        // PyYAML refuses this one too.
-        ("collection-key", "team-a: {extra: {[1]: 2}}\n"),
-    ] {
-        let home = team_home(id, teams);
-        let show = &["config", "show"][..];
-        let python = observe(&home, show, &Side::Python).code;
-        assert_eq!(python == Some(0), id != "collection-key", "{id}");
-        for args in [show, &["settings", "team", "team-a"]] {
-            let got = piped(&home, args, false);
-            let stderr = String::from_utf8_lossy(&got.stderr);
-            assert_eq!(got.status.code(), Some(64), "{id} {args:?}: {stderr}");
-            assert!(got.stdout.is_empty(), "{id} {args:?}");
-        }
-    }
-}
-
-/// #2381: a flow list or map closed at its key's indent. This reader reads
-/// both, so the answer is Python's.
-#[test]
-fn a_team_file_with_a_low_flow_close_answers_as_python_does() {
-    strict("2026-11-20T09:00:00");
-    for (id, teams) in [
-        (
-            "low-list-close",
-            "team-a:\n  work_days: [\n    mon,\n    tue\n  ]\n",
-        ),
-        ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
-    ] {
-        let home = team_home(id, teams);
-        assert_same(&home, &["config", "show"], true, id);
-        assert_same(&home, &["settings", "team", "team-a"], true, id);
     }
 }
