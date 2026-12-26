@@ -571,12 +571,13 @@ fn a_start_with_a_text_watch_version_is_like_python() {
     }
 }
 
-/// Python takes a zero pid, and `int()` takes a bool or a float version
-/// (#1835). The line of a running watcher names a text pid, which Python words.
+/// A start prints no pid, so any saved one is served, and `int()` takes a bool
+/// or a float version (#1835).
 #[test]
 fn a_start_with_an_odd_watch_state_is_like_python() {
     strict(NOW);
     for (id, value) in [
+        ("rust29f-watch-pid-text", r#"{"state":"off","pid":"123"}"#),
         ("rust29f-watch-pid-zero", r#"{"state":"off","pid":0}"#),
         (
             "rust29f-watch-version-float",
@@ -591,14 +592,6 @@ fn a_start_with_an_odd_watch_state_is_like_python() {
         let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
         same(&h, &["start", "--no-web"], true, id);
     }
-    let text_pid = r#"{"state":"off","pid":"123"}"#;
-    let files = vec![PLAIN, USED_TASKS, ("day/watch.json", text_pid)];
-    let id = "rust29f-watch-pid-text";
-    let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
-    let direct = run(&h, &["start", "--no-web"], &Side::Native, true);
-    assert_eq!(direct.code, Some(64), "{id}: {}", direct.stdout);
-    let kept = std::fs::read_to_string(h.data.join("day/watch.json")).unwrap();
-    assert_eq!(kept, text_pid);
 }
 
 /// The browser-test home sets `CAREERBREW_EXTRA_KNOWLEDGE=0` (#2167). Python

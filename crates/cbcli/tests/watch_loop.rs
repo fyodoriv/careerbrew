@@ -1604,19 +1604,57 @@ fn a_control_that_cannot_finish_says_so() {
     assert_eq!(home.state()["state"], "off");
 }
 
-/// The line of a running watcher names its pid, and Python words a text one.
+/// A running watcher keeps the pid it finds in the state; the line prints it
+/// as Python's `str()` does, and nothing starts or gets a signal.
 #[test]
-fn day_watch_on_beside_a_running_watcher_with_a_text_pid_hands_over() {
-    let home = Home::new();
-    let state = r#"{"state":"on","pid":"123"}"#;
-    home.write("day/watch.json", state);
-    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
-    held.lock().unwrap();
-    let out = home.run(&["day", "watch", "on"]);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    assert!(home.python_starts().is_empty());
-    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
-    assert_eq!(after, state);
+fn day_watch_on_prints_an_odd_pid_like_python() {
+    for (saved, shown) in [
+        ("\"123\"", "123"),
+        ("1.5", "1.5"),
+        ("true", "True"),
+        ("[\"a\", 1]", "['a', 1]"),
+        ("{\"a\": null}", "{'a': None}"),
+        ("NaN", "nan"),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"pid\": {saved}}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!(
+                "day watcher on (pid {shown}) \u{2014} already running. \
+                 Pause any time: careerbrew day watch pause\n"
+            )
+        );
+        // Read as text: `NaN` is no JSON.
+        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert!(after.contains("\"state\": \"on\""), "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
+/// `int()` reads a number text that no `i64` holds: below 2 it gets the
+/// version 2 keys, else it stays as saved.
+#[test]
+fn day_watch_on_reads_a_long_version_text_like_python() {
+    for (saved, filled) in [
+        ("99999999999999999999", false),
+        ("-99999999999999999999", true),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"version\": \"{saved}\"}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        let after = home.state();
+        assert_eq!(after.get("reloads").is_some(), filled, "{saved}: {after}");
+        assert_eq!(after["version"] == 2, filled, "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
 }
 
 /// A home with no work that keeps one row takes the work turn (#1835).
