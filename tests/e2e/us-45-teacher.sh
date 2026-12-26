@@ -30,7 +30,7 @@ cb goals set "Promo case" --kind promotion --minutes 90 >/dev/null
 step="$(cb teach next --json)"
 [ "$(jq -r '"\(.kind) \(.card.id)"' <<<"$step")" = "validate notion-f1" ] || fail "the teacher validates the Notion card first: $step"
 printf 'Append, then sift up.' > "$SCRATCH/fix.txt"
-cb teach complete "$(jq -er .id <<<"$step")" --answer-file "$SCRATCH/fix.txt" >/dev/null
+cb teach complete "$(jq -er .id <<<"$step")" --answer-file "$SCRATCH/fix.txt" --seconds 60 >/dev/null
 cb import notion >/dev/null
 deck="$(data_cat tutor/decks/notion.yaml)"
 [ "$(grep -cE '^ *(- )?id: ' <<<"$deck")" = 4 ] || fail "the Notion deck keeps 4 cards after a re-import"
