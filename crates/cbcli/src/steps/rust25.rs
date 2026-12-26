@@ -3329,15 +3329,19 @@ fn prepare_replan(
     }
     if ![
         ("out", true),
-        (document.as_str(), false),
-        ("metrics.jsonl", false),
         (".metrics.jsonl.lock", false),
-        ("work/evidence.jsonl", false),
-        ("goals.yaml", false),
         ("logs/events.jsonl", false),
     ]
     .iter()
     .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
+        || ![
+            document.as_str(),
+            "metrics.jsonl",
+            "work/evidence.jsonl",
+            "goals.yaml",
+        ]
+        .iter()
+        .all(|path| file_or_new(&files.root.join(path)))
     {
         return None;
     }
@@ -3436,7 +3440,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
         .filter_map(|note| note.as_str().map(str::to_owned))
         .collect();
     let path = ctx.root.join(format!("day/plan-{}.json", plan.day));
-    output_ok(&path, false).then_some((
+    file_or_new(&path).then_some((
         path,
         DayRecord::Full {
             record,
@@ -4155,6 +4159,16 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
             error.kind() == std::io::ErrorKind::NotFound && path.symlink_metadata().is_err()
         }
     }
+}
+
+/// A file Python can write: one `output_ok` takes, or a link to a file not
+/// there yet in a folder that is. Python reads that link as no file.
+fn file_or_new(path: &Path) -> bool {
+    output_ok(path, false)
+        || std::fs::read_link(path).is_ok_and(|target| {
+            let target = path.parent().unwrap_or(path).join(target);
+            target.symlink_metadata().is_err() && target.parent().is_some_and(Path::is_dir)
+        })
 }
 
 /// Why a pivot's writes stopped.

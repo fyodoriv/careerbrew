@@ -475,8 +475,8 @@ const EMPTY_FORMS: (&str, &str) = (
 fn changes_replan_with_empty_ladder_forms_matches_python() {
     strict(NOW);
     for files in [
-        &[PLAIN, EMPTY_FORMS] as &[(&str, &str)],
-        &[PLAIN, EMPTY_FORMS, TASKS, EVIDENCE],
+        &[PLAIN, EMPTY_FORMS, SETTINGS] as &[(&str, &str)],
+        &[PLAIN, EMPTY_FORMS, SETTINGS, TASKS, EVIDENCE],
     ] {
         let mut home = ladder_home(files);
         offline(&mut home);
@@ -518,9 +518,6 @@ fn changes_replan_with_a_dangling_output_link_matches_python() {
             serde_json::json!({"code": code, "link": end(&home, link), "target": end(&home, &kept)})
         };
         let want = oracle::answer(link, oracle::start(&home, args), || run(&Side::Python));
-        let got = run(&Side::Native);
-        if got["code"] != 64 {
-            assert_eq!(got, want, "{link}");
-        }
+        assert_eq!(run(&Side::Native), want, "{link}");
     }
 }
