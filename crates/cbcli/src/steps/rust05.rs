@@ -474,7 +474,7 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 /// is checked before the redaction terms, which such a plugin makes
 /// unreadable. The sentence may quote the manifest, so it goes to stderr,
 /// where Python's traceback puts it; stdout stays empty. None also when this
-/// reader cannot read a team file as YAML: the refusal names that cause.
+/// reader cannot read a team file: a syntax error is named in the refusal.
 pub(super) fn broken_plugin(
     ctx: &Ctx,
     command: &str,
@@ -492,9 +492,12 @@ pub(super) fn broken_plugin(
             continue;
         };
         if let Ok(text) = std::fs::read_to_string(plugin.root.join(team)) {
-            if careerbrew_vault::json_yaml::yaml_read_merged(&text).is_err() {
+            // PyYAML reads forms this reader does not (tags, a null key, two
+            // merge keys), so only a syntax error is named.
+            if careerbrew_vault::json_yaml::yaml_error_line(&text).is_some() {
                 return crate::handover::blame("team settings file is not readable YAML");
             }
+            careerbrew_vault::json_yaml::yaml_read_merged(&text).ok()?;
         }
     }
     super::rust04::error_row(ctx, command, "pluginerror");

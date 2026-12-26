@@ -170,3 +170,27 @@ fn a_team_file_with_a_merge_key_reads_as_python_does() {
         assert_same(&home, args, true, "merge-team-file");
     }
 }
+
+/// #2128: PyYAML reads these team files and this reader does not, so they are
+/// handed over with no word that the file is unreadable.
+#[test]
+fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
+    strict("2026-11-20T09:00:00");
+    for (id, teams) in [
+        (
+            "two-merge-keys",
+            "a: &a {work_start: '07:30'}\nb: &b {work_start: '08:00'}\nteam-a:\n  <<: *a\n  <<: *b\n",
+        ),
+        ("int-tag", "team-a: {work_wrap_minutes: !!int 5}\n"),
+        ("nested-null-key", "team-a: {extra: {~: 1}}\n"),
+        ("map-tag", "team-a: !!map {work_wrap_minutes: 5}\n"),
+    ] {
+        let home = team_home(id, teams);
+        let args = &["config", "show"];
+        assert_eq!(observe(&home, args, &Side::Python).code, Some(0), "{id}");
+        let got = piped(&home, args, false);
+        let stderr = String::from_utf8_lossy(&got.stderr);
+        assert_eq!(got.status.code(), Some(64), "{id}: {stderr}");
+        assert!(!stderr.contains("is not readable YAML"), "{id}: {stderr}");
+    }
+}

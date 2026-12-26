@@ -2919,11 +2919,14 @@ fn work_project_sync_repairs_old_refs_as_python_does() {
                 concat!(
                     "projects:\n",
                     "  alpha:\n",
+                    "    memory: notes.md\n",
                     "    sources:\n",
                     "    - kind: chat\n",
                     "      ref: '#C0123ABCD'\n",
                     "      checked_at: '2026-01-01'\n",
                     "      status: seen\n",
+                    "      owner_note: synthetic\n",
+                    "      stale_reason: old\n",
                     "    - kind: chat\n",
                     "      ref: C0123ABCD\n",
                     "      reference: true\n",
@@ -2933,20 +2936,48 @@ fn work_project_sync_repairs_old_refs_as_python_does() {
                     "      status: ''\n",
                 ),
             ),
+            ("notes.md", "# Synthetic notes\n\nA line the owner wrote.\n"),
         ],
     });
     let args = ["work", "project", "sync"];
     let written = |side: Side| {
         let seen = observe(&home, &args, &side);
         let file = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
-        (seen, file)
+        let notes = std::fs::read_to_string(home.data.join("notes.md")).unwrap();
+        (
+            seen,
+            careerbrew_setup::value::yaml_read(&file).unwrap(),
+            notes,
+        )
     };
-    let (python, theirs) = written(Side::Python);
-    let (native, ours) = written(Side::Native);
+    let (python, theirs, their_notes) = written(Side::Python);
+    let (native, ours, our_notes) = written(Side::Native);
     assert_eq!(native.code, python.code, "{native:?} {python:?}");
     assert_eq!(native.stdout, python.stdout);
     assert_eq!(ours, theirs);
-    assert!(!ours.contains("#C0123ABCD"), "{ours}");
+    assert_eq!(our_notes, their_notes);
+    assert!(our_notes.contains("A line the owner wrote."), "{our_notes}");
+    assert!(!format!("{ours:?}").contains("#C0123ABCD"), "{ours:?}");
+}
+
+/// A repaired file this writer cannot save is handed over before any write.
+#[test]
+fn work_project_sync_hands_over_a_file_it_cannot_save() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-float-key",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    extra: {1.5: x}\n    sources:\n    - {kind: chat, ref: '#C0123ABCD'}\n",
+            ),
+        ],
+    });
+    let got = observe(&home, &["work", "project", "sync"], &Side::Native);
+    assert_eq!(got.code, Some(64), "{got:?}");
 }
 
 #[test]
@@ -6139,7 +6170,7 @@ fn work_collect_records_a_connector_the_policy_leaves_out() {
             &[
                 ZONE,
                 PLAIN,
-                ("work/sources.yaml", "sources:\n- kind: slack\n- kind: other\n"),
+                ("work/sources.yaml", "sources:\n- kind: slack\n  token: env:SYNTH_SLACK_TOKEN\n- kind: gh\n"),
                 (
                 "plugins.lock.json",
                 "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
@@ -6155,7 +6186,7 @@ fn work_collect_records_a_connector_the_policy_leaves_out() {
             &[
                 ZONE,
                 PLAIN,
-                ("work/sources.yaml", "sources:\n- kind: slack\n- kind: other\n"),
+                ("work/sources.yaml", "sources:\n- kind: slack\n  token: env:SYNTH_SLACK_TOKEN\n- kind: gh\n"),
                 (
                 "plugins.lock.json",
                 "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
@@ -6174,6 +6205,10 @@ fn work_collect_records_a_connector_the_policy_leaves_out() {
             files,
         });
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        fake_tools(
+            &mut h,
+            &[("gh", "printf '%s\\n' 'synthetic gh failure' >&2; exit 1")],
+        );
         assert_same(&h, &["work", "collect"], true, id);
     }
 }
