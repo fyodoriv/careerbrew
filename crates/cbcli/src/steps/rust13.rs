@@ -2760,34 +2760,39 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             return None;
         }
     }
-    let Some(allowed) = ready_for_add(ctx) else {
-        // The feed reader also rejects some valid YAML. Only a definite
-        // parse error from the shared reader proves damage.
+    // The storage reader accepts duplicate anchors. Validate the saved text
+    // independently before it can admit an import. Leave I/O to ready_for_add.
+    let projects = "work/projects.yaml";
+    if let Ok(Some((saved, sealed))) =
+        super::rust12::file_text(&vault_context()?.store(), &ctx.root, projects)
+    {
         use careerbrew_vault::pyyaml_read::{read, NoValue};
-        let file = "work/projects.yaml";
-        let context = vault_context()?;
-        let (saved, sealed) =
-            super::rust12::file_text(&context.store(), &ctx.root, file).ok()??;
-        if !matches!(read(&saved), Err(NoValue::Error)) {
-            return None;
+        match read(&saved) {
+            Ok(_) => {}
+            Err(NoValue::Refused(_)) => return None,
+            Err(NoValue::Error) => {
+                let place = if sealed {
+                    "item 1, key projects".to_owned()
+                } else {
+                    let line = careerbrew_vault::json_yaml::yaml_error_line(&saved)
+                        .or_else(|| {
+                            careerbrew_vault::damaged::line_of(&saved, "yaml", &["projects"])
+                        })
+                        .unwrap_or(1)
+                        .min(saved.lines().count().max(1));
+                    format!("line {line}")
+                };
+                let message = careerbrew_vault::damaged::message(
+                    projects,
+                    &place,
+                    "key projects is not readable YAML",
+                    "restore it from a backup",
+                );
+                return say_stop(ctx, "work.feed", Stop::Repair(message), "");
+            }
         }
-        let place = if sealed {
-            "item 1, key projects".to_owned()
-        } else {
-            let line = careerbrew_vault::json_yaml::yaml_error_line(&saved)
-                .or_else(|| careerbrew_vault::damaged::line_of(&saved, "yaml", &["projects"]))
-                .unwrap_or(1)
-                .min(saved.lines().count().max(1));
-            format!("line {line}")
-        };
-        let message = careerbrew_vault::damaged::message(
-            file,
-            &place,
-            "key projects is not readable YAML",
-            "restore it from a backup",
-        );
-        return say_stop(ctx, "work.feed", Stop::Repair(message), "");
-    };
+    }
+    let allowed = ready_for_add(ctx)?;
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
