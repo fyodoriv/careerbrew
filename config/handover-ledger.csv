@@ -185,7 +185,7 @@ day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or
 day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,done,#2588
 POST /api/watch/on,"A watcher started from the web in a home with no work that keeps a feed or evidence row, which no native test runs yet",crates/web/src/watch_acts.rs::post;crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/day/src/inbox_candidates.rs::note_text,state,done,#1835
-day.watch;POST /api/watch/on,"A watcher turn with a work hour Python reads in another form than HH:MM, such as 9:00",crates/cbcli/src/steps/watch_loop.rs::turn_settings,state,done,#1835
+day.watch;POST /api/watch/on,"A watcher turn with `--interval` accepts quoted ASCII hours `9:00` and `17:5`. Python-accepted Unicode digits still hand over under #1835.",crates/cbcli/src/steps/watch_loop.rs::turn_settings,state,done,#1835
 day.watch;POST /api/watch/on,`POST /api/watch/on` on a day/watch.json that Python cannot read,crates/web/src/watch_acts.rs::post,state,port,#1835
 day.watch;POST /api/watch/on,"`POST /api/watch/on` with a day/watch.json version such as ""2"", 2.0 or true, or with a saved pid that is text, negative or too big",crates/web/src/watch_acts.rs::post,state,done,#1835
 day.watch;POST /api/watch/on,"`day watch on` on a version text of 20 digits, or beside a running watcher whose saved pid is 1.5 or text",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835

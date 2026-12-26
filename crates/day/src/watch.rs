@@ -93,7 +93,9 @@ pub fn in_work_hours(now: NaiveDateTime, start: &str, end: &str, weekends: bool)
         Some(now.date().and_time(time))
     };
     let margin = chrono::Duration::minutes(30);
-    Some(at(start)? - margin <= now && now <= at(end)? + margin)
+    // Python reads both hours before it compares one of them.
+    let (start, end) = (at(start)?, at(end)?);
+    Some(start - margin <= now && now <= end + margin)
 }
 
 pub fn state(root: &Path) -> Result<Value> {

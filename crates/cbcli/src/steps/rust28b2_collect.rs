@@ -843,6 +843,21 @@ fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Opti
     Some(items.clone())
 }
 
+/// None when a cache file does not read.
+fn cache_reads(root: &Path, store: &careerbrew_vault::store::Store<'_>) -> Option<()> {
+    let folder = match std::fs::read_dir(root.join("cache")) {
+        Ok(folder) => folder,
+        Err(error) => return (error.kind() == std::io::ErrorKind::NotFound).then_some(()),
+    };
+    for entry in folder {
+        let path = entry.ok()?.path();
+        if path.extension().is_some_and(|end| end == "json") {
+            store.read_json(&path, Canon::Null, false).ok()?;
+        }
+    }
+    Some(())
+}
+
 /// The cache file of a source's `HEAD`, and its items when it is there.
 type CacheEntry = (PathBuf, Option<Vec<Canon>>);
 
@@ -1364,8 +1379,12 @@ pub(super) fn git_sources(
     // A `gh` request cannot be taken back, so no plan sends one.
     read.collects =
         !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
-    // Every cache entry is read before the first log. An entry's name holds the
-    // commit id, so only `rev-parse` runs before this.
+    // An entry's name holds the commit id, which only `rev-parse` gives. So a
+    // damaged cache is looked for before it, among all entries.
+    if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
+        cache_reads(root, store)?;
+    }
+    // Every cache entry is read before the first log.
     let entries = sources
         .iter()
         .filter_map(|wanted| match wanted {
