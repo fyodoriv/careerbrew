@@ -310,7 +310,7 @@ fn serve_names_its_address_and_never_prints_a_pinned_token() {
     stderr.read_to_string(&mut said).unwrap();
     let _ = child.wait();
     assert!(
-        said.contains("careerbrew web app (native): http://127.0.0.1:"),
+        said.contains("careerbrew web app: http://127.0.0.1:"),
         "{said}"
     );
     assert!(!said.contains("synthetic-pinned-token"), "{said}");
