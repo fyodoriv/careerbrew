@@ -1011,6 +1011,41 @@ fn a_turn_beside_team_work_hours_like_python() {
     same_turn(&h, "rust29f-team-hours");
 }
 
+/// The saved team overrides the manifest's work start. A watcher that
+/// ignores the selection schedules the first task at 09:00 instead.
+#[test]
+fn selected_team_sets_the_first_work_block_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-selected-team",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_team_hours(&h, "09:00", "17:00");
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  work_start: '10:30'\n",
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for rel in ["day/log-2026-11-30.md", "day/plan-2026-11-30.json"] {
+        let _ = std::fs::remove_file(h.data.join(rel));
+    }
+    age_cursors(&h);
+    same_turn(&h, "rust29f-selected-team");
+    let saved = std::fs::read(h.data.join("day/plan-2026-11-30.json")).unwrap();
+    let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(plan["schedule"][0]["start"], "2026-11-30T10:30+00:00");
+}
+
 /// A company plugin that lets an agent read business data, and one project
 /// source last checked at `checked`.
 fn plant_read_grant(h: &Home, checked: &str) {

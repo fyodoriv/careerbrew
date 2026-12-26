@@ -53,6 +53,7 @@ pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
             return false;
         };
         let typed = match name.as_str() {
+            "selected_team" => matches!(value, Canon::Str(_) | Canon::Null),
             "timezone" | "ladder" | "target_level" | "pm_slack" => matches!(value, Canon::Str(_)),
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if clock(at)),
             "serve_port" | "watch_interval_s" => matches!(value, Canon::Int(_)),

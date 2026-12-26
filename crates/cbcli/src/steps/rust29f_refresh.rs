@@ -65,6 +65,7 @@ const SOURCES: [(&str, i64); 6] = [
 /// The settings keys a served `settings.yaml` may hold: the ones a turn
 /// reads as Python does, and the ones no turn reads.
 pub(super) const GAP_KEYS: &[&str] = &[
+    "selected_team",
     "ladder",
     "target_level",
     "timezone",
