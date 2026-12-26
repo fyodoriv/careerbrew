@@ -212,6 +212,8 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
+    /// A granted refresh would read a source.
+    due: bool,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -471,13 +473,8 @@ fn merge(
 }
 
 /// `_rebuild` records a failed step and goes on to the next one (#2040).
-/// `path`: the file whose write failed, which names Python's error class.
-fn step_failed(root: &Path, step: &str, path: &Path) {
-    let class = match std::fs::OpenOptions::new().append(true).open(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => "PermissionError",
-        _ if path.is_dir() => "IsADirectoryError",
-        _ => "OSError",
-    };
+/// `class`: the Python name of the error that stopped the write.
+fn step_failed(root: &Path, step: &str, class: &str) {
     emit_fields(
         root,
         "day.source.error",
@@ -486,15 +483,15 @@ fn step_failed(root: &Path, step: &str, path: &Path) {
 }
 
 /// The inbox stayed as it was: record the step, and count the stored items.
-fn inbox_failed(root: &Path, store: &Store<'_>) -> Result<(usize, usize), &'static str> {
-    step_failed(root, "inbox", &root.join("day/inbox.lock"));
+fn inbox_failed(
+    root: &Path,
+    store: &Store<'_>,
+    class: &str,
+) -> Result<(usize, usize), &'static str> {
+    step_failed(root, "inbox", class);
     let (_, stored) =
         crate::steps::rust13::inbox_items(store, &root.join("day/inbox.json")).ok_or("inbox")?;
     Ok(open_counts(&stored))
-}
-
-fn log_failed(root: &Path, day: &str) {
-    step_failed(root, "log", &root.join(format!("day/log-{day}.md")));
 }
 
 /// (proposals, questions) among the open items, as `_rebuild` counts them.
@@ -572,9 +569,10 @@ pub(super) fn plan_work(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    watched: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
-    let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false)?;
     let day = &cycle.day;
     // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
     // rows are not known yet, so its turn gets these checks too.
@@ -600,10 +598,13 @@ pub(super) fn plan_work(
     Some(cycle)
 }
 
-/// The `memory` source with no plugin, so no note goes out.
+/// The `memory` source. Notes are business content, so they go out only where
+/// a plugin lets an agent read it.
 /// Err names the class Python records on the `memory` cursor.
 fn sync_memory(root: &Path) -> Result<(), &'static str> {
-    let found = careerbrew_memory::memory_sync::run(root, false)
+    let allowed = careerbrew_setup::plugins::effective_policy()
+        .is_ok_and(|policy| policy["agent_may_read_business"] == true);
+    let found = careerbrew_memory::memory_sync::run(root, allowed)
         .map_err(|error| damaged_record(root).unwrap_or(error.class))?;
     let count = |name: &str| found["in"][name].as_u64().unwrap_or(0) as usize;
     let errors = count("errors");
@@ -629,6 +630,21 @@ fn sync_memory(root: &Path) -> Result<(), &'static str> {
             root,
             "work.memory.forget",
             &[("status", key("ok")), ("dropped", canon_int(dropped))],
+        );
+    }
+    let count = |name: &str| found["out"][name].as_u64().unwrap_or(0) as usize;
+    let (notes, errors) = (count("notes"), count("errors"));
+    if notes > 0 || errors > 0 {
+        let status = if errors == 0 { "ok" } else { "error" };
+        emit_fields(
+            root,
+            "work.memory.out",
+            &[
+                ("status", key(status)),
+                ("notes", canon_int(notes)),
+                ("projects", canon_int(count("projects"))),
+                ("errors", canon_int(errors)),
+            ],
         );
     }
     Ok(())
@@ -665,12 +681,17 @@ fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
     }
     // The refresh after the import reads every record again, so it says
     // here which of them it cannot read.
-    let records = next
-        .as_object()?
-        .iter()
-        .map(|(name, project)| (name.clone(), careerbrew_setup::value::to_canon(project)))
-        .collect();
-    crate::steps::rust28a::refresh_serves(ctx, records)
+    crate::steps::rust28a::refresh_serves(ctx, records(&next)?)
+}
+
+fn records(projects: &serde_json::Value) -> Option<Vec<(String, Canon)>> {
+    Some(
+        projects
+            .as_object()?
+            .iter()
+            .map(|(name, project)| (name.clone(), careerbrew_setup::value::to_canon(project)))
+            .collect(),
+    )
 }
 
 /// The days `watch._learn_sent` reads: yesterday, today and the days of
@@ -750,14 +771,16 @@ fn weekly_metrics(ctx: &Ctx) {
 }
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
-/// so a stored pause no longer holds.
+/// so a stored pause no longer holds. `watched`: the watcher's turn,
+/// which takes a plugin that `redaction::watch_served` accepts.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    watched: bool,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, true)
+    plan_as(ctx, store, vault, watch_on, watched, true)
 }
 
 /// `calendar.events_for(day)` for calendars that are local `.ics` files.
@@ -861,20 +884,30 @@ fn plan_as(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    watched: bool,
     quiet: bool,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // A terms-only plugin supplies no source, policy, team or planner input.
+    // A terms-only plugin supplies no source, policy, team or planner input;
+    // the watcher also takes team work hours and the business read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
         }
         for plugin in careerbrew_setup::redaction::installed()? {
-            if !careerbrew_setup::redaction::terms_only(&plugin)
-                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
-            {
+            let takes = if watched {
+                careerbrew_setup::redaction::watch_served
+            } else {
+                careerbrew_setup::redaction::terms_only
+            };
+            if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
             }
+        }
+        // A team file can set more than the manifest does.
+        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
+        if watched && !ctx.team_layers()?.keys().all(hours) {
+            return None;
         }
     }
     // A home with no work collects no source.
@@ -1025,6 +1058,21 @@ fn plan_as(
     } else {
         (None, stored_goal(store, root)?)
     };
+    let projects = projects_ready(ctx, store, root)?;
+    // With the read grant Python's `_rebuild` reads the due sources, notes
+    // imported by this turn included. This turn's refresh reads none.
+    let due = projects
+        && crate::steps::rust28a::read_due(ctx, || {
+            records(&careerbrew_memory::memory_sync::preview_in(root).ok()?)
+        })?;
+    let rebuilds = added > 0
+        || evidence.collects()
+        || !meetings.0.is_empty()
+        || pivots.is_some()
+        || absent(&root.join(format!("day/log-{day}.md")));
+    if due && rebuilds {
+        return None;
+    }
     Some(Refresh {
         day: day.to_string(),
         evidence,
@@ -1038,7 +1086,8 @@ fn plan_as(
         meetings,
         rebuild,
         work: None,
-        projects: projects_ready(ctx, store, root)?,
+        projects,
+        due,
         backend: backend(store)?,
         goal,
     })
@@ -1350,6 +1399,11 @@ impl Refresh {
         };
         let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
+            // A row saved while the turn planned: the due sources stay due
+            // for the next refresh.
+            if self.due {
+                return Ok(());
+            }
             // The refresh logs its own row.
             if self.projects {
                 crate::steps::rust28a::refresh_unread(ctx, true).ok_or("research")?;
@@ -1390,12 +1444,19 @@ impl Refresh {
                     fresh.as_ref()
                 }
             };
-            let (p, q) = match inbox.and_then(|inbox| inbox.write(ctx, store)) {
-                Some(counts) => counts,
-                None => inbox_failed(root, store)?,
+            let written = match inbox {
+                Some(inbox) => inbox.write(ctx, store),
+                None => Err("ValueError"),
             };
-            if crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &also, true) != Some(true) {
-                log_failed(root, &self.day);
+            let (p, q) = match written {
+                Ok(counts) => counts,
+                Err(class) => inbox_failed(root, store, class)?,
+            };
+            let mut why = "OSError";
+            let saved =
+                crate::steps::rust28c::daylog::save_for_watch_why(ctx, wall, &also, true, &mut why);
+            if saved != Some(true) {
+                step_failed(root, "log", why);
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);
@@ -1407,20 +1468,24 @@ impl Refresh {
                 .map(|at| careerbrew_career::when::iso_seconds(&at))
                 .ok_or("inbox")?;
             let written = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
-                let (_, stored) = crate::steps::rust13::inbox_items(store, &inbox.path)?;
-                let items = merge(&stored, inbox.fresh.as_ref(), &created_at, false)?;
+                let (_, stored) =
+                    crate::steps::rust13::inbox_items(store, &inbox.path).ok_or("ValueError")?;
+                let items =
+                    merge(&stored, inbox.fresh.as_ref(), &created_at, false).ok_or("ValueError")?;
                 let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
                     text("items"),
                     Canon::List(items.clone()),
                 )]))
-                .ok()?;
-                store.write_text(&inbox.path, &body).ok()?;
-                Some(open_counts(&items))
+                .map_err(|_| "ValueError")?;
+                store
+                    .write_text(&inbox.path, &body)
+                    .map_err(|error| crate::steps::unowned::store_error_name(&error))?;
+                Ok::<_, &'static str>(open_counts(&items))
             })
-            .ok()
-            .flatten();
+            .map_err(|error| crate::steps::unowned::os_error_name(&error))
+            .and_then(|counts| counts);
             let (p, q) = match written {
-                Some((p, q)) => {
+                Ok((p, q)) => {
                     emit_fields(
                         root,
                         "day.inbox",
@@ -1428,12 +1493,13 @@ impl Refresh {
                     );
                     (p, q)
                 }
-                None => inbox_failed(root, store)?,
+                Err(class) => inbox_failed(root, store, class)?,
             };
-            let saved =
-                crate::steps::rust28c::prepare_save(ctx, extra).and_then(|saved| saved.write(ctx));
+            let mut why = "OSError";
+            let saved = crate::steps::rust28c::prepare_save(ctx, true, extra)
+                .and_then(|saved| saved.write_why(ctx, &mut why));
             if saved.is_none() {
-                log_failed(root, &self.day);
+                step_failed(root, "log", why);
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);

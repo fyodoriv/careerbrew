@@ -1351,16 +1351,24 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     }
 }
 
+/// `work_days` of the settings, Monday first.
+fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
+    let layers = Some(ctx.team_layers()?);
+    careerbrew_day::loader::day_planning_settings(store, &ctx.root, layers)
+        .map(|cfg| cfg.inputs.days)
+}
+
 /// The answer of a day command when a saved file would stop Python: one line
 /// that names the file, before the first write. `Some(None)` goes on, and
 /// `None` hands over: Python may not read that file.
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
+    let days = work_days(ctx, &store);
+    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command, days) else {
         return Some(None);
     };
-    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
+    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command, days) {
         return None;
     }
     let story = match command {
@@ -1382,7 +1390,7 @@ pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
         return false;
     };
     let store = vault.store();
-    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next)
+    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next, None)
         .is_some_and(|rel| !inputs::stray_mark(&store, &ctx.root, &rel))
         && !ctx.root.join("work/projects.yaml").exists()
 }
@@ -2420,8 +2428,10 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    if let Some(rel) = inputs::python_stops_on(&context.store(), &ctx.root, &day, DayCommand::Log) {
-        if inputs::python_may_skip(&context.store(), &ctx.root, &day, &rel, DayCommand::Log) {
+    let (store, command) = (context.store(), DayCommand::Log);
+    let days = work_days(ctx, &store);
+    if let Some(rel) = inputs::python_stops_on(&store, &ctx.root, &day, command, days) {
+        if inputs::python_may_skip(&store, &ctx.root, &day, &rel, command, days) {
             return None;
         }
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
@@ -2485,6 +2495,7 @@ fn focus_parts(
 
 /// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
 /// today's plan when it builds one, and each build emits one row.
+#[allow(clippy::too_many_arguments)]
 fn focus_writes(
     ctx: &Ctx,
     store: &Store,
@@ -2493,6 +2504,7 @@ fn focus_writes(
     parts: &focus::Build,
     day_locked: bool,
     today_row: bool,
+    why: &mut &'static str,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2503,14 +2515,21 @@ fn focus_writes(
         let _lock = if day_locked {
             None
         } else {
-            Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
+            Some(
+                careerbrew_vault::lock::acquire_parent(&path)
+                    .map_err(|error| *why = crate::steps::unowned::os_error_name(&error))
+                    .ok()?,
+            )
         };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
         // Missing, or an empty value that `next_step` builds over.
         if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
-            store.write_json_if_changed(&path, &canon).ok()?;
+            store
+                .write_json_if_changed(&path, &canon)
+                .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+                .ok()?;
         } else if !careerbrew_day::planner::same_plan(&current, canon)? {
             // Another session saved different work while this run built its report.
             return None;
@@ -2637,6 +2656,7 @@ fn focus_tasks(
         &parts,
         false,
         true,
+        &mut "",
     )
     .is_none()
     {
@@ -3174,7 +3194,7 @@ fn save_log(
     let day = day_plan.day;
     // `feed.personal_ids` reads the feed under its lock.
     touch(&ctx.root.join("work/feed/.lock"))?;
-    save_core(ctx, store, day_plan, parts, log)?;
+    save_core(ctx, store, day_plan, parts, log, &mut "")?;
     // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
     let prior = log.prior;
     touch(&ctx.root.join(format!("day/.pm-sent-{prior}.lock")))?;
@@ -3198,6 +3218,7 @@ fn save_core(
     day_plan: &DayPlan,
     parts: &focus::Build,
     log: &DayLog,
+    why: &mut &'static str,
 ) -> Option<()> {
     // The day log's homes hold no calendar file (`home`).
     focus_writes(
@@ -3208,12 +3229,14 @@ fn save_core(
         parts,
         false,
         true,
+        why,
     )?;
     store
         .write_text_if_changed(
             &ctx.root.join(format!("day/log-{}.md", day_plan.day)),
             &log.text,
         )
+        .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
         .ok()?;
     emit(
         ctx,
@@ -3253,6 +3276,11 @@ impl SavedLog {
     }
 
     pub(crate) fn write(&self, ctx: &Ctx) -> Option<()> {
+        self.write_why(ctx, &mut "")
+    }
+
+    /// `write`, with the Python name of the error that stopped it in `why`.
+    pub(crate) fn write_why(&self, ctx: &Ctx, why: &mut &'static str) -> Option<()> {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         save_core(
             ctx,
@@ -3260,12 +3288,19 @@ impl SavedLog {
             &self.day_plan,
             &self.parts,
             &self.log,
+            why,
         )
     }
 }
 
 /// See `SavedLog`.
-pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
+/// `watched`: the watcher's turn, which takes a plugin that sets team work
+/// hours.
+pub(crate) fn prepare_save(
+    ctx: &Ctx,
+    watched: bool,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<SavedLog> {
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
@@ -3274,10 +3309,13 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    if ctx.team_defaults_present() {
+    let cfg = if !ctx.team_defaults_present() {
+        settings(&store, &ctx.root, false)?
+    } else if watched {
+        planner_settings(ctx, &store, false)?
+    } else {
         return None;
-    }
-    let cfg = settings(&store, &ctx.root, false)?;
+    };
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let home = home(
         &ctx.root,

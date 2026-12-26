@@ -1275,6 +1275,97 @@ fn pause_and_off_take_effect_in_a_running_loop() {
     assert!(watcher.0.wait().unwrap().success());
 }
 
+/// A paused watcher saves nothing. A watcher killed hard and started again
+/// saves each note once. The clock is the machine's, so each note is newer
+/// than the last checkpoint.
+#[test]
+fn a_paused_then_killed_watcher_saves_each_note_once() {
+    let home = Home::new();
+    home.write(
+        "settings.yaml",
+        "run_pages: false\nwatch_weekends: true\nwork_start: '00:00'\nwork_end: '23:59'\n",
+    );
+    let live = |args: &[&str]| {
+        let mut command = home.command(args);
+        command.env_remove("CAREERBREW_NOW");
+        command
+    };
+    let ran = |args: &[&str]| {
+        let out = live(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    };
+    let note = |text: &str| ran(&["work", "note", text, "--tags", "delivery"]);
+    let log = home.dir.path().join("watcher.log");
+    let spawn = || {
+        let mut command = live(&["__day-watch", "--interval=1"]);
+        command.stdout(fs::File::create(&log).unwrap());
+        let watcher = Watcher(command.spawn().unwrap());
+        let pid = u64::from(watcher.0.id());
+        until("the watcher starts", || {
+            home.state()["pid"].as_u64() == Some(pid)
+        });
+        watcher
+    };
+    // The saved notes of every day: id and title.
+    let notes = || -> Vec<(String, String)> {
+        let mut saved = Vec::new();
+        for entry in fs::read_dir(home.data().join("day")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|end| end == "jsonl") {
+                let text = fs::read_to_string(path).unwrap();
+                saved.extend(
+                    text.lines()
+                        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                        .filter(|row| row["kind"] == "note")
+                        .map(|row| (row["id"].to_string(), row["title"].to_string())),
+                );
+            }
+        }
+        saved
+    };
+
+    note("synthetic first note");
+    let mut watcher = spawn();
+    until("the first note", || notes().len() == 1);
+    ran(&["day", "watch", "pause"]);
+    let wake = |watcher: &Watcher| {
+        let before = said(&log, "watcher: paused");
+        watcher.signal("-USR1");
+        until("a paused pass", || said(&log, "watcher: paused") > before);
+    };
+    wake(&watcher);
+    note("synthetic note while paused");
+    wake(&watcher);
+    assert_eq!(notes().len(), 1, "a paused watcher saves nothing");
+    ran(&["day", "watch", "resume"]);
+    watcher.signal("-USR1");
+    until("the note from the pause", || notes().len() == 2);
+    watcher.signal("-KILL");
+    watcher.0.wait().unwrap();
+    assert!(!day_watcher_running(&home.data()).unwrap());
+    note("synthetic note after the kill");
+    let mut again = spawn();
+    until("the note after the kill", || notes().len() == 3);
+    ran(&["day", "watch", "off"]);
+    again.signal("-USR1");
+    until("the watcher stops", || {
+        again.0.try_wait().unwrap().is_some()
+    });
+    let mut saved = notes();
+    saved.sort();
+    // The id and title of each note as the note command wrote it.
+    let written = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+    let mut planted: Vec<(String, String)> = written
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .map(|row| (row["id"].to_string(), row["title"].to_string()))
+        .collect();
+    planted.sort();
+    assert_eq!(planted.len(), 3, "{planted:?}");
+    assert_eq!(saved, planted);
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+}
+
 #[test]
 fn a_broken_state_file_ends_the_watcher_without_a_write() {
     // Python's `read_state` raises on it too.
@@ -2039,12 +2130,16 @@ fn a_work_turn_delivers_a_pop_up() {
     }
 }
 
-/// #2040: a turn records a failed inbox or day log write and goes on, as
-/// Python's `_rebuild` does: the day's plan and `day.cycle` follow.
+/// #2040: a turn records a failed inbox or day log write with Python's error
+/// class and goes on, as `_rebuild` does. The next turn adds nothing again.
 #[test]
 fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
     let today = record()["now"].as_str().unwrap()[..10].to_owned();
-    for step in ["inbox", "log"] {
+    for (fault, step, class) in [
+        ("lock", "inbox", "PermissionError"),
+        ("replace", "inbox", "OSError"),
+        ("log", "log", "IsADirectoryError"),
+    ] {
         let home = Home::new();
         home.write("work/tasks.yaml", ONE_TASK);
         let note = home
@@ -2052,26 +2147,83 @@ fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
             .output()
             .unwrap();
         assert!(note.status.success(), "{note:?}");
-        if step == "inbox" {
+        let data = home.data();
+        let lock = data.join("day/inbox.lock");
+        let log = data.join(format!("day/log-{today}.md"));
+        // One open question of 2 MB: only its own file passes the size limit.
+        let filler = "x".repeat(2_000_000);
+        let stored = format!(
+            "{{\"items\": [{{\"id\": \"q-synthetic\", \"type\": \"question\", \"kind\": \
+             \"impact\", \"status\": \"open\", \"text\": \"synthetic?\", \"data\": \
+             {{\"filler\": \"{filler}\"}}}}]}}"
+        );
+        match fault {
             // Every check reads past a lock that the write cannot open.
-            home.write("day/inbox.lock", "");
-            let lock = home.data().join("day/inbox.lock");
-            fs::set_permissions(lock, fs::Permissions::from_mode(0o000)).unwrap();
-        } else {
-            fs::create_dir_all(home.data().join(format!("day/log-{today}.md"))).unwrap();
+            "lock" => {
+                home.write("day/inbox.lock", "");
+                fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            "replace" => home.write("day/inbox.json", &stored),
+            _ => fs::create_dir_all(&log).unwrap(),
         }
-        let out = home
-            .command(&["__day-watch", "--interval=1", "--turns=1"])
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{step}: {out:?}");
-        let events = home.events();
-        let at = |name: &str| events.iter().position(|row| row["event"] == name);
-        let failed = at("day.source.error").unwrap_or_else(|| panic!("{step}: {events:?}"));
-        assert_eq!(events[failed]["source_kind"], step, "{events:?}");
-        assert!(at("day.cycle") > Some(failed), "{step}: {events:?}");
-        let plan = home.data().join(format!("day/plan-{today}.json"));
-        assert!(plan.is_file(), "{step}");
-        assert_eq!(home.python_starts(), Vec::<String>::new(), "{step}");
+        let turn = |limited: bool| {
+            let args = ["__day-watch", "--interval=1", "--turns=1"];
+            // A write past the file size limit fails, and no signal ends it.
+            let script = "trap '' XFSZ; ulimit -f 1024; exec \"$0\" \"$@\"";
+            let mut command = if limited {
+                let mut shell = vec!["-c", script, BIN];
+                shell.extend(args);
+                home.command_at(Path::new("/bin/sh"), &shell)
+            } else {
+                home.command(&args)
+            };
+            let before = home.events().len();
+            let out = command.output().unwrap();
+            assert!(out.status.success(), "{fault}: {out:?}");
+            assert_eq!(home.python_starts(), Vec::<String>::new(), "{fault}");
+            home.events().split_off(before)
+        };
+        let ids = || -> Vec<String> {
+            fs::read_to_string(data.join(format!("day/{today}.jsonl")))
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap()["id"].to_string())
+                .collect()
+        };
+        let added = |events: &[Value]| {
+            let cycle = events.iter().find(|row| row["event"] == "day.cycle");
+            cycle.unwrap_or_else(|| panic!("{fault}: {events:?}"))["added"].clone()
+        };
+
+        let first = turn(fault == "replace");
+        let at = |name: &str| first.iter().position(|row| row["event"] == name);
+        let failed = at("day.source.error").unwrap_or_else(|| panic!("{fault}: {first:?}"));
+        assert_eq!(first[failed]["source_kind"], step, "{first:?}");
+        assert_eq!(first[failed]["error"], class, "{fault}: {first:?}");
+        assert!(at("day.cycle") > Some(failed), "{fault}: {first:?}");
+        assert_eq!(added(&first), 1, "{fault}");
+        assert!(data.join(format!("day/plan-{today}.json")).is_file());
+        let saved = ids();
+        assert_eq!(saved.len(), 1, "{fault}: {saved:?}");
+        if fault == "replace" {
+            // The stored items stay, and the notice counts them.
+            let kept = fs::read_to_string(data.join("day/inbox.json")).unwrap();
+            assert_eq!(kept.len(), stored.len());
+            assert_eq!(home.state()["last_inbox"], "0:1", "{fault}");
+        }
+
+        match fault {
+            "lock" => fs::set_permissions(&lock, fs::Permissions::from_mode(0o600)).unwrap(),
+            "log" => fs::remove_dir(&log).unwrap(),
+            _ => {}
+        }
+        let second = turn(false);
+        assert_eq!(added(&second), 0, "{fault}");
+        assert_eq!(ids(), saved, "{fault}");
+        assert!(
+            !second.iter().any(|row| row["event"] == "day.source.error"),
+            "{fault}: {second:?}"
+        );
+        assert!(log.is_file(), "{fault}");
     }
 }

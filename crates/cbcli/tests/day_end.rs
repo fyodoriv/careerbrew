@@ -312,6 +312,61 @@ fn restored(files: &Value, root: &Path, base: &Path) {
     }
 }
 
+/// The owner's edited PM draft is the end's output, and the end stays native
+/// (`test_issue_265.py`).
+#[test]
+fn a_first_day_end_shows_the_edited_draft_as_python_does() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let draft = "Daily update: zq-synthetic-canary shipped.\nA second line the owner typed.\n";
+    // Only a terminal is shown the draft, so `terminal` proves which text it is.
+    for name in ["new", "busy", "terminal"] {
+        let case = record["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == name)
+            .unwrap();
+        let day = &str_of(&case["now"])[..10];
+        let observe = |python| {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            let root = home_of(case, &base);
+            std::fs::create_dir_all(root.join("day")).unwrap();
+            std::fs::write(root.join(format!("day/pm-{day}.md")), draft).unwrap();
+            let native = native(&root, &base, case);
+            let mut command = if python {
+                in_python(&native, native.get_args())
+            } else {
+                native
+            };
+            let (code, stdout) = if case["terminal"] == json!(true) {
+                let (code, text) = on_terminal(command);
+                for line in draft.lines() {
+                    assert!(text.contains(line), "{line}: {text}");
+                }
+                (code, text)
+            } else {
+                let output = command.output().unwrap();
+                let stdout = String::from_utf8(output.stdout).unwrap();
+                assert!(!stdout.contains("zq-synthetic-canary"), "{stdout}");
+                (output.status.code(), stdout)
+            };
+            json!({
+                "code": code,
+                "stdout": masked(&stdout, &base),
+                "written": written(&root, &base, day),
+                "events": events(&root),
+            })
+        };
+        let inputs = json!([case["files"], case["args"], case["now"], draft]);
+        let python = oracle::answer(&format!("edited-draft-{name}"), inputs, || observe(true));
+        assert_eq!(python["code"], 0, "{python}");
+        let work = &python["written"][format!("day/work-{day}.json")];
+        assert_eq!(work["end"]["pm"]["edited"], true, "{python}");
+        assert_eq!(observe(false), python);
+    }
+}
+
 /// `day plan` saves `day/plan-<date>.json`; the day's first end stays native.
 #[test]
 fn a_first_day_end_after_day_plan_matches_python() {
@@ -397,37 +452,94 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// A refused first end hands over before the day is claimed: Python then runs
-/// the whole command. Reading may leave empty lock files, which hold no data.
+/// A refused first end stops before the day is claimed, and Python runs the
+/// whole command when it hands over. Reading may leave empty lock files, which hold no data.
 #[test]
 fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
-    // The last one is found by the draft, inside the day log save.
-    let cases = [
-        ("the owner's edit of the draft", "day/pm-2026-11-05.md"),
-        ("a damaged loop store", "day/loops.json"),
-        ("an edit history that is a folder", "day/pm-edits.jsonl/x"),
+    // "an edit history that is a folder" is found by the draft, inside the day log save.
+    let draft = "day/pm-2026-11-05.md";
+    let cases: [(&str, &str, &[u8]); 5] = [
+        ("a damaged loop store", "day/loops.json", b"{"),
+        (
+            "an edit history that is a folder",
+            "day/pm-edits.jsonl/x",
+            b"",
+        ),
+        ("a draft with CRLF line ends", draft, b"one\r\ntwo\r\n"),
+        ("a draft that is not UTF-8", draft, b"\xff\xfe synthetic\n"),
+        ("a draft that is a folder", "day/pm-2026-11-05.md/x", b""),
     ];
-    for (name, file) in cases {
+    for (name, file, contents) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let root = home_of(busy, &base);
         if let Some(history) = file.strip_suffix("/x") {
             std::fs::create_dir_all(root.join(history)).unwrap();
         } else {
-            let contents = if file == "day/loops.json" {
-                "{"
-            } else {
-                "{}\n"
-            };
             std::fs::write(root.join(file), contents).unwrap();
         }
         let before = folder(&root);
         let out = native(&root, &base, busy).output().unwrap();
-        assert_eq!(out.status.code(), Some(64), "{name}");
-        assert!(out.stdout.is_empty(), "{name}");
-        assert_eq!(folder(&root), before, "{name}");
+        // Python stops on a damaged loop store, so native refuses it by name.
+        let refused = file == "day/loops.json";
+        let code = if refused { 2 } else { 64 };
+        assert_eq!(out.status.code(), Some(code), "{name}");
+        assert_eq!(out.stdout.is_empty(), !refused, "{name}");
+        let mut after = folder(&root);
+        // A refusal writes its `cli.run` row, and no user data.
+        if refused {
+            after.retain(|(path, _)| !path.starts_with(root.join("logs")));
+        }
+        assert_eq!(after, before, "{name}");
     }
+}
+
+/// Both runs look before either claims the end, so one loses the claim.
+#[test]
+fn a_second_day_end_at_the_same_time_says_already_ended() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["name"] == "new").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = home_of(case, &base);
+    let day = &str_of(&case["now"])[..10];
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    let held = std::fs::File::create(root.join(format!("day/.work-{day}.json.lock"))).unwrap();
+    held.lock().unwrap();
+    let mut runs: Vec<_> = (0..2)
+        .map(|_| {
+            native(&root, &base, case)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    for run in &mut runs {
+        assert!(
+            run.try_wait().unwrap().is_none(),
+            "no run waits for the day"
+        );
+    }
+    held.unlock().unwrap();
+    let said: Vec<String> = runs
+        .into_iter()
+        .map(|run| {
+            let out = run.wait_with_output().unwrap();
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(out.status.code(), Some(0), "{text}");
+            text
+        })
+        .collect();
+    let count = |want: &str| said.iter().filter(|text| text.contains(want)).count();
+    assert_eq!(count("end of day: already ended at"), 1, "{said:?}");
+    assert_eq!(count("end of day: PM draft ready"), 1, "{said:?}");
+    let ends = events(&root);
+    let ends = ends.iter().filter(|row| row["event"] == "workday.end");
+    assert_eq!(ends.count(), 1);
 }
