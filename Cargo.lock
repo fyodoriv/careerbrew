@@ -199,6 +199,7 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
+ "htmlize",
  "percent-encoding",
  "regex",
  "serde_json",

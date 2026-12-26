@@ -14825,3 +14825,21 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
+
+
+## Old due dates, one ladder assessment and job news markup (#1995, #2379)
+
+`GET /api/week`, `GET /api/today` and the planner blocks keep an older task whose `due` text is no date.
+The text is printed and adds no urgency, as in Python.
+A due date that is not text, or a date written without dashes or as an ISO week, still goes to Python.
+
+The ladder blocks of one minute and data version share one promotion assessment.
+
+The job news reader reads a page as Python's `html.parser` does: script and style text is omitted,
+and named and numeric character references are decoded.
+
+- Hypothesis: these three web cases need no Python.
+- Measurement: the hosted `step_map_d_more` suite.
+- Success: 0 differences from the recorded Python answers.
+- Pivot: 1 difference remains: keep the hand-over for that input.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
