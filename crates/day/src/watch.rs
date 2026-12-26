@@ -84,12 +84,42 @@ pub fn state(root: &Path) -> Result<Value> {
     let fields = state
         .as_object_mut()
         .ok_or_else(|| value_error("invalid watcher state"))?;
-    if fields.get("version").and_then(Value::as_i64).unwrap_or(1) < 2 {
+    let upgrade = fields
+        .get("version")
+        .map_or(Some(true), old_version)
+        .ok_or_else(|| value_error("unsupported watcher state version"))?;
+    if upgrade {
         fields.entry("reloads").or_insert(json!(0));
         fields.entry("cpu_history").or_insert(json!([]));
         fields.insert("version".into(), json!(2));
     }
     Ok(state)
+}
+
+/// Whether Python's `int(version)` selects the version 1 migration.
+fn old_version(value: &Value) -> Option<bool> {
+    match value {
+        // False is 0 and true is 1. Both need the old-state defaults.
+        Value::Bool(_) => Some(true),
+        Value::Number(n) if n.is_i64() => n.as_i64().map(|n| n < 2),
+        Value::Number(n) if n.is_u64() => Some(false),
+        Value::Number(n) => n
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .map(|n| n.trunc() < 2.0),
+        Value::String(text) => {
+            let text = text.trim();
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            if !digits
+                .split('_')
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return None;
+            }
+            text.replace('_', "").parse::<i64>().ok().map(|n| n < 2)
+        }
+        _ => None,
+    }
 }
 
 /// A failure to persist a checkpoint ends the pass. Retrying the whole

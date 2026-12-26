@@ -1054,6 +1054,12 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
     let days = read_list(&store, &indie.join("days.jsonl"))?;
     let readings = read_list(&store, &indie.join("measures.jsonl"))?;
+    for row in &readings {
+        // Python indexes readings by bet before filtering to known bets.
+        if matches!(key(row, "bet")?, Canon::List(_) | Canon::Map(_)) {
+            return None;
+        }
+    }
     for row in &days {
         str_of(key(row, "bet"))?;
     }

@@ -1294,6 +1294,124 @@
       "served": true,
       "start": "e98532c86b71a68920a55aa5b825c346b821c15d8de308bee9e49f2a33588917"
     },
+    "day_inbox_hands_over_summaries_and_marked_rows#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-null-summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 991 74080a2f52d4c348",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 59 1f42d46b1c45d04e",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
+    },
+    "day_inbox_hands_over_summaries_and_marked_rows#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-note-impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 2017 575f7745b0a8bb52",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 115 26bc90992acf0759"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
+      },
+      "served": false,
+      "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
+    },
+    "day_inbox_hands_over_summaries_and_marked_rows#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-marked",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 104 9d846f8262b6eb59"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
+    },
+    "day_inbox_hands_over_summaries_and_marked_rows#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-ask-mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 111 5e38cdd2572e87bd"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
+    },
+    "day_inbox_ignores_connectors_that_give_no_links#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox slack connector",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 70 b9bf15585289ec56",
+          "work/connectors.yaml 55 a5f69986d8a8352d"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "13444b56a489c058f3750786e0b7f4b5ea5d3a02b86b6457e9165e8f9b3f5eb3"
+    },
     "day_inbox_in_a_used_home_matches_python#0": {
       "args": [
         "day",
@@ -1879,171 +1997,6 @@
       },
       "served": true,
       "start": "0aa3307179952aa637b70c2083ede4a1ecc5bc8d795d23c7c26a2b26792f0b10"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#0": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-null-summary",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 991 74080a2f52d4c348",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 59 1f42d46b1c45d04e",
-          "work/sources.yaml 91 cab75c1cf7de6146"
-        ],
-        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#1": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-odd-summaries",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 6;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 2616 b2d026735ac9068d",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 229 1d31d2ff5be25354",
-          "work/sources.yaml 91 cab75c1cf7de6146"
-        ],
-        "stdout": "group    grp-7aac86277a       new-task  (5 alike: day accept-all or dismiss-all grp-7aac86277a --yes --count 5)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "64c1ba3b2ab1ddf8977a302107cc488171626f12281ecdce06f6b458a9ca1162"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#2": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-note-odd-impacts",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
-          "day/inbox.json 2017 575f7745b0a8bb52",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/evidence.jsonl 239 75ec914b5be61fd1"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
-      },
-      "served": true,
-      "start": "4a44ddc90274effec9abb72878f87554aac82f8c7770e78a017125ff297809de"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#3": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-marks-make-rules",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 1746 6eab275bde346daa",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 666 fa1a927228f2fc7a"
-        ],
-        "stdout": "proposal feed-rule-6d8b69ef   feed-rule  (accept or dismiss)\nproposal feed-rule-3cbc3d71   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "5cbeb5e2d525d0a7e1f95baf3c244d657ff762d46ab5dafaa5b2ca31756ba0af"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#4": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-note-impact",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
-          "day/inbox.json 2017 575f7745b0a8bb52",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/evidence.jsonl 115 26bc90992acf0759"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
-      },
-      "served": true,
-      "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#5": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-marked",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 589 e753bbb17a9bffc1",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 104 9d846f8262b6eb59"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
-    },
-    "day_inbox_reads_summaries_impacts_and_marks#6": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-ask-mark",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 589 e753bbb17a9bffc1",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 111 5e38cdd2572e87bd"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
     },
     "day_inbox_refuses_what_it_cannot_repeat#0": {
       "args": [
