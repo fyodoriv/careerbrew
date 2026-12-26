@@ -10,7 +10,8 @@ static TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r#"^<(/?)([A-Za-z][A-Za-z0-9:-]*)"#,
         r#"((?:[ \t\r\n]+[A-Za-z_:][-A-Za-z0-9_:.]*"#,
-        r#"(?:[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'|[^ "'=<>`/ \t\r\n]+))?)*[ \t\r\n]*)(/?)>"#,
+        // An unquoted value runs to a space or `>`, as in `html.parser`.
+        r#"(?:[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'|[^"'>\s\x1c-\x1f][^>\s\x1c-\x1f]*))?)*[ \t\r\n]*)(/?)>"#,
     ))
     .unwrap()
 });
@@ -73,7 +74,12 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
     let mut buffer = String::new();
     while !html.is_empty() {
         if let Some(comment) = html.strip_prefix("<!--") {
-            html = comment.split_once("-->")?.1;
+            let (text, rest) = comment.split_once("-->")?;
+            // Python may close these comments earlier.
+            if text.contains("--!>") || text.starts_with('>') || text.starts_with("->") {
+                return None;
+            }
+            html = rest;
             continue;
         }
         if let Some(doctype) = html
@@ -126,12 +132,6 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
                 continue;
             }
             if empty {
-                // Python reads `a=b/>` as the value `b/` and no empty tag.
-                let attributes = tag.get(3)?.as_str();
-                let open_value = !attributes.ends_with([' ', '\t', '\r', '\n', '"', '\'']);
-                if attributes.contains('=') && open_value {
-                    return None;
-                }
                 continue;
             }
             // Without its end tag Python reads no more of the page.
