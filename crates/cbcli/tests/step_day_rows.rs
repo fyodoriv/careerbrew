@@ -15,7 +15,9 @@ const TASKS: (&str, &str) = (
 );
 const PLAN: &str = "day/plan-2026-11-30.json";
 
-const ALL: &[&str] = &["next", "plan", "log", "end"];
+/// `day end` saves a record that differs between two runs, so `step_rust15`
+/// compares it with Python live.
+const ALL: &[&str] = &["next", "plan", "log"];
 
 fn serve(
     id: &'static str,

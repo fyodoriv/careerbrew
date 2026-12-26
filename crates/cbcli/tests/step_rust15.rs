@@ -3237,6 +3237,27 @@ fn the_plan_log_and_end_serve_the_used_home() {
     }
 }
 
+/// `day end` over the same hand-written files as `step_day_rows` (#1995).
+#[test]
+fn the_day_end_serves_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("goals.yaml", "extra: 1\n"),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/plan-2026-11-20.json", "null"),
+        ("day/inbox.json", "null"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-end",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, text);
+        assert_same(&home, &["day", "end"], true, rel);
+    }
+}
+
 /// The team can name the level too, with no personal setting.
 #[test]
 fn the_day_log_reads_the_level_that_the_team_names() {
