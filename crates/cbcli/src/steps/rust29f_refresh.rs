@@ -902,6 +902,37 @@ fn meetings(
     Some((rows, notes))
 }
 
+/// Installed manifests have already passed plugin validation. Check the raw
+/// keys here because team_settings::layers drops unknown keys. The source
+/// and policy readers check their own inputs before the turn runs.
+fn watcher_plugin(plugin: &careerbrew_setup::plugins::Installed) -> bool {
+    use careerbrew_setup::{plugins::read_team_settings, team_settings::WORKFLOW_KEYS};
+    let known = |name: &str| WORKFLOW_KEYS.contains(&name);
+    if let Some(defaults) = plugin
+        .manifest
+        .get("settings_defaults")
+        .filter(|v| !v.is_null())
+    {
+        if !defaults
+            .as_object()
+            .is_some_and(|map| map.keys().all(|k| known(k)))
+        {
+            return false;
+        }
+    }
+    let Some(file) = plugin.manifest.get("team_settings") else {
+        return true;
+    };
+    file.as_str()
+        .and_then(|path| read_team_settings(&plugin.root, path))
+        .is_some_and(|teams| {
+            teams.iter().all(|(_, settings)| {
+                matches!(settings, Canon::Map(entries) if entries.iter().all(|(key, _)|
+                matches!(key, Canon::Str(name) if known(name))))
+            })
+        })
+}
+
 /// `quiet`: the rebuild and the page's goal of a home with no work.
 fn plan_as(
     ctx: &Ctx,
@@ -920,7 +951,7 @@ fn plan_as(
         }
         for plugin in careerbrew_setup::redaction::installed()? {
             let takes = if watched {
-                careerbrew_setup::redaction::watch_served
+                watcher_plugin
             } else {
                 careerbrew_setup::redaction::terms_only
             };
@@ -929,9 +960,9 @@ fn plan_as(
             }
         }
         // A team file can set more than the manifest does.
-        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
-        if watched && !ctx.team_layers()?.keys().all(hours) {
-            return None;
+        if watched {
+            ctx.team_layers()?;
+            careerbrew_setup::plugins::effective_policy().ok()?;
         }
     }
     // A home with no work collects no source.

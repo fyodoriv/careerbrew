@@ -134,6 +134,13 @@ fn planner_settings(
     grading: bool,
 ) -> Option<careerbrew_day::loader::Cfg> {
     let layers = if ctx.plugins_present() {
+        if !grading {
+            return careerbrew_day::loader::day_planning_settings(
+                store,
+                &ctx.root,
+                Some(ctx.team_layers()?),
+            );
+        }
         Some(ctx.team_layers()?)
     } else {
         None

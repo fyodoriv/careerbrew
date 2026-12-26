@@ -1028,7 +1028,29 @@ fn selected_team_sets_the_first_work_block_like_python() {
             ("work/tasks.yaml", TASKS),
             (
                 "plugins/demo/teams.yaml",
-                "example:\n  work_start: '10:30'\n",
+                "example:\n  work_start: '10:30'\n  target_level: staff\n  pm_report_title: Team update\n",
+            ),
+            ("plugins/demo/evidence.yaml", "sources: []\n"),
+            ("plugins/demo/commands/sync.md", "List the current tasks.\n"),
+            ("plugins/demo/team.yaml", "team: []\n"),
+            ("plugins/demo/careerbrew-plugin.yaml", r#"name: demo
+version: '1'
+team_settings: teams.yaml
+settings_defaults:
+  work_start: '09:00'
+  work_end: '17:00'
+  ladder: generic-swe
+  standup_minutes: 15
+provides:
+  evidence_sources: evidence.yaml
+  commands: commands/
+connector_defaults:
+  jira: {base_url: https://jira.example.com}
+live: {team: team.yaml}
+policy:
+  agent_may_read_business: false
+  allowed_routes: [local]
+"#,
             ),
             ("settings.yaml", "selected_team: example\n"),
         ],
@@ -1083,10 +1105,10 @@ fn a_rebuild_beside_the_read_grant_like_python() {
 }
 
 /// With the grant Python reads a due source when it rebuilds, so that turn is
-/// handed over before anything is written. So is a team file that sets more
-/// than work hours.
+/// handed over before anything is written. An unknown team key must also
+/// stop the turn before the settings loader discards it.
 #[test]
-fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
+fn a_rebuild_with_a_granted_read_or_unknown_team_key_goes_to_python() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1108,15 +1130,12 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
     plant(
         &team,
         &[
-            (
-                "plugins/demo/teams.yaml",
-                "example:\n  target_level: staff\n",
-            ),
+            ("plugins/demo/teams.yaml", "example:\n  future_setting: 1\n"),
             ("settings.yaml", "selected_team: example\n"),
         ],
     );
     keep(&team);
-    assert_refused_unwritten(&team, args, "a team value besides work hours");
+    assert_refused_unwritten(&team, args, "an unknown team setting");
 }
 
 /// Without an interval the loop turns only in work hours. 07:00 is inside the

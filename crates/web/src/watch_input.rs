@@ -318,6 +318,9 @@ fn mail(store: &Store, root: &Path) -> Option<String> {
 }
 
 pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
+    if let Some(problem) = plugin_lock(store, root) {
+        return Some(problem);
+    }
     for name in [
         "work/evidence.jsonl",
         "work/feed/events.jsonl",
@@ -353,6 +356,27 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Check the lock before the watcher reads team hours or redaction terms.
+pub fn plugin_lock(store: &Store, root: &Path) -> Option<String> {
+    let file = Record::read(store, root, "plugins.lock.json")?;
+    let data = file.json();
+    if let Some(Canon::Map(entries)) = data.as_ref().and_then(|value| get(value, "plugins")) {
+        if entries
+            .iter()
+            .all(|(_, entry)| matches!(entry, Canon::Map(_)))
+        {
+            return None;
+        }
+    }
+    Some(file.invalid(
+        &["plugins"],
+        0,
+        "plugins",
+        "plugins must map names to objects",
+        RESTORE,
+    ))
 }
 
 fn valid_authors(value: &Canon) -> bool {

@@ -195,6 +195,16 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(stopped.0, 200);
 }
 
+#[test]
+fn damaged_plugin_lock_stops_before_a_turn_and_recovers() {
+    check_turn(
+        "plugins.lock.json",
+        r#"{"plugins":["private-canary"]}"#,
+        "item 1, key plugins",
+        "plugins must map names to objects",
+    );
+}
+
 fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     let h = Home::new(&[]);
     for name in [
@@ -209,6 +219,10 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
             .join("../../profile/examples")
             .join(name);
         h.write(name, &fs::read_to_string(path).unwrap());
+    }
+    if file == "plugins.lock.json" {
+        fs::create_dir_all(h.data.join("plugins")).unwrap();
+        h.write(file, r#"{"plugins":{}}"#);
     }
     let path = h.data.join(file);
     let backup = fs::read(&path).ok();

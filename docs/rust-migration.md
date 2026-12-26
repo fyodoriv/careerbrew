@@ -21,6 +21,12 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
 - Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
 
+The watcher checks the raw plugin defaults and team keys before the settings
+loader can discard an unknown key. It reads hours and promotion settings from
+the selected team. Connector checks still run in the source readers.
+A damaged plugin lock stops the turn and identifies the plugins key.
+Restore the lock from a backup before retrying.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
