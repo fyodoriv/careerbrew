@@ -292,7 +292,7 @@ fn a_typed_token_that_passes_the_check_is_saved_and_kept_nowhere_else() {
     let home = Home::new(&[]);
     fixture(
         &home,
-        "api.pagerduty.com/users/me.json",
+        "api.pagerduty.com/users_me.json",
         r#"{"user": {"name": "Zoë Synthetic"}}"#,
     );
     let (code, out) = connect(&home, &["connect", "pagerduty"], "");
