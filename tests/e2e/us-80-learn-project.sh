@@ -36,8 +36,9 @@ cb learn answer toy queue --mode teach --result correct --confidence high --leve
 expect "$(cb learn answer toy queue --result correct --confidence medium --level apply)" "mastered (retests at +1 and +7 days)" "two confident correct answers master a concept"
 expect "$(cb learn answer toy worker --mode teach --result wrong --confidence high --level understand)" "misconception" "high-confidence miss is flagged"
 expect "$(cb learn answer toy nope --result correct --confidence high --level apply 2>&1 || true)" "careerbrew learn status toy" "error case: unknown concept names the fix"
-share="$(cb learn status toy --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["scheduled_share"])')"
-[ "$share" = "1.0" ] || fail "scheduled_share is $share, want 1.0"
+status="$(cb learn status toy --json)"
+# The text, not a parsed number: 1.0 stays apart from 1.
+grep -qE '"scheduled_share": *1\.0 *([,}]|$)' <<<"$status" || fail "scheduled_share is not 1.0: $status"
 expect "$(cb learn list)" "toy: 1/3 mastered" "list shows progress"
 expect "$(CAREERBREW_NOW="2026-10-27T09:05+00:00" cb learn next toy)" "retest: The queue" "the +1 day retest comes first"
 [ "$before" = "$(cd "$repo" && find . -path ./.git -prune -o -type f -print | sort)" ] || fail "learn wrote into the learned repo"
