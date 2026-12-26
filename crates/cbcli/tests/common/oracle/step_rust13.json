@@ -8014,6 +8014,99 @@
       "served": true,
       "start": "3f25e6ab5df10d61d3a2a40af0aa8f28ed86a90c62e3ec8930bcddc26b998966"
     },
+    "work_task_reads_every_link_as_python_does#22": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "café synthetic"
+      ],
+      "label": "work.task link, long or redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 240 6d5bd6c1f596ef39"
+        ],
+        "stdout": "warning: --link 'café [REDACTED]' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "9a713325cbacb13886c89bf69ccbd27d4e7725849d675db9762cf07feb88730a"
+    },
+    "work_task_reads_every_link_as_python_does#23": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "work.task link, long or redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 825 249eb40d26e19962"
+        ],
+        "stdout": "warning: --link 'ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "de3ee402e9554a4c26c4b173c28eb5ffc076ad18a32a71c040362d2ac943c89a"
+    },
+    "work_task_reads_every_link_as_python_does#24": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "https://example.test/😀﻿"
+      ],
+      "label": "work.task link, long or redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 264 20d0e69a90b51368"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "7a6af03bda7fd468279c9c19d1a44b983bff08e4c2b09ff9fd8bd047bacb33b9"
+    },
     "work_task_reads_every_link_as_python_does#3": {
       "args": [
         "work",
