@@ -37,7 +37,7 @@ The user can move today’s wrap-up with `careerbrew day wrap --at HH:MM` (the c
 <!-- careerbrew:shared-sessions:start -->
 ## Sessions (shared by the work-day and indie tracks of `/work`)
 
-Keep this block the same in both skills (`tests/unit/test_session_parity.py`).
+Keep this block the same in both skills (`crates/cbcli/tests/wrong_answers.rs::work_and_indie_keep_one_shared_sessions_block`).
 
 - One session per project or bet, reused all day: `careerbrew work session open <name> --id <id>`.
 - Title it `<emoji> <name>`; the emoji says how much it needs the owner: 🔴 an open ask or blocked on the owner, 🟡 idle with open work or a PR ready for review, 🟢 working or waiting on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is never done). Take it from `attention` in `careerbrew work session list --json` (legend: the plan's `attention`). Record the current PR with `careerbrew work session pr-state <id> ready|merged|none` when it changes. Clear it with `none` when starting another PR. Re-title on every state change: an ask saved or answered, going idle, handing off.

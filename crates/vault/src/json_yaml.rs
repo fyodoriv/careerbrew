@@ -380,6 +380,13 @@ pub fn json_read(text: &str) -> Result<Canon, String> {
     Ok(value)
 }
 
+/// True when `text` has the grammar `json.loads` reads, whatever its values
+/// are. `json_read` can still refuse it: a lone surrogate or a huge number.
+pub fn is_python_json(text: &str) -> bool {
+    // A skipped value is checked for its grammar only.
+    serde_json::from_str::<serde::de::IgnoredAny>(&sanitize_nonfinite(text)).is_ok()
+}
+
 /// Python's `ensure_ascii` over one already quoted JSON string.
 fn json_string(text: &str) -> Result<String, String> {
     let quoted = serde_json::to_string(text).map_err(|_| "cannot write JSON".to_owned())?;

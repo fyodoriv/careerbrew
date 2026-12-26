@@ -417,6 +417,39 @@ esac
         fs::read_to_string(tools.join("calls")).unwrap(),
         "1\n1\n1\n1\n"
     );
+
+    // Keep Git available for local facts while excluding gh from PATH.
+    let path = std::env::var_os("PATH").unwrap();
+    let git = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|file| file.is_file())
+        .unwrap();
+    let git_only = root.parent().unwrap().join("git-only");
+    fs::create_dir(&git_only).unwrap();
+    std::os::unix::fs::symlink(git, git_only.join("git")).unwrap();
+    fs::remove_file(root.join("settings.yaml")).unwrap();
+    std::env::set_var("PATH", git_only);
+    let outcome = state.handle(request, b"");
+    std::env::set_var("PATH", path);
+    let Outcome::Answer(answer) = outcome else {
+        panic!("the owner board with Git but no gh handed over");
+    };
+    assert_eq!(answer.status, 200);
+    let board: Value = serde_json::from_slice(&answer.body).unwrap();
+    let row = &board["projects"][0];
+    assert_eq!(
+        row["license"],
+        json!({"value":"MIT","source":"LICENSE file","why":""})
+    );
+    assert_eq!(row["ci"]["value"], "GitHub Actions");
+    assert_eq!(row["rust"]["value"], true);
+    assert!(row["open_source"]["value"].is_null(), "{row}");
+    assert!(
+        row["open_source"]["why"].as_str().unwrap().contains("gh"),
+        "{row}"
+    );
+    assert_eq!(row["goal"]["value"], "Publish the sample");
+    assert_eq!(row["goal"]["source"], "VISION.md");
 }
 
 fn compare_active(
