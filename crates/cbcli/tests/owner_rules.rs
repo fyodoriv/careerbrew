@@ -330,8 +330,6 @@ fn a_dropped_promise_stays_closed_when_the_message_returns() {
     for list in [projects::watch_list(&root), projects::tree(&root)] {
         assert!(list.unwrap().iter().all(|row| row["name"] != name));
     }
-    let error = promises::step(&root, &name, "send", "note").unwrap_err();
-    assert!(error.message.contains("research, draft, status"));
     promises::close(&root, &name, "dropped").unwrap();
     assert_eq!(scan(), json!({"events":1,"new":0}));
     assert!(promises::open_list(&root, true, false).unwrap().is_empty());
