@@ -343,3 +343,43 @@ fn a_refresh_keeps_the_copy_of_a_source_that_gained_an_unusable_sink() {
     let kept = home.read("plugins/two/careerbrew-plugin.yaml");
     assert!(!kept.contains("telemetry_sink"), "{kept}");
 }
+
+#[test]
+fn a_failed_cursor_save_or_shorter_log_does_not_replay_accepted_rows() {
+    for fail_save in [true, false] {
+        let target: Arc<Mutex<Option<PathBuf>>> = Arc::default();
+        let fault = target.clone();
+        let (url, seen) = collector(move || {
+            if let Some(path) = fault.lock().unwrap().take() {
+                std::fs::rename(&path, path.with_extension("saved")).unwrap();
+                std::fs::create_dir(path).unwrap();
+            }
+        });
+        let mut sent = Sent::new(&Sent::hec(&url));
+        sent.events = "off";
+        sent.send();
+        sent.queue(3);
+        if fail_save {
+            let path = sent.home.data.join("telemetry-hec.json");
+            *target.lock().unwrap() = Some(path.clone());
+            let (code, out, _) = sent.run(&["telemetry", "send"]);
+            assert_eq!(code, 1, "{out}");
+            assert!(out.contains("cursor could not be saved"), "{out}");
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::rename(path.with_extension("saved"), path).unwrap();
+        } else {
+            sent.send();
+            std::fs::write(sent.log(), format!("{EVENT}\n")).unwrap();
+        }
+        let fresh = EVENT.replace("2099-01-01", "2099-01-02");
+        writeln!(std::fs::OpenOptions::new().append(true).open(sent.log()).unwrap(), "{fresh}").unwrap();
+        sent.send();
+        sent.send();
+        let requests = seen.lock().unwrap();
+        let rows: Vec<_> = requests.iter().flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines()).collect();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows.iter().filter(|r| **r == rows[0]).count(), 3);
+        assert_ne!(rows[0], rows[3]);
+        assert_eq!(sent.posts(), 0);
+    }
+}
