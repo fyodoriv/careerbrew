@@ -8,7 +8,7 @@ mod common;
 mod oracle;
 use oracle::{assert_same, compare_live, prepare_setup};
 
-use common::{repo, strict, synthetic_index, with_env, Home, Setup};
+use common::{strict, synthetic_index, with_env, Home, Setup};
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -216,6 +216,30 @@ const CONNECTORS: (&str, &str) = (
 );
 /// Without this grant Python says that reading is off and opens no link.
 const READING: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
+/// One recorded answer per request, kept in the test home: the recorder runs a
+/// pinned tree, which holds no file of this branch.
+const ANSWERS: &[(&str, &str)] = &[
+    (
+        "http/api.github.com/repos_https_git.example.org_demo_synthetic_pulls.json",
+        r#"[{"number": 1, "updated_at": "2026-11-29T00:00:00Z"}, {"number": 2, "updated_at": "2026-11-01T00:00:00Z"}]"#,
+    ),
+    (
+        "http/slack.com/api_search.messages.json",
+        r#"{"ok": true, "messages": {"matches": [{"ts": "1795800000.000100", "permalink": "https://synthetic.slack.com/archives/C0SYNTH/p1"}]}}"#,
+    ),
+    (
+        "http/synthetic.atlassian.net/rest_api_3_issue_https_synthetic.atlassian.net_issues_SYN-1.json",
+        r#"{"__status": 404}"#,
+    ),
+    (
+        "http/www.googleapis.com/drive_v3_files_https_example.com_document_u_0_synthetic.json",
+        r#"{"__status": 404}"#,
+    ),
+    (
+        "http/www.googleapis.com/drive_v3_files_https_example.com_shared_plan.json",
+        r#"{"name": "Synthetic plan", "modifiedTime": "2026-11-20T10:00:00.000Z"}"#,
+    ),
+];
 const SINCE: [&str; 5] = ["work", "project", "check", "alpha", "--since"];
 
 #[test]
@@ -225,19 +249,18 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     let (missing, _) = compare_live(&none, &SINCE, true, "no connector");
     assert!(missing.stdout.contains("no jira connector"), "{missing:?}");
 
-    let mut answered = home(
-        "h1835d-since-read",
-        READING,
-        &[PLAIN, ZONE, LINKS, CONNECTORS],
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        [&[PLAIN, ZONE, LINKS, CONNECTORS], ANSWERS]
+            .concat()
+            .into_boxed_slice(),
     );
+    let mut answered = home("h1835d-since-read", READING, files);
     with_env(&mut answered, "CB_SYNTHETIC_TOKEN", "synthetic");
+    let served = answered.data.join("http");
     with_env(
         &mut answered,
         "CAREERBREW_HTTP_FIXTURES",
-        repo()
-            .join("tests/fixtures/handover-1835d")
-            .to_str()
-            .unwrap(),
+        served.to_str().unwrap(),
     );
     let (read, _) = compare_live(&answered, &SINCE, true, "each service answers");
     for line in [
