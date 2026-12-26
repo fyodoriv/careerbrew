@@ -29,7 +29,8 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 /// Python's answer, output and saved files, for one `work proofs` command.
 fn run(h: &Home, args: &[&str]) {
     let args = [&["work", "proofs"][..], args].concat();
-    assert_same(h, &args, true, &args.join(" "));
+    // The label holds no temporary path: two recordings must be the same.
+    assert_same(h, &args, true, &args[..3].join(" "));
     seed::snapshot(h);
 }
 
