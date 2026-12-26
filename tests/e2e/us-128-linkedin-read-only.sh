@@ -88,7 +88,7 @@ cb machine set corporate >/dev/null
 : >"$LOG"
 linkedin serve <"$IN" >"$OUT" || fail "corporate discovery exits cleanly"
 expect "$(cat "$OUT")" '"instructions":"LinkedIn search is personal-only' "initialize explains the corporate role"
-expect "$(cat "$OUT")" '"id":2,"result":{"tools":[]}' "corporate discovery lists zero tools"
+jq -es 'any(.[]; type == "object" and .id == 2 and .result.tools == [])' "$OUT" >/dev/null || fail "corporate discovery lists zero tools"
 [ ! -s "$LOG" ] || fail "the upstream never starts on a corporate machine"
 code=0; linkedin login >/dev/null 2>&1 || code=$?
 [ "$code" = 3 ] || fail "login on a corporate machine exits 3 (got $code)"

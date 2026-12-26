@@ -449,13 +449,16 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         .env("CAREERBREW_NATIVE_VIA", "ui")
         .env("CAREERBREW_NATIVE_STDOUT_TTY", "0")
         .env_remove("CAREERBREW_OWNER_PROOF")
+        .env_remove("CAREERBREW_NATIVE_RAW")
         // A `serve` started by the console still holds its hand-over setting.
         .env_remove("CAREERBREW_NATIVE_HANDOFF")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if token.is_some() {
+        // The owner's web view keeps the stored text, as Python's `raw` does.
         command
+            .env("CAREERBREW_NATIVE_RAW", "1")
             .env("CAREERBREW_OWNER_PROOF", "stdin")
             .stdin(Stdio::piped());
     }
