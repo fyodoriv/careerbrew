@@ -273,9 +273,9 @@ fn free_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
-/// `open` in `home` with an `lsof` whose first run is `first`: its exit status
-/// within 45 s, and what it said on stderr.
-fn open_with_a_first_lookup(home: &Home, first: &str) -> (ExitStatus, String) {
+/// `open` in `home` with an `lsof` whose first `fails` runs do `first`: its exit
+/// status within 45 s, and what it said on stderr.
+fn open_with_a_first_lookup(home: &Home, fails: u32, first: &str) -> (ExitStatus, String) {
     let bin = home.base.join("bin");
     fs::create_dir(&bin).unwrap();
     let asked = home.base.join("asked");
@@ -283,7 +283,7 @@ fn open_with_a_first_lookup(home: &Home, first: &str) -> (ExitStatus, String) {
     program(
         &bin.join("lsof"),
         &format!(
-            "[ -e '{asked}' ] && exec {real} \"$@\"\necho $$ > '{asked}'\n{first}",
+            "echo x >> '{asked}.calls'\n[ \"$(wc -l < '{asked}.calls')\" -gt {fails} ] && exec {real} \"$@\"\necho $$ > '{asked}'\n{first}",
             asked = asked.display()
         ),
     );
@@ -334,7 +334,10 @@ fn open_replaces_the_old_server_after(first: &str, hung: bool) {
             .success());
     }
     let _leftovers = Leftovers(home.data.clone(), port, home.base.join("asked"));
-    let (status, said) = open_with_a_first_lookup(&home, first);
+    // A tracked server that hangs is also looked up while its pings are tried,
+    // before the lookup that decides what to stop.
+    let fails = if hung { 6 } else { 1 };
+    let (status, said) = open_with_a_first_lookup(&home, fails, first);
     assert!(status.success(), "{said}");
     assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
     let new = tracked_pid(&home.data).expect("a tracked server");
@@ -390,7 +393,7 @@ fn open_retries_and_names_a_program_that_is_not_careerbrew() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
     let home = web_home(port);
-    let (status, said) = open_with_a_first_lookup(&home, "exit 1");
+    let (status, said) = open_with_a_first_lookup(&home, 1, "exit 1");
     assert!(!status.success(), "{said}");
     let want = format!(
         "pid {} uses it and is not a careerbrew server",
