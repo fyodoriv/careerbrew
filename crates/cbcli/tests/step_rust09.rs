@@ -1558,19 +1558,19 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
             assert!(saved.lines().count() > 1);
         }
     }
-    let revoked = tempfile::tempdir().unwrap();
-    let chat = revoked.path().join("slack.com");
-    std::fs::create_dir(&chat).unwrap();
+    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
+    let fixtures = h._dir.path().join("http-fixtures");
+    let chat = fixtures.join("slack.com");
+    std::fs::create_dir_all(&chat).unwrap();
     std::fs::write(
         chat.join("api_auth.test.json"),
         r#"{"ok":false,"error":"token_revoked"}"#,
     )
     .unwrap();
-    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
-        revoked.path().to_str().unwrap(),
+        fixtures.to_str().unwrap(),
     );
     with_env(&mut h, "CB_PULL_TEST", "synthetic");
     let (out, _) = compare_live(&h, ARGS, true, "revoked");
@@ -1617,9 +1617,9 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
             ),
         ],
     );
-    let fixtures = tempfile::tempdir().unwrap();
-    let chat = fixtures.path().join("slack.com");
-    std::fs::create_dir(&chat).unwrap();
+    let fixtures = h._dir.path().join("http-fixtures");
+    let chat = fixtures.join("slack.com");
+    std::fs::create_dir_all(&chat).unwrap();
     std::fs::write(
         chat.join("api_auth.test.json"),
         r#"{"ok":true,"user_id":"U1"}"#,
@@ -1630,7 +1630,7 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
-        fixtures.path().to_str().unwrap(),
+        fixtures.to_str().unwrap(),
     );
     with_env(&mut h, "CAREERBREW_NOW", "2026-12-22T14:00:00+00:00");
     with_env(&mut h, "CB_PULL_TEST", "synthetic");
