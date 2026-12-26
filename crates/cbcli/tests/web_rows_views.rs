@@ -150,7 +150,10 @@ fn every_view_answers_and_the_interviews_count_five_companies() {
 
 #[test]
 fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
-    let home = prepared();
+    let mut home = prepared();
+    // Only the imported cards, without the public deck of this checkout.
+    let deck = home.home.join("no-public-cards");
+    with_env(&mut home, "CAREERBREW_PUBLIC_CARDS", deck.to_str().unwrap());
     let from = repo().join("tests/fixtures/notion-bundle");
     let to = home.data.join("imports/notion");
     std::fs::create_dir_all(&to).unwrap();
@@ -364,7 +367,7 @@ fn open_asks_are_listed_newest_first_with_their_wait_and_never_their_text() {
     );
     let shown = cli(&home, AT, &["work", "feed", "show"]);
     assert!(
-        shown.contains("open asks=2") && !shown.contains("waiting over"),
+        shown.contains("open asks=2 (0 waiting over 24 work hours)"),
         "{shown}"
     );
     assert_eq!(read(&server, "/api/feed/asks")["overdue_hours"], 24);
@@ -470,7 +473,8 @@ fn an_ask_is_overdue_after_eight_work_hours_and_follows_the_settings() {
             "{asked} seen {checked}"
         );
         let shown = cli(&home, checked, &["work", "feed", "show"]);
-        assert_eq!(shown.contains("waiting over"), overdue, "{shown}");
+        let count = format!("({} waiting over", u8::from(overdue));
+        assert!(shown.contains(&count), "{shown}");
     }
 
     let home = prepared();
