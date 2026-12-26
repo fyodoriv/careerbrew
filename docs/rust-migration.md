@@ -4657,8 +4657,10 @@ A dismissed notice with an event name that is not text still hands over.
 
 `start` with `run_pages` off is native too.
 It writes no run page and no `report.write` event.
-It prints each step, the getting started line, the first five inbox items and the stale sources as text.
-It hands over before any write when it cannot read one of these lists, or when the watcher or the web app cannot start.
+It prints each step, the open promises count, the getting started line, the first five inbox items and the stale sources as text.
+It hands over before any write when it cannot read one of these lists.
+A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
+It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
