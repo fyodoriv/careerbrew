@@ -3321,8 +3321,10 @@ fn prepare_replan(
             "cannot write into out, so remove the file or broken link of that name in the data folder and run `careerbrew changes` again".to_owned(),
         ));
     }
+    // Python makes `logs` before its first event and stops on a broken link.
     if ![
         ("out", true),
+        ("logs", true),
         (".metrics.jsonl.lock", false),
         ("logs/events.jsonl", false),
     ]

@@ -14351,11 +14351,13 @@ The replan also ignores the saved sessions, inbox, handoff and shown-PM files, b
 A linked `changes` or `prep` folder and a linked `prep/stale.json` are written through, too (#1835).
 A link from the promotion document, the metrics file, the evidence file, `goals.yaml` or today's plan to a file that is not there, in a folder that is, is served (#1995).
 Python writes through the document and metrics links, and replaces the plan link.
+A sealed home writes over the metrics link, because an encrypted append rewrites the file and renames it into place.
 A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written, also when it is empty or `0.0`.
 Only the level that the replan prints is read, so another level can be in any form.
 These are still handed over:
 
-- an output link to a missing folder or to the wrong kind of file, and a log or lock link to a missing file;
+- an output link to a missing folder, to another broken link or to the wrong kind of file;
+- a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
 - a ladder text field that is a mapping of two or more keys with one that is no text;
 - a decimal competency id, an unquoted date or a number that is not finite in a ladder;
 - a ladder or level name that holds a `..` part;

@@ -515,8 +515,8 @@ fn changes_replan_with_a_dangling_output_link_matches_python() {
         let args: &[&str] = &["changes"];
         let kept = format!("kept/{}", target.rsplit('/').next().unwrap());
         let run = |side: &Side| {
-            let code = observe(&home, args, side).code;
-            serde_json::json!({"code": code, "link": end(&home, link), "target": end(&home, &kept)})
+            let seen = oracle::result(&observe(&home, args, side));
+            serde_json::json!({"seen": seen, "link": end(&home, link), "target": end(&home, &kept)})
         };
         let want = oracle::answer(link, oracle::start(&home, args), || run(&Side::Python));
         let got = run(&Side::Native);
@@ -525,4 +525,22 @@ fn changes_replan_with_a_dangling_output_link_matches_python() {
         }
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// Python makes the `logs` folder before its first event and stops on a link
+/// to a folder that is not there, so the run is handed over before any write.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_a_broken_logs_link_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    let snap = home._dir.path().join("snap");
+    std::fs::create_dir_all(snap.join("kept")).unwrap();
+    let logs = snap.join("data/logs");
+    if logs.exists() {
+        std::fs::remove_dir_all(&logs).unwrap();
+    }
+    std::os::unix::fs::symlink("../kept/logs", logs).unwrap();
+    assert_refused_unwritten(&home, &["changes"], "a broken logs link");
 }
