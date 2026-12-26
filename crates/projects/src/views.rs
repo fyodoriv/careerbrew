@@ -138,10 +138,23 @@ pub fn stale_days(value: Option<&Canon>) -> Option<i64> {
     }
 }
 
-/// Python's `int(text)` for ASCII digits: outer spaces, one sign and single
-/// underscores between digits.
+/// Python's `int(text)`: outer spaces, one sign, the decimal digits of any
+/// script and single underscores between digits.
 pub fn int_text(text: &str) -> Option<i64> {
-    let text = text.trim();
+    use careerbrew_policy::text::is_decimal;
+    // Each run of decimal digits starts at a zero and holds tens.
+    let ascii = |c: char| {
+        if !is_decimal(c) {
+            return c;
+        }
+        let before = (1..)
+            .map_while(|back| char::from_u32(c as u32 - back))
+            .take_while(|&c| is_decimal(c))
+            .count();
+        char::from(b'0' + (before % 10) as u8)
+    };
+    let text: String = text.trim().chars().map(ascii).collect();
+    let text = text.as_str();
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     if digits.split('_').any(str::is_empty) {
         return None;

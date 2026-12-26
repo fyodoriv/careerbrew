@@ -479,7 +479,10 @@ pub fn notes_path(every: &Value, name: &str) -> String {
 }
 
 fn host(reference: &str) -> String {
+    // `urlsplit` drops outer control characters, tabs and line breaks.
     reference
+        .trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\r', '\n'], "")
         .split_once("://")
         .map(|(_, rest)| {
             rest.split(['/', '?', '#'])

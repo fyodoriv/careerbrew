@@ -122,7 +122,8 @@ pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
     let host: String = any_host(u.netloc)
         .chars()
-        .map(|c| if plain(c) { c } else { '_' })
+        // `|` is in no host, so no `allowed_hosts` entry can match by it.
+        .map(|c| if plain(c) { c } else { '|' })
         .collect();
     let scheme = if u.scheme.is_empty() { "x" } else { &u.scheme };
     Some(format!("{scheme}://{host}/"))
