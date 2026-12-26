@@ -1,6 +1,7 @@
 # Where to change careerbrew
 
 Where a row names only native tests for Python code, the Python side has no test now.
+When a Python test file is deleted, its rows in `plans/unit-test-map.csv` and `plans/unit-test-proofs.csv` go with it, and only the gate protects the native tests they named.
 
 | I want to… | Change | Update this doc too |
 |---|---|---|
