@@ -575,6 +575,40 @@
       },
       "start": "02c874418b735cccff0307edc49914c590134b9012376e689b6bbe199f1180d0"
     },
+    "flow/258-endless-after": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work step /a runs after /feed, which is long-running and never ends: drop that `after` entry (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "9e6c5f0372e2e5add4948b5a288bdb1033f22771def8b255727274f970d91b6a"
+    },
+    "flow/258-endless-shared": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: long-running work steps /f and /a share an unknown or named resource; each never ends: declare separate scope/uses (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "e1d9a3f3b076a59395c040cc4b545de911d006b4365d0e2447f09727533a145e"
+    },
     "flow/258-gone": {
       "answer": {
         "events": [
@@ -644,6 +678,91 @@
       },
       "start": "3ed06c33584bf007367271ce7d36dbf1f33163005154127767a5a4911632f063"
     },
+    "flow/258-long-running-text": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work step /a from settings: `longRunning` is true or false (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "2238bda8eb958ba4cb6fe6a1b20acff4c0ab99c21d213e23af48088a5b8679aa"
+    },
+    "flow/258-loop": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work steps /a, /b wait for each other through `after`: drop one `after` entry (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "b1af93f2ba83179a11c99f86088a2857bd2ea1f039414dad14d0d5a3076ef73c"
+    },
+    "flow/258-loop-plugin": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work steps /x, /y wait for each other through `after`: drop one `after` entry (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "52a42130388897d3681fca952567fef0166e1a5d743739c56ee6a86a50e5e5d2"
+    },
+    "flow/258-number-scope": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work step /a from settings: `scope` must be a string or a list of strings (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "9344e9e909080efe952aef46fe76bc3812e72009d47b2f1250e0ffbdcc9b5af9"
+    },
+    "flow/258-odd-after": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: step '/a:..:x': use a command or skill name such as /standup (letters, digits, . _ : -) (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "67e987ca59863fb01a6525d02a2ef45e95e1533416bb7f501a70a4b26bc16446"
+    },
     "flow/258-owner": {
       "answer": {
         "events": [
@@ -687,6 +806,52 @@
       },
       "start": "06ac80b74ede1d71d77280ef2f402d99d1336041dffd7995df7568f70b71bee4"
     },
+    "flow/258-owners": {
+      "answer": {
+        "events": [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": false;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": "",
+          "data/day/work-2026-10-20.json": "{\n  \"day\": \"2026-10-20\",\n  \"handled\": {\n    \"checkout:~/apps/x\": \"/a\",\n    \"pr:org/repo#12\": \"/a\"\n  },\n  \"rows\": [\n    {\n      \"at\": \"2026-10-20T09:00:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"2026-10-20T09:00:00+00:00\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"\",\n      \"status\": \"done\",\n      \"step\": \"/a\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+          "data/day/work-history.json": "{\n  \"days\": {\n    \"2026-10-20\": {\n      \"/a\": {\n        \"seconds\": null,\n        \"status\": \"done\"\n      }\n    }\n  }\n}"
+        },
+        "said": [
+          {
+            "code": 0,
+            "out": "work day: /a is done (1/3 done); the page: careerbrew day render\n"
+          },
+          {
+            "code": 0,
+            "out": "work day: /a is done (1/3 done); the page: careerbrew day render\n"
+          },
+          {
+            "code": 2,
+            "out": "error: pr:org/repo#12 was already handled today by /a: skip it (one step owns a checkout or PR per day) (breaks US-94)\n"
+          },
+          {
+            "code": 2,
+            "out": "error: --handled 'branch:main': use checkout:<path> or pr:<repo>#<number> (no spaces) (breaks US-94)\n"
+          },
+          {
+            "code": 0,
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); after /a, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{\"checkout:~/apps/x\":\"/a\",\"pr:org/repo#12\":\"/a\"},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
+          },
+          {
+            "code": 0,
+            "out": "[[[\"/careerbrew\",1,\"declares no scope or uses: runs alone, in its declared place\",\"careerbrew\",[],[],[],null],[\"/a\",2,\"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null],[\"/b\",3,\"after /careerbrew, which runs alone (stage 1); after /a, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\",\"settings\",[],[],[],null,null]],[{\"long_running\":false,\"stage\":1,\"steps\":[\"/careerbrew\"]},{\"long_running\":false,\"stage\":2,\"steps\":[\"/a\"]},{\"long_running\":false,\"stage\":3,\"steps\":[\"/b\"]}],{},\"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\"]"
+          }
+        ]
+      },
+      "start": "83e544040faedf19bf87c7a3743ea40186ae33a3bc741ddb9012cea294ed5bd3"
+    },
     "flow/258-plain": {
       "answer": {
         "events": [
@@ -720,6 +885,57 @@
         ]
       },
       "start": "248233d1364acf8b28cbaa0734ab0a88995e5c0eddaa470908c5f9434b5d5dfd"
+    },
+    "flow/258-spaced-use": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work step /a from settings: `uses` entry 'file:a b' must be 1 to 200 characters with no spaces (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "afab2b2a09c3adb384b1a35a67aa449648f84eb691adcbb5ba6c9178061ff763"
+    },
+    "flow/258-unknown-field": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work step /a from settings: unknown field(s) use; a step declares scope, after, long_running, uses, verify, timeout, cycle, review_ask_cycle, watch, about, operator_turn (docs/plugins.md) (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "7099e0597575210e47a23772eee6b2b636aa0d855df4adadce619361337c411e"
+    },
+    "flow/258-unknown-kind": {
+      "answer": {
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "data/.plaintext": ""
+        },
+        "said": [
+          {
+            "code": 2,
+            "out": "error: work step /a from settings: `uses` entry 'printer:1' must be <kind>:<name> with kind browser, slack-draft, file, checkout (for example browser:sso) (breaks US-94)\n"
+          }
+        ]
+      },
+      "start": "0eba4bb8e0fd1f4b848c33ce349c7e2f9e2dbad0355b8bc1f8e73fb4b53ce5f6"
     },
     "flow/258-uses": {
       "answer": {
@@ -1674,5 +1890,5 @@
       "start": "921d086eea51fc125a2b394802146215a7ab2b8af214f1ac08c86ee41f5e5a0a"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }
