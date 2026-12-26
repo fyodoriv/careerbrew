@@ -146,8 +146,10 @@ pub fn utc(value: &Value) -> Result<String> {
         .map(|value| value.format("%Y-%m-%dT%H:%M:%SZ").to_string())
         .ok_or_else(|| {
             FeedError::feed(format!(
-                "at {:?} is not an ISO time such as 2026-10-21T14:03:00Z",
-                text(Some(value)).chars().take(40).collect::<String>()
+                "at {} is not an ISO time such as 2026-10-21T14:03:00Z",
+                careerbrew_policy::approvals::py_repr(
+                    &text(Some(value)).chars().take(40).collect::<String>()
+                )
             ))
         })
 }

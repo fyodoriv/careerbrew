@@ -110,6 +110,21 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
     }
 }
 
+/// Python's `_utc` quotes the bad time with `!r`, in single quotes.
+#[test]
+fn a_bad_time_is_quoted_as_python_quotes_it() {
+    let line = "{\"id\":\"a\",\"at\":\"yesterday\",\"title\":\"A\"}\n";
+    let h = home("2088-add-bad-time", &[("in/events.jsonl", line)]);
+    let file = h.data.join("in/events.jsonl");
+    let args = ["work", "feed", "add", file.to_str().unwrap()];
+    let got = observe(&h, &args, &Side::Native);
+    assert!(
+        got.stdout.contains("at 'yesterday' is not an ISO time"),
+        "{}",
+        got.stdout
+    );
+}
+
 #[test]
 fn a_day_log_runs_beside_the_live_feed_records() {
     let mut h = home(
