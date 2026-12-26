@@ -7610,7 +7610,7 @@ The next open-row pass (#2075) closed the teacher steps row with tests only, and
 - **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
 **Audit result (26 December 2026).** Keep the Python files. At least 3 of
-30 random rows in the [proof file at the audited revision](https://github.com/fyodoriv/careerbrew/blob/ad8f142cf00aac630705da1024d8e155e2f71572/docs/plans/unit-test-proofs.csv)
+30 random rows in the proof file (`docs/plans/unit-test-proofs.csv` at commit `ad8f142cf`)
 missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
 313, 378, 402, 524, 738, 768, 817, 852, 904, 923, 950, 1086, 1408, 1444,
 1450, 1586, 1593, 1597, 1599, 1708, 1761 and 2060.

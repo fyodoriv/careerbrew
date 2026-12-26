@@ -675,6 +675,12 @@ mod tests {
         ] {
             assert_eq!(named(url), ENDPOINT, "{url}");
         }
-        assert_eq!(server_from(None), ("https://mcp.levels.fyi/".to_owned(), Duration::from_secs(30)));
+        assert_eq!(
+            server_from(None),
+            (
+                "https://mcp.levels.fyi/".to_owned(),
+                Duration::from_secs(30)
+            )
+        );
     }
 }
