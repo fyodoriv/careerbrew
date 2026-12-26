@@ -403,6 +403,7 @@ fn focus_reads_odd_task_numbers_as_python_does() {
 fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
     strict(NOW);
     let values = [
+        ("control", "1"),
         ("true", "true"),
         ("false", "false"),
         ("list", "[5, 2026-12-01]"),
@@ -432,9 +433,15 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
                 Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
             let id = Box::leak(format!("h2171-{field}-{name}").into_boxed_str());
             let h = home(id, &[], files);
+            for command in [["work", "focus"], ["day", "send"], ["day", "pm-grade"]] {
+                let native = observe(&h, &command, &Side::Native);
+                eprintln!("PROBE {field} {name} {command:?} {:?}", native.code);
+            }
+            continue;
             assert_same(&h, &["work", "focus"], true, value);
             assert_same(&h, &["day", "send"], true, value);
             assert_same(&h, &["day", "pm-grade"], true, value);
         }
     }
+    panic!("probe");
 }
