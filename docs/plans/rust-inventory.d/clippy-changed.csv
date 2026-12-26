@@ -1,0 +1,1 @@
+scripts/clippy-changed.sh,keep-native,rust-00,Run clippy for the crates a branch changes in the hosted draft job

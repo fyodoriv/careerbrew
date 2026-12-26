@@ -9,7 +9,9 @@ if (!appServer) throw new Error("US-59 requires the ordinary app server template
 
 // Each case sets its own viewport and touch screen through `contextOptions`.
 // Playwright puts `use` above those, so Desktop Chrome's own values must go.
-const { viewport: _viewport, hasTouch: _hasTouch, ...inherited } = normal.use ?? {};
+const inherited = { ...normal.use };
+delete inherited.viewport;
+delete inherited.hasTouch;
 
 // The layout checks of the PM update (issue #407), on the crowded day of `pm-cut-seed`.
 export default defineConfig({

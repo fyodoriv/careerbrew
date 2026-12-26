@@ -107,6 +107,24 @@ fn main() {
         let home = careerbrew_cli::routed::export_entry_home(&caps);
         std::process::exit(careerbrew_cli::steps::report_html::main(&args[1..], home));
     }
+    // The telemetry line of `scripts/checkup.sh`: a script's call, no registry command.
+    if args == ["__telemetry-brief"] {
+        let caps = events::Caps::from_env(|key| std::env::var(key).ok());
+        let home = careerbrew_cli::routed::export_entry_home(&caps);
+        let env = Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps,
+        };
+        let line = home
+            .then(|| careerbrew_cli::steps::telemetry_brief(&env))
+            .flatten();
+        let Some(line) = line else {
+            eprintln!("telemetry: its records cannot be read; run `careerbrew telemetry status`");
+            std::process::exit(1);
+        };
+        std::process::exit(i32::from(writeln!(std::io::stdout(), "{line}").is_err()));
+    }
     // The message board as `/work` reads it (#1959): no command of its own.
     if args == ["__board"] {
         let board = careerbrew_day::board::text(

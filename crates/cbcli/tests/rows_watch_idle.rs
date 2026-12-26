@@ -3,6 +3,8 @@
 mod port_home;
 
 use careerbrew_web::version::{cache_version, files_version, CHANGE_DIRS};
+#[cfg(target_os = "linux")]
+use careerbrew_web::version::{CHANGE_SKIP, CHANGE_SKIP_PREFIXES};
 use port_home::Home;
 use regex::Regex;
 use std::collections::BTreeSet;
@@ -212,4 +214,144 @@ fn with_notifications_on_only_news_moves_a_version() {
     let fresh = checks(&home).split_off(seen);
     assert_eq!(fresh.len(), 1, "{fresh:?}");
     assert!(!fresh[0].contains("\"off\""), "the check ran: {fresh:?}");
+}
+
+/// The cached views and the Dashboard blocks of the web front.
+#[cfg(target_os = "linux")]
+const CACHED: &[&str] = &[
+    "/api/today",
+    "/api/focus",
+    "/api/feed/asks",
+    "/api/week",
+    "/api/daylog",
+    "/api/work",
+    "/api/work/projects",
+    "/api/priority",
+    "/api/agents",
+    "/api/jobs",
+    "/api/jobs/search",
+    "/api/actions",
+    "/api/focus/now",
+    "/api/focus/today",
+    "/api/focus/week",
+    "/api/focus/month",
+    "/api/focus/quarter",
+    "/api/focus/year",
+    "/api/focus/company",
+    "/api/focus/tomorrow",
+    "/api/focus/stale",
+];
+
+/// Sets the read time before the write time, so the next read moves it
+/// (`relatime`).
+#[cfg(target_os = "linux")]
+fn unread(path: &Path) {
+    let times = fs::FileTimes::new()
+        .set_accessed(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000));
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_times(times).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+fn was_read(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    fs::metadata(path).unwrap().atime() != 1000
+}
+
+#[cfg(target_os = "linux")]
+// The Day Log route launches the native CLI beside the web executable.
+fn ran_beside_native_cli(case: &str) -> bool {
+    const CHILD: &str = "CAREERBREW_TEST_WATCH_IDLE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return false;
+    }
+    let bin = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let front = bin.path().join("front");
+    std::fs::hard_link(std::env::current_exe().unwrap(), &front).unwrap();
+    std::fs::hard_link(
+        env!("CARGO_BIN_EXE_careerbrew-native"),
+        bin.path().join("careerbrew-native"),
+    )
+    .unwrap();
+    let out = std::process::Command::new(front)
+        .args(["--exact", case, "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{err}"
+    );
+    true
+}
+
+/// A file that the versions skip must be no input of a cached or live view:
+/// the view would show stale data.
+#[cfg(target_os = "linux")]
+#[test]
+fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
+    if ran_beside_native_cli("no_cached_or_live_view_reads_a_file_the_versions_skip") {
+        return;
+    }
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    home.write(
+        "work/evidence.jsonl",
+        &note("note:a", "Ship the synthetic search"),
+    );
+    let mut state: serde_json::Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+    state["state"] = "on".into();
+    home.write("day/watch.json", &state.to_string());
+    home.write("day/cursors.json", "{}");
+    turn(&home);
+    // Every skipped name, as a file in the folder of the server's own state.
+    for name in CHANGE_SKIP {
+        if !home.data.join("day").join(name).exists() {
+            home.write(&format!("day/{name}"), "{}");
+        }
+    }
+    for prefix in CHANGE_SKIP_PREFIXES {
+        home.write(&format!("day/{prefix}2026-10-19.json"), "{}");
+    }
+    let skipped = fs::read_dir(home.data.join("day"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            CHANGE_SKIP.contains(&name.as_ref())
+                || CHANGE_SKIP_PREFIXES.iter().any(|p| name.starts_with(p))
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        skipped.len() >= CHANGE_SKIP.len() + CHANGE_SKIP_PREFIXES.len(),
+        "{skipped:?}"
+    );
+    let live = live_paths();
+    let paths = CACHED
+        .iter()
+        .map(|path| (*path).to_owned())
+        .chain(live.into_iter().filter(|path| !path.ends_with('/')))
+        .collect::<BTreeSet<_>>();
+    let input = home.data.join("work/tasks.yaml");
+    skipped.iter().for_each(|path| unread(path));
+    unread(&input);
+    for path in &paths {
+        let (status, body) = home.get(NOW, path).expect(path);
+        assert_eq!(status, 200, "{path}: {body}");
+        for file in &skipped {
+            // The Day Log compares the draft it showed before it writes it
+            // again (`pm_learn::remember`): a writer's own file is no input,
+            // as in the Python test.
+            let name = file.file_name().unwrap().to_string_lossy();
+            if path == "/api/daylog" && name.starts_with("pm-shown-") {
+                unread(file);
+                continue;
+            }
+            assert!(!was_read(file), "{path} reads {}", file.display());
+        }
+    }
+    assert!(was_read(&input), "a read moves the read time");
 }
