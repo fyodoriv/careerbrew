@@ -158,11 +158,11 @@ fn a_bad_team_default_stays_pythons() {
 }
 
 #[test]
-fn a_missing_selected_team_uses_pythons_pm_grade_defaults() {
+fn a_missing_selected_team_uses_pythons_defaults() {
     let settings = "timezone: America/New_York\nselected_team: nosuch\n";
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
     for args in READS {
-        if matches!(args[1], "pm-grade" | "send") {
+        if matches!(args[1], "history" | "pm-grade" | "send") {
             assert_same(&h, args, true, "saved team is missing");
         } else {
             common::assert_refused_unwritten(&h, args, "saved team is missing");
