@@ -13,16 +13,10 @@ mod refresh;
 
 use common::*;
 use refresh::*;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::time::Duration;
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const ARGS: &[&str] = &["start", "--no-watch", "--no-web"];
-const TOKEN: &str =
-    "{\n  \"created\": \"2026-11-29T07:00:00+00:00\",\n  \"token\": \"synthetic_token_0123456789abcdef\"\n}";
-
 #[test]
 fn a_first_start_refreshes_like_python() {
     strict(NOW);
@@ -153,39 +147,6 @@ fn a_start_with_no_log_rebuilds_like_python() {
     same(&h, ARGS, false, "rebuild");
 }
 
-/// A stand-in for a running careerbrew web app: every request gets
-/// `200 {"ok": true}`, which is all `server._ping` checks.
-fn fake_web() -> u16 {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else {
-                continue;
-            };
-            std::thread::spawn(move || {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let mut got = Vec::new();
-                let mut buf = [0u8; 4096];
-                while !got.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match stream.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => got.extend_from_slice(&buf[..n]),
-                    }
-                }
-                let body = b"{\"ok\": true}";
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                let _ = stream.write_all(head.as_bytes());
-                let _ = stream.write_all(body);
-            });
-        }
-    });
-    port
-}
-
 /// The usual plain `careerbrew`: a watcher that holds its lock (it gets
 /// `state: on`) and a tracked web app that answers, then the refresh.
 #[test]
@@ -220,45 +181,6 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
     same(&h, &["start", "--no-web"], true, "usual no web");
     same(&h, &["--no-web"], true, "root no web");
     same(&h, &["--no-watch"], true, "root no watch");
-}
-
-/// The same start with `run_pages` off prints the web app's line.
-#[test]
-fn the_usual_start_with_run_pages_off_prints_like_python() {
-    strict(NOW);
-    let port = fake_web();
-    let set: &'static [&'static str] =
-        Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
-    let cli: &'static [&'static [&'static str]] = Box::leak(
-        vec![&["init"][..], set, &["config", "set", "run_pages", "false"]].into_boxed_slice(),
-    );
-    let files: &'static [(&'static str, &'static str)] = Box::leak(
-        vec![
-            PLAIN,
-            ("day/web-token.json", TOKEN),
-            (
-                "day/web.json",
-                leak(format!("{{\n  \"pid\": 1,\n  \"port\": {port}\n}}")),
-            ),
-        ]
-        .into_boxed_slice(),
-    );
-    let mut h = home(
-        Setup {
-            id: "rust29f-usual-pages-off",
-            cli,
-            files,
-        },
-        false,
-    );
-    h.aliases.push((port.to_string(), "<port>"));
-    same(&h, &["start"], true, "usual pages off");
-    same(
-        &h,
-        &["start", "--no-watch"],
-        true,
-        "usual pages off no watch",
-    );
 }
 
 /// Python runs the rest: a rebuild with a task list, and a stored open

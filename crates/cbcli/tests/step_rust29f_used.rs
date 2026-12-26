@@ -678,6 +678,45 @@ fn a_start_with_run_pages_off_and_no_work_redacts_its_lines_like_python() {
     same(&h, ARGS, false, "rust29f-pages-off-checklist");
 }
 
+/// The same start with `run_pages` off prints the web app's line.
+#[test]
+fn the_usual_start_with_run_pages_off_prints_like_python() {
+    strict(NOW);
+    let port = fake_web();
+    let set: &'static [&'static str] =
+        Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
+    let cli: &'static [&'static [&'static str]] = Box::leak(
+        vec![&["init"][..], set, &["config", "set", "run_pages", "false"]].into_boxed_slice(),
+    );
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            PLAIN,
+            ("day/web-token.json", TOKEN),
+            (
+                "day/web.json",
+                leak(format!("{{\n  \"pid\": 1,\n  \"port\": {port}\n}}")),
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = home(
+        Setup {
+            id: "rust29f-usual-pages-off",
+            cli,
+            files,
+        },
+        false,
+    );
+    h.aliases.push((port.to_string(), "<port>"));
+    same(&h, &["start"], true, "usual pages off");
+    same(
+        &h,
+        &["start", "--no-watch"],
+        true,
+        "usual pages off no watch",
+    );
+}
+
 /// The web server ends at once: the lines printed before it stay. Native
 /// only, as the server is a stand-in.
 #[test]
