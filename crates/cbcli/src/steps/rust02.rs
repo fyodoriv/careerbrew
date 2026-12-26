@@ -88,7 +88,13 @@ pub(super) fn company_command(
         }
     };
     let (message, code) = result?;
-    let (stdout, code) = if dry {
+    // `cmd_telemetry` prints this one line as it is: the plain sentence, or
+    // for a preview only its JSON.
+    let fixed = message == POLICY_ERROR;
+    let (stdout, code) = if dry && fixed {
+        let text = format!("{{\"would_send\": false, \"why\": \"{POLICY_ERROR}\"}}\n");
+        (text, 0)
+    } else if dry {
         let preview = match serde_json::from_str::<serde_json::Value>(&message) {
             Ok(value) => value,
             Err(_) => json!({"would_send": false, "why": message}),
@@ -145,6 +151,11 @@ fn company(
     let policy_failure = |sent| {
         // `telemetry send` reports a refusal and succeeds, as Python does.
         if name == "telemetry.send" {
+            // A corporate machine with its own collector reads the policy
+            // to check the host, so Python names the policy files there.
+            if sent == 0 && rust24::destination_refusal(ctx) == Some(Some(POLICY_ERROR)) {
+                return Some((POLICY_ERROR.to_owned(), 0));
+            }
             return stopped(sent, POLICY_UNREADABLE).ok().flatten();
         }
         let code = if status {
@@ -186,6 +197,7 @@ fn company(
     let mut initial = None;
     let mut limit = None;
     let mut resolved = None;
+    let mut expected_cursor = None;
     loop {
         let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
             return Ok(policy_failure(sent));
@@ -244,11 +256,13 @@ fn company(
             rust24::json_map(&store, &path).ok_or("the telemetry cursor could not be read")?;
         let bound = rust24::get(&state, "destination") == Some(&Canon::Str(id.clone()));
         let seen = careerbrew_web::consent::cursor(&state, "since");
-        // A new yes during this send moved the cursor past what it may read.
-        if let (Some(end), Some(Canon::Int(offset))) = (limit, &seen.1) {
-            if offset.to_string().parse::<usize>().is_ok_and(|at| at > end) {
-                return Ok(Some((format!("sent {sent} event(s)"), 0)));
-            }
+        // A shorter log can put an unchanged cursor beyond the initial end.
+        // Stop only if another consent decision actually moved the cursor.
+        if expected_cursor
+            .as_ref()
+            .is_some_and(|expected| expected != &seen)
+        {
+            return Ok(Some((format!("sent {sent} event(s)"), 0)));
         }
         let managed = hec.consent == "managed";
         let destination = hec.destination();
@@ -348,10 +362,13 @@ fn company(
             _ if dry => "<install_id>".into(),
             _ => return Err("the telemetry install id could not be read".into()),
         };
-        let (events, offset, end, waiting) = if bound {
-            pending(&log, &state, &install, now, limit)?
+        let receipt_path = ctx.root.join("telemetry-hec-receipt.json");
+        let (events, offset, end, waiting, receipt) = if bound {
+            let receipt = rust24::json_map(&store, &receipt_path)
+                .ok_or("the collector receipt could not be read")?;
+            pending(&log, &state, &install, now, limit, &receipt)?
         } else {
-            (Vec::new(), 0, 0, 0)
+            (Vec::new(), 0, 0, 0, None)
         };
         limit = Some(end);
         let body = sink::hec_body(&events, &install, &hec, sink::error_logs_on(&policy));
@@ -380,7 +397,10 @@ fn company(
             // before anything leaves the machine.
             let Some(token) = resolved.take() else {
                 match sink::token(&hec) {
-                    Ok(token) => resolved = Some(token),
+                    Ok(token) => {
+                        expected_cursor = Some(seen);
+                        resolved = Some(token);
+                    }
                     Err(why) => return failed(sent, why),
                 }
                 continue;
@@ -390,6 +410,10 @@ fn company(
             }
             sent += events.len();
         }
+        // Save the accepted prefix independently before the cursor update.
+        // A refused POST never reaches this point.
+        let saved =
+            receipt.is_none_or(|value| store.write_json_if_changed(&receipt_path, &value).is_ok());
         let moved = careerbrew_web::consent::move_cursor(
             &store,
             &ctx.root,
@@ -404,6 +428,13 @@ fn company(
                 1,
             )));
         };
+        expected_cursor = Some((seen.0, Some(Canon::Int(offset.into()))));
+        if !saved {
+            return Ok(Some((
+                format!("sent {sent} event(s); the collector receipt could not be saved"),
+                1,
+            )));
+        }
         if !moved || waiting <= BATCH {
             super::unowned::emit_fields(
                 &ctx.root,
@@ -424,7 +455,7 @@ fn destination_key(hec: &Hec) -> String {
 }
 
 /// Read complete lines up to the send's initial end, dropping old backlog.
-type Pending = (Vec<serde_json::Value>, usize, usize, usize);
+type Pending = (Vec<serde_json::Value>, usize, usize, usize, Option<Canon>);
 
 fn pending(
     log: &std::path::Path,
@@ -432,6 +463,7 @@ fn pending(
     install: &str,
     now: u64,
     limit: Option<usize>,
+    receipt: &rust24::Pairs,
 ) -> Result<Pending, &'static str> {
     let offset = match rust24::get(state, "offset") {
         Some(Canon::Int(n)) => n
@@ -441,28 +473,90 @@ fn pending(
         _ => return Err("missing telemetry offset"),
     };
     let cap = crate::events::stamp(now.saturating_sub(30 * 86_400));
-    let since = match rust24::get(state, "since") {
-        Some(Canon::Str(text)) => cap.as_str().max(text),
+    let consent = match rust24::get(state, "since") {
+        Some(Canon::Str(text)) => text.as_str(),
         _ => return Err("missing telemetry consent time"),
     };
+    let since = cap.as_str().max(consent);
     let data = match std::fs::read(log) {
         Ok(data) => data,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok((Vec::new(), offset, 0, 0))
+            return Ok((Vec::new(), offset, 0, 0, None))
         }
         Err(_) => return Err("the event log could not be read"),
     };
     let data = &data[..limit.unwrap_or(data.len()).min(data.len())];
-    let mut pos = if offset > data.len() { 0 } else { offset };
+    let fingerprint = |bytes: &[u8]| careerbrew_sessions::digest(&String::from_utf8_lossy(bytes));
+    let key = careerbrew_sessions::digest(&format!("{install}:{consent}"));
+    let previous = (rust24::get(receipt, "key") == Some(&Canon::Str(key.clone())))
+        .then(|| rust24::get(receipt, "end"))
+        .flatten()
+        .and_then(|v| match v {
+            Canon::Int(n) => n.to_string().parse::<usize>().ok(),
+            _ => None,
+        });
+    let mut accepted = std::collections::VecDeque::new();
+    let mut replay = std::collections::HashMap::new();
+    let mut skipped = Vec::new();
+    let mut recovery_end = 0usize;
+    let mut pos = offset;
+    let same_cursor = |field| rust24::get(receipt, field) == rust24::get(state, "offset");
+    if let Some(end) = previous.filter(|_| same_cursor("start") || same_cursor("end")) {
+        if let Some(Canon::List(rows)) = rust24::get(receipt, "rows") {
+            accepted.extend(rows.iter().cloned());
+        }
+        if end <= data.len()
+            && rust24::get(receipt, "prefix") == Some(&Canon::Str(fingerprint(&data[..end])))
+        {
+            pos = end;
+            if let Some(Canon::Int(n)) = rust24::get(receipt, "recovery_end") {
+                recovery_end = n
+                    .to_string()
+                    .parse()
+                    .map_err(|_| "invalid recovery limit")?;
+            }
+            if let Some(Canon::List(rows)) = rust24::get(receipt, "remaining") {
+                for id in rows {
+                    if let Canon::Str(id) = id {
+                        *replay.entry(id.clone()).or_insert(0usize) += 1;
+                    }
+                }
+            }
+        } else if offset > data.len() || offset < end {
+            // A failed save can leave the cursor behind the accepted batch.
+            recovery_end = data.len();
+            for row in &accepted {
+                if let Canon::Str(id) = row {
+                    *replay.entry(id.clone()).or_insert(0usize) += 1;
+                }
+            }
+        }
+    }
+    // Keep the byte cursor even on a changed prefix if it still fits.
+    if pos > data.len() {
+        recovery_end = data.len();
+        pos = 0;
+    }
     let mut queue = std::collections::VecDeque::new();
     while let Some(len) = data[pos..].iter().position(|b| *b == b'\n') {
         let next = pos + len + 1;
         if let Ok(record) = serde_json::from_slice::<serde_json::Value>(&data[pos..next - 1]) {
             let event = careerbrew_reports::telemetry::to_event(&record, install, since);
-            if !event.is_null() {
-                queue.push_back((event, next));
-                if queue.len() > BACKLOG {
-                    queue.pop_front();
+            // Without the byte boundary a timestamp tie cannot prove consent.
+            let ambiguous = pos < recovery_end && record["ts"] == consent;
+            if !event.is_null() && !ambiguous {
+                let id = fingerprint(&data[pos..next]);
+                if let Some(count) = replay
+                    .get_mut(&id)
+                    .filter(|n| next <= recovery_end && **n > 0)
+                {
+                    *count -= 1;
+                    skipped.push((next, Canon::Str(id)));
+                } else {
+                    queue.push_back((event, next, id));
+                    if queue.len() > BACKLOG {
+                        queue.pop_front();
+                    }
                 }
             }
         }
@@ -473,14 +567,43 @@ fn pending(
     let events = queue
         .into_iter()
         .take(BATCH)
-        .map(|(event, next)| {
+        .map(|(event, next, id)| {
+            accepted.push_back(Canon::Str(id));
+            if accepted.len() > BACKLOG {
+                accepted.pop_front();
+            }
             if waiting > BATCH {
                 offset = next;
             }
             event
         })
         .collect();
-    Ok((events, offset, pos, waiting))
+    // Save one fingerprint per remaining occurrence. Never consume these
+    // counts from a later append beyond the original recovery window.
+    let remaining = skipped
+        .into_iter()
+        .filter(|(next, _)| *next > offset)
+        .map(|(_, id)| id)
+        .collect();
+    let receipt = Canon::Map(vec![
+        (
+            Canon::Str("recovery_end".into()),
+            Canon::Int(recovery_end.into()),
+        ),
+        (Canon::Str("remaining".into()), Canon::List(remaining)),
+        (Canon::Str("key".into()), Canon::Str(key)),
+        (
+            Canon::Str("start".into()),
+            rust24::get(state, "offset").unwrap().clone(),
+        ),
+        (Canon::Str("end".into()), Canon::Int(offset.into())),
+        (
+            Canon::Str("prefix".into()),
+            Canon::Str(fingerprint(&data[..offset])),
+        ),
+        (Canon::Str("rows".into()), Canon::List(accepted.into())),
+    ]);
+    Ok((events, offset, pos, waiting, Some(receipt)))
 }
 
 /// `telemetry.env_off()`: Some(Some(why)) when a switch is set, Some(None)

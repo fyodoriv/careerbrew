@@ -65,7 +65,7 @@ export default defineConfig({
   webServer: {
     command: `bash ../tests/e2e/web-seed-and-serve.sh ${PORT}`,
     // As in playwright.config.ts: ready only when this run's own server prints its address.
-    wait: { stdout: new RegExp(`careerbrew web app: http://127\\.0\\.0\\.1:${PORT}/`) },
+    wait: { stdout: new RegExp(`careerbrew web app( \\(native\\))?: http://127\\.0\\.0\\.1:${PORT}/`) },
     // Empty values make the seed use a fresh temporary data root and key, whatever your shell exports, and keep the
     // public study deck on: the pictures never come from (or write to) your own private/ folder.
     env: {

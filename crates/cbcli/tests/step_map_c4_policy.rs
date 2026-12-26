@@ -44,12 +44,21 @@ fn a_new_company_plugin_keeps_the_mail_and_calendar_hosts() {
         ],
     );
     let list = home.ok(NOW, &["plugin", "list"]);
+    let text = std::fs::read_to_string(plugin.join("careerbrew-plugin.yaml")).unwrap();
+    let manifest = careerbrew_setup::value::yaml_read(&text).unwrap();
+    let policy = careerbrew_setup::plugins::merge_policy(&[manifest], &Default::default());
+    let allowed = careerbrew_setup::value::strings(policy.get("allowed_hosts"));
+    assert!(!allowed.is_empty());
     for host in [
         "graph.microsoft.com",
         "api.fastmail.com",
         "calendar.google.com",
     ] {
         assert!(list.contains(host), "{host}: {list}");
+        assert!(
+            careerbrew_sources::http::host_allowed(host, Some(&allowed)),
+            "{host}"
+        );
     }
 }
 

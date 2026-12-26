@@ -48,8 +48,7 @@ export async function repairServer(repo = ROOT, now = process.env.CAREERBREW_NOW
   });
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const code = "import sys; from careerbrew import cli; assert cli.main(['init']) == 0; raise SystemExit(cli.main(['serve', '--port', sys.argv[1]]))";
-  const child = spawn(join(repo, ".venv/bin/python"), ["-B", "-c", code, String(port)], { cwd: repo, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(join(repo, "tests/e2e/repair-server.sh"), [String(port)], { cwd: repo, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   const exited = new Promise<void>((resolve) => {
     child.once("exit", () => resolve());
     child.once("error", () => resolve());

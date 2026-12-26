@@ -132,6 +132,21 @@ pub(super) fn utf8_stdout() -> bool {
     }
 }
 
+/// True when Python's stdout takes every text: [`utf8_stdout`], or a
+/// `PYTHONIOENCODING` that names UTF-8.
+pub(super) fn utf8_print() -> bool {
+    match std::env::var("PYTHONIOENCODING") {
+        Ok(value) if !value.is_empty() => {
+            let codec = value.split(':').next().unwrap_or_default();
+            matches!(
+                codec.to_ascii_lowercase().replace('-', "_").as_str(),
+                "utf_8" | "utf8"
+            )
+        }
+        _ => utf8_stdout(),
+    }
+}
+
 /// The printed text, or None when Python could print it differently.
 pub(super) fn printable(text: String) -> Option<String> {
     (text.is_ascii() || utf8_stdout()).then_some(text)
@@ -861,7 +876,7 @@ fn gate_rows_ok(path: &Path) -> bool {
 }
 
 /// Python's exception class name for an `OSError` of this kind.
-pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
+pub(in crate::steps) fn os_error_name(error: &std::io::Error) -> &'static str {
     use std::io::ErrorKind;
     match error.kind() {
         ErrorKind::PermissionDenied => "PermissionError",
@@ -870,6 +885,16 @@ pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
         ErrorKind::IsADirectory => "IsADirectoryError",
         ErrorKind::NotADirectory => "NotADirectoryError",
         _ => "OSError",
+    }
+}
+
+/// The Python error class of a failed store write.
+pub(in crate::steps) fn store_error_name(
+    error: &careerbrew_vault::atomic::StoreError,
+) -> &'static str {
+    match error {
+        careerbrew_vault::atomic::StoreError::Io(error) => os_error_name(error),
+        _ => "ValueError",
     }
 }
 

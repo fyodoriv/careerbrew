@@ -786,11 +786,19 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
 }
 
 /// `day.pm-grade` and `day.send` share the code and the files of `work.focus`,
-/// which takes every copy. They take 1 copy in 8.
+/// which takes every copy. They take 1 copy in 8, and so do the commands that
+/// read most of the home.
 fn thinned(command: &str, file: &str, damage: &str) -> bool {
     matches!(
         command,
-        "day.pm-grade" | "day.send" | "day.next" | "day.log" | "day.run" | "day.start" | "day.end"
+        "day.pm-grade"
+            | "day.send"
+            | "day.next"
+            | "day.log"
+            | "day.run"
+            | "day.start"
+            | "day.end"
+            | "start"
     ) && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
 }
 

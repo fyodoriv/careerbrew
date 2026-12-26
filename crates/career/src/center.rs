@@ -40,6 +40,7 @@ const PREFERENCES: &str = "jobs/preferences-2027.yaml";
 pub fn build(
     ctx: &Context,
     knowledge: Option<&Path>,
+    public_cards: &Path,
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<J> {
     let source = Io {
@@ -47,7 +48,6 @@ pub fn build(
         root: ctx.root.clone(),
     };
     let root = source.root.as_path();
-    search::tutor_blank(root)?;
     // `center._today` keeps the pinned offset; `compute` reads it as `at`.
     let now = py_now(root)?;
     let today = day_number(&when::iso_seconds(&now)[..10])?;
@@ -61,10 +61,8 @@ pub fn build(
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
     let switch = switch::read(&source, today, check_measurement)?;
-    let extras = search::Extras {
-        plan: switch.as_ref().and_then(|plan| plan.target(today)),
-        ..search::Extras::default()
-    };
+    let mut extras = search::practice(&source, public_cards)?;
+    extras.plan = switch.as_ref().and_then(|plan| plan.target(today));
     let data = search::compute_with_applications(&source, metrics, &extras)?;
     let latest = latest_stages(&apps)?;
     let plan = current_strategy(
@@ -943,7 +941,11 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
 /// `_plain_number(value)`: the number in range, else Python's message.
 fn plain_number(value: &Canon, name: &str, low: f64, high: f64) -> Option<Result<f64, String>> {
     let number = match value {
-        Canon::Int(n) => search::int_f64(n)?,
+        // `float(n)`: nearest, and too large for a float is no number.
+        Canon::Int(n) => match n.to_string().parse::<f64>() {
+            Ok(x) if x.is_finite() => x,
+            _ => return Some(Err(format!("{name} must be a number"))),
+        },
         Canon::Float(x) => *x,
         Canon::Str(text) => match py_float(&careerbrew_policy::text::ascii_digits(text)) {
             Some(x) => x,

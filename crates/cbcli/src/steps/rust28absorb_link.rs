@@ -107,9 +107,39 @@ fn any_host(netloc: &str) -> String {
     }
 }
 
+/// `urlsplit(reference).hostname` of any link, "" for no host. None where
+/// Python raises, and for brackets.
+pub(in crate::steps) fn python_host(reference: &str) -> Option<String> {
+    let url = cleaned(reference);
+    let netloc = split(&url)?.netloc;
+    netloc_ok(netloc).then(|| any_host(netloc))
+}
+
+/// True for a link whose host is ASCII: the request rules lowercase and
+/// compare ASCII only.
+pub(in crate::steps) fn ascii_host(reference: &str) -> bool {
+    let url = cleaned(reference);
+    split(&url).is_some_and(|u| u.netloc.is_ascii())
+}
+
+/// `host` with each character but a lowercase ASCII letter, a digit, `.`,
+/// `_` and `-` spelled as its number between `|` marks. Two texts stay equal,
+/// or one stays the dot suffix of the other, as they were.
+pub(in crate::steps) fn stand_in(host: &str) -> String {
+    host.chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c) {
+                c.to_string()
+            } else {
+                format!("|{:x}|", u32::from(c))
+            }
+        })
+        .collect()
+}
+
 /// A short ASCII link the host checks read as they read `reference`: the
-/// same scheme and host, with `_` for each other host character, which no
-/// known host holds. A ref with no `://` stays. None where Python raises.
+/// same scheme, and the host as [`stand_in`] spells it. A ref with no `://`
+/// stays. None where Python raises.
 pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
     if !reference.contains("://") {
         return Some(reference.to_owned());
@@ -119,12 +149,8 @@ pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
     if !netloc_ok(u.netloc) {
         return None;
     }
-    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
-    let host: String = any_host(u.netloc)
-        .chars()
-        // `|` is in no host, so no `allowed_hosts` entry can match by it.
-        .map(|c| if plain(c) { c } else { '|' })
-        .collect();
+    // Python makes the whole host small, a part after `%` too.
+    let host = stand_in(&any_host(u.netloc).to_lowercase());
     let scheme = if u.scheme.is_empty() { "x" } else { &u.scheme };
     Some(format!("{scheme}://{host}/"))
 }

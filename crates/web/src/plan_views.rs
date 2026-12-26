@@ -7,10 +7,11 @@
 //! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
-use crate::{focus_views, server, token, tutor_views, work_views};
+use crate::{focus_views, server, tutor_views, work_views};
 use careerbrew_day::focus::{self, Item};
 use careerbrew_day::loader::{self, DayPlan, Files, GOALS, PROJECTS};
 use careerbrew_day::planner::{self, Inputs, Moment, Planner, WeekDay, WeekKind};
+use careerbrew_policy::text;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
@@ -279,40 +280,90 @@ pub(crate) fn query_value(target: &str, field: &str) -> Option<Option<String>> {
         })
 }
 
-/// The day count, as `parse_qs` and Python's `int` read it.
-fn asked_days(target: &str) -> Option<i64> {
-    let value = query_value(target, "days");
-    let Some(value) = value else {
-        return Some(7);
-    };
-    let value = value?;
-    if let Some(days) = token::py_int(&value) {
-        return Some(days.clamp(1, 14));
-    }
-    let raw = value.trim();
-    let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
-    if digits.is_empty()
-        || digits.starts_with('_')
-        || digits.ends_with('_')
-        || digits.contains("__")
-        || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
-        || digits.bytes().filter(u8::is_ascii_digit).count() > 4300
-    {
-        // Python's `int` also reads digits outside ASCII, so no one cause.
-        if !value.is_ascii() {
-            return None;
+/// One word of a query as `parse_qs` decodes it: `+` is a space, `%XX` bytes
+/// are UTF-8 with U+FFFD for bad ones, and other characters stay.
+fn parse_qs_word(word: &str) -> String {
+    fn flush(run: &mut Vec<u8>, out: &mut String) {
+        let hex = |b: Option<&u8>| b.and_then(|&b| char::from(b).to_digit(16));
+        let mut bytes = Vec::with_capacity(run.len());
+        let mut i = 0;
+        while i < run.len() {
+            match (run[i], hex(run.get(i + 1)), hex(run.get(i + 2))) {
+                (b'%', Some(hi), Some(lo)) => {
+                    bytes.push((hi * 16 + lo) as u8);
+                    i += 3;
+                }
+                (byte, ..) => {
+                    bytes.push(byte);
+                    i += 1;
+                }
+            }
         }
-        return crate::blame::blame("days value is not a whole number");
+        out.push_str(&String::from_utf8_lossy(&bytes));
+        run.clear();
     }
-    let days = digits
-        .replace('_', "")
-        .parse::<num_bigint::BigUint>()
-        .ok()?;
+    let (mut run, mut out) = (Vec::new(), String::new());
+    for c in word.chars() {
+        match u8::try_from(c) {
+            Ok(b'+') => run.push(b' '),
+            Ok(b) if b.is_ascii() => run.push(b),
+            _ => {
+                flush(&mut run, &mut out);
+                out.push(c);
+            }
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+/// The day count, as `parse_qs` and Python's `int` read it, or Python's 400.
+pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
+    let query = target.split_once('?').map_or("", |(_, query)| query);
+    let value = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, value)| parse_qs_word(key) == "days" && !value.is_empty());
+    let Some((_, value)) = value else {
+        return Some(Ok(7));
+    };
+    let value = parse_qs_word(value);
+    let refuse = |message: String| {
+        crate::acts::bad_request(&message)
+            .err()
+            .map(|(_, error)| Err(error))
+    };
+    // `int` strips whitespace, but not `\x1c` to `\x1f`.
+    let raw = value.trim_matches(|c| text::is_space(c) && !('\x1c'..='\x1f').contains(&c));
+    let body = text::ascii_digits(raw.strip_prefix(['+', '-']).unwrap_or(raw));
+    let number = body
+        .split('_')
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+    if !number {
+        // `int` cuts the text it names at 200 characters.
+        let named: String = careerbrew_career::py::repr(&value)
+            .chars()
+            .take(200)
+            .collect();
+        return refuse(format!("invalid literal for int() with base 10: {named}"));
+    }
+    let digits = body.replace('_', "");
+    if digits.len() > 4300 {
+        return refuse(format!(
+            "Exceeds the limit (4300 digits) for integer string conversion: value has {} digits; use sys.set_int_max_str_digits() to increase the limit",
+            digits.len()
+        ));
+    }
     if raw.starts_with('-') {
-        Some(1)
-    } else {
-        Some(days.try_into().unwrap_or(14_i64).clamp(1, 14))
+        return Some(Ok(1));
     }
+    let digits = digits.trim_start_matches('0');
+    let days = if digits.is_empty() {
+        0
+    } else {
+        digits.parse::<i64>().unwrap_or(14)
+    };
+    Some(Ok(days.clamp(1, 14)))
 }
 
 /// The planner over this home, with the days it covers loaded.
@@ -370,8 +421,7 @@ pub(crate) fn load_at(
     day_plan.next_step = false;
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
-    // Python prints an older task's text that is no date and counts no due day.
-    day_plan.keeps_due = crate::day_views::due_is_no_date;
+    day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {
@@ -581,8 +631,7 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
 }
 
 /// The body of `GET /api/week`, or None to forward.
-pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
-    let days = asked_days(target)?;
+pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;
@@ -636,4 +685,39 @@ pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
     Some(json::obj(vec![("days", J::List(out))]))
+}
+
+#[cfg(test)]
+mod asked_days_tests {
+    use super::asked_days;
+
+    /// Catches a day count that Python reads and native hands over, and a
+    /// refusal in other words than Python's.
+    #[test]
+    fn asked_days_reads_every_value_as_python_does() {
+        let days = |query: &str| asked_days(&format!("/api/week?{query}")).unwrap();
+        for (query, want) in [
+            ("", 7),
+            ("days=", 7),
+            ("days=%D9%A3", 3),
+            ("days=%C2%A05", 5),
+            ("days=+1_0+", 10),
+            ("days=-99999999999999999999", 1),
+            ("days=99999999999999999999", 14),
+            ("days=000", 1),
+        ] {
+            assert_eq!(days(query), Ok(want), "{query}");
+        }
+        let long = "1".repeat(4301);
+        for (query, words) in [
+            ("days=%FF", "base 10: '\u{fffd}'"),
+            ("days=%1C5", "base 10: '\\x1c5'"),
+            ("days=1__0", "base 10: '1__0'"),
+            (&format!("days={long}"), "value has 4301 digits"),
+            (&format!("days={long}x"), "invalid literal for int()"),
+        ] {
+            let message = days(query).unwrap_err();
+            assert!(message.contains(words), "{words}: {message}");
+        }
+    }
 }

@@ -5,7 +5,7 @@ cb init >/dev/null
 out="$(cb prep check Amazon)"
 expect "$out" "prep for Amazon:" "check runs"
 expect "$out" "→ " "gaps name their action"
-ids="$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)["gaps"]; print(",".join(x["id"] for x in g if not x.get("auto")))')"
+ids="$(cb prep check Amazon --json | jq -r '[.gaps[] | select(.auto | not) | .id] | join(",")')"
 [ -n "$ids" ] || fail "ask items listed in --json"
 out="$(cb prep check Amazon --yes "$ids")"
 expect "$out" "trend" "trend shown"
@@ -19,13 +19,7 @@ echo "Behavioral gap with a draft: 5 stories, 2 competencies"
 cb prep story "Story 6" --competencies " Impact, Ownership " --situation "situation 6" --action "action 6" --result "result 6" >/dev/null
 for item in beh-conflict-1 beh-impact-1; do cb drill answer "$item" --met star,ownership,result,tradeoff,learning >/dev/null; done
 json="$(cb prep check Amazon --json)"
-python3 - "$json" <<'PY' || fail "story bank and behavioral readiness are measured automatically"
-import json, sys
-d = json.loads(sys.argv[1])
-ids = {g["id"] for g in d["gaps"]}
-assert "behavioral:stories" not in ids, ids
-assert "behavioral:readiness" not in ids, ids
-assert d["score"] > 0.5, d["score"]
-print("Behavioral gap cleared after the sixth complete story")
-PY
+jq -e '([.gaps[].id] | index("behavioral:stories") == null and index("behavioral:readiness") == null) and .score > 0.5' \
+  <<<"$json" >/dev/null || fail "story bank and behavioral readiness are measured automatically"
+echo "Behavioral gap cleared after the sixth complete story"
 echo "ok US-18 prep"

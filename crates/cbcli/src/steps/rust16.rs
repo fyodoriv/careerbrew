@@ -1161,7 +1161,7 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = store_ctx.store();
         let mut invalid_shape = false;
-        if existing_record(&store, &root.join("day/loops.json"), |text| {
+        let read = existing_record(&store, &root.join("day/loops.json"), |text| {
             let Ok(state) = serde_json::from_str::<Value>(text) else {
                 return false;
             };
@@ -1171,8 +1171,11 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     && obj.get("inputs").is_none_or(Value::is_object)
             });
             !invalid_shape
-        })
-        .is_err()
+        });
+        // Python's `end` reads the session store first, each under its lock:
+        // `loop_end` gives that answer for a store of another shape.
+        if read.is_err()
+            && !(action == "end" && (invalid_shape || !super::rust15::sessions_ok(root)))
         {
             let message = if invalid_shape {
                 "saved loop records are invalid; repair the loop store before continuing"
@@ -1304,6 +1307,15 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
             return None;
         }
     }
+    if let Some((message, read)) = damaged_end_store(root) {
+        // Python reads each store under its lock, so its refusal leaves them.
+        for store in read {
+            let path = root.join(store);
+            std::fs::create_dir_all(path.parent()?).ok()?;
+            careerbrew_vault::lock::with_lock(&path, || ()).ok()?;
+        }
+        return super::said(fail(message, "US-103"), terms, Said::One);
+    }
     loop_store(root)?;
     let mut snapshot = Value::Null;
     let validate = |sessions: &Value| {
@@ -1374,6 +1386,103 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
         stdout.push_str(&super::say_text(&text, terms));
     }
     Some(out(stdout, i32::from(!running.is_empty())))
+}
+
+/// The message of Python's `_load` where `day loop end` surely stops before
+/// its first write: the session store first, then the loop store. A form that
+/// only one of the two readers may take goes on to the checks after this one.
+fn damaged_end_store(root: &Path) -> Option<(&'static str, &'static [&'static str])> {
+    const SESSIONS: &str = "work/sessions.json";
+    const LOOPS: &str = "day/loops.json";
+    let sessions = super::rust14::read_json(root, SESSIONS)?;
+    if damaged_sessions(&sessions) {
+        return Some((
+            "saved session records are invalid; repair the session store before continuing",
+            &[SESSIONS],
+        ));
+    }
+    let loops = super::rust14::read_json(root, LOOPS)?;
+    // Python reads the loop store only after a session store it accepts.
+    (damaged_loops(&loops) && super::rust15::sessions_ok(root)).then_some((
+        "saved loop records are invalid; repair the loop store before continuing",
+        &[SESSIONS, LOOPS],
+    ))
+}
+
+/// True for a time that `fromisoformat` cannot read: it has no 4-digit year.
+fn never_a_time(text: &str) -> bool {
+    !text
+        .as_bytes()
+        .get(..4)
+        .is_some_and(|year| year.iter().all(u8::is_ascii_digit))
+}
+
+fn saved_text<'a>(row: &'a Canon, key: &str) -> Option<&'a str> {
+    match get(row, key) {
+        Some(Canon::Str(text)) => Some(text),
+        _ => None,
+    }
+}
+
+/// True when a key that is there holds something other than a list.
+fn not_a_list(store: &Canon, key: &str) -> bool {
+    !matches!(get(store, key), None | Some(Canon::List(_)))
+}
+
+fn damaged_sessions(store: &Canon) -> bool {
+    if !matches!(store, Canon::Map(_))
+        || not_a_list(store, "sessions")
+        || not_a_list(store, "claims")
+    {
+        return true;
+    }
+    let rows = list(get(store, "sessions")).unwrap_or(&[]);
+    rows.iter().any(|row| {
+        let text = |key| saved_text(row, key);
+        let (Some(id), Some(project), Some(day), Some(started), Some(ended)) = (
+            text("id"),
+            text("project"),
+            text("day"),
+            text("started"),
+            text("ended"),
+        ) else {
+            return true;
+        };
+        id.is_empty()
+            || project.is_empty()
+            || never_a_time(day)
+            || never_a_time(started)
+            || (!ended.is_empty() && never_a_time(ended))
+    })
+}
+
+fn damaged_loops(store: &Canon) -> bool {
+    if !matches!(store, Canon::Map(_))
+        || not_a_list(store, "passes")
+        || not_a_list(store, "loops")
+        || !matches!(get(store, "inputs"), None | Some(Canon::Map(_)))
+    {
+        return true;
+    }
+    let rows = list(get(store, "loops")).unwrap_or(&[]);
+    rows.iter().any(|row| {
+        let text = |key| saved_text(row, key);
+        let (Some(id), Some(kind), Some(_), Some(started), Some(day), Some(stopped)) = (
+            text("id"),
+            text("kind"),
+            text("step"),
+            text("started"),
+            text("day"),
+            text("stopped"),
+        ) else {
+            return true;
+        };
+        id.is_empty()
+            || !careerbrew_workexec::watch::KINDS.contains(&kind)
+            || never_a_time(started)
+            || never_a_time(day)
+            || (!stopped.is_empty() && never_a_time(stopped))
+    })
 }
 
 fn loop_fields(lp: &Canon, keys: &[&str], stdout: &mut String) {
@@ -3853,6 +3962,10 @@ fn planner_home(
         if kind.is_symlink() {
             if !(links && linked_output(&rel)) {
                 return None;
+            }
+            // Python reads a link to a file not there yet as no file.
+            if super::rust25::links_to_new_file(&path) {
+                continue;
             }
             kind = std::fs::metadata(&path).ok()?.file_type();
         }

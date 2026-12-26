@@ -73,6 +73,34 @@ fn asked(home: &Home, kind: &str, field: &str) -> Vec<String> {
     names
 }
 
+fn feedback(
+    home: &Home,
+) -> std::collections::BTreeMap<careerbrew_day::signals::Key, careerbrew_day::signals::Counts> {
+    use careerbrew_setup::value::to_canon;
+    let read = |name| {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(home.data.join(name)).unwrap())
+            .unwrap()
+    };
+    let inbox = read("day/inbox.json");
+    let resets = home
+        .data
+        .join("day/signal-resets.json")
+        .is_file()
+        .then(|| to_canon(&read("day/signal-resets.json")["resets"]));
+    let rows: Vec<_> = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(to_canon)
+        .collect();
+    careerbrew_day::signals::inbox_counts(
+        &rows,
+        resets.as_ref(),
+        "2026-10-21T10:00:00Z".parse().unwrap(),
+    )
+    .unwrap()
+}
+
 /// test_issue_185_signals.py: three skips in a row mute one kind of question
 /// for one project, for 14 days.
 #[test]
@@ -135,6 +163,7 @@ fn a_reset_signal_asks_again() {
     assert_eq!(asked(&home, "memory", "project"), [""; 0]);
     let said = step(&home, &["signals", "reset", "memory", "project:billing"]);
     assert!(said.contains("3 decision(s) forgotten"), "{said}");
+    assert!(feedback(&home).is_empty());
     step(&home, &["day", "inbox"]);
     assert_eq!(asked(&home, "memory", "project"), ["billing"]);
 }
@@ -228,6 +257,9 @@ fn a_plugin_reads_the_weight_of_its_next_suggestions() {
     );
     let said = step(&home, &["day", "suggestions"]);
     assert!(said.contains("rank with weight 0.667"), "{said}");
+    let counts = feedback(&home);
+    let demo = &counts[&("plugin".into(), "plugin:demo".into())];
+    assert_eq!((demo.accepted, demo.dismissed), (1, 3));
 }
 
 /// Accept, dismiss and answer each keep the time of the decision.
@@ -282,6 +314,15 @@ fn signals_count_a_group_once_and_forget_old_decisions() {
     items.push(suggestion_decision("unused", 1, "open", "2026-10-20"));
     let inbox = json!({ "items": items }).to_string();
     let home = home("signals-window", &[("day/inbox.json", inbox)]);
+    let counts = feedback(&home);
+    let grouped = &counts[&("plugin".into(), "plugin:grouped".into())];
+    assert_eq!((grouped.accepted, grouped.dismissed), (0, 1));
+    assert_eq!(careerbrew_day::signals::weight_of(Some(grouped)), 0.667);
+    assert!(!counts.contains_key(&("plugin".into(), "plugin:faded".into())));
+    assert_eq!(
+        careerbrew_day::signals::weight_of(counts.get(&("plugin".into(), "plugin:faded".into()))),
+        1.0
+    );
     terminal::assert_same_tty(&home, &["signals"], "signals over a group and old days");
 }
 

@@ -121,3 +121,148 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
         assert_same(&home, &["indie", "bet", "careerbrew"], true, id);
     }
 }
+
+const BET: &str = "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n";
+const PAY: &str = "current_pay_cad_year: 48\ncurrent_hours_week: 1\n";
+
+/// A reading whose value is `value`, or has none.
+fn reading(value: &str) -> &'static str {
+    let value = if value.is_empty() {
+        String::new()
+    } else {
+        format!("\"value\":{value},")
+    };
+    Box::leak(
+        format!("{{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",{value}\"baseline\":true}}\n")
+            .into_boxed_str(),
+    )
+}
+
+#[test]
+fn a_huge_integer_is_read_as_float_does() {
+    let huge = format!(
+        "current_pay_cad_year: 1{}\ncurrent_hours_week: 40\n",
+        "0".repeat(400)
+    );
+    for (id, preferences) in [
+        ("income-ten-to-400", &*huge.leak()),
+        (
+            "income-pay-two-to-60",
+            "current_pay_cad_year: 1152921504606846976\ncurrent_hours_week: 40\n",
+        ),
+        (
+            "income-hours-two-to-60",
+            "current_pay_cad_year: 48\ncurrent_hours_week: -1152921504606846976\n",
+        ),
+    ] {
+        check(id, vec![(PREFERENCES, preferences)]);
+    }
+}
+
+#[test]
+fn a_false_baseline_value_is_printed_with_no_change() {
+    for (id, value) in [
+        ("income-base-null", "null"),
+        ("income-base-text", "\"\""),
+        ("income-base-list", "[]"),
+        ("income-base-map", "{}"),
+        ("income-base-false", "false"),
+        ("income-base-true", "true"),
+    ] {
+        let files = vec![
+            (PREFERENCES, PAY),
+            ("indie/bets.yaml", BET),
+            ("indie/measures.jsonl", reading(value)),
+        ];
+        check(id, files);
+    }
+}
+
+#[test]
+fn a_baseline_reading_with_no_value_is_named() {
+    let files = vec![
+        (PREFERENCES, PAY),
+        ("indie/bets.yaml", BET),
+        ("indie/measures.jsonl", reading("")),
+    ];
+    check("income-base-no-value", files);
+}
+
+/// A home whose preferences file is made by `make`.
+fn odd_file(id: &'static str, make: impl Fn(&std::path::Path)) -> common::Home {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[(".plaintext", ""), ("indie/bets.yaml", BET)],
+    });
+    for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+        std::fs::create_dir_all(data.join("jobs")).unwrap();
+        make(&data.join(PREFERENCES));
+    }
+    home
+}
+
+#[test]
+fn a_file_that_cannot_be_read_as_text_is_answered() {
+    let args: &[&str] = &["jobs", "metric", "income-per-hour"];
+    let id = "income-not-utf8";
+    let home = odd_file(id, |path| {
+        std::fs::write(path, b"current_pay_cad_year: \xff\n").unwrap();
+    });
+    assert!(assert_same(&home, args, true, id));
+
+    // Python ends in a traceback; native says why in one line.
+    let home = odd_file("income-folder", |path| {
+        std::fs::create_dir_all(path).unwrap();
+    });
+    let got = observe(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(
+        got.stdout.contains("is a folder, not a file"),
+        "{}",
+        got.stdout
+    );
+
+    // A truthy text baseline is a `TypeError` in Python.
+    let files = vec![
+        (".plaintext", ""),
+        (PREFERENCES, PAY),
+        ("indie/bets.yaml", BET),
+        ("indie/measures.jsonl", reading("\"abc\"")),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "income-base-word",
+        cli: &[],
+        files: files.leak(),
+    });
+    let got = observe(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(got.stdout.contains("is not a number"), "{}", got.stdout);
+}
+
+/// PyYAML raises a plain error on these, so Python prints a traceback. The
+/// native answer names the file.
+#[test]
+fn a_value_yaml_cannot_build_names_the_file() {
+    strict(NOW);
+    for (id, preferences) in [
+        ("income-month-13", "start: 2026-13-01\n"),
+        ("income-int-tag", "current_hours_week: !!int five\n"),
+        ("income-bool-tag", "extra: !!bool maybe\n"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: vec![(".plaintext", ""), (PREFERENCES, preferences)].leak(),
+        });
+        let got = observe(&home, &["jobs", "metric", "income-per-hour"], &Side::Native);
+        assert!(got.code.is_some_and(|code| code != 0 && code != 64), "{id}");
+        assert!(
+            got.stdout
+                .contains("preferences-2027.yaml is not valid YAML"),
+            "{id}: {}",
+            got.stdout
+        );
+    }
+}

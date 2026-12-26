@@ -146,15 +146,6 @@ pub fn start(home: &Home, args: &[&str]) -> String {
     start_with(home, args, |_, text| text)
 }
 
-thread_local!(static DATA_UNSIGNED: Cell<bool> = const { Cell::new(false) });
-
-/// For one test whose home has a new key and commit in each run, so that no
-/// recording can match its data folder. The fixture name stays signed.
-#[allow(dead_code)]
-pub fn leave_data_unsigned() {
-    DATA_UNSIGNED.set(true);
-}
-
 // Only generated state can contain variable timing fields. Always sign
 // the original setup, including any declared clock values, verbatim.
 pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) -> String {
@@ -202,11 +193,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let live = home.home.parent().unwrap();
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
-    let files = if DATA_UNSIGNED.get() {
-        json!({})
-    } else {
-        snapshot(&data, &key, normalize, mask)
-    };
+    let files = snapshot(&data, &key, normalize, mask);
     let mut inputs = json!([
         normalize(&home.fixture),
         files,
@@ -283,6 +270,8 @@ fn note(name: &str, value: &Value) {
 /// The parts of one `start`: the fixture, each data file, each variable, the arguments and
 /// each tool script or outside file.
 fn note_start(inputs: &Value) {
+    // The list is of one signing: the last one is the one a case checks.
+    SIGNED.with_borrow_mut(Vec::clear);
     for (at, part) in inputs.as_array().into_iter().flatten().enumerate() {
         match (at, part) {
             (0, _) => note("fixture", part),
@@ -302,6 +291,33 @@ fn note_start(inputs: &Value) {
             }
             _ => note("input", part),
         }
+    }
+}
+
+#[test]
+fn the_list_of_signed_inputs_prints_no_value() {
+    note("an input of an earlier signing", &json!("zebrafinch"));
+    note_start(&json!([
+        "fixture zebrafinch",
+        {"saved.yaml": ["file", false, "zebrafinch"]},
+        [["SYNTHETIC_TOKEN", "zebrafinch"]],
+        ["zebrafinch"],
+        {"tool": [493, "echo zebrafinch"]},
+        "zebrafinch"
+    ]));
+    let text = SIGNED.with_borrow(|lines| lines.join("\n"));
+    assert!(!text.contains("zebrafinch"), "{text}");
+    assert!(!text.contains("earlier"), "{text}");
+    let names = [
+        "fixture ",
+        "file saved.yaml ",
+        "env SYNTHETIC_TOKEN ",
+        "args ",
+        "file tool ",
+        "input ",
+    ];
+    for name in names {
+        assert!(text.contains(name), "{name}: {text}");
     }
 }
 
@@ -395,6 +411,8 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     isolated_setup(setup)
 }
 
+thread_local!(static STAND_IN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) });
+
 /// `prepare_setup` that leaves the process variables alone, for the self-tests: they run
 /// inside every suite, beside its cases.
 fn isolated_setup(setup: &Setup) -> Home {
@@ -423,15 +441,35 @@ fn isolated_setup(setup: &Setup) -> Home {
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");
                 let key = format!("plugin/{}", scenario.id);
+                // A sealed lock differs in each run, so the record holds
+                // its text.
+                let keys = |create| {
+                    careerbrew_vault::synthetic::key_for_data(
+                        &home.data,
+                        std::path::Path::new(&home.key),
+                        create,
+                    )
+                };
+                let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
                 let saved = answer(&key, start(home, args), || {
-                    let contents = fs::read_to_string(&lock)
+                    let sealed = fs::read(&lock)
+                        .unwrap()
+                        .starts_with(careerbrew_vault::MAGIC);
+                    let contents = store
+                        .read_text(&lock, None, false)
+                        .unwrap()
                         .unwrap()
                         .replace(common::repo().to_str().unwrap(), "<repo>");
+                    if sealed {
+                        let root = common::repo().as_os_str().len();
+                        return json!({ "sealed": contents, "root": root });
+                    }
                     fs::write(&lock, &contents).unwrap();
                     json!(contents)
                 });
                 if !recording() {
-                    let contents = saved.as_str().unwrap();
+                    let sealed = saved["sealed"].as_str();
+                    let contents = sealed.unwrap_or_else(|| saved.as_str().unwrap());
                     let manifest: Value = serde_json::from_str(contents).unwrap();
                     let plugins = manifest["plugins"].as_object().unwrap();
                     assert_eq!(plugins.len(), 1, "expected one synthetic plugin");
@@ -440,7 +478,18 @@ fn isolated_setup(setup: &Setup) -> Home {
                         std::path::Path::new(name).file_name().unwrap(),
                         name.as_str()
                     );
-                    fs::write(lock, contents).unwrap();
+                    if sealed.is_some() {
+                        // The size of the sealed file follows the length of
+                        // the recording checkout path. Keep that length.
+                        let length = saved["root"].as_u64().unwrap() as usize;
+                        let checkout = format!("/{}", "r".repeat(length - 1));
+                        STAND_IN.set(Some(checkout.clone()));
+                        store
+                            .write_text(&lock, &contents.replace("<repo>", &checkout))
+                            .unwrap();
+                    } else {
+                        fs::write(&lock, contents).unwrap();
+                    }
                     let dir = home.data.join("plugins");
                     fs::create_dir_all(&dir).unwrap();
                     common::copy_tree(&common::repo().join(source), &dir.join(name));
@@ -473,6 +522,25 @@ fn isolated_setup(setup: &Setup) -> Home {
                     settings.lines().any(|line| line == "web_server: native"),
                     "stale web server setup, record again"
                 );
+            } else if *args == ["day", "question", "recheck"] {
+                assert!(home.data.join(".plaintext").exists());
+                let key = format!("files/{}/{}", scenario.id, next_case());
+                let saved = answer(&key, start(home, args), || {
+                    let mut files = std::collections::BTreeMap::new();
+                    for entry in fs::read_dir(home.data.join("day")).unwrap() {
+                        let entry = entry.unwrap();
+                        let name = entry.file_name().into_string().unwrap();
+                        let text = fs::read_to_string(entry.path()).unwrap();
+                        files.insert(name, common::portable(text, &home.aliases));
+                    }
+                    json!(files)
+                });
+                if !recording() {
+                    for (name, text) in saved.as_object().unwrap() {
+                        fs::write(home.data.join("day").join(name), text.as_str().unwrap())
+                            .unwrap();
+                    }
+                }
             } else if !recording() {
                 if *args == ["data", "encrypt"] {
                     let keys = |create| {
@@ -527,6 +595,10 @@ fn isolated_setup(setup: &Setup) -> Home {
             }
         }
     });
+    // A sealed lock of a replay names a stand-in for the recording checkout.
+    if let Some(path) = STAND_IN.take() {
+        home.aliases.push((path, "<repo>"));
+    }
     // Match the synthetic home before its parent. No recorded argument
     // or output should look like a real user's home directory.
     home.aliases

@@ -2,7 +2,7 @@
 # US-45: teacher mode gives one step at a time, approvals wait for the owner, and feedback becomes proposals.
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
-"$ROOT/.venv/bin/careerbrew" init >/dev/null
+cb init >/dev/null
 expect "$(cb teach next)" "next: Set a goal first" "with no goal, the teacher asks for one instead of a lesson (#54)"
 cb goals set "Practice" >/dev/null
 expect "$(cb teach next)" "next: Lesson: arrays and hashing" "first step teaches the first pattern"
@@ -26,17 +26,15 @@ mkdir -p "$CAREERBREW_HOME/imports"
 cp -R "$FIX/notion-bundle" "$CAREERBREW_HOME/imports/notion"
 printf 'cards_new_per_day: 0\n' | data_write settings.yaml
 cb import notion >/dev/null
-"$ROOT/.venv/bin/python" - <<'PY'
-from careerbrew import goals, notion_import, teacher
-from careerbrew.tutor import cards
-goals.set_upcoming({"kind": "promotion", "title": "Promo case", "minutes_per_day": 90})
-step = teacher.next_step()
-assert step["kind"] == "validate" and step["card"]["id"] == "notion-f1", step["kind"]
-teacher.complete(step, {"decision": "fix", "answer": "Append, then sift up."})
-notion_import.run()
-deck = [c for c in cards.all_cards().values() if c["deck"] == "notion"]
-assert len(deck) == 4 and deck[0]["answer"] == "Append, then sift up.", "the fix updates in place and survives a re-import"
-PY
+cb goals set "Promo case" --kind promotion --minutes 90 >/dev/null
+step="$(cb teach next --json)"
+[ "$(jq -r '"\(.kind) \(.card.id)"' <<<"$step")" = "validate notion-f1" ] || fail "the teacher validates the Notion card first: $step"
+printf 'Append, then sift up.' > "$SCRATCH/fix.txt"
+cb teach complete "$(jq -er .id <<<"$step")" --answer-file "$SCRATCH/fix.txt" --seconds 60 >/dev/null
+cb import notion >/dev/null
+deck="$(data_cat tutor/decks/notion.yaml)"
+[ "$(grep -cE '^ *(- )?id: ' <<<"$deck")" = 4 ] || fail "the Notion deck keeps 4 cards after a re-import"
+expect "$(grep -m1 -E '^ *(- )?answer: ' <<<"$deck")" "answer: Append, then sift up." "the fix updates in place and survives a re-import"
 cd "$ROOT/web"
 # a fresh seeded data root: this script's goal must not leak into the web server (it starts with no goal)
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line -g "Teach me: confirm a lesson|Teach me: runs a whole flashcard session" 2>&1)" || { echo "$out"; fail "web teacher flow"; }
