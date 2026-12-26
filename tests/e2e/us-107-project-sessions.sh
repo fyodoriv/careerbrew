@@ -115,7 +115,9 @@ expect "$out" "pm_promises" "the plan exposes promise coverage"
 refute "$out" "Deliver billing export" "restricted plan keeps promise text private"
 jq -e '.pm_promises | has("missing") and (.missing == false or .missing == []) and (.items | length) == 3 and all(.items[]; .due == "2026-11-02")' <<<"$out" >/dev/null ||
   fail "the three promises are due and covered by the plan"
-project="$(jq -er '.pm_promises.items[0].promise' <<<"$out")"
+# A session belongs to the promise's parent project, which the restricted plan leaves out.
+promise="$(jq -er '.pm_promises.items[0].promise' <<<"$out")"
+project="$(data_cat work/projects.yaml | name="$promise" yq '.projects[strenv(name)].parent // strenv(name)')"
 cb work session open "$project" --id pm-session >/dev/null
 cb day run --json | jq -e '.pm_promises.items[0].covered == true' >/dev/null || fail "a session covers its promise"
 cb day log --date 2026-11-02 >/dev/null
