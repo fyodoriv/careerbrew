@@ -154,8 +154,11 @@ record_us66() (
     export EVALS_LLM_URL="http://127.0.0.1:$(cat "$SCRATCH/port")/v1"
     export EVALS_LLM=1 EVALS_FROZEN=off CAREERBREW_NOW=2026-10-22T10:00
     for pass in 1 2; do
-      (cd "$SCRATCH/reference" && EVALS_CACHE="$SCRATCH/cache-$pass" EVALS_LABELS="$SCRATCH/labels-$pass.jsonl" \
-        .venv/bin/python -I evals/run.py) > "$SCRATCH/report-$pass"
+      EVALS_CACHE="$SCRATCH/cache-$pass" EVALS_LABELS="$SCRATCH/labels-$pass.jsonl" \
+        "$SCRATCH/reference/.venv/bin/python" -I "$SCRATCH/reference/evals/run.py" > "$SCRATCH/report-$pass" || {
+          awk '/^FAIL  / {print "Pinned eval failed:", $2}' "$SCRATCH/report-$pass" >&2
+          exit 1
+        }
     done
     cmp "$SCRATCH/report-1" "$SCRATCH/report-2"
     grep -q '^llm: ' "$SCRATCH/report-1"

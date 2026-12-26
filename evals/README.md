@@ -161,3 +161,6 @@ The hosted record-steps job accepts the suite name `us66`.
 It combines the runner from `ad7f8335` with the locked package from `58dc01c8` and current skills, cases and model settings.
 It runs the fake judge twice with separate caches and checks that both reports match.
 
+Run `gh workflow run ci.yml -R fyodoriv/careerbrew --ref <branch> -f part=record-steps -f suites=us66` after merging main.
+Download the changed `us66.json` from the `step-answers` artifact to `crates/voice/tests/common/oracle/`.
+The story checks both revision IDs and compares every report line before checking the case counts, calls and labels.
