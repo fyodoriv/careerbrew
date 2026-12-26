@@ -180,7 +180,8 @@ fn a_terminal_import_stops_where_python_stops() {
 }
 
 /// A project file that the user may not read stops the import before the
-/// first write, and the repair in the message works.
+/// first write, and the repair in the message works. With the sync off the
+/// import saves the events, as Python does.
 #[test]
 fn a_terminal_import_refuses_a_file_it_may_not_read() {
     use std::os::unix::fs::PermissionsExt;
@@ -189,9 +190,9 @@ fn a_terminal_import_refuses_a_file_it_may_not_read() {
         "error: work/projects.yaml, whole file: no permission to read it ",
         "(fix: run chmod u+r work/projects.yaml in the data folder). Nothing was changed.\n",
     );
-    for (id, files) in [
-        ("projects-closed", &[][..]),
-        ("projects-closed-sync-off", &[SYNC_OFF][..]),
+    for (id, files, sync) in [
+        ("projects-closed", &[][..], true),
+        ("projects-closed-sync-off", &[SYNC_OFF][..], false),
     ] {
         let h = home(id, files);
         let projects = h.data.join(PROJECTS);
@@ -213,6 +214,22 @@ fn a_terminal_import_refuses_a_file_it_may_not_read() {
         mode(0o000);
         let refused = common::terminal_current(&h, &args);
         mode(0o600);
+        if !sync {
+            assert_eq!(refused.code, Some(0), "{id}: {}", refused.stdout);
+            assert!(
+                refused.stdout.starts_with("added 2 event(s)"),
+                "{id}: {}",
+                refused.stdout
+            );
+            assert_ne!(data(), before, "{id}");
+            let again = common::terminal_current(&h, &args);
+            assert!(
+                again.stdout.starts_with("added 0 event(s)"),
+                "{id}: {}",
+                again.stdout
+            );
+            continue;
+        }
         assert_eq!(refused.code, Some(1), "{id}: {}", refused.stdout);
         assert_eq!(refused.stdout.replace('\r', ""), want, "{id}");
         assert_eq!(data(), before, "{id}");

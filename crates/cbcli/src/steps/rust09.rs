@@ -1386,8 +1386,12 @@ pub(super) mod populated {
     }
 
     /// The refusal for a project file that the user may not read (#2496). It
-    /// comes before the first write.
+    /// comes before the first write. With the sync off, Python never stops on
+    /// the file, so there is nothing to refuse.
     pub(crate) fn closed_projects(ctx: &Ctx) -> Option<Outcome> {
+        if !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
+            return None;
+        }
         let error = std::fs::File::open(ctx.root.join("work/projects.yaml")).err()?;
         if error.kind() != std::io::ErrorKind::PermissionDenied {
             return None;
