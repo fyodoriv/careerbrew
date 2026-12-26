@@ -36,7 +36,7 @@ fn sync_seals_a_new_memory_file_and_reads_it_back() {
     strict("2026-11-20T09:00:00+00:00");
     let home = sealed(
         "seal-sync-plain",
-        "projects:\n  alpha:\n    memory: notes/alpha.md\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n",
+        "projects:\n  alpha:\n    memory: notes/alpha.md\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n    tasks: []\n",
     );
     let args = ["work", "project", "sync"];
     let got = native_terminal(&home, &args);
@@ -62,7 +62,7 @@ fn sync_seals_a_new_memory_file_named_through_a_link() {
     strict("2026-11-20T09:00:00+00:00");
     let home = sealed(
         "seal-sync-link",
-        "projects:\n  alpha:\n    memory: ~/linked/alpha.md\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n",
+        "projects:\n  alpha:\n    memory: ~/linked/alpha.md\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n    tasks: []\n",
     );
     let got = native_terminal(&home, &["work", "project", "sync"]);
     assert_eq!(got.code, Some(0), "{got:?}");
