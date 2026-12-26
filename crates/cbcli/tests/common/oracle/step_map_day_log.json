@@ -1,0 +1,425 @@
+{
+  "cases": {
+    "a_competency_question_lists_the_ids_and_takes_the_answer#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1040 ab4c3a3f49fcdfe1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 147 d5ed44fe6954d787"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "c160451376469c73d67d4c1902cb941d8e491a29aaa5015875f1e9ce1786755e"
+    },
+    "a_competency_question_lists_the_ids_and_takes_the_answer#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1040 ab4c3a3f49fcdfe1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 147 d5ed44fe6954d787"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "a63f95f4ce5b313841bff84226251b9cf436c82337a6202036411260293cc35d"
+    },
+    "a_competency_question_lists_the_ids_and_takes_the_answer#2": {
+      "args": [
+        "day",
+        "answer",
+        "competency-967ed3b7",
+        "telepathy"
+      ],
+      "label": "day answer competency-967ed3b7 telepathy",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1040 ab4c3a3f49fcdfe1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 147 d5ed44fe6954d787"
+        ],
+        "stdout": "error: unknown competencies ['telepathy']; use collaboration, delivery, design, impact, leadership, ownership, quality\n"
+      },
+      "served": true,
+      "start": "32a2754014f10312994f295f04bd1b157b8ea71276f556905f8826c9a6604548"
+    },
+    "a_competency_question_lists_the_ids_and_takes_the_answer#3": {
+      "args": [
+        "day",
+        "answer",
+        "competency-967ed3b7",
+        "quality, delivery"
+      ],
+      "label": "day answer competency-967ed3b7 quality, delivery",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1093 1f6810583dfb6de8",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 169 f6a5ded3c31b10ee"
+        ],
+        "stdout": "competency-967ed3b7 answered\n"
+      },
+      "served": true,
+      "start": "c3f17c4276af7c3260d1016bc2e28df8cf06c72ff6ef9d2be87e823feaa3d4e9"
+    },
+    "a_goal_suggestion_needs_the_web_app#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-16.jsonl 271 3015c0a68758fdab",
+          "day/inbox.json 960 24ec441d40b6b216",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-e7e2dda6      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "68709fe461813fd6124de777dbf19c1bb2c692eaacd680edc88615dd93c43374"
+    },
+    "a_goal_suggestion_needs_the_web_app#1": {
+      "args": [
+        "day",
+        "accept",
+        "goal-c0a5abd6"
+      ],
+      "label": "day accept goal-c0a5abd6",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-16.jsonl 271 3015c0a68758fdab",
+          "day/inbox.json 960 24ec441d40b6b216",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: goal suggestions are approved in the web app only (careerbrew, then the Today view)\n"
+      },
+      "served": true,
+      "start": "4a755d702c7943aa835a165c6799e97f299c99f4eb50d7917679afc0a59305e1"
+    },
+    "a_past_day_log_plans_its_next_workday_in_full#0": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-10-16"
+      ],
+      "label": "day log --date 2026-10-16",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-16.jsonl 271 3015c0a68758fdab",
+          "day/log-2026-10-16.md 296 c8e3e03e0cefbefa",
+          "day/plan-2026-10-21.json 444 eb0955ef04e5eee6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 147 d5ed44fe6954d787"
+        ],
+        "stdout": "log for 2026-10-16: 2 done, 1 planned for 2026-10-19, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "9316933633587205e94f209e6eabff245c0e7601832039ecc81338c8aeb9bbab"
+    },
+    "an_empty_plan_for_tomorrow_says_today_holds_every_task#0": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-10-19.md 326 dff96389f92f6fe5",
+          "day/plan-2026-10-19.json 444 8c65435341afad81",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 156 85fae0fa3b454ba9",
+          "work/tasks.yaml 147 d5ed44fe6954d787"
+        ],
+        "stdout": "log for 2026-10-19: 0 done, 0 planned for 2026-10-20, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "0af6c2726b54013ce4ec84f3b31651160d288a69c96c467df950ab601b2379fc"
+    },
+    "config_checks_what_it_saves#0": {
+      "args": [
+        "config",
+        "set",
+        "work_end",
+        "18:00"
+      ],
+      "label": "config set work_end 18:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 36 816721b29058f019"
+        ],
+        "stdout": "work_end = 18:00 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "8e62d4a496b03f4bd23a182dd8e4210eea499686fb69900ad2c695261010d70b"
+    },
+    "config_checks_what_it_saves#1": {
+      "args": [
+        "config",
+        "set",
+        "work_end",
+        "25:00"
+      ],
+      "label": "config set work_end 25:00",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 36 816721b29058f019"
+        ],
+        "stdout": "error: work_end: use HH:MM, for example 09:00\n"
+      },
+      "served": true,
+      "start": "56753011f3b3c0f7a4920012b6d20867977c61703ac330b275c769937e79293c"
+    },
+    "config_checks_what_it_saves#2": {
+      "args": [
+        "config",
+        "set",
+        "nope",
+        "1"
+      ],
+      "label": "config set nope 1",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 36 816721b29058f019"
+        ],
+        "stdout": "error: 'unknown setting nope; known: jobs_weakest_first, jobs_last_funnel, ladder, target_level, work_start, work_end, work_wrap_minutes, work_days, timezone, backup_targets, backup_icloud, serve_port, web_cache_seconds, web_token_max_days, web_tab_cache, web_server, start_watch, start_web, questions_per_day, inbox_group_min, inbox_expire_done, first_run_checklist, run_pages, pm_report_title, metrics_share, telemetry_consent, checkup_artifact_url, pro_data_url, pm_send_via, pm_slack, pm_email, project_priority, feed_keep_days, feed_tool_sources, live_source_max_age_minutes, live_open_links, feed_ask_overdue_hours, project_memory_sync, stt_command, stt_model, notify_events, notify_min_priority, notify_quiet_hours, notify_daily_cap, notify_batch_minutes, notify_snooze_minutes, notify_backend, standup_days, standup_time, standup_tz, standup_window, standup_minutes, standup_proof_minutes, agent_quiet_minutes, work_session_cap, indie_roots, indie_repos, indie_red_first, indie_agent_time_command, indie_session_model, indie_session_effort, work_claim_minutes, agent_keep_days, outlook_client_id, outlook_tenant, work_steps, work_step_timeout, work_slow_percent, work_checkouts, work_signin_probe, standup_me, jobs_scan_daily, time_baseline_pm_update, time_baseline_standup, time_baseline_day_log, time_baseline_day_plan, time_baseline_evidence, time_baseline_promo_doc, time_baseline_job_scan, time_baseline_inbox'\n"
+      },
+      "served": true,
+      "start": "c274e8154d04b0460a37a54d6c4095af2b3a2ef8e00dc5a8512558cba48dee13"
+    },
+    "config_checks_what_it_saves#3": {
+      "args": [
+        "config",
+        "unset",
+        "work_end"
+      ],
+      "label": "config unset work_end",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "work_end back to its default\n"
+      },
+      "served": true,
+      "start": "081b0dca81ba7899ede15097092b1ad38519b3606496b772a1008bda96ba3468"
+    },
+    "config_checks_what_it_saves#4": {
+      "args": [
+        "config",
+        "set",
+        "pm_email",
+        "pm@example.com"
+      ],
+      "label": "config set pm_email pm@example.com",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 43 9e05aadf927ac39b"
+        ],
+        "stdout": "pm_email = pm@example.com (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "58ed72774b03e057e4f7cbbcdc2bdcbe673b42ef18cd274fb05f5ca0c4a052b6"
+    },
+    "config_checks_what_it_saves#5": {
+      "args": [
+        "config",
+        "set",
+        "pm_email",
+        "not-an-email"
+      ],
+      "label": "config set pm_email not-an-email",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"config\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 43 9e05aadf927ac39b"
+        ],
+        "stdout": "error: pm_email: use an email address, or empty\n"
+      },
+      "served": true,
+      "start": "85b9f243ced68136ac57061de161a814b2b5f20470e8267576832a819d66bef7"
+    },
+    "job_hunt_and_unknown_rows_never_reach_the_log#0": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-16.jsonl 526 37d5b63c96d5d597",
+          "day/log-2026-10-16.md 318 8da1e56860b42383",
+          "day/plan-2026-10-16.json 202 3ec49075327be3c6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-10-16: 2 done, 0 planned for 2026-10-19, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "bc763dafabda8f2af226f051d60979119e5f1167ad3f34ee7db8ec66bf7d28b1"
+    },
+    "job_hunt_and_unknown_rows_never_reach_the_log#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-16.jsonl 526 37d5b63c96d5d597",
+          "day/inbox.json 960 24ec441d40b6b216",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-10-16.md 318 8da1e56860b42383",
+          "day/plan-2026-10-16.json 202 3ec49075327be3c6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-e7e2dda6      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "ee0bdf0cb0b2118373fdc40c83a96d685af40b01b501b95918bfe2c5ccc4a053"
+    },
+    "the_log_groups_today_and_plans_the_next_workday#0": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-16.jsonl 271 3015c0a68758fdab",
+          "day/log-2026-10-16.md 335 56cf28bdeeb7dabc",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 146 2d0abf2bb55a10ef"
+        ],
+        "stdout": "log for 2026-10-16: 2 done, 1 planned for 2026-10-19, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "6f93a8f43e732108a817ba8d57e7970099d6414e2e73c8391a0e191575a4d5dc"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
