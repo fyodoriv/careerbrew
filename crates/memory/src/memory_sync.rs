@@ -1305,6 +1305,12 @@ fn drop_empty_sections(text: &str) -> String {
     out
 }
 
+/// Remove the notes of every feed event marked personal, the first step of
+/// `sync_out`. Returns the lines removed.
+pub fn forget_personal(root: &Path) -> Result<usize> {
+    forget(root, &personal_ids(root)?)
+}
+
 /// Remove the notes for exactly the events marked personal by this command.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
     forget_with(root, ids, &mut |_| Ok(()))

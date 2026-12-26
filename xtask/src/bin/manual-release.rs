@@ -27,15 +27,43 @@ fn git(args: &[&str]) -> Option<String> {
     })
 }
 
-fn current(project: &str, lock: &str) -> Option<String> {
+/// The file that names the version, its lock file, and the names inside them.
+struct Home {
+    manifest: &'static str,
+    lock: &'static str,
+    table: &'static str,
+    package: &'static str,
+}
+
+/// `pyproject.toml` until #304 removes it; then the vault crate, which the
+/// native program takes its version from.
+fn home() -> Home {
+    if std::path::Path::new("pyproject.toml").is_file() {
+        Home {
+            manifest: "pyproject.toml",
+            lock: "uv.lock",
+            table: "project",
+            package: "careerbrew",
+        }
+    } else {
+        Home {
+            manifest: "crates/vault/Cargo.toml",
+            lock: "Cargo.lock",
+            table: "package",
+            package: "careerbrew-vault",
+        }
+    }
+}
+
+fn current(home: &Home, project: &str, lock: &str) -> Option<String> {
     let project = toml::from_str::<toml::Value>(project).ok()?;
     let lock = toml::from_str::<toml::Value>(lock).ok()?;
-    let version = project.get("project")?.get("version")?.as_str()?;
+    let version = project.get(home.table)?.get("version")?.as_str()?;
     let mut packages = lock
         .get("package")?
         .as_array()?
         .iter()
-        .filter(|p| p.get("name").and_then(|v| v.as_str()) == Some("careerbrew"));
+        .filter(|p| p.get("name").and_then(|v| v.as_str()) == Some(home.package));
     if packages.next()?.get("version")?.as_str()? != version || packages.next().is_some() {
         return None;
     }
@@ -56,9 +84,10 @@ fn preview(arg: &str, next: [u64; 3]) -> Result<Value, (u8, String)> {
             "release: inconsistent project and lock versions".to_owned(),
         )
     };
-    let project = fs::read_to_string("pyproject.toml").map_err(|_| invalid())?;
-    let lock = fs::read_to_string("uv.lock").map_err(|_| invalid())?;
-    let now = current(&project, &lock).ok_or_else(invalid)?;
+    let home = home();
+    let project = fs::read_to_string(home.manifest).map_err(|_| invalid())?;
+    let lock = fs::read_to_string(home.lock).map_err(|_| invalid())?;
+    let now = current(&home, &project, &lock).ok_or_else(invalid)?;
     if next <= plain(&now).unwrap() {
         return Err((
             2,
@@ -113,12 +142,12 @@ fn preview(arg: &str, next: [u64; 3]) -> Result<Value, (u8, String)> {
     let old = format!("\nversion = \"{now}\"\n");
     let new = format!("\nversion = \"{arg}\"\n");
     let project = project.replacen(&old, &new, 1);
-    let prefix = "\nname = \"careerbrew\"";
+    let prefix = format!("\nname = \"{}\"", home.package);
     let lock = lock.replacen(&format!("{prefix}{old}"), &format!("{prefix}{new}"), 1);
-    if current(&project, &lock).as_deref() != Some(arg) {
+    if current(&home, &project, &lock).as_deref() != Some(arg) {
         return Err(invalid());
     }
-    Ok(json!({"pyproject.toml":project,"uv.lock":lock,"CHANGELOG.md":changelog}))
+    Ok(json!({(home.manifest):project,(home.lock):lock,"CHANGELOG.md":changelog}))
 }
 
 fn main() -> ExitCode {

@@ -1009,3 +1009,17 @@ pub fn main(args: &[String], home: bool) -> i32 {
         }
     }
 }
+
+#[cfg(test)]
+mod fix_tests {
+    use super::command_in;
+
+    #[test]
+    fn the_fix_is_the_command_of_a_sentence() {
+        let quoted = "Run `careerbrew work collect` and add notes";
+        assert_eq!(command_in(quoted), "careerbrew work collect");
+        let fix = "could not list open PRs: tls -> fix: gh auth status (outside the agent sandbox)";
+        assert_eq!(command_in(fix), "gh auth status");
+        assert_eq!(command_in("Split tasks over 4 hours"), "");
+    }
+}
