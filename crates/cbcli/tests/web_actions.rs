@@ -370,7 +370,8 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
             ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
             ("BROWSER", "/bin/false"),
         ];
-        let server = serve_with(&home, NOW, &envs);
+        // Python pins a time with no offset; the planner reads no other pin.
+        let server = serve_with(&home, NOW.trim_end_matches("+00:00"), &envs);
         // A read past its time limit panics; the other actions still run.
         let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run(&server, name, json!({"values": {}}))
