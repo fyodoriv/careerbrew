@@ -519,8 +519,8 @@ fn checkup_reads_odd_names_kinds_and_refs_as_python_does() {
     let h = home("rust28a-checkup-odd-text", files);
     assert_same(&h, &["checkup", "--offline"], true, "offline");
     assert_same(&h, &["checkup"], true, "online, reading off");
-    // With reading on, a tracker, chat or doc ref with other characters
-    // still hands over, so these refs differ.
+    // With reading on, the refs are plain ones: other refs have their own
+    // tests below.
     let read_files: &'static [(&'static str, &'static str)] = &[
         (".plaintext", ""),
         ("settings.yaml", "timezone: Etc/UTC\n"),
@@ -705,27 +705,22 @@ fn saved(h: &Home, rel: &str) -> String {
     std::fs::read_to_string(h.data.join(rel)).unwrap()
 }
 
-const LOCK_HOSTS: (&str, &str) = (
-    "plugins.lock.json",
-    r#"{"plugins":{"demo-hosts":{"name":"demo-hosts","version":"1","origin":"plugin:demo-hosts"}}}"#,
-);
-const READS: (&str, &str) = (
-    "plugins/demo-hosts/careerbrew-plugin.yaml",
-    "name: demo-hosts\nversion: '1'\npolicy:\n  agent_may_read_business: true\n",
-);
+
+/// A real install: `checkup` hands over a lock that has no file hash.
+const READS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
+const ODD_HOSTS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-2089-odd-hosts"]];
 
 /// Refs a source reader did not take: a space, a control character, text
 /// outside ASCII and other marks, in a tracker, repo and doc ref.
 #[test]
 fn checkup_refreshes_odd_refs_as_python_sends_them() {
     strict(NOW);
-    let mut h = home(
+    let mut h = home_cli(
         "rust28a-checkup-odd-refs",
+        READS,
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            LOCK_HOSTS,
-            READS,
             (
                 "work/sources.yaml",
                 "sources:\n\
@@ -787,13 +782,12 @@ fn checkup_refreshes_odd_refs_as_python_sends_them() {
 #[test]
 fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
     strict(NOW);
-    let mut h = home(
+    let mut h = home_cli(
         "rust28a-checkup-odd-chat",
+        READS,
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            LOCK_HOSTS,
-            READS,
             (
                 "work/sources.yaml",
                 "sources:\n\
@@ -847,16 +841,12 @@ fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
 #[test]
 fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
     strict(NOW);
-    let mut h = home(
+    let mut h = home_cli(
         "rust28a-checkup-odd-hosts",
+        ODD_HOSTS,
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            LOCK_HOSTS,
-            (
-                "plugins/demo-hosts/careerbrew-plugin.yaml",
-                "name: demo-hosts\nversion: '1'\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: ['a~b.example', 'café.example', jira.example.com]\n",
-            ),
             (
                 "work/sources.yaml",
                 "sources:\n\
