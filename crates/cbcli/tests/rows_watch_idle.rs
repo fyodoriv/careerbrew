@@ -1,4 +1,4 @@
-//! `tests/unit/test_watch_idle.py`: the live-view list (#2075), and a watcher
+//! The live-view list (#2075), and a watcher
 //! turn with no new data, which moves no version (#2088).
 mod port_home;
 
@@ -105,7 +105,7 @@ fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     // As after an hour: every source is due.
     home.write("day/cursors.json", "{}");
     let results = turn(&home);
-    assert!(results > 0, "the note is a result of today");
+    assert_eq!(results, 1, "the note is the only result of today");
 
     let before = versions(&home);
     assert_eq!(turn(&home), results);
@@ -120,7 +120,7 @@ fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     home.write("work/evidence.jsonl", &(first + &second));
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert!(turn(&home) > results);
+    assert_eq!(turn(&home), results + 1);
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new result");
     assert_ne!(after.1, before.1, "the cached views see the new result");
@@ -172,7 +172,7 @@ fn with_notifications_on_only_news_moves_a_version() {
     ask(&home, "acme:1", "08:30");
     home.write("day/cursors.json", "{}");
     let results = turn(&home);
-    assert!(results > 0, "the note is a result of today");
+    assert_eq!(results, 1, "the note is the only result of today");
     assert_eq!(notices(&home)["items"].as_array().unwrap().len(), 1);
 
     let before = versions(&home);
@@ -210,9 +210,11 @@ fn with_notifications_on_only_news_moves_a_version() {
         &serde_json::to_string_pretty(&old).unwrap(),
     );
     let before = versions(&home);
+    let saved = home.read("day/notifications.json");
     let seen = checks(&home).len();
     assert_eq!(turn(&home), results);
     assert_eq!(versions(&home), before, "a legacy notification");
+    assert_eq!(home.read("day/notifications.json"), saved);
     let fresh = checks(&home).split_off(seen);
     assert_eq!(fresh.len(), 1, "{fresh:?}");
     assert!(!fresh[0].contains("\"off\""), "the check ran: {fresh:?}");

@@ -649,6 +649,9 @@ fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
     assert_eq!(warms[0]["status"], "fail");
     assert_eq!(warms[0]["failed"], 1);
     assert!(!warms[0].to_string().contains("synthetic-bad-date"));
+    for key in ["views", "rebuilt", "failed", "ms"] {
+        assert!(warms[0][key].is_u64(), "{key}");
+    }
     let warm = warms[0].as_object().unwrap();
     assert!(warm.keys().all(|key| {
         matches!(
