@@ -1056,14 +1056,8 @@ pub fn session_states(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
 mod tests {
     use super::*;
 
-    /// The tests here set the process environment, so one runs at a time.
-    static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     #[test]
     fn unchanged_session_edit_keeps_the_saved_bytes() {
-        let _one = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The store reads its root from the environment; a clean runner has none.
@@ -1091,23 +1085,18 @@ mod tests {
     /// A new identity that another project holds is refused, and not saved.
     #[test]
     fn a_new_identity_that_another_project_holds_is_not_saved() {
-        let _one = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
-        let _environment = environment::RestoreEnv::capture(&[
-            "CAREERBREW_HOME",
-            "HOME",
-            "CAREERBREW_ENCRYPT",
-            "CAREERBREW_EVENTS",
-            "CAREERBREW_NOW",
-        ]);
-        std::env::set_var("CAREERBREW_HOME", root);
-        std::env::set_var("HOME", root.join("home"));
-        std::env::set_var("CAREERBREW_ENCRYPT", "off");
-        std::env::set_var("CAREERBREW_EVENTS", "off");
-        std::env::set_var("CAREERBREW_NOW", "2026-10-27T09:00:00+00:00");
+        let home = root.join("home");
+        let _environment = crate::tests::pinned(
+            "2026-10-27T09:00:00+00:00",
+            &[
+                ("CAREERBREW_HOME", root.as_os_str()),
+                ("HOME", home.as_os_str()),
+                ("CAREERBREW_ENCRYPT", "off".as_ref()),
+                ("CAREERBREW_EVENTS", "off".as_ref()),
+            ],
+        );
         let held = "a".repeat(32);
         let saved = format!(
             "projects:\n  billing: {{title: Billing}}\n  ledger: {{incarnation_id: {held}}}\n"
