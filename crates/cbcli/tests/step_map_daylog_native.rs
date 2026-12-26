@@ -294,7 +294,7 @@ fn find<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 #[test]
 fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     common::strict_here(FRIDAY_EVENING);
-    let tasks = "tasks:\n- id: t001\n  title: Backfill old invoices\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: [delivery]\n  status: open\n  source: user\n- id: t002\n  title: Ship PROJ-9 retries\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: [delivery]\n  status: open\n  source: agent\n  why: from ticket PROJ-9\n  due: '2026-10-30'\n  links: ['https://jira.example.com/browse/PROJ-9']\n";
+    let tasks = "tasks:\n- id: t001\n  title: Backfill old invoices\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: [delivery]\n  status: open\n  source: user\n- id: t002\n  title: Ship PROJ-9 retries\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: [delivery]\n  status: open\n  source: agent\n  added_at: '2026-10-16T09:00'\n  why: from ticket PROJ-9\n  due: '2026-10-30'\n  links: ['https://jira.example.com/browse/PROJ-9']\n";
     let evidence =
         "{\"id\": \"pr:1\", \"kind\": \"commit\", \"url\": \"https://github.example.com/o/r/pull/7\"}\n".to_owned();
     let h = home(
