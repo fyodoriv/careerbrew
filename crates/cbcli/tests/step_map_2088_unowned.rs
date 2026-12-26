@@ -9,15 +9,27 @@ use oracle::{answer, prepare_setup, result, start};
 
 #[test]
 fn work_project_show_matches_python() {
-    strict("2026-11-30T09:00:00");
+    strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
         id: "map-2088-project-show",
         cli: &[],
         files: &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            ("work/projects.yaml", "projects:\n  alpha: {sources: [], tasks: [t1, t2]}\n"),
-            ("work/tasks.yaml", "tasks:\n- {id: t1, title: Synthetic open task, status: open}\n- {id: t2, title: Synthetic done task, status: done}\n"),
+            (
+                "work/projects.yaml",
+                concat!(
+                    "projects:\n  alpha:\n    memory: ''\n    stale_after_days: 7\n",
+                    "    sources: []\n    tasks:\n    - t1\n    - t2\n",
+                ),
+            ),
+            (
+                "work/tasks.yaml",
+                concat!(
+                    "tasks:\n- id: t1\n  title: Synthetic open task\n  status: open\n",
+                    "- id: t2\n  title: Synthetic done task\n  status: done\n",
+                ),
+            ),
         ],
     });
     let args = &["work", "project", "show", "alpha"];
