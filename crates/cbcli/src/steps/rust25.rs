@@ -1297,6 +1297,59 @@ fn income_lines(ident: &str, b: &Canon) -> Option<(String, String)> {
     Some((line("success"), line("pivot")))
 }
 
+use careerbrew_career::search::J;
+
+/// What `jobs metric income-per-hour` adds from the careerbrew bet whose
+/// measure is that metric: its two lines and its latest baseline reading.
+pub(super) struct IncomeBet {
+    pub success: J,
+    pub pivot: J,
+    /// The value and the day of the reading.
+    pub baseline: Option<(J, String)>,
+}
+
+/// Some(None) with no such bet; None where a saved record cannot be read.
+pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let files = Files {
+        root: ctx.root.clone(),
+        vault: &vault,
+    };
+    let Some(bet) = files.bet("careerbrew")? else {
+        return Some(None);
+    };
+    if income_lines("careerbrew", &bet).is_none() {
+        return Some(None);
+    }
+    let number = |value: Option<&Canon>| match value {
+        Some(Canon::Int(n)) => i64::try_from(n.clone()).ok().map(J::Int),
+        Some(Canon::Float(x)) if x.is_finite() => Some(J::Float(*x)),
+        _ => Some(J::Null),
+    };
+    let rows = files.readings()?;
+    let row = live("careerbrew", &rows)
+        .filter(|(_, row)| get(row, "baseline").is_some_and(|value| !falsy(value)))
+        .last();
+    let baseline = match row {
+        None => None,
+        Some((_, row)) => {
+            let value = number(get(row, "value"))?;
+            if matches!(value, J::Null) {
+                return None;
+            }
+            Some((value, text(row, "at")?.chars().take(10).collect()))
+        }
+    };
+    Some(Some(IncomeBet {
+        success: number(get(&bet, "success"))?,
+        pivot: number(get(&bet, "pivot"))?,
+        baseline,
+    }))
+}
+
 /// What `indie bet` prints.
 fn bet_text(json: bool, show: bool, ident: &str, b: &Canon) -> Option<String> {
     let state = text(b, "state")?;
