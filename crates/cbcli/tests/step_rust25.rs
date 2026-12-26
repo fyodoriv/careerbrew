@@ -2370,24 +2370,61 @@ fn one_competency(ladder: &'static str) -> common::Home {
     home
 }
 
-/// Python computes with `.nan` and `.inf` (src/careerbrew/work/promo.py:107)
-/// and writes the document, so the run is not refused.
 #[test]
-fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
+fn changes_rejects_nonfinite_weight_before_writing() {
     strict(NOW);
     for weight in [".nan", ".inf"] {
         let ladder = format!(
             "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: {weight}\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n"
         );
         let home = one_competency(Box::leak(ladder.into_boxed_str()));
-        common::assert_refused_unwritten(&home, &["changes"], weight);
+        common::restore(&home);
+        common::assert_damage(&home, &["changes"], "error: ladders/one.yaml, line 7: invalid ladder field weight (fix: restore it from a backup). Nothing was changed.");
+        let path = home.data.join("ladders/one.yaml");
+        std::fs::write(
+            &path,
+            std::fs::read_to_string(&path).unwrap().replace(weight, "1"),
+        )
+        .unwrap();
+        assert_eq!(
+            observe_current(&home, &["changes"], &Side::Native).code,
+            Some(0)
+        );
     }
 }
 
-/// Python prints a mapping of two or more keys or a date with its own `str`
-/// (src/careerbrew/work/promo.py:188, :198), so it keeps these.
 #[test]
-fn changes_ladder_replan_keeps_text_only_python_prints() {
+fn changes_rejects_invalid_text_fields() {
+    strict(NOW);
+    let home = one_competency("id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close: {2027: x, 9: y}\n");
+    for (from, to, key, line) in [
+        ("id: craft", "id: 1.5", "id", 5),
+        ("one", "x/../one", "id", 1),
+        ("[one]", "[x/../one]", "levels", 3),
+    ] {
+        common::restore(&home);
+        let path = home.data.join("ladders/one.yaml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("how_to_close: {2027: x, 9: y}", "how_to_close: restore");
+        let text = if key == "levels" {
+            text.replace("one]", "x/../one]")
+                .replace("{one:", "{x/../one:")
+        } else {
+            text.replacen(from, to, 1)
+        };
+        std::fs::write(path, text).unwrap();
+        if line != 5 {
+            let settings = if key == "levels" {
+                "ladder: one\ntarget_level: x/../one"
+            } else {
+                "ladder: x/../one\ntarget_level: one"
+            };
+            std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        }
+        common::assert_damage(&home,&["changes"],&format!("error: ladders/one.yaml, line {line}: invalid ladder field {key} (fix: restore it from a backup). Nothing was changed."));
+    }
+
     strict(NOW);
     for field in [
         "how_to_close: {2027: x, 9: y}",
@@ -2400,7 +2437,9 @@ fn changes_ladder_replan_keeps_text_only_python_prints() {
             "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n"
         );
         let home = one_competency(Box::leak(ladder.into_boxed_str()));
-        common::assert_refused_unwritten(&home, &["changes"], field);
+        common::restore(&home);
+        let key = field.split_once(':').unwrap().0;
+        common::assert_damage(&home, &["changes"], &format!("error: ladders/one.yaml, line 10: invalid ladder field {key} (fix: restore it from a backup). Nothing was changed."));
     }
 }
 
@@ -3306,7 +3345,10 @@ fn changes_ladder_replan_refuses_before_writing() {
         common::walk(&data, &data, &mut before);
         before.sort();
         let native = observe(&home, &["changes"], &Side::Native);
-        assert_eq!(native.code, Some(64));
+        assert_eq!(
+            native.code,
+            Some(if files[2].0 == "metrics.jsonl" { 64 } else { 1 })
+        );
         assert!(native.stdout.is_empty() && native.events.is_empty());
         assert_eq!(native.files, before);
     }

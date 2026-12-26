@@ -3298,6 +3298,62 @@ fn document_ladder(
     Ok(data)
 }
 
+fn ladder_damage(files: &Files, record: &Ladder, ladder: &str, level: &str) -> Option<String> {
+    use careerbrew_vault::damaged::{line_of, message};
+    let file = &record.file;
+    let bad = |path: &[&str], key: &str| {
+        let text = files
+            .vault
+            .store()
+            .read_text(&files.root.join(file), None, false)
+            .ok()
+            .flatten();
+        let place = text
+            .and_then(|s| line_of(&s, "yaml", path))
+            .map_or_else(|| format!("item 1, key {key}"), |n| format!("line {n}"));
+        message(
+            file,
+            &place,
+            &format!("invalid ladder field {key}"),
+            "restore it from a backup",
+        )
+    };
+    if ladder.split('/').any(|part| part == "..") {
+        return Some(bad(&["id"], "id"));
+    }
+    if level.split('/').any(|part| part == "..") {
+        return Some(bad(&["levels"], "levels"));
+    }
+    let Canon::List(comps) = get(&record.data, "competencies")? else {
+        return None;
+    };
+    for (index, comp) in comps.iter().enumerate() {
+        for key in [
+            "id",
+            "name",
+            "weight",
+            "signals",
+            "expect",
+            "effort",
+            "how_to_close",
+            "descriptions",
+            "examples",
+        ] {
+            let Some(value) = get(comp, key) else {
+                continue;
+            };
+            if !finite(value)
+                || dated(value)
+                || !sorted_alike(value)
+                || (key == "id" && matches!(value, Canon::Float(_)))
+            {
+                return Some(bad(&["competencies", &index.to_string(), key], key));
+            }
+        }
+    }
+    None
+}
+
 fn prepare_replan(
     ctx: &Ctx,
     files: &Files,
@@ -3311,8 +3367,8 @@ fn prepare_replan(
     // Both names become part of the document's path. Python makes the folders
     // a `/` names, and stops on a part over 255 bytes after it asked the model.
     let document = format!("out/promo-{ladder}-{level}.md");
-    if document.split('/').any(|part| part == "..") {
-        return None;
+    if let Some(message) = ladder_damage(files, record, ladder, level) {
+        return Some(LadderPivot::refuse(message));
     }
     if document.split('/').any(|part| part.len() > 255) {
         return Some(LadderPivot::stop(format!(
@@ -3364,27 +3420,32 @@ fn prepare_replan(
     }
     let yesterday = today.parse::<chrono::NaiveDate>().ok()?.pred_opt()?;
     let yesterday = format!("day/plan-{yesterday}.json");
-    // Python makes `logs` before its first event and stops on a broken link.
-    if ![
-        ("out", true),
-        ("logs", true),
-        (".metrics.jsonl.lock", false),
-        ("logs/events.jsonl", false),
-    ]
-    .iter()
-    .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
-        || ![
-            document.as_str(),
-            "metrics.jsonl",
-            "work/evidence.jsonl",
-            "goals.yaml",
-        ]
-        .iter()
-        .all(|path| file_or_new(&files.root.join(path)))
-    {
-        return None;
-    }
     let plan_today = format!("day/plan-{today}.json");
+    for (path, directory, allow_new) in [
+        ("logs", true, false),
+        (".metrics.jsonl.lock", false, false),
+        ("logs/events.jsonl", false, false),
+        (&document, false, true),
+        ("metrics.jsonl", false, true),
+        ("work/evidence.jsonl", false, true),
+        ("goals.yaml", false, true),
+        (&plan_today, false, true),
+    ] {
+        let target = files.root.join(path);
+        if !(output_ok(&target, directory) || allow_new && links_to_new_file(&target)) {
+            let name = if path == document {
+                "out/promo-*.md"
+            } else {
+                path
+            };
+            return Some(LadderPivot::refuse(careerbrew_vault::damaged::message(
+                name,
+                "item 1, key output",
+                "output link is broken or has the wrong file type",
+                "remove the invalid link",
+            )));
+        }
+    }
     let outputs = [
         document.as_str(),
         "metrics.jsonl",
@@ -3408,23 +3469,27 @@ fn prepare_replan(
         plan_today.as_str(),
         yesterday.as_str(),
     ];
+    if let Some((output, _)) = output_on_input(&files.root, &outputs[..4], &outputs[..4]) {
+        let name = if output == document {
+            "out/promo-*.md"
+        } else {
+            output
+        };
+        return Some(LadderPivot::refuse(careerbrew_vault::damaged::message(
+            name,
+            "item 1, key output",
+            "two outputs share a file",
+            "give each output a separate file",
+        )));
+    }
     if let Some((output, input)) = output_on_input(&files.root, &outputs, &inputs) {
         return Some(LadderPivot::refuse(format!(
             "{output} and {input} lead to one file, so the replan would write into what it reads; remove the link and run `careerbrew changes` again"
         )));
     }
-    // Python reads back what it wrote, so two outputs that are one file stop
-    // it after its first writes.
-    if shared_target(
-        &files.root,
-        &[
-            document.as_str(),
-            "metrics.jsonl",
-            "work/evidence.jsonl",
-            "goals.yaml",
-        ],
-    ) {
-        return None;
+    if let Some(message) = super::rust28c::replan_damage(&files.vault.store(), &files.root, &today)
+    {
+        return Some(LadderPivot::refuse(message));
     }
     let words = goal_words(files)?;
     let unused = files.jsonl("work/evidence.jsonl")?.is_empty();
@@ -4242,15 +4307,6 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     }
 }
 
-/// A file Python can write: one `output_ok` takes, or a link to a file not
-/// there yet in a folder that is. Python reads that link as no file.
-fn shared_target(root: &Path, outputs: &[&str]) -> bool {
-    let mut seen = std::collections::BTreeSet::new();
-    !outputs
-        .iter()
-        .all(|rel| landing(root, rel).is_none_or(|real| seen.insert(real)))
-}
-
 /// The first output that is the same file as another file the planner reads.
 fn output_on_input<'a>(
     root: &Path,
@@ -4934,6 +4990,9 @@ fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
 
 /// A run that stops before its first write, with one sentence.
 fn stopped(stop: &str, terms: &[String]) -> Outcome {
+    if stop.starts_with("error: ") {
+        return super::damaged_stop(stop);
+    }
     Outcome {
         stdout: String::new(),
         stderr: super::say_text(&format!("error: {stop}"), terms),
@@ -4967,14 +5026,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     if prev != Canon::Null && !plain_map(&prev) {
         return None;
     }
-    let say_stop = |message: &str| {
-        Some(Outcome {
-            stdout: String::new(),
-            stderr: super::say_text(&format!("error: {message}"), terms),
-            code: 2,
-            emit_event: false,
-        })
-    };
+    let say_stop = |message: &str| Some(stopped(message, terms));
     if let Some(problem) = proxy_problem(&targets) {
         return super::page_proxy_refusal(problem, "changes --fetch", terms);
     }

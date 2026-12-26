@@ -123,7 +123,7 @@ const PRINTED_IMPACT: (&str, &str) = (
 );
 /// Python joins these mapping keys, so the whole home stays with it.
 #[test]
-fn an_impact_mapping_with_joined_keys_is_handed_over() {
+fn focus_rejects_impact_mappings_with_joined_keys() {
     strict("2026-11-30T10:00:00");
     for (id, value) in [
         ("focus-key-bool-int", "{1: a, true: b}"),
@@ -145,7 +145,12 @@ fn an_impact_mapping_with_joined_keys_is_handed_over() {
                 cli: &[],
                 files,
             });
-            common::assert_refused_unwritten(&home, args, id);
+            if args[0] == "work" {
+                common::restore(&home);
+                common::assert_damage(&home,args,"error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.");
+            } else {
+                common::assert_refused_unwritten(&home, args, id);
+            }
         }
     }
 }
@@ -242,21 +247,43 @@ const HUGE_IMPACT: (&str, &str) = (
 /// An infinite impact reads as Python's default; a row cannot hold the
 /// exponent form of a number of 1e15 or more.
 #[test]
-fn an_impact_of_1e15_or_more_is_handed_over() {
+fn out_of_range_task_scores_stop_before_writes() {
     strict("2026-11-30T10:00:00");
     let home = prepare_setup(&Setup {
         id: "focus-infinite-impact",
         cli: &[],
         files: &[PLAIN, SETTINGS, INFINITE_IMPACT],
     });
-    assert_same(&home, &["work", "focus"], true, "focus-infinite-impact");
+    common::restore(&home);
+    common::assert_damage(&home,&["work","focus"],"error: work/tasks.yaml, line 4: invalid impact (fix: restore it from a backup). Nothing was changed.");
     // This needs no recorded answer: the refusal itself is the proof.
     let home = common::prepare_setup(&Setup {
         id: "focus-huge-impact",
         cli: &[],
         files: &[PLAIN, SETTINGS, HUGE_IMPACT],
     });
-    common::assert_refused_unwritten(&home, &["work", "focus"], "focus-huge-impact");
+    for (key, value) in [
+        ("impact", "'1e16'"),
+        ("urgency", "'1e15'"),
+        ("impact", "999999999999999999999999"),
+        ("impact", "[2026-01-01]"),
+    ] {
+        common::restore(&home);
+        let path = home.data.join("work/tasks.yaml");
+        std::fs::write(
+            &path,
+            HUGE_IMPACT
+                .1
+                .replace("impact: '1e16'", &format!("{key}: {value}")),
+        )
+        .unwrap();
+        common::assert_damage(&home,&["work","focus"],&format!("error: work/tasks.yaml, line 4: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+        std::fs::write(path, HUGE_IMPACT.1.replace("'1e16'", "3")).unwrap();
+        assert_eq!(
+            common::observe_current(&home, &["work", "focus"], &common::Side::Native).code,
+            Some(0)
+        );
+    }
 }
 
 /// A ref can hold a line break inside a private term, and inside the host of

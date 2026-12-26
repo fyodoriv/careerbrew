@@ -14433,6 +14433,9 @@ These are still handed over:
 
 ### A promotion replan with linked outputs (#1995)
 
+Native `checkup` always writes UTF-8. It ignores PYTHONIOENCODING, PYTHONUTF8 and the locale, even when a saved project name contains non-ASCII characters.
+A damaged day record stops focus, grading or sending before calendar access or a write. Restore the named file from a backup and retry.
+
 Before writing, check for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
 Restore a damaged input from a backup and retry `careerbrew changes`.
 

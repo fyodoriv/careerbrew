@@ -599,10 +599,9 @@ fn checkup_reads_odd_names_under_a_utf8_io_encoding() {
     }
 }
 
-/// Another encoding cannot print every text, so such a name stays with
-/// Python and nothing is written.
+/// Native output is UTF-8 regardless of interpreter settings.
 #[test]
-fn checkup_hands_over_odd_names_under_another_io_encoding() {
+fn checkup_uses_utf8_in_any_locale() {
     strict(NOW);
     for (id, value) in [
         ("rust28a-checkup-io-ascii", "ascii"),
@@ -617,7 +616,15 @@ fn checkup_hands_over_odd_names_under_another_io_encoding() {
             ],
         );
         with_env(&mut h, "PYTHONIOENCODING", value);
-        assert_refused_unwritten(&h, &["checkup", "--offline"], "io encoding");
+        with_env(&mut h, "PYTHONUTF8", "0");
+        with_env(&mut h, "LC_ALL", "C");
+        restore(&h);
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let out = cmd.args(["checkup", "--offline"]).output().unwrap();
+        assert!(matches!(out.status.code(), Some(0 | 1 | 2)));
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(text.contains("checkup:"), "{text}");
     }
 }
 

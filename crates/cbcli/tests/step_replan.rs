@@ -550,7 +550,8 @@ fn changes_replan_with_a_broken_logs_link_goes_to_python() {
         serde_json::json!({"seen": seen, "made": made(&home, "kept/logs")})
     });
     assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
-    assert_refused_unwritten(&home, args, "a broken logs link");
+    common::restore(&home);
+    common::assert_damage(&home,args,"error: logs, item 1, key output: output link is broken or has the wrong file type (fix: remove the invalid link). Nothing was changed.");
     assert!(!made(&home, "kept/logs"), "native made the link target");
     let link = home.data.join("logs");
     assert!(link.symlink_metadata().unwrap().is_symlink());
@@ -644,7 +645,8 @@ fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
         },
     );
     assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
-    assert_refused_unwritten(&home, args, "one target for two outputs");
+    common::restore(&home);
+    common::assert_damage(&home,args,"error: out/promo-*.md, item 1, key output: two outputs share a file (fix: give each output a separate file). Nothing was changed.");
     assert!(!made(&home, "kept/one"), "native wrote the shared target");
 }
 
@@ -668,5 +670,75 @@ fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
         let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
         assert!(said.contains(&named), "{input}: {said}");
         assert!(!made(&home, input), "native wrote {input}");
+    }
+}
+
+#[test]
+fn damaged_replan_inputs_stop_and_recover() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    for (rel, bad, good, key, place) in [
+        (
+            "goals.yaml",
+            "long_term: false",
+            GOALS.1,
+            "long_term",
+            "line 1",
+        ),
+        (
+            "work/projects.yaml",
+            "projects: []",
+            "projects: {}",
+            "projects",
+            "line 1",
+        ),
+        (
+            "work/evidence.jsonl",
+            r#"{"tags":5}"#,
+            EVIDENCE.1,
+            "tags",
+            "line 1",
+        ),
+        (
+            "day/plan-2026-11-20.json",
+            r#"{"schedule":5}"#,
+            r#"{"schedule":[]}"#,
+            "schedule",
+            "item 1, key schedule",
+        ),
+    ] {
+        restore(&home);
+        let path = home.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bad).unwrap();
+        common::assert_damage(&home,&["changes"],&format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+        std::fs::write(path, good).unwrap();
+        assert_eq!(
+            observe_current(&home, &["changes"], &Side::Native).code,
+            Some(0),
+            "{rel}"
+        );
+    }
+    for rel in [
+        ".metrics.jsonl.lock",
+        "metrics.jsonl",
+        "logs/events.jsonl",
+        "work/evidence.jsonl",
+    ] {
+        restore(&home);
+        let path = home.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if path.exists() {
+            std::fs::remove_file(&path).unwrap();
+        }
+        std::os::unix::fs::symlink("missing/target", &path).unwrap();
+        common::assert_damage(&home,&["changes"],&format!("error: {rel}, item 1, key output: output link is broken or has the wrong file type (fix: remove the invalid link). Nothing was changed."));
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(
+            observe_current(&home, &["changes"], &Side::Native).code,
+            Some(0),
+            "{rel}"
+        );
     }
 }

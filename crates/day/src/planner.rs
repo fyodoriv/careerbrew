@@ -600,6 +600,11 @@ pub fn saved_texts(root: &Path, store: &Store) -> Option<SavedTexts> {
     Some(texts)
 }
 
+/// Can the saved impact be printed without losing a mapping key or date?
+pub fn printable_impact(value: &Canon) -> bool {
+    py_repr(value).is_some()
+}
+
 /// `repr(value)` of a value YAML gave. None for a type not listed here.
 fn py_repr(value: &Canon) -> Option<String> {
     use careerbrew_career::py;
