@@ -405,8 +405,8 @@ For a shareable repository checkup, the native renderer shortens the home folder
 For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.
 The indexed HTML, latest page and checkup copy use the same bytes.
 A standalone log remains personal.
-Only exit 64, before the renderer writes anything, sends the page request to the older Python renderer.
-That fallback does not have the native path filter. Keep its output local.
+If the native renderer exits 64 before writing because HOME is missing, the Rust checkup retries once with the account home for that child alone.
+Both attempts use the same native path filter. Other failures do not trigger a second write.
 
 - **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.
