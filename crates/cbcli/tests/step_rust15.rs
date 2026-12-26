@@ -3203,7 +3203,11 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
     }
     // Only a new plan reads the title of a goal on its day.
     let planned: &[&str] = &["next", "plan"];
-    cases.push(("goals.yaml", goal("kind: custom, date: '2026-11-20'"), planned));
+    cases.push((
+        "goals.yaml",
+        goal("kind: custom, date: '2026-11-20'"),
+        planned,
+    ));
     let data = |home: &Home| {
         let mut rows = Vec::new();
         walk(&home.data, &home.data, &mut rows);
@@ -3229,7 +3233,7 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
                 "{case}"
             );
             assert_eq!(data(&home), before, "{case}");
-            let python = observe(&home, &["day", command], &Side::Python);
+            let python = control(&home, &["day", command]);
             assert_ne!(python.code, Some(0), "{case}");
         }
     }

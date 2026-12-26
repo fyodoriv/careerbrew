@@ -308,7 +308,9 @@ pub(in crate::steps) fn python_stops_on(
                 items_are(goals, |goal| matches!(goal, Canon::Map(_)))
             })
     };
-    if !mapping(store, root, "goals.yaml", goals) || !unplanned && goal_stops(store, root, day, titled) {
+    if !mapping(store, root, "goals.yaml", goals)
+        || !unplanned && goal_stops(store, root, day, titled)
+    {
         return Some("goals.yaml".into());
     }
     // The files of one command only, each with the list it walks and the key
@@ -572,10 +574,9 @@ pub(in crate::steps) fn python_may_skip(
                 root,
                 day,
                 matches!(command, DayCommand::Next | DayCommand::Plan),
-            )
-                && saved(store, root, rel)
-                    .flatten()
-                    .is_some_and(|goals| goals_queue_reads(&goals))
+            ) && saved(store, root, rel)
+                .flatten()
+                .is_some_and(|goals| goals_queue_reads(&goals))
         }
         _ => false,
     };
