@@ -321,6 +321,25 @@ fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
     fs::remove_file(&installed).unwrap();
     run(&refresh, "prior source unavailable");
     assert_eq!(fs::read(&legacy).unwrap(), original);
+
+    // Another fault does not get the words of an edited copy.
+    let broken = |manifest: &std::path::Path, text: &str| {
+        let saved = fs::read(manifest).unwrap();
+        fs::write(manifest, text).unwrap();
+        let (code, out, err) = home.run_with(NOW, &env, &refresh);
+        assert_ne!(code, 0, "{out}{err}");
+        assert!(!out.contains("legacy command edited"), "{out}{err}");
+        fs::write(manifest, saved).unwrap();
+    };
+    broken(
+        &source.join("careerbrew-plugin.yaml"),
+        "name: BAD\nversion: '1'\nprovides: {commands: commands/}\n",
+    );
+    broken(
+        &home.data.join("plugins/acme/careerbrew-plugin.yaml"),
+        "name: [\n",
+    );
+    assert_eq!(fs::read(&legacy).unwrap(), original);
     fs::write(&installed, &original).unwrap();
 
     run(&refresh, "");
@@ -330,6 +349,10 @@ fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
         .map(|entry| entry.unwrap().path())
         .collect::<Vec<_>>();
     assert_eq!(versions.len(), 1);
+    // The sha256 of "# Synthetic checkup\n", the old copy.
+    assert!(
+        versions[0].ends_with("46810527530562240c1737314ba215b739eb21516f6effb9e8cb8f0ebe0635de")
+    );
     let archive = versions[0].join("acme-checkup.md");
     let sealed = fs::read(&archive).unwrap();
     assert!(sealed.starts_with(careerbrew_vault::MAGIC));

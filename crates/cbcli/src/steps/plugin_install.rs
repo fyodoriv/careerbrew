@@ -1169,7 +1169,14 @@ pub(super) fn serve_refresh(
     }
     let Some(installed) = read_installed(&ctx.root, store) else {
         // A command that left the installed copy cannot prove the old copy.
-        if !owned.is_empty() && plugins::check_legacy_commands(name).is_err() {
+        // Python names a fault of the source first, and another fault of
+        // the installed copy in its own words.
+        if !owned.is_empty()
+            && source_refusal(store, Path::new(source), None, &[]).is_none()
+            && manifest_name(store, Path::new(source)).is_some_and(|found| found == name)
+            && plugins::check_legacy_commands(name)
+                .is_err_and(|failed| failed.message == LEGACY_EDITED)
+        {
             return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);
         }
         return None;
