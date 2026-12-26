@@ -167,7 +167,7 @@ day.watch;POST /api/watch/on,A watcher turn with a setting that no native turn r
 day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with signal resets,crates/day/src/inbox.rs::signal_resets,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work feed could make an inbox proposal, even one Python would not make (a rule you have, a personal or answered ask), or whose inbox holds one",crates/cbcli/src/steps/rust13_watch.rs::feed_rules,normal,done,#1835
-day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that has new evidence of today or a marked feed event to keep,crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
@@ -755,7 +755,10 @@ config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, 
 day.run;day.update,"A work step holds a bad field, or steps wait for each other or for one that never ends, so correct work_steps or the plugin manifest.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,rare,refuse,
 day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
 day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
-start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
+start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
+start;day.watch,"A later start of a day with no tasks next to a kept work record, or a first `day watch once` of a day with no tasks next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
+start,"A later start of a day next to a project file, with its log saved and no new result.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
+start,A start next to a project that is a promise.,crates/cbcli/src/steps/rust28a_used.rs::stale,normal,port,#1835
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
 work.focus,A saved task has a text impact,crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,done,#2222
 work.focus;day.pm-grade;day.send,"A saved task has an impact that is a list, a mapping, a bool, a decimal number, an integer beyond 64 bits, a number that is not finite, a timestamp, or a text with an underscore, a control character, a numeral that is not ASCII or a value of 1e15 or more; or a text urgency or estimate.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
@@ -766,7 +769,7 @@ checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_ch
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
 work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
-day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::sent_days,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2138
 jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19levels.rs::fetch,normal,done,#2127
@@ -802,6 +805,9 @@ work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/step
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,refuse,
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
+day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,port,#1835
+day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, such as '7', which Python accepts.",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,state,port,#1835
+day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,port,#1835
 day.inbox,"A review of yours or a green CI run in the feed has no time and an open ask names it.",crates/day/src/done_elsewhere.rs::judge,state,done,#2242
 day.inbox,"A review or CI time in the feed is bad text, a number or has no zone and an open ask names it.",crates/day/src/done_elsewhere.rs::when,state,done,#2242
 changes;jobs.levels,"A proxy setting cannot be used, so set it to an address such as http://proxy.example.com:8080 or unset it.",crates/cbcli/src/steps/mod.rs::unusable_proxy,state,refuse,
