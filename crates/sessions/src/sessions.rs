@@ -1119,10 +1119,9 @@ mod tests {
         std::fs::create_dir_all(root.join("work")).unwrap();
         std::fs::write(&path, &saved).unwrap();
         let refused = open_with(root, "billing", "first", || "a".repeat(32)).unwrap_err();
+        let refused = format!("{refused:?}");
         assert!(
-            refused
-                .to_string()
-                .contains("saved project identity is ambiguous"),
+            refused.contains("saved project identity is ambiguous"),
             "{refused}"
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
