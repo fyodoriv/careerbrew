@@ -1,5 +1,5 @@
 //! Study blocks and prep gates are the owner's own prep: the day log never
-//! plans them (`test_daylog.py`, #2088). Synthetic data only.
+//! plans them (#2088). Synthetic data only.
 
 use careerbrew_day::log_build::{build, Placed, Sources};
 use serde_json::{Map, Value};
@@ -39,6 +39,14 @@ fn a_study_block_or_prep_gate_never_reaches_the_log() {
         zone: chrono_tz::UTC,
     })
     .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let pm = careerbrew_day::pm_report::lines(root.path(), &day, &[], &|_| true, false)
+        .unwrap()
+        .join("\n");
+    assert!(
+        !pm.contains("Flashcards") && !pm.contains("Mock interview"),
+        "{pm}"
+    );
     let text = day.to_string();
     assert!(text.contains("Write the queue design doc"), "{text}");
     for hidden in ["Flashcards", "goal:", "Mock interview", "gate:"] {

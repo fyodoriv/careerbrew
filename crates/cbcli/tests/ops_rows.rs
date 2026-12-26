@@ -1,4 +1,4 @@
-//! `careerbrew ops` as `tests/unit/test_career_ops.py` checks it (#2088), run
+//! `careerbrew ops` contracts (#2088), run
 //! on the native program over fake `node`, `git` and `npm`. Synthetic data only.
 mod common;
 
@@ -247,6 +247,9 @@ fn install_marks_the_data_root_and_a_mode_repairs_a_lost_marker() {
     assert!(ops.npm_ran());
     assert_eq!(ops.marker().unwrap(), format!("{}\n", ops.data_root()));
     assert_eq!(marked(&ops), true);
+    let state = ops.json(&["ops", "status", "--json"]);
+    assert_eq!(state["installed"], true);
+    assert_eq!(state["head_matches"], true);
     let off = ops.home.data.join("career-ops/data/.community-asks/off");
     assert!(off.is_file());
     ops.put("checkout/.career-ops-data", "/example/elsewhere\n");
@@ -286,6 +289,15 @@ fn each_reachable_mode_opens_its_prompts_and_shared_context_does_not() {
                 "{key}: {text}"
             );
         }
+        let paths: Vec<_> = text.lines().filter(|line| line.ends_with(".md")).collect();
+        assert_eq!(
+            paths,
+            files
+                .iter()
+                .map(|path| ops.checkout.join("modes").join(path).display().to_string())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(ops.marker().unwrap(), format!("{}\n", ops.data_root()));
         opened += 1;
     }
     let coverage = ops.json(&["ops", "coverage", "--json"]);
@@ -411,6 +423,21 @@ fn a_package_of_another_shape_writes_no_lock() {
 }
 
 #[test]
+fn only_numbered_reports_with_a_company_are_listed() {
+    let ops = Ops::new("ops-report-names", &[(".plaintext", "")]);
+    ops.put("career-ops/reports/notes.md", "# Evaluation: A — B\n");
+    ops.put("career-ops/reports/004-x.md", "**Score:** N/A\n");
+    ops.put(
+        "career-ops/reports/007-example.md",
+        "# Evaluation: Example — Engineer\n",
+    );
+    let files = careerbrew_career::career_ops::report_files(&ops.home.data).unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].id, "7");
+    assert_eq!(files[0].company, "Example");
+}
+
+#[test]
 fn the_tracker_maps_columns_by_their_header_names() {
     let row = |table: &str| {
         careerbrew_career::career_ops::tracker_rows(table)
@@ -466,7 +493,15 @@ const HISTORY: &str = "u1\t2026-12-28\tgh\tt\tc\tadded\tl\tf\t2026-12-27\n\
 #[test]
 fn status_shows_the_scan_switch_and_the_median_posting_lag() {
     let ops = Ops::new("ops-lag", &[(".plaintext", "")]);
-    let (_, text) = ops.run(&["ops", "status"]);
+    let (code, text) = ops.run(&["ops", "status"]);
+    assert_eq!(code, 1);
+    let (code, raw) = ops.run(&["ops", "status", "--json"]);
+    assert_eq!(code, 1);
+    let status: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(
+        status["daily_scan"]["lag"],
+        json!({"postings":0,"median_days":null})
+    );
     assert!(
         text.contains("daily scan: off (turn on: careerbrew config set jobs_scan_daily true)"),
         "{text}"
@@ -553,6 +588,8 @@ fn the_watcher_scans_once_a_day_and_keeps_counts_only() {
         "{kept}"
     );
     let record = std::fs::read(ops.home.data.join("jobs/daily-scan.json")).unwrap();
+    assert!(record.starts_with(careerbrew_vault::MAGIC));
+    assert!(!record.windows(6).any(|w| w.eq_ignore_ascii_case(b"canary")));
     assert!(!record.windows(5).any(|w| w == b"added"), "not encrypted");
 
     turn(&mut ops, "2026-12-28T16:00:00+00:00");
@@ -561,6 +598,7 @@ fn the_watcher_scans_once_a_day_and_keeps_counts_only() {
     let second = turn(&mut ops, "2026-12-29T09:00:00+00:00");
     assert_eq!(scans(&ops).len(), 2);
     assert_eq!(second["last"]["result"], "failed", "{second}");
+    assert_eq!(second["last"]["day"], "2026-12-29");
     assert_eq!(
         (&second["ok_days"], &second["failed_days"]),
         (&json!(1), &json!(1))

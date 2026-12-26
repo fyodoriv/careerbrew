@@ -430,6 +430,14 @@ fn run_scan(home: &Path, data: &Path, limit: Duration) -> Result<(Vec<u8>, i32),
         command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
     }
     let mut child = command.spawn().map_err(|_| "cannot-start")?;
+    // In the isolated timeout test, verify the actual wait argument before shortening it.
+    #[cfg(test)]
+    let limit = if std::env::var_os("SLOW_SCAN_TEST_HOME").is_some() {
+        assert_eq!(limit, Duration::from_secs(1200));
+        Duration::from_secs(1)
+    } else {
+        limit
+    };
     let Some(status) = child.wait_timeout(limit).ok().flatten() else {
         if let Ok(group) = i32::try_from(child.id()) {
             // SAFETY: kill reads no memory; the group is the child's own.
@@ -1583,7 +1591,6 @@ mod tests {
             for folder in ["records", "checkout", "bin"] {
                 std::fs::create_dir_all(at(folder)).unwrap();
             }
-            std::fs::write(at("checkout/package.json"), "{}").unwrap();
             // `ran` shows that the run happened; `late`, that a second
             // process outlived the kill of the group.
             let script = "#!/bin/sh\n: >\"$HOME/ran\"\n(sleep 4; : >\"$HOME/late\") &\nsleep 30\n";
@@ -1625,9 +1632,22 @@ mod tests {
             unreachable!("plain files need no key")
         };
         let store = careerbrew_vault::store::Store::new(&root, false, &keys);
-        let due = scan_due(&ctx, &store).unwrap().unwrap();
-        let limit = std::time::Duration::from_secs(1);
-        record_scan(&ctx, &store, due, |_, _| Some(()), limit).unwrap();
+        std::env::set_var("CAREERBREW_NOW", "2026-12-28T09:00:00+00:00");
+        watch_scan(&ctx, &store, |_, _| panic!("unexpected notice"));
+        let first = daily_scan(&ctx, &root.join("career-ops"))
+            .unwrap()
+            .ok()
+            .unwrap()
+            .json;
+        assert_eq!(first["last"]["result"], "failed");
+        assert_eq!(first["last"]["error"], "not-installed");
+        std::fs::write(
+            std::path::Path::new(&dir).join("checkout/package.json"),
+            "{}",
+        )
+        .unwrap();
+        std::env::set_var("CAREERBREW_NOW", "2026-12-29T09:00:00+00:00");
+        watch_scan(&ctx, &store, |_, _| panic!("unexpected notice"));
         let status = daily_scan(&ctx, &root.join("career-ops"))
             .unwrap()
             .ok()
@@ -1635,31 +1655,10 @@ mod tests {
             .json;
         assert_eq!(status["last"]["result"], "failed");
         assert_eq!(status["last"]["error"], "timeout");
-        assert_eq!(
-            (&status["ok_days"], &status["failed_days"]),
-            (&json!(0), &json!(1))
-        );
-    }
-
-    #[test]
-    fn the_watch_turn_gives_the_scan_its_whole_limit() {
-        // No run can see the limit without waiting 20 minutes, so this reads
-        // the source above the tests: the two calls, and the wait of the scan.
-        // A new binding of `limit` before the wait would still pass (#2088).
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps/rust19ops.rs");
-        let source = std::fs::read_to_string(path).unwrap();
-        let (code, _) = source.split_once("\nmod tests {").unwrap();
-        let code: String = code.split_whitespace().collect();
-        for call in [
-            "record_scan(ctx,store,due,notify,SCAN_TIMEOUT)",
-            r#"run_scan(&home,&ctx.root.join("career-ops"),limit)"#,
-        ] {
-            assert_eq!(code.matches(call).count(), 1, "{call}");
-        }
-        let (_, scan) = code.split_once("fnrun_scan(").unwrap();
-        let (scan, _) = scan.split_once("fnwatch_scan(").unwrap();
-        assert_eq!(scan.matches("wait_timeout(").count(), 1);
-        assert!(scan.contains("child.wait_timeout(limit)"), "{scan}");
+        assert_eq!(status["on"], true);
+        assert_eq!(status["last"]["day"], "2026-12-29");
+        assert_eq!(status["ok_days"], 0);
+        assert_eq!(status["failed_days"], 2);
     }
 
     #[test]
@@ -1703,5 +1702,17 @@ mod tests {
         assert!(scan_due(&ctx, &store).unwrap().is_some());
         std::fs::write(root.join("machine.yaml"), "role: corporate\n").unwrap();
         assert!(scan_due(&ctx, &store).unwrap().is_none());
+        let checkout = std::path::Path::new(&dir).join("checkout");
+        std::fs::create_dir(&checkout).unwrap();
+        std::fs::write(checkout.join("package.json"), "{}").unwrap();
+        let npm = checkout.join("npm");
+        std::fs::write(&npm, "#!/bin/sh\n: > ran\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::env::set_var("CAREERBREW_CAREER_OPS_DIR", &checkout);
+        std::env::set_var("PATH", &checkout);
+        watch_scan(&ctx, &store, |_, _| panic!("corporate scan notice"));
+        assert!(!checkout.join("ran").try_exists().unwrap());
+        assert!(!root.join("jobs/daily-scan.json").try_exists().unwrap());
     }
 }
