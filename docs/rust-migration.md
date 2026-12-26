@@ -15094,27 +15094,30 @@ Measured on 26 December 2026 with hosted run 51966036579.
 The tree was train BV with #2594 and #2611, and with `src/careerbrew`, `tests/unit`, `pyproject.toml`, `uv.lock` and every `.py` file deleted.
 The first list is [2026-12-26-no-python-breaks.csv](plans/2026-12-26-no-python-breaks.csv) (#2487).
 
-| Part | First dry run | Second dry run | Change |
-|---|---|---|---|
-| `native`, failed tests | did not compile | 2 | not comparable |
-| `native-cli`, failed tests of those run | 746 of 5035 | 551 of 2652 | failed: -26%; run: -47% |
-| `e2e`, failed story files of 135 | 82 | 76 | -7% |
-| `xtask`, failed tests of 876 | stopped early | 2 | not comparable |
-| Total failed tests and story files | 828 and two stops | 631 | -24% on the two parts both runs measured (828 to 627) |
+Raw counts of each run:
 
-The two `native-cli` runs cover different test sets, so read the counts and not the rate.
+| Part | First dry run | Second dry run |
+|---|---|---|
+| `native`, failed tests | did not compile | 2 |
+| `native-cli` without the replay job, failed of run | 746 of 5,035 | 532 of 2,478 |
+| `native-cli` replay job, failed of run | 5 of 2,748 | 19 of 3,399 |
+| `e2e`, failed of 135 story files | 82 | 76 |
+| `xtask`, failed of 876 | stopped early | 2 |
+
+The two CLI runs cover different test sets, so their totals do not compare.
+2,135 tests ran in both runs outside the replay job: 467 failed in the first and 468 in the second (+0.2%).
+So the CLI tests show no improvement yet.
+The story files that fail went from 82 to 76 (-7%).
 
 ### Repaired
 
-- The native program and `xtask` compile without Python files (S-G01, C-C1, C-N1).
-- The `xtask` tests pass except the two below (C-N6).
-- The release reads the version without `pyproject.toml` (S-G22, #2611).
+- The code compiles without Python files (C-N1).
 
 ### Still breaks, with an owner
 
 | What breaks | Size | Owner |
 |---|---|---|
-| CLI tests compare with a live `.venv` Python, mostly through `crates/cbcli/tests/common/mod.rs` | most of the 551 | #2247 |
+| CLI tests compare with a live `.venv` Python, mostly through `crates/cbcli/tests/common/mod.rs` | most of the 551 failed CLI tests | #2247 |
 | Story files start Python | 76 of 135 files; causes not split | #2246 |
 | `repo_monitor` checkup tests: `repo-checkup` asks for a Python interpreter | 2 tests | #2463 |
 
@@ -15130,5 +15133,7 @@ The two `native-cli` runs cover different test sets, so read the counts and not 
 ### Not measured
 
 - The `checks` part stopped at its `merges` step, because of how the scratch branch was built. Every later step is unmeasured: S-G02, S-G04, S-G11 to S-G13.
+- Deleting all of `tests/` (S-G01, C-C1): the scratch tree kept `tests/fixtures`.
+- The release scripts without `pyproject.toml` (S-G22): their own tests cover #2611, this run does not.
 - Public readiness, the installer, the launcher, `doctor.sh`, the evals, the hooks and the CI workflows did not run.
 - #2249, #2251 and #2355 are closed. The run does not show that each of their points is repaired.
