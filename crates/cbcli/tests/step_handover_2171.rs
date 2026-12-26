@@ -396,3 +396,45 @@ fn focus_reads_odd_task_numbers_as_python_does() {
         assert_same(&h, &["work", "focus"], true, name);
     }
 }
+
+/// `float()` reads a bool as 1 or 0 and refuses a list or a mapping, which
+/// then counts as the default (work/priorities.py, `_num` and `estimate`).
+#[test]
+fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
+    strict(NOW);
+    let values = [
+        ("true", "true"),
+        ("false", "false"),
+        ("list", "[5, 2026-12-01]"),
+        ("map", "{a: 5, b: 2026-12-01 08:30:00}"),
+    ];
+    for field in ["urgency", "estimate_h"] {
+        for (name, value) in values {
+            let task = |id: &str, odd: bool| {
+                let given = |key: &str, usual: &str| {
+                    if odd && key == field {
+                        value.to_owned()
+                    } else {
+                        usual.to_owned()
+                    }
+                };
+                format!(
+                    "- {{id: {id}, title: Ship the synthetic report {id}, status: open, impact: 3, \
+                     urgency: {}, estimate_h: {}, competencies: [], due: null, source: user, \
+                     why: '', added_at: '2026-11-27T09:00:00+00:00', links: []}}\n",
+                    given("urgency", "3"),
+                    given("estimate_h", "2.0"),
+                )
+            };
+            // The odd task is second, so its score decides the order.
+            let tasks = format!("tasks:\n{}{}", task("t001", false), task("t002", true));
+            let files: &'static [(&'static str, &'static str)] =
+                Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
+            let id = Box::leak(format!("h2171-{field}-{name}").into_boxed_str());
+            let h = home(id, &[], files);
+            assert_same(&h, &["work", "focus"], false, value);
+            assert_same(&h, &["day", "send"], false, value);
+            assert_same(&h, &["day", "pm-grade"], false, value);
+        }
+    }
+}
