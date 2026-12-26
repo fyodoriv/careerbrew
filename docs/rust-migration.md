@@ -27,6 +27,9 @@ meeting reference, organizer, recurrence and privacy flags for busy meetings
 that ended today. The daily plan still uses busy times.
 The linked calendar case in `step_rust29f_changes` checks both sources in one
 turn. A refused project read also checks that no keychain command ran.
+[Run 52004568579](https://github.com/fyodoriv/careerbrew/actions/runs/52004568579)
+recorded the same answers twice at Python revision `58dc01c8` and passed
+all 76 cases on native replay.
 
 ## Recorded step comparisons (#1236 package 1, #303)
 
