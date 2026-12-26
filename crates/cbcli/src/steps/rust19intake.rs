@@ -47,6 +47,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(unsupported(message));
             }
         }
+        let mut skipped = 0usize;
         let (action, verb, items) = match name {
             "work.proofs.save" if stdin => {
                 let data = match careerbrew_vault::json_yaml::yaml_read(&input) {
@@ -63,30 +64,39 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 None => return Some(unsupported(NO_PROOF_LIST)),
             },
             "work.proofs.import" => match cache(&store, &path_arg)? {
-                Ok(items) => ("import", "imported", items),
+                Ok((items, lost)) => {
+                    skipped = lost;
+                    ("import", "imported", items)
+                }
                 Err(message) => return Some(unsupported(message)),
             },
             _ => return None,
         };
         let mut records = Vec::new();
         for (index, item) in items.iter().enumerate() {
-            let Some(record) = record(item, args, &now) else {
-                return stdin.then(|| {
-                    let message = if !item.is_object() {
-                        "a proof is a mapping with a claim"
-                    } else if item
-                        .get("claim")
-                        .and_then(Value::as_str)
-                        .is_none_or(|claim| claim.trim().is_empty())
-                    {
-                        "a proof needs a claim"
-                    } else {
-                        "check the proof fields and save it again"
-                    };
-                    unsupported(&format!("proof {}: {message}", index + 1))
-                });
+            if let Some(record) = record(item, args, &now) {
+                records.push(record);
+                continue;
+            }
+            // `None`: Python may accept this proof, so only Python decides.
+            let why = refusal(item, args.text("verdict"));
+            if action == "import" {
+                why?;
+                match raw_row(item, args, &now)? {
+                    Some(record) => records.push(record),
+                    None => skipped += 1,
+                }
+                continue;
+            }
+            return match why {
+                Some(why) => Some(unsupported(&format!("proof {}: {why}", index + 1))),
+                None => stdin.then(|| {
+                    unsupported(&format!(
+                        "proof {}: check the proof fields and save it again",
+                        index + 1
+                    ))
+                }),
             };
-            records.push(record);
         }
         let snapshots = plan_snapshots(ctx, &mut records)?;
         store_records(
@@ -94,7 +104,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             &store,
             (action, verb),
             args.flag("json"),
-            records,
+            (records, skipped),
             snapshots,
             &now,
         )
@@ -113,7 +123,7 @@ fn store_records(
     store: &Store,
     (action, verb): (&str, &str),
     json: bool,
-    records: Vec<Value>,
+    (records, skipped): (Vec<Value>, usize),
     snapshots: BTreeMap<PathBuf, String>,
     now: &str,
 ) -> Option<Outcome> {
@@ -148,15 +158,18 @@ fn store_records(
             ids,
         } = counts;
         let text = if json {
-            json_line(&to_canon(&json!({"added":added,"merged":merged,"unchanged":unchanged,"skipped":0,"snapshots":snapshot_count,"retired":retired,"ids":ids}))).ok()?
+            json_line(&to_canon(&json!({"added":added,"merged":merged,"unchanged":unchanged,"skipped":skipped,"snapshots":snapshot_count,"retired":retired,"ids":ids}))).ok()?
         } else {
             let mut text = format!(
-                "proofs {verb}: {added} added, {merged} merged, {unchanged} unchanged, 0 skipped; {snapshot_count} new snapshot(s)\n"
+                "proofs {verb}: {added} added, {merged} merged, {unchanged} unchanged, {skipped} skipped; {snapshot_count} new snapshot(s)\n"
             );
             if retired != 0 {
                 text.push_str(&format!(
                     "  {retired} of them stay retired: readers skip a retired proof\n"
                 ));
+            }
+            if skipped != 0 {
+                text.push_str("  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n");
             }
             text
         };
@@ -180,7 +193,7 @@ fn store_records(
                 ("added", added.to_string()),
                 ("merged", merged.to_string()),
                 ("unchanged", unchanged.to_string()),
-                ("skipped", "0".into()),
+                ("skipped", skipped.to_string()),
                 ("snapshots", snapshot_count.to_string()),
             ],
         );
@@ -253,7 +266,10 @@ fn list_entries(mut data: Value) -> Option<Vec<Value>> {
     }
 }
 
-fn cache(store: &Store, folder: &str) -> Option<Result<Vec<Value>, &'static str>> {
+/// The entries of a cache folder, and how many entries and files are skipped.
+type Cache = (Vec<Value>, usize);
+
+fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
     if folder.starts_with('~') || folder.is_empty() {
         return None;
     }
@@ -285,64 +301,127 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Vec<Value>, &'static str>
         return Some(Err("the folder has no index file (index.json, index.yaml or index.jsonl) and no *.jsonl file"));
     }
     let mut items = Vec::new();
+    let mut skipped = 0;
     for path in paths {
         let text = store.read_text_nofollow(&path, false).ok()?;
+        let modified = stamp_of(&path)?;
         if path.extension().is_some_and(|ext| ext == "jsonl") {
             for line in careerbrew_policy::text::splitlines(&text) {
-                if !careerbrew_policy::text::strip(line).is_empty() {
-                    items.push(serde_json::from_str(line).ok()?);
+                let line = careerbrew_policy::text::strip(line);
+                // A line that is no object is skipped, whatever else it is.
+                if line.starts_with('{') {
+                    items.push((serde_json::from_str(line).ok()?, modified.clone()));
+                } else if !line.is_empty() {
+                    skipped += 1;
                 }
             }
         } else {
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-            items.extend(index_entries(from_canon(&data))?);
+            for entry in index_entries(from_canon(&data))? {
+                items.push((entry, modified.clone()));
+            }
         }
     }
-    let imported = items
-        .into_iter()
-        .map(|mut item| {
-            let fields = item.as_object_mut()?;
-            let listed = fields.remove("files").or_else(|| fields.remove("file"));
-            fields.remove("file");
-            let mut sources = fields
-                .remove("sources")
-                .map(|value| value.as_array().cloned())
-                .unwrap_or_else(|| Some(Vec::new()))?;
-            let mut imported = Vec::new();
-            for source in sources.drain(..) {
-                if source.get("file").or_else(|| source.get("path")).is_some() {
-                    imported.push(cache_source(store, &canonical, &source, None)?);
-                } else {
-                    imported.push(source);
+    let mut imported = Vec::new();
+    for (mut item, fallback) in items {
+        let Some(fields) = item.as_object_mut() else {
+            skipped += 1;
+            continue;
+        };
+        let listed = fields.remove("files");
+        let one = fields.remove("file");
+        let listed = listed.filter(|value| !value.is_null()).or(one);
+        let sources = fields
+            .remove("sources")
+            .map(|value| value.as_array().cloned())
+            .unwrap_or_else(|| Some(Vec::new()))?;
+        let mut kept = Vec::new();
+        let mut add = |found: Option<Value>| match found {
+            Some(source) => kept.push(source),
+            None => skipped += 1,
+        };
+        for source in sources {
+            if cache_name(&source).is_some() {
+                add(cache_source(store, &canonical, &source, None)?);
+            } else {
+                add(Some(source));
+            }
+        }
+        let files = match listed {
+            Some(Value::Array(files)) => files,
+            Some(file @ (Value::String(_) | Value::Object(_))) => vec![file],
+            _ => Vec::new(),
+        };
+        for source in files {
+            add(cache_source(store, &canonical, &source, fields.get("url"))?);
+        }
+        const OWN: &[&str] = &[
+            "url",
+            "fetched_at",
+            "fetched",
+            "fetch_time",
+            "snapshot",
+            "content",
+            "raw",
+            "text",
+            "body",
+        ];
+        if kept.is_empty() && fields.get("url").is_some_and(truthy) {
+            kept.push(Value::Object(
+                OWN.iter()
+                    .filter_map(|key| Some(((*key).to_owned(), fields.get(*key)?.clone())))
+                    .filter(|(_, value)| !value.is_null())
+                    .collect(),
+            ));
+        }
+        for source in &mut kept {
+            if let Some(url) = source.as_str() {
+                *source = json!({"url": url, "fetched_at": fallback});
+            } else if let Some(source) = source.as_object_mut() {
+                let timed = FETCH_FIELDS.iter().any(|key| {
+                    source
+                        .get(*key)
+                        .is_some_and(|value| !value.is_null() && value != "")
+                });
+                if !timed {
+                    source.insert("fetched_at".into(), json!(fallback));
                 }
             }
-            if let Some(listed) = listed {
-                let files = listed.as_array().cloned().unwrap_or_else(|| vec![listed]);
-                for source in files {
-                    imported.push(cache_source(store, &canonical, &source, fields.get("url"))?);
-                }
-            }
-            if imported.is_empty() {
-                return Some(item);
-            }
-            for key in [
-                "url",
-                "fetched_at",
-                "fetched",
-                "fetch_time",
-                "snapshot",
-                "content",
-                "raw",
-                "text",
-                "body",
-            ] {
-                fields.remove(key);
-            }
-            fields.insert("sources".into(), json!(imported));
-            Some(item)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(Ok(imported))
+        }
+        for key in OWN {
+            fields.remove(*key);
+        }
+        fields.insert("sources".into(), json!(kept));
+        imported.push(item);
+    }
+    Some(Ok((imported, skipped)))
+}
+
+/// Python's truth of a JSON value.
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(fields) => !fields.is_empty(),
+    }
+}
+
+/// The cache file a source names: `file or path`, by Python's truth.
+fn cache_name(source: &Value) -> Option<&Value> {
+    ["file", "path"]
+        .iter()
+        .find_map(|key| source.get(*key).filter(|value| truthy(value)))
+}
+
+fn stamp_of(path: &Path) -> Option<String> {
+    let modified = path.metadata().ok()?.modified().ok()?;
+    Some(
+        chrono::DateTime::<chrono::Utc>::from(modified)
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+    )
 }
 
 fn index_entries(data: Value) -> Option<Vec<Value>> {
@@ -364,7 +443,8 @@ fn index_entries(data: Value) -> Option<Vec<Value>> {
             } else if data.is_string() || data.is_array() {
                 Some(json!({"claim":claim,"files":data}))
             } else {
-                None
+                // Not an entry: the import counts it as skipped.
+                Some(Value::Null)
             }
         })
         .collect()
@@ -378,13 +458,21 @@ fn cache_source(
     folder: &Path,
     source: &Value,
     default_url: Option<&Value>,
-) -> Option<Value> {
-    let name = source
+) -> Option<Option<Value>> {
+    let Some(name) = source
         .as_str()
-        .or_else(|| source.get("file").or_else(|| source.get("path"))?.as_str())?;
-    let actual = folder.join(name).canonicalize().ok()?;
+        .or_else(|| cache_name(source)?.as_str())
+        .filter(|name| !careerbrew_policy::text::strip(name).is_empty())
+    else {
+        return Some(None);
+    };
+    let actual = match folder.join(name).canonicalize() {
+        Ok(actual) => actual,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(None),
+        Err(_) => return None,
+    };
     if !actual.starts_with(folder) || !actual.is_file() {
-        return None;
+        return Some(None);
     }
     let text = store.read_text_nofollow(&actual, false).ok()?;
     let mut fields = serde_json::from_str::<Value>(&text)
@@ -404,18 +492,20 @@ fn cache_source(
                 .map(|(key, value)| (key.clone(), value.clone())),
         );
     }
-    let url = fields
-        .get("url")
-        .or_else(|| fields.get("source_url"))
-        .or(default_url)?;
+    let own = ["url", "source_url"]
+        .iter()
+        .find_map(|key| fields.get(*key).filter(|value| truthy(value)));
+    let Some(url) = own.or_else(|| default_url.filter(|value| truthy(value))) else {
+        return Some(None);
+    };
     let stamp = if let Some(value) = first_field(&fields, FETCH_FIELDS) {
         value.as_str()?.to_owned()
     } else {
-        let modified = actual.metadata().ok()?.modified().ok()?;
-        chrono::DateTime::<chrono::Utc>::from(modified)
-            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+        stamp_of(&actual)?
     };
-    Some(json!({"url":url, "fetched_at":stamp, "snapshot":first_field(&fields, TEXT_FIELDS)?}))
+    Some(Some(
+        json!({"url":url, "fetched_at":stamp, "snapshot":first_field(&fields, TEXT_FIELDS)?}),
+    ))
 }
 
 fn first_field<'a>(fields: &'a serde_json::Map<String, Value>, keys: &[&str]) -> Option<&'a Value> {
@@ -577,7 +667,7 @@ fn owner_names(value: Option<&Value>) -> Option<Vec<String>> {
     )
 }
 
-fn proof_token(value: &str) -> String {
+pub(super) fn proof_token(value: &str) -> String {
     let lower = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     let mut token = String::new();
     let mut separator = false;
@@ -712,6 +802,205 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
         "verdict":verdict,"round":round,"judged_at":judged,"saved_at":now,"updated_at":now,"history":[]}),
     )
 }
+
+/// The default verdict cannot hold a raw row, so it is kept as unjudged.
+/// `Some(None)` means Python skips the row; `None` means only Python knows.
+fn raw_row(item: &Value, args: &Parsed, now: &str) -> Option<Option<Value>> {
+    let mut raw = item.clone();
+    if let Some(fields) = raw.as_object_mut() {
+        if !fields.get("verdict").is_some_and(truthy) {
+            fields.insert("verdict".into(), json!("unjudged"));
+        }
+    }
+    match record(&raw, args, now) {
+        Some(record) => Some(Some(record)),
+        None => refusal(&raw, None).map(|_| None),
+    }
+}
+
+const BAD_DAY: &str = "a day is written YYYY-MM-DD";
+const BAD_FETCH: &str = "a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00";
+
+/// Why Python refuses a proof that `record` could not build. The checks run in
+/// Python's order, and `None` means this cannot say for certain.
+fn refusal(item: &Value, verdict: Option<&str>) -> Option<&'static str> {
+    let Some(fields) = item.as_object() else {
+        return Some("a proof is a mapping with a claim");
+    };
+    let claim = fields.get("claim").and_then(Value::as_str);
+    let Some(claim) = claim.filter(|claim| !careerbrew_policy::text::strip(claim).is_empty())
+    else {
+        return Some("a proof needs a claim");
+    };
+    if claim.chars().count() > 2000 {
+        return Some("a claim holds at most 2000 characters");
+    }
+    let window = fields
+        .get("window")
+        .filter(|value| !value.is_null() && value.as_str() != Some(""))
+        .or_else(|| fields.get("date"));
+    let dated = date_window(window);
+    if dated.is_none() {
+        return window_refusal(window?);
+    }
+    // A text field of the wrong type leaves the answer to Python.
+    let text = |key: &str| match fields.get(key) {
+        None | Some(Value::Null) => Some(""),
+        Some(value) => value.as_str().map(careerbrew_policy::text::strip),
+    };
+    let metric = match fields.get("metric") {
+        Some(Value::Object(metric)) => metric.get("value"),
+        other => other,
+    };
+    let metric = match metric {
+        None | Some(Value::Null) => "",
+        Some(Value::String(metric)) => careerbrew_policy::text::strip(metric),
+        Some(Value::Number(_)) => "0",
+        Some(_) => return None,
+    };
+    let nested = fields.get("metric").and_then(|metric| metric.get("scope"));
+    if !metric.is_empty()
+        && !nested.is_some_and(truthy)
+        && text("metric_scope")?.is_empty()
+        && text("scope")?.is_empty()
+    {
+        return Some("a metric needs its scope: what it measures and for whom");
+    }
+    match fields.get("sources") {
+        None | Some(Value::Null) => {
+            if fields.get("url").is_some_and(truthy) {
+                if let Some(why) = source_refusal(item) {
+                    return Some(why);
+                }
+            }
+        }
+        Some(Value::Array(sources)) => {
+            if let Some(why) = sources.iter().find_map(source_refusal) {
+                return Some(why);
+            }
+        }
+        Some(_) => return Some("sources is a list"),
+    }
+    let verdict = match text("verdict")? {
+        "" => verdict.unwrap_or("unjudged"),
+        value => value,
+    };
+    let verdict = proof_token(verdict);
+    if !matches!(verdict.as_str(), "pass" | "fail" | "unjudged") {
+        return Some("verdict is one of: pass, fail, unjudged");
+    }
+    match fields.get("round") {
+        None | Some(Value::Null) => {}
+        Some(round) if round.as_u64().is_some() => {}
+        Some(_) => return Some("round is a whole number, 0 or more"),
+    }
+    let status = proof_token(text("status")?);
+    if !matches!(
+        status.as_str(),
+        "" | "proof-of-concept" | "review" | "in-progress"
+    ) && !STATUSES.contains(&status.as_str())
+    {
+        return Some(
+            "status is one of: shipped, merged, in-review, draft, poc, research, closed, open",
+        );
+    }
+    let role = proof_token(text("role")?);
+    if !matches!(role.as_str(), "" | "led" | "co-led" | "executed") {
+        return Some("role is one of: led, co-led, executed");
+    }
+    if verdict == "pass" && (status.is_empty() || role.is_empty() || dated?.0.is_empty()) {
+        return Some("a proof with verdict pass needs a status, a role and a date or window");
+    }
+    if !matches!(
+        fields.get("project"),
+        None | Some(Value::Null | Value::String(_))
+    ) {
+        return Some("project is text");
+    }
+    let owners = fields
+        .get("co_owners")
+        .filter(|value| !value.is_null())
+        .or_else(|| fields.get("co-owners"));
+    owner_names(owners)
+        .is_none()
+        .then_some("co-owners is a list of names")
+}
+
+/// Why `date_window` could not read a window that Python also refuses.
+pub(super) fn window_refusal(value: &Value) -> Option<&'static str> {
+    let day = |value: &str| date_window(Some(&json!([value, value]))).map(|(start, _)| start);
+    let pair = match value {
+        Value::Array(dates) if dates.len() != 2 => {
+            return Some("a window is two days: start and end")
+        }
+        Value::Array(dates) => (dates[0].as_str()?, dates[1].as_str()?),
+        Value::String(date) => match date.split_once("..") {
+            Some((start, end)) => (start, end),
+            None => return Some(BAD_DAY),
+        },
+        _ => return None,
+    };
+    match (day(pair.0), day(pair.1)) {
+        (Some(start), Some(end)) if start > end => Some("a window ends on or after its start"),
+        (Some(_), Some(_)) => None,
+        _ => Some(BAD_DAY),
+    }
+}
+
+/// Why Python refuses one source. `None` also covers a source it accepts.
+fn source_refusal(item: &Value) -> Option<&'static str> {
+    // Python reads a text source as `{url: text}`.
+    let text_source;
+    let fields = match item {
+        Value::Object(fields) => fields,
+        Value::String(url) => {
+            text_source = serde_json::Map::from_iter([("url".to_owned(), json!(url))]);
+            &text_source
+        }
+        _ => return Some("a source is a URL or {url, fetched_at, snapshot}"),
+    };
+    let url = ["url", "source_url"]
+        .iter()
+        .find_map(|key| fields.get(*key).filter(|value| truthy(value)))
+        .and_then(Value::as_str)
+        .map(careerbrew_policy::text::strip);
+    let Some(_) = url.filter(|url| {
+        !url.is_empty()
+            && url.chars().count() <= 2000
+            && !url.chars().any(careerbrew_policy::text::is_space)
+    }) else {
+        return Some("a source needs a url with no spaces");
+    };
+    let fetched = FETCH_FIELDS.iter().find_map(|key| {
+        fields
+            .get(*key)
+            .filter(|value| !value.is_null() && value.as_str() != Some(""))
+    });
+    match fetched {
+        None | Some(Value::Bool(_)) => {
+            Some("a source needs fetched_at: when its snapshot was read")
+        }
+        // Python reads more ISO forms, and each starts with a year. Only a
+        // text with no year is refused here.
+        Some(Value::String(text)) => {
+            let year = careerbrew_policy::text::strip(text).bytes().take(4);
+            (year.filter(u8::is_ascii_digit).count() < 4).then_some(BAD_FETCH)
+        }
+        Some(value @ Value::Number(_)) => fetch_stamp(value).is_none().then_some(BAD_FETCH),
+        Some(_) => None,
+    }
+}
+
+const STATUSES: &[&str] = &[
+    "shipped",
+    "merged",
+    "in-review",
+    "draft",
+    "poc",
+    "research",
+    "closed",
+    "open",
+];
 
 #[derive(Default)]
 struct Intake {

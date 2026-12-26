@@ -2344,7 +2344,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
                 .iter()
                 .any(|p| p.name == plugin))
     {
-        return None;
+        // Python records a failed source before it refuses the plugin.
+        if !source.is_empty() {
+            return None;
+        }
+        let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
+        return cli_error(ctx, "work.feed", "feederror", &message);
     }
     let raw = match serde_json::from_str::<Value>(text) {
         Ok(value) => match feed::raw_events(&value, source) {

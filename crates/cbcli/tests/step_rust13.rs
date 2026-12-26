@@ -3292,3 +3292,47 @@ fn day_inbox_keeps_brought_back_items_and_drops_old_marks() {
         assert_same(&home, &["day", "inbox"], true, id);
     }
 }
+
+/// An unknown plugin is refused by name.
+#[test]
+fn a_feed_add_names_the_plugin_that_is_not_installed() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "unknown-plugin",
+        cli: &[],
+        files: &[(
+            "in.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"t\"}\n",
+        )],
+    });
+    let file = h.data.join("in.jsonl");
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+        ],
+        true,
+        "unknown feed plugin",
+    );
+    // With a source, Python records the failure first, so it keeps the case.
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+            "--source",
+            "slack",
+        ],
+        false,
+        "unknown feed plugin with a source",
+    );
+}

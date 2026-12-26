@@ -686,6 +686,10 @@ __pycache__/
 !/crates/live/tests/
 /crates/live/tests/*
 !/crates/live/tests/private_terms.rs
+!/crates/live/tests/port_267.rs
+!/crates/live/tests/port_408.rs
+!/crates/cbcli/tests/map_406.rs
+!/crates/cbcli/tests/map_memory_sync.rs
 !/crates/cbcli/tests/one_reader.rs
 !/crates/cbcli/tests/gone_terms.rs
 !/crates/cbcli/tests/web_pm_send.rs
@@ -752,6 +756,10 @@ __pycache__/
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/port_home/
 !/crates/cbcli/tests/port_home/mod.rs
+!/crates/cbcli/tests/map_331.rs
+!/crates/cbcli/tests/map_72.rs
+!/crates/cbcli/tests/map_260b.rs
+!/crates/cbcli/tests/map_389_outcomes.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
 !/crates/cbcli/tests/map_cards.rs
@@ -761,3 +769,4 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/map_proof_store.rs

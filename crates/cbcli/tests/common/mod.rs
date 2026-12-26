@@ -824,11 +824,21 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
 
 /// `native_terminal` with `typed` waiting on the terminal for the command.
 pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
+    restore(home);
+    terminal_current_typed(home, args, typed)
+}
+
+/// `native_terminal` on the home as it is now, without the restore.
+#[allow(dead_code)]
+pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
+    terminal_current_typed(home, args, "")
+}
+
+fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
     use std::{
         io::{Read, Write},
         process::Command,
     };
-    restore(home);
     let (mut reader, terminal) = terminal_pair();
     reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
