@@ -3,11 +3,9 @@
 //! Parity cases for the rust-06 native handlers: `"sync.export"`,
 //! `"sync.import"`, plus recovery checks for both historical backup writers.
 //!
-//! Each case builds a synthetic home with the Python CLI (`pair init` makes
-//! the pairing key), then compares the native binary and the console script
-//! with Python: stdout, exit code, data-root files and event rows. The
-//! bundle itself lies outside the data root, so one more test decrypts both
-//! sides' bundles with the pairing key and compares the plaintext bytes.
+//! The recorder compares stdout, exit codes, files and events with Python.
+//! The replay uses synthetic homes and checks native output against the
+//! saved answers, including the plaintext inside synthetic bundles.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -379,12 +377,6 @@ fn sync_export_stamps_a_local_time_in_utc() {
 fn both_bundles(home: &Home, configure: fn(&mut Command)) -> (String, String) {
     let path = bundle(home);
     let args = ["sync", "export", path.as_str()];
-    let run = |side| {
-        restore(home);
-        let got = observe_configured(home, &args, &side, configure);
-        assert_eq!(got.code, Some(0), "{}", got.stdout);
-        String::from_utf8(open_bundle(home, &path)).unwrap()
-    };
     let mut cmd = Command::new(BIN);
     configure(&mut cmd);
     let inputs: Vec<_> = cmd
@@ -396,6 +388,22 @@ fn both_bundles(home: &Home, configure: fn(&mut Command)) -> (String, String) {
             )
         })
         .collect();
+    let uses_wall_clock = inputs.contains(&("CAREERBREW_NOW", None));
+    let run = |side| {
+        restore(home);
+        let got = observe_configured(home, &args, &side, configure);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        let mut text = String::from_utf8(open_bundle(home, &path)).unwrap();
+        if uses_wall_clock {
+            let start = text.find("\"at\": \"").unwrap() + "\"at\": \"".len();
+            let end = start + text[start..].find('"').unwrap();
+            let stamp = chrono::DateTime::parse_from_rfc3339(&text[start..end]).unwrap();
+            assert!(text[start..end].ends_with("+00:00"), "{text}");
+            assert_eq!(stamp.offset().local_minus_utc(), 0);
+            text.replace_range(start..end, "<wall-clock>");
+        }
+        text
+    };
     let want = probe(home, &args, json!(inputs), || json!(run(Side::Python)));
     (want.as_str().unwrap().to_owned(), run(Side::Native))
 }
@@ -427,15 +435,7 @@ fn sync_export_stamps_every_pin_form_as_python() {
     let (want, got) = both_bundles(&home, |cmd| {
         cmd.env_remove("CAREERBREW_NOW").env("TZ", "Asia/Tokyo");
     });
-    let at = |text: &str| {
-        let from = text.find("\"at\": \"").unwrap() + 7;
-        (
-            text[from + 25..].to_owned(),
-            text[from + 19..from + 25].to_owned(),
-        )
-    };
-    assert_eq!(at(&got), at(&want));
-    assert_eq!(at(&got).1, "+00:00");
+    assert_eq!(got, want);
 }
 
 #[test]

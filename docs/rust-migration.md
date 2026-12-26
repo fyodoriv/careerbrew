@@ -13962,6 +13962,7 @@ Where native differs from Python:
 ### Recorded transfer, work and policy inputs (#2247)
 
 The transfer suite records the opened synthetic bundle bytes and the Python
-archive tar stream. The work and plugin suites replay parity receipts. The
-Outlook proxy case still checks both HTTP operations against a loopback TLS
-fixture, which now runs in Rust.
+archive tar stream. The unpinned export checks the live UTC stamp and saves
+the rest of the bundle verbatim. The work and plugin suites replay parity
+receipts. The Outlook proxy case checks both HTTP operations against a Rust
+loopback TLS fixture.
