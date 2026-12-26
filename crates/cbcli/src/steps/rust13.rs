@@ -3325,16 +3325,17 @@ fn complete_proposals(
 struct TicketSearch {
     transport: careerbrew_sources::transport::Transport,
     url: String,
-    headers: [(&'static str, String); 1],
+    reference: String,
+    email: String,
     allowed: Option<Vec<String>>,
 }
 
 impl TicketSearch {
-    /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` skips
-    /// the source without handing over, including when policy denies Jira.
-    fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
-        use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+    /// Every check of the source that can hand over to Python. It reads no
+    /// credential and sends nothing. `Some(None)` is a source Python gets no
+    /// ticket from, also when the policy denies Jira.
+    fn check(config: &Canon) -> Option<Option<TicketSearch>> {
+        use careerbrew_sources::{allowed_hosts, http, transport};
 
         // Python stops on these before it asks for the token.
         let (Some(base), Some(reference)) = (cstr(config, "base_url"), cstr(config, "token"))
@@ -3366,48 +3367,63 @@ impl TicketSearch {
             }
             _ => String::new(),
         };
-        let token = match transport::secret_waiting(reference) {
-            Ok(token) => token,
-            Err(error) => {
-                if error.class == "MissingSecretError" {
-                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(reference) {
-                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
-                    }
-                }
-                return Some(None);
-            }
-        };
-        let headers = [("Authorization", connectors::jira_auth(&email, &token))];
         Some(Some(TicketSearch {
             transport,
             url,
-            headers,
+            reference: reference.to_owned(),
+            email,
             allowed,
         }))
     }
 
     /// The first installed Jira source provides assignments before inbox
-    /// writes. It asks once, and the caller never hands over after it: None
-    /// is an answer this port cannot list.
-    fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+    /// writes. It reads the token, which may run a password tool, and asks
+    /// once, so the caller never hands over after it. An error names the
+    /// Python class of an answer that cannot be listed.
+    fn send(&self, ctx: &Ctx, tracked: &str) -> Result<Vec<(String, Pairs)>, &'static str> {
+        use careerbrew_sources::{connectors, transport};
+
+        let token = match transport::secret_waiting(&self.reference) {
+            Ok(token) => token,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(&self.reference) {
+                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
+                    }
+                }
+                return Ok(Vec::new());
+            }
+        };
+        let headers = [("Authorization", connectors::jira_auth(&self.email, &token))];
         // Python's 30 seconds start at the request, after the password tool.
         let transport = self.transport.within(std::time::Duration::from_secs(30));
         let (answer, body) =
-            match transport.get_json_text(&self.url, &self.headers, self.allowed.as_deref()) {
+            match transport.get_json_text(&self.url, &headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
-                Err(_) => return Some(Vec::new()),
+                Err(_) => return Ok(Vec::new()),
             };
         let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
+        if !answer.is_object() {
+            return Err("AttributeError");
+        }
         let issues = match answer.get("issues") {
             None => &[],
             // Python walks an empty mapping or text as no ticket.
             Some(Value::Object(map)) if map.is_empty() => &[],
             Some(Value::String(text)) if text.is_empty() => &[],
-            Some(issues) => issues.as_array()?.as_slice(),
+            Some(issues) => issues.as_array().ok_or("TypeError")?.as_slice(),
         };
         let mut candidates = Vec::new();
         for (at, issue) in issues.iter().enumerate() {
-            let key = issue["key"].as_str()?;
+            let fields = issue.as_object().ok_or("TypeError")?;
+            let key = fields.get("key").ok_or("KeyError")?;
+            // Python reads `(fields or {}).get` for each ticket, tracked or
+            // not, so this comes before the tracked filter.
+            let details = fields.get("fields");
+            if careerbrew_day::truthy(details) && !details.is_some_and(Value::is_object) {
+                return Err("AttributeError");
+            }
+            let key = key.as_str().ok_or("TypeError")?;
             if !tracked.contains(key) {
                 // Python's text holds `str(summary or "")`; its title holds
                 // `str(summary)`, so a null summary reads `None` there.
@@ -3417,7 +3433,8 @@ impl TicketSearch {
                         .as_ref()
                         .and_then(|answer| saved_summary(answer, at))
                         .and_then(careerbrew_day::py_str_ordered)
-                        .or_else(|| careerbrew_day::py_str(summary))?,
+                        .or_else(|| careerbrew_day::py_str(summary))
+                        .ok_or("ValueError")?,
                     None => String::new(),
                 };
                 let said = if careerbrew_day::truthy(summary) {
@@ -3425,10 +3442,11 @@ impl TicketSearch {
                 } else {
                     String::new()
                 };
-                candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
+                let item = inbox::assigned_ticket_item(key, &said, &title);
+                candidates.push(item.map_err(|_| "ValueError")?);
             }
         }
-        Some(candidates)
+        Ok(candidates)
     }
 }
 
@@ -3772,13 +3790,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let mut checked = merge(stored.clone(), &dry)?;
     if let Some(config) = &jira {
-        let search = TicketSearch::check(ctx, config)?;
+        let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
         let assigned = match search {
-            Some(search) => search.send(&tracked.join(" ")),
-            None => Some(Vec::new()),
+            Some(search) => search.send(ctx, &tracked.join(" ")),
+            None => Ok(Vec::new()),
         };
-        let Some(assigned) = assigned else {
+        let Ok(assigned) = assigned else {
             return failed();
         };
         fresh.splice(tickets_at..tickets_at, assigned);
