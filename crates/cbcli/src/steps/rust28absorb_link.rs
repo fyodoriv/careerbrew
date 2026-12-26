@@ -211,7 +211,8 @@ fn parts(path: &str) -> Vec<&str> {
 /// issue link, Some(None) for any other link.
 pub(in crate::steps) fn github_item(reference: &str) -> Option<Option<Vec<String>>> {
     let u = urlsplit(reference)?;
-    let host = hostname(u.netloc)?.unwrap_or_default();
+    // A host with a `%xx` code is read too: `urllib` decodes it to send.
+    let host = any_host(u.netloc);
     let p = parts(u.path);
     let github = host == "github.com" || host.starts_with("github.");
     let item = github

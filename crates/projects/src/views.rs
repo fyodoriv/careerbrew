@@ -211,8 +211,12 @@ fn hostname(reference: &str) -> Option<String> {
         && host
             .chars()
             // `|` stands for a character outside host names (`checkable`).
-            .all(|c| c.is_alphanumeric() || "._-|".contains(c)))
-    .then(|| host.to_lowercase())
+            .all(|c| c.is_alphanumeric() || "._-|%".contains(c)))
+    .then(|| match host.split_once('%') {
+        // `hostname` keeps the case after a `%`: it reads it as a zone.
+        Some((head, zone)) => format!("{}%{zone}", head.to_lowercase()),
+        None => host.to_lowercase(),
+    })
 }
 
 impl Reading {

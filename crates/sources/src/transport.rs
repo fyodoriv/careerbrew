@@ -251,7 +251,7 @@ impl Transport {
                 http::check_host(&target.clean, allowed)?;
                 // A user name makes `urllib` fail only with no proxy to take it.
                 let route = match target.failure {
-                    None | Some("URLError") => raw_route(url),
+                    None | Some("URLError") => raw_route(url, false),
                     Some(_) => None,
                 };
                 if let Some(route) = route {
@@ -282,6 +282,15 @@ impl Transport {
                         // The caller's headers: the next address signs in anew.
                         let next = &error.message;
                         return self.follow_as_urllib(next, headers, allowed, hops + 1);
+                    }
+                    Err(error) if error.class == UNREAD => {
+                        let next = &error.message;
+                        return match raw_route(next, true) {
+                            Some(route) => {
+                                self.through_route(&route, next, headers, allowed, *deadline, hops)
+                            }
+                            None => Err(SourceError::connector(PROXY_UNREAD)),
+                        };
                     }
                     other => other?,
                 };
@@ -1105,7 +1114,7 @@ const PROXY_UNREAD: &str =
 /// TLS proxy, an address with a user name that some proxy takes, or one
 /// `ureq` would change. The user name stays in the host that `NO_PROXY` is
 /// matched against, as in `urllib`.
-fn raw_route(url: &str) -> Option<proxy_send::Route> {
+fn raw_route(url: &str, forced: bool) -> Option<proxy_send::Route> {
     let url = url.trim();
     let url = url.split_once('#').map_or(url, |(sent, _)| sent);
     let (scheme, rest) = url.split_once("://")?;
@@ -1114,7 +1123,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let authority = unquoted(netloc).to_ascii_lowercase();
     let named = netloc.contains('@');
     // `ureq` does not send an odd host as `urllib` does.
-    let changed = http::rewritten(url) || decodes_host(url);
+    let changed = forced || http::rewritten(url) || decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
         if !named && !changed {
@@ -1793,6 +1802,8 @@ enum Plain {
 
 /// The class of the error that carries such a redirect to `follow_as_urllib`.
 const REDIRECTED: &str = "Redirected";
+/// The class of the error for a redirect whose target `ureq` does not show.
+const UNREAD: &str = "UnreadRedirect";
 
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
@@ -1887,6 +1898,13 @@ fn request(
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
         if plain == Plain::Urllib && matches!(code, 301..=303 | 307 | 308) {
+            // `ureq` shows no header with a byte outside ASCII, so the other
+            // sender asks this address once more and reads it.
+            if response.header("location").is_none()
+                && response.headers_names().iter().any(|n| n == "location")
+            {
+                return Err(SourceError::new(UNREAD, url));
+            }
             if let Some(next) = response.header("location").and_then(|location| {
                 // One character for each byte, as `http.client` reads it.
                 let location: String = location.bytes().map(char::from).collect();

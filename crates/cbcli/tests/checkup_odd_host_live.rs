@@ -28,7 +28,7 @@ fn server(answers: Vec<String>) -> (u16, Asked) {
     let asked = Asked::default();
     let seen = Arc::clone(&asked);
     std::thread::spawn(move || {
-        for (at, link) in listener.incoming().enumerate() {
+        for link in listener.incoming() {
             let mut link = link.unwrap();
             let mut reader = BufReader::new(link.try_clone().unwrap());
             let mut kept = Vec::new();
@@ -41,7 +41,14 @@ fn server(answers: Vec<String>) -> (u16, Asked) {
                     kept.push(line);
                 }
             }
-            seen.lock().unwrap().push(kept);
+            // The same request gets the same answer.
+            let at = {
+                let mut seen = seen.lock().unwrap();
+                seen.push(kept);
+                let mut different = seen.clone();
+                different.dedup();
+                different.len() - 1
+            };
             let answer = &answers[at.min(answers.len() - 1)];
             let _ = link.write_all(answer.replace("{port}", &port.to_string()).as_bytes());
         }
@@ -124,9 +131,10 @@ fn same(saved: &str, proxy: Option<&str>, answers: &[&str]) -> (String, Vec<Vec<
         let env = proxy.map(|name| [(name, address.as_str())]);
         let row = checkup(&home, python, env.as_ref().map_or(&[], |env| env));
         // Each side has its own port.
+        let mut asked = asked.lock().unwrap().clone();
+        // Native asks twice for a `Location` that `ureq` does not show.
+        asked.dedup();
         let asked = asked
-            .lock()
-            .unwrap()
             .iter()
             .map(|lines| {
                 lines

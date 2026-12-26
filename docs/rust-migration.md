@@ -13464,7 +13464,7 @@ A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
 A host with a `%xx` code or a letter outside ASCII is sent as `urllib` sends it (`crates/sources/src/odd_host.rs`): the codes are decoded, the `Host` line is Latin-1, and the socket and a tunnel take the IDNA name.
 A redirect to such an address, or to one that `ureq` would change, goes to that sender too.
-One difference stays: a redirect whose `Location` bytes are not UTF-8 is the row `HTTP Error 302`, where Python says `UnicodeEncodeError`.
+One difference stays: `ureq` shows no `Location` with a byte outside ASCII, so that address is asked a second time to read it.
 A proxy port in digits of another script is read.
 These go to Python before the first request (#2327): a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
