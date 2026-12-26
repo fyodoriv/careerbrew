@@ -273,6 +273,11 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     let record = fs::read(root.join("state/checkups/acme.json")).unwrap();
     let record: Value = serde_json::from_slice(&record).unwrap();
     assert_eq!(record["commits"], json!({"nested": inner}));
+    let path = nested.canonicalize().unwrap();
+    let last = invoke(&["last", "acme", path.to_str().unwrap()]);
+    assert!(last.contains(&format!(
+        "nested at {inner}: 0 commit(s) since, now at {inner}"
+    )));
 
     // The plugin gets the program's own exit codes.
     let unknown = call(&["nope", "acme"]);
