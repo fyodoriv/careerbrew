@@ -183,6 +183,10 @@ fn owner_action(home: &Home, now: &str, args: &[&str]) {
 
 #[test]
 fn today_study_suggestion_uses_the_live_deadline() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = ready();
     let first = "2026-11-02T10:00:00-04:00";
     owner_action(
@@ -215,6 +219,10 @@ fn today_study_suggestion_uses_the_live_deadline() {
 
 #[test]
 fn today_read_keeps_version() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = ready();
     let read = |now| {
         let (today, version) = read_today(&home, now);
@@ -291,6 +299,10 @@ fn drill(home: &Home, count: &str) -> Session {
 
 #[test]
 fn eof_during_grading_discards_the_open_item() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = ready();
     let out = drill(&home, "2").finish("\n", 0);
     assert!(out.contains("[y/N]") && out.contains("session done: 0 item(s)"));
@@ -299,6 +311,10 @@ fn eof_during_grading_discards_the_open_item() {
 
 #[test]
 fn ctrl_c_while_waiting_for_input() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = ready();
     let mut session = drill(&home, "1");
     let path = session.out.clone();
@@ -315,6 +331,10 @@ fn ctrl_c_while_waiting_for_input() {
 
 #[test]
 fn full_answer_records_one_item() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = ready();
     let out = drill(&home, "1").finish(&format!("\n{}", "y\n".repeat(20)), 0);
     assert!(out.contains("session done: 1 item(s)"));
@@ -326,6 +346,10 @@ fn full_answer_records_one_item() {
 
 #[test]
 fn quit_at_prompt_or_mid_grade_preserves_prior_attempt() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = ready();
     Session::cli(
         &home,
@@ -397,9 +421,17 @@ fn watcher(start: i32) {
 
 #[test]
 fn watcher_starts_at_nice_ceiling() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     watcher(20);
 }
 #[test]
 fn watcher_lowers_scheduling_priority_if_needed() {
+    // Retired with Python (#304): it drives the Python command line.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     watcher(3);
 }
