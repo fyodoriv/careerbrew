@@ -52,11 +52,44 @@ const CASES: &[(&str, &str, &str)] = &[
         NONE,
         r#"{"loops": [{"id": "x", "kind": "other", "step": "", "started": "2026-10-27T09:00+00:00", "day": "2026-10-27", "stopped": ""}]}"#,
     ),
+    (
+        "both stores damaged",
+        r#"{"sessions": ["synthetic"], "claims": []}"#,
+        r#"["synthetic malformed store"]"#,
+    ),
+    (
+        "a damaged session store and a cut loop store",
+        r#"{"sessions": ["synthetic"], "claims": []}"#,
+        "{",
+    ),
+];
+
+/// Session stores that Python refuses and native does not check itself, each
+/// beside a damaged loop store: native hands over and Python names the session
+/// store.
+const HANDED_OVER: &[(&str, &str, &str)] = &[
+    (
+        "a claim with only a resource",
+        r#"{"sessions": [], "claims": [{"resource": "browser:sso"}]}"#,
+        r#"["synthetic malformed store"]"#,
+    ),
+    (
+        "a session that ended on no date",
+        r#"{"sessions": [{"id": "a", "project": "p", "day": "2026-10-27", "started": "2026-10-27T09:00+00:00", "ended": "2026-99-99"}], "claims": []}"#,
+        r#"{"loops": [{"id": "x", "kind": "session"}]}"#,
+    ),
+    (
+        "a session with half an identity",
+        r#"{"sessions": [{"id": "a", "project": "p", "day": "2026-10-27", "started": "2026-10-27T09:00+00:00", "ended": "", "record_id": "0123456789abcdef0123456789abcdef"}], "claims": []}"#,
+        r#"{"loops": [{"id": "x", "kind": "session"}]}"#,
+    ),
 ];
 
 #[test]
 fn a_damaged_store_stops_the_day_loop_end_as_python_does() {
-    for (label, sessions, loops) in CASES {
+    let served = CASES.iter().map(|case| (case, true));
+    let refused = HANDED_OVER.iter().map(|case| (case, false));
+    for ((label, sessions, loops), must_serve) in served.chain(refused) {
         let mut home = prepare_setup(&Setup {
             id: "day-end-damaged",
             cli: &[],
@@ -73,7 +106,7 @@ fn a_damaged_store_stops_the_day_loop_end_as_python_does() {
             &["day", "loop", "end"][..],
             &["day", "loop", "end", "--json"],
         ] {
-            assert_same(&home, args, true, label);
+            assert_same(&home, args, must_serve, label);
             for (name, text) in [("work/sessions.json", sessions), ("day/loops.json", loops)] {
                 let kept = std::fs::read_to_string(home.data.join(name)).unwrap();
                 assert_eq!(&kept, text, "{label}: {name}");

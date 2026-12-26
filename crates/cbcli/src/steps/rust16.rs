@@ -1174,7 +1174,9 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         });
         // Python's `end` reads the session store first, each under its lock:
         // `loop_end` gives that answer for a store of another shape.
-        if read.is_err() && !(invalid_shape && action == "end") {
+        if read.is_err()
+            && !(action == "end" && (invalid_shape || !super::rust15::sessions_ok(root)))
+        {
             let message = if invalid_shape {
                 "saved loop records are invalid; repair the loop store before continuing"
             } else {
@@ -1400,7 +1402,8 @@ fn damaged_end_store(root: &Path) -> Option<(&'static str, &'static [&'static st
         ));
     }
     let loops = super::rust14::read_json(root, LOOPS)?;
-    damaged_loops(&loops).then_some((
+    // Python reads the loop store only after a session store it accepts.
+    (damaged_loops(&loops) && super::rust15::sessions_ok(root)).then_some((
         "saved loop records are invalid; repair the loop store before continuing",
         &[SESSIONS, LOOPS],
     ))
