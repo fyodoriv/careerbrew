@@ -264,3 +264,31 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         assert_eq!(end(), want["end"], "{id}");
     }
 }
+
+/// Settings of daily use, as `config set` writes them (#1835).
+const DAILY_SETTINGS: [(&str, &str); 3] = [
+    (
+        "day-records-settings-daily",
+        "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\nnotify_events: true\nwork_days: [0, 1, 2, 3, 4]\nstandup_minutes: 10\nwork_wrap_minutes: 20\n",
+    ),
+    (
+        "day-records-settings-own-hours",
+        "timezone: Etc/UTC\nwork_start: '10:00'\nwork_end: '16:00'\n",
+    ),
+    ("day-records-settings-empty", "{}\n"),
+];
+/// A value no turn takes.
+const ODD_SETTINGS: (&str, &str) = ("settings.yaml", "work_days: weekdays\n");
+
+#[test]
+fn a_start_with_daily_settings_matches_python() {
+    strict(NOW);
+    for (id, text) in DAILY_SETTINGS {
+        let h = used(id, &[PLAIN, TASKS]);
+        late(&h, ("settings.yaml", text));
+        compare(&h, START, &format!("{id}-start"));
+    }
+    let h = used("day-records-settings-odd", &[PLAIN, TASKS]);
+    late(&h, ODD_SETTINGS);
+    assert_refused_unwritten(&h, START, "an odd setting");
+}

@@ -88,18 +88,16 @@ fn start_shows_overdue_tasks_like_python() {
     assert_same(&h, ARGS, true, "start");
 }
 
-/// Python runs a start with edited settings.
+/// A start with an edited settings file, as in daily use.
 #[test]
-fn start_refuses_what_it_cannot_match() {
+fn start_with_edited_settings_matches_python() {
     strict(NOW);
     let edited = home(
         "rust28h-edited",
         &[&["init"]],
         &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\n")],
     );
-    assert_same(&edited, ARGS, false, "start");
-    assert_refused(&edited, ARGS, "start edited settings");
-    assert_refused(&edited, &ARGS[1..], "root flags with edited settings");
+    assert_same(&edited, ARGS, true, "start");
 }
 
 /// A first start in a home that holds a goal file and nothing else.

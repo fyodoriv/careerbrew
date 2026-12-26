@@ -15088,14 +15088,29 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
 
-## A replanning start with a linked folder (#1835)
+## A start with edited settings and a linked folder (#1835)
 
-`start` handed over when its refresh replanned a promotion and `changes` or `prep` was a link to another folder.
-Now it is native: the start reads through the link and writes into the linked folder, and the link stays.
+`start` handed over for each edit of the example settings, such as `notify_events` or own work hours.
+It now takes the settings that a watcher turn takes.
+It also reads a linked `changes` or `prep` folder when its refresh replans a promotion: it writes into the linked folder, and the link stays.
 The other commands that share this folder walk read such a link too.
 
-- Hypothesis: this start needs no Python.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_start_day_records"`.
-- Success: the output, the events, the files and the link equal Python's recorded answers in 2 homes.
-- Pivot: 1 difference; then that folder keeps its hand-over.
+The old row "Startup with configured refresh and watcher work" is closed.
+Each reason that is left has its own row in `config/handover-ledger.csv`:
+
+- `run_pages` off with a start that cannot finish.
+- A connector, a command or `gh` source, an odd git source, or a source with no work.
+- A calendar the parser refuses.
+- A corporate machine.
+- A company plugin that sets team settings.
+- A broken kept work record.
+- A settings name or value type that the turn does not know.
+- A changed `mail.yaml`.
+- A redaction term on the run page.
+- A `machine.yaml` or `work/team.yaml` that Python cannot read.
+
+- Hypothesis: a start with daily settings or a linked folder needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites="step_start_day_records step_rust28h"`.
+- Success: the output, the events and the files equal Python's recorded answers in 3 settings homes, 2 linked homes and 1 edited home.
+- Pivot: 1 difference; then that setting keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.

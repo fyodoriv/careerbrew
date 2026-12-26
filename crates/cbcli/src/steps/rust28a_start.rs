@@ -475,8 +475,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_terms) = unedited(&store, &root, &examples, false, |text| {
-        start_settings(&store, text)
+    // A start takes the settings a watcher turn takes.
+    let (missing, own_terms) = unedited(&store, &root, &examples, false, |_| {
+        watch_loop::turn_settings(&store)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
@@ -1153,80 +1154,8 @@ const STATE_FILES: &[&str] = &[
     "telemetry-ask.lock",
 ];
 
-/// The settings keys a served `settings.yaml` may set beyond its example.
-const START_KEYS: &[&str] = &[
-    "run_pages",
-    "serve_port",
-    "start_watch",
-    "start_web",
-    "web_server",
-    "work_start",
-    "work_end",
-    "watch_interval_s",
-    "watch_weekends",
-    "telemetry_consent",
-    "telemetry",
-    "pm_send_via",
-    "pm_email",
-    "work_steps",
-    "feed_tool_sources",
-    "project_priority",
-    "notify_min_priority",
-    "stt_command",
-    "stt_model",
-];
-
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
 const WATCH_WAIT_TRIES: u32 = 50;
-
-/// `settings.yaml` holds the example's settings, each with the example's
-/// value, plus only `START_KEYS` (as `careerbrew config set` writes them).
-/// Some(false) and None refuse.
-fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
-    let Canon::Map(want) = careerbrew_vault::json_yaml::yaml_read(example).ok()? else {
-        return Some(false);
-    };
-    let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
-        return Some(false);
-    };
-    for (name, value) in &want {
-        if !held.iter().any(|(k, v)| k == name && v == value) {
-            return Some(false);
-        }
-    }
-    for (name, value) in &held {
-        if want.iter().any(|(k, _)| k == name) {
-            continue;
-        }
-        let Canon::Str(name) = name else {
-            return Some(false);
-        };
-        let ok = match (name.as_str(), value) {
-            ("serve_port" | "watch_interval_s", Canon::Int(_))
-            | ("run_pages" | "start_watch" | "start_web" | "watch_weekends", Canon::Bool(_))
-            | ("work_start" | "work_end", Canon::Str(_)) => true,
-            ("web_server", Canon::Str(value)) => matches!(value.as_str(), "python" | "native"),
-            // The saved answer of the one-time question.
-            ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
-            ("telemetry", Canon::Bool(_)) => true,
-            // Saved by daily use; a start reads none of them.
-            ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
-            ("pm_email", Canon::Str(_)) => true,
-            ("work_steps" | "feed_tool_sources" | "project_priority", value) => {
-                watch_loop::text_list(value)
-            }
-            // Python reads it when it sends a pop-up, which the watcher does.
-            ("notify_min_priority", Canon::Int(n)) => n.to_string().parse::<u32>().is_ok(),
-            // Only voice practice reads these, so a start takes any value.
-            ("stt_command" | "stt_model", _) => true,
-            _ => false,
-        };
-        if !ok || !START_KEYS.contains(&name.as_str()) {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
 
 /// `config.get(name)` for `start_watch` and `start_web` (default True).
 fn setting_bool(saved: &Canon, name: &str) -> Option<bool> {
