@@ -695,6 +695,66 @@
       },
       "served": true,
       "start": "ec7e7ffac8143b28b7ba8290ee54ebd75af5d4d3cec836acdd84eb9e6a0cbb3a"
+    },
+    "a_rules_file_with_a_merge_key_is_served#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "pull",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "count\": 0;event\": \"work.feed.replies\";skipped\": 0;status\": \"ok\";story\": \"us-78\";v\": \"0.1.0\";",
+          "event\": \"connector.feed\";items\": 5;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 5;pruned\": 0;source_kind\": \"slack\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"pagerduty\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 9;sources\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 104 3d23416c2011e372",
+          "work/feed-rules.yaml 97 6c7cc6e60fb22329",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 5128 094b6e5195057458",
+          "work/feed/feed-cycle.json 560 8c64a1d7429acbb6",
+          "work/feed/originals.jsonl 3687 63d652102deaf348"
+        ],
+        "stdout": "pulled 2 source(s): 9 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "68bac32154ed1eeb72112e9af37af16adfbc1aa1d5da8ca494efdeb70e45b1ea"
+    },
+    "a_rules_file_with_a_merge_key_is_served#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 4;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"connector.run\";items\": 2;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 104 3d23416c2011e372",
+          "work/evidence.jsonl 1748 a21232e5ba4b959d",
+          "work/feed-rules.yaml 97 6c7cc6e60fb22329"
+        ],
+        "stdout": "evidence: 6 new, 6 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "986e95f11a7ecdde013bf241a2f762e1985a6b167c9191401e2b8a6626377507"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
