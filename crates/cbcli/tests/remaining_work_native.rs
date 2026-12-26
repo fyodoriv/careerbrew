@@ -7,7 +7,6 @@ use common::{observe, strict, Setup, Side};
 use std::fs;
 
 const NOW: &str = "2026-11-20T09:00:00";
-const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 const PLAIN: (&str, &str) = (".plaintext", "");
 const SAVED_PM: (&str, &str) = ("day/pm-sent-2026-11-19.md", "Today\n- Ship the sample\n");
