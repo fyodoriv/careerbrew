@@ -133,11 +133,62 @@ pub fn digest(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+#[path = "../tests/support/environment.rs"]
+mod environment;
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::environment::RestoreEnv;
+    use std::ffi::OsStr;
+    use std::sync::{Mutex, MutexGuard};
+
+    /// The unit tests share one process environment (#2536).
+    static ENV: Mutex<()> = Mutex::new(());
+
+    /// One test's hold on the environment. The fields drop in this order:
+    /// restore first, then unlock.
+    pub(crate) struct Pinned {
+        _restore: RestoreEnv,
+        _lock: MutexGuard<'static, ()>,
+    }
+
+    /// Pins the clock and `more` until the value drops.
+    pub(crate) fn pinned(clock: &str, more: &[(&'static str, &OsStr)]) -> Pinned {
+        let lock = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut names: Vec<_> = more.iter().map(|(name, _)| *name).collect();
+        names.push("CAREERBREW_NOW");
+        let restore = RestoreEnv::capture(&names);
+        for (name, value) in more {
+            std::env::set_var(name, value);
+        }
+        std::env::set_var("CAREERBREW_NOW", clock);
+        Pinned {
+            _restore: restore,
+            _lock: lock,
+        }
+    }
+
     /// Python's `_stamp` keeps the local offset (#2262).
     #[test]
     fn a_stamp_keeps_the_local_offset() {
-        std::env::set_var("CAREERBREW_NOW", "2026-12-03T10:00:00-05:00");
+        let _environment = pinned("2026-12-03T10:00:00-05:00", &[]);
         assert_eq!(super::stamp(), "2026-12-03T10:00:00-05:00");
+    }
+
+    /// Two tests that pin different clocks never read each other's (#2536).
+    #[test]
+    fn a_pinned_clock_holds_while_another_test_pins_its_own() {
+        std::thread::scope(|scope| {
+            for clock in ["2026-12-04T10:00:00-05:00", "2026-12-05T11:00:00+02:00"] {
+                scope.spawn(move || {
+                    for _ in 0..200 {
+                        let _environment = pinned(clock, &[]);
+                        for _ in 0..20 {
+                            assert_eq!(super::stamp(), clock);
+                        }
+                    }
+                });
+            }
+        });
     }
 }

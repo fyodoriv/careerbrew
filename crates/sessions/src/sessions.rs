@@ -1040,10 +1040,6 @@ pub fn session_states(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
 }
 
 #[cfg(test)]
-#[path = "../tests/support/environment.rs"]
-mod environment;
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1052,18 +1048,16 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The store reads its root from the environment; a clean runner has none.
-        let _environment = environment::RestoreEnv::capture(&[
-            "CAREERBREW_HOME",
-            "HOME",
-            "CAREERBREW_ENCRYPT",
-            "CAREERBREW_EVENTS",
-            "CAREERBREW_NOW",
-        ]);
-        std::env::set_var("CAREERBREW_HOME", root);
-        std::env::set_var("HOME", root.join("home"));
-        std::env::set_var("CAREERBREW_ENCRYPT", "off");
-        std::env::set_var("CAREERBREW_EVENTS", "off");
-        std::env::set_var("CAREERBREW_NOW", "2026-11-03T09:00:00+00:00");
+        let home = root.join("home");
+        let _environment = crate::tests::pinned(
+            "2026-11-03T09:00:00+00:00",
+            &[
+                ("CAREERBREW_HOME", root.as_os_str()),
+                ("HOME", home.as_os_str()),
+                ("CAREERBREW_ENCRYPT", "off".as_ref()),
+                ("CAREERBREW_EVENTS", "off".as_ref()),
+            ],
+        );
         changing(root, |state| {
             state["test_edit"] = json!(true);
             Ok(())
