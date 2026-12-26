@@ -2,7 +2,7 @@
 
 Run every command from the repo root.
 `careerbrew` is the installed launcher: it runs the checkout that `careerbrew where` prints, not a linked worktree.
-In a linked worktree, or after only `uv sync`, run `uv run careerbrew` in place of `careerbrew`.
+In a linked worktree, use `scripts/native.sh` in place of `careerbrew`. Run `scripts/build-native.sh` before the doctor or checkup.
 
 Native commands that use the generated argument parser accept both
 `report list --top=3` and `report list --top 3`. Use switches such as
@@ -19,12 +19,12 @@ Native commands that use the generated argument parser accept both
 | Health check | `scripts/doctor.sh` |
 | Checkup (whole repo: when it last ran here and the commits since, open PRs and branches, health, the hosted gate on main, broken stories, speed, P0s, monthly audit) | `scripts/checkup.sh` (ends with a run page and one summary line; a copy stays at `.metrics/checkup.html`; it reads the gate from `scripts/hosted-gate.sh`, and `CHECKUP_LOCAL_GATE=1` runs `scripts/check.sh` here instead); agents: `/careerbrew-checkup`, which ends by filing each problem found (duplicate search first, drafts checked with `careerbrew privacy scan --file`) |
 | What a long run did, its blockers, and next commands (content-free, for agents) | `careerbrew report latest --json` (open the page: `careerbrew open --report latest`) |
-| Install | `uv sync` |
-| One test (hosted CI only; the `block-local-tests` hook blocks it here) | `uv run pytest tests/test_file.py::test_name -q` |
+| Install the native program | `scripts/native-program.sh` |
+| One test (hosted CI only; the `block-local-tests` hook blocks it here) | `cargo test --locked -p careerbrew-cli --test step_registry` |
 | Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
-| Several related test files (hosted CI only) | `heavy-run uv run pytest -q -n 8 <files>` |
-| Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
-| Type check | `uv run pyright` |
+| Several related test files (hosted CI only) | `cargo test --locked -p careerbrew-cli --test step_registry --test step_report_html` |
+| Lint and format | `rustfmt --edition 2021 --check <changed Rust files>`. Hosted CI runs `cargo clippy` |
+| Type check | `cargo check --locked -p careerbrew-cli` |
 | Fast gate (hosted CI only; unit tests run in parallel with pytest-xdist, `UNIT_JOBS=0` runs them one by one) | `scripts/check.sh fast` |
 | Full gate with e2e (optional on your machine: the hosted checks run it for every pull request, [`docs/ci.md`](ci.md); eligible steps cache by their inputs; leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries) | `scripts/check.sh` (`NO_CACHE=1` for a full rerun) |
 | Run only some gate steps, or one share of the e2e stories (the hosted parts do this, [`docs/ci.md`](ci.md) "Parallel parts") | `CHECK_STEPS="unit exercises" scripts/check.sh` · `CHECK_STEPS=e2e E2E_SHARD=1/2 scripts/check.sh` |
