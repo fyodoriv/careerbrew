@@ -213,10 +213,18 @@ impl Gate {
         }
         // #304 removed the Python code; the workflows still ask for these names.
         if !Path::new("pyproject.toml").is_file() && Path::new("crates/cbcli/registry").is_dir() {
+            let retired = careerbrew_xtask::project::python_retired(Path::new("."));
             for name in ["format", "lint", "types", "unit"] {
                 self.step(name, || {
-                    println!("retired: #304 removed the Python code");
-                    true
+                    println!(
+                        "{}",
+                        if retired {
+                            "retired: #304 removed the Python code"
+                        } else {
+                            "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
+                        }
+                    );
+                    retired
                 })?;
             }
         }

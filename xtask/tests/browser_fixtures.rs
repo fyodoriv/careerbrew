@@ -280,11 +280,13 @@ print(json.dumps(result),file=sys.stderr)"#,
 
 #[test]
 fn web_seed_refuses_an_unmarked_home_before_any_write() {
-    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
+    // Retired with Python (#304): these two cases run tests/e2e/web_seed.py.
+    // The other two need no Python and still protect real data.
+    let retired = careerbrew_xtask::project::retired_here();
     for entry in ["native", "next-step", "shell", "web-seed"] {
+        if retired && matches!(entry, "native" | "next-step") {
+            continue;
+        }
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let records = dir.join("synthetic");

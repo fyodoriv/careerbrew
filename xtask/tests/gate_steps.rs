@@ -847,3 +847,30 @@ echo reference
     assert!(!r.outside.path().join("calls").exists());
     r.unchanged("evals", &key);
 }
+
+#[test]
+fn a_python_file_left_without_pyproject_fails_the_gate() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::write(
+        root.join("Cargo.toml"),
+        "\n[workspace.metadata.careerbrew]\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("crates/cbcli/registry")).unwrap();
+    fs::create_dir_all(root.join("src/careerbrew")).unwrap();
+    // The script asks `cargo xtask python-retired`: give it the real answer.
+    executable(
+        &root.join("bin/cargo"),
+        "#!/bin/sh\n[ \"$*\" != 'xtask python-retired' ] || exec \"$REFERENCE_SCAN\" python-retired\n",
+    );
+    let left = root.join("src/careerbrew/left.py");
+    for native in [false, true] {
+        fs::write(&left, "").unwrap();
+        let (out, _) = invoke(root, native, "format", &[], "");
+        assert!(!out.status.success(), "native={native}: {out:?}");
+        fs::remove_file(&left).unwrap();
+        let (out, _) = invoke(root, native, "format", &[], "");
+        assert!(out.status.success(), "native={native}: {out:?}");
+    }
+}

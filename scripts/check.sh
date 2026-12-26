@@ -231,8 +231,16 @@ if [ -f pyproject.toml ]; then
 fi
 # #304 removed the Python code, and these four checked only it. The names stay
 # because the workflows ask for them: a named step that does not run is refused.
+# A half-done delete (no pyproject.toml, Python files left) fails these steps.
 if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
-  python_retired() { echo "retired: #304 removed the Python code"; }
+  if cargo xtask python-retired; then
+    python_retired() { echo "retired: #304 removed the Python code"; }
+  else
+    python_retired() {
+      echo "pyproject.toml is gone, but the Python code is not fully removed (xtask/src/project.rs)"
+      return 1
+    }
+  fi
   step format python_retired
   step lint python_retired
   step types python_retired

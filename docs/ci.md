@@ -734,6 +734,9 @@ holds the hook's own file stays blocked, and the hook says so.
 The name, license and authors live in that `Cargo.toml` table. The version is the
 version of `crates/vault`, which the native program reports. Until #304
 `pyproject.toml` must hold the same values (`xtask/tests/project_identity.rs`).
+The checks that need Python retire only when `pyproject.toml` and every `.py` file
+under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
+A half-done delete fails `format`, `lint`, `types` and `unit`.
 Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 

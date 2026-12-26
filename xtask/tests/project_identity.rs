@@ -41,3 +41,22 @@ fn the_cargo_values_win_and_need_no_pyproject() {
         assert_eq!(native["version"].as_str(), Some("2.0.0"));
     }
 }
+
+#[test]
+fn one_python_file_left_keeps_the_python_checks() {
+    let tree = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = tree.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("Cargo.toml", "\n[workspace.metadata.careerbrew]\n");
+    write("src/careerbrew/__pycache__/old.py", "");
+    write("tests/unit/data.json", "{}");
+    assert!(project::python_retired(tree.path()));
+    for left in ["src/careerbrew/work/left.py", "tests/unit/test_left.py"] {
+        write(left, "");
+        assert!(!project::python_retired(tree.path()), "{left}");
+        std::fs::remove_file(tree.path().join(left)).unwrap();
+    }
+}

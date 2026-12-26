@@ -130,9 +130,18 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
 
+/// A Python file that #304 removed: gone, and from one of the two deleted trees.
+fn removed(rel: &str) -> bool {
+    rel.ends_with(".py")
+        && careerbrew_xtask::project::PYTHON_TREES
+            .iter()
+            .any(|tree| Path::new(rel).starts_with(tree))
+        && !root().join(rel).exists()
+        && careerbrew_xtask::project::retired_here()
+}
+
 fn text(rel: &str) -> String {
-    // #304 removes the listed Python files.
-    if rel.ends_with(".py") && careerbrew_xtask::project::retired_here() {
+    if removed(rel) {
         return String::new();
     }
     String::from_utf8_lossy(&fs::read(root().join(rel)).unwrap()).into_owned()
@@ -390,21 +399,19 @@ fn no_step_walks_the_whole_repo_unless_reviewed() {
 fn the_reviewed_lists_hold_no_stale_entry() {
     let files = git_files();
     // #304 removes the listed Python files; their entries stay until the lists are next edited.
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let retired = careerbrew_xtask::project::python_retired(checkout);
     let stale: Vec<&str> = MENTIONS
         .iter()
         .map(|(rel, _)| *rel)
         .chain(WALKS.iter().copied())
         .filter(|rel| !files.contains(*rel))
-        .filter(|rel| !(retired && rel.ends_with(".py")))
+        .filter(|rel| !removed(rel))
         .collect();
     assert!(
         stale.is_empty(),
         "reviewed entries for files that are gone: {stale:?}"
     );
     for (rel, path) in MENTIONS {
-        if *path != "*" && !(retired && rel.ends_with(".py")) {
+        if *path != "*" && !removed(rel) {
             assert!(
                 text(rel).lines().any(|line| names(line, path)),
                 "{rel} no longer names {path}: remove its entry"

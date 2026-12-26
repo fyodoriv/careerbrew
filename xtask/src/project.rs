@@ -47,13 +47,38 @@ pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
     native
 }
 
-/// True once #304 removed the Python package: the Cargo manifests name the project and
-/// there is no `pyproject.toml`. Checks that only compare with Python retire then. A tree
-/// without the Cargo names (a test fixture, a damaged checkout) is still checked.
+/// The trees #304 deletes the Python code from.
+pub const PYTHON_TREES: [&str; 2] = ["src/careerbrew", "tests/unit"];
+
+/// True when `folder` still holds a `.py` file. A folder that cannot be read
+/// counts as holding one, so an unsure answer keeps the checks.
+fn holds_python(folder: &Path) -> bool {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) => return error.kind() != std::io::ErrorKind::NotFound,
+    };
+    entries.into_iter().any(|entry| {
+        let Ok(entry) = entry else { return true };
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            entry.file_name() != "__pycache__" && holds_python(&path)
+        } else {
+            path.extension().is_some_and(|kind| kind == "py")
+        }
+    })
+}
+
+/// True once #304 removed the Python package: the Cargo manifests name the project,
+/// there is no `pyproject.toml`, and no `.py` file is left in [`PYTHON_TREES`].
+/// Checks that only compare with Python retire then. Any other tree (a test fixture,
+/// a half-done delete, a damaged checkout) is still checked.
 pub fn python_retired(root: &Path) -> bool {
     !root.join(PYTHON).exists()
         && fs::read_to_string(root.join(ROOT))
             .is_ok_and(|text| text.contains("\n[workspace.metadata.careerbrew]\n"))
+        && !PYTHON_TREES
+            .iter()
+            .any(|tree| holds_python(&root.join(tree)))
 }
 
 /// `python_retired` for the checkout this program was built from: what a test asks.
