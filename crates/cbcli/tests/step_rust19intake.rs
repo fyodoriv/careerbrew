@@ -130,7 +130,7 @@ fn proof_import_counts_what_it_skips() {
     for (name, text) in [
         (
             "index.json",
-            r#"{"claims":{"Led the rewrite":{"status":"merged","role":"led","date":"2026-11-03","verdict":"pass","round":2,"files":["pr-12.json",{"file":"thread.txt","url":"https://chat.example.com/t/1"}]},"a raw row":["pr-12.json","../outside.txt","missing.txt"],"plain file":{"url":"https://example.com/p","files":["thread.txt"]},"a number":7,"empty file fields":{"date":"2026-11-03","sources":[{"url":"https://example.com/n","file":null},{"url":"https://example.com/e","file":""},{"url":"https://example.com/l","file":[],"path":0},{"url":"https://example.com/p2","file":null,"path":"thread.txt"}]}}}"#,
+            r#"{"claims":{"Led the rewrite":{"status":"merged","role":"led","date":"2026-11-03","verdict":"pass","round":2,"files":["pr-12.json",{"file":"thread.txt","url":"https://chat.example.com/t/1"}]},"a raw row":["pr-12.json","../outside.txt","missing.txt"],"plain file":{"url":"https://example.com/p","files":["thread.txt"]},"a number":7,"sparse file fields":{"date":"2026-11-03","sources":[{"url":"https://example.com/n","file":null},{"url":"https://example.com/e","file":""},{"url":"https://example.com/l","file":[],"path":0},{"url":"https://example.com/p2","file":null,"path":"thread.txt"}]}}}"#,
         ),
         (
             "pr-12.json",

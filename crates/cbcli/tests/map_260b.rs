@@ -218,7 +218,12 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     };
     assert_eq!(
         checkout(&folder)["for"],
-        json!(["plugin:start-co", "step:/team-sync"])
+        json!([
+            "plugin:start-co",
+            "step:/team-sync",
+            "step:/tidy",
+            "step:/tidy-too"
+        ])
     );
     assert_eq!(checkout(&managed)["for"], json!(["step:/notes"]));
     assert_eq!(checkout(&managed)["duplicate_of"], folder.to_str().unwrap());

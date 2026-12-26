@@ -144,7 +144,10 @@ fn a_pull_triages_each_event_and_adds_nothing_twice() {
         &h,
         &["work", "feed", "open", "slack:C0BILL:1792594800.000300"],
     );
-    assert!(one.stdout.contains("titles hidden"), "{one:?}");
+    assert!(
+        one.stdout.contains("hidden: stdout is not a terminal"),
+        "{one:?}"
+    );
     assert!(!one.stdout.contains("Checkout latency"), "{one:?}");
     assert!(!shown.stdout.contains("rollout plan") && !shown.stdout.contains("DM from alex"));
     let again = ok(&h, &["work", "feed", "pull"]);

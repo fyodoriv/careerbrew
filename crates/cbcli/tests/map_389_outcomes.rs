@@ -172,7 +172,8 @@ fn the_web_accept_form_needs_one_confirmation() {
     let old = fx.id(&original);
     fx.next("O02");
     let moved = fx.id(&original);
-    let token = json!({"token": "synthetic-stored-token", "created": "2026-11-03T12:00:00-04:00"});
+    // Made far in the future: the owner proof is judged by the wall clock.
+    let token = json!({"token": "synthetic-stored-token-0123456789", "created": "2126-01-01T00:00:00+00:00"});
     std::fs::write(fx.root.join("day/web-token.json"), token.to_string()).unwrap();
     let decide = |id: &str| {
         let answer = careerbrew_web::actions_run::post(
