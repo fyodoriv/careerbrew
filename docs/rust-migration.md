@@ -21,6 +21,13 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Pivot: Keep a row open for 1 difference or any hand-over after an external action.
 - Anchor: [Runtime migration #1835](https://github.com/fyodoriv/careerbrew/issues/1835).
 
+The watcher checks the calendar configuration before it resolves a subscription
+or requests Graph events. When the calendar step runs, it keeps the original
+meeting reference, organizer, recurrence and privacy flags for busy meetings
+that ended today. The daily plan still uses busy times.
+The linked calendar case in `step_rust29f_changes` checks both sources in one
+turn. A refused project read also checks that no keychain command ran.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow

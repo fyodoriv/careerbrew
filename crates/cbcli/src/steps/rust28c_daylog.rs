@@ -351,10 +351,20 @@ pub(in crate::steps) fn save_for_watch(
     write: bool,
 ) -> Option<bool> {
     let mut checked = false;
-    let saved = save(ctx, wall, View::Log(None), also, |_| {
-        checked = true;
-        write.then_some(())
-    });
+    let saved = save(
+        ctx,
+        wall,
+        if write {
+            View::Log(None)
+        } else {
+            View::CheckLog
+        },
+        also,
+        |_| {
+            checked = true;
+            write.then_some(())
+        },
+    );
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
@@ -386,6 +396,7 @@ enum View {
     Grading(Box<careerbrew_day::loader::Cfg>),
     Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
+    CheckLog,
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -400,7 +411,9 @@ fn save<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) | View::Sending(_) => !crate::steps::unowned::knowledge_changed(),
+        View::Log(_) | View::CheckLog | View::Sending(_) => {
+            !crate::steps::unowned::knowledge_changed()
+        }
         View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
         View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
         View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
@@ -420,8 +433,12 @@ fn save<T>(
         _ => None,
     };
     let web = matches!(view, View::Web(_));
-    let log = matches!(view, View::Log(_));
-    let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
+    let checking = matches!(view, View::CheckLog);
+    let log = matches!(view, View::Log(_)) || checking;
+    let calendars = matches!(
+        view,
+        View::Log(_) | View::CheckLog | View::Sending(_) | View::Grading(_)
+    );
     let read_cfg = || {
         if log {
             let mut cfg = super::planner_settings(ctx, &store, true)?;
@@ -454,6 +471,9 @@ fn save<T>(
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
     today.remote_calendars |= remote;
+    if checking {
+        today.calendar_read = meetings::CalendarRead::Check;
+    }
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
     if web {

@@ -427,6 +427,74 @@ fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
 const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n";
 const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
 
+/// A linked feed must keep facts that a free/busy planner does not need.
+#[test]
+fn linked_calendars_keep_the_organizer_series_and_privacy_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "watch-linked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTH_ICS', me: [me@example.invalid]}\n- {kind: graph, token: 'env:SYNTH_GRAPH'}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("day/calendars.yaml", calendars),
+        ],
+    );
+    let subscription = h.home.join("work.ics");
+    std::fs::write(&subscription, MEETINGS).unwrap();
+    with_env(
+        &mut h,
+        "SYNTH_ICS",
+        &format!("file://{}", subscription.display()),
+    );
+    h.oracle_inputs.push(subscription);
+    let http = h.home.join("http");
+    let graph = http.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    let reply = graph.join("v1.0_me_calendarView.json");
+    let event = |id: &str, show: &str, hour: &str| {
+        serde_json::json!({
+            "subject": id, "id": id, "type": "exception", "isOrganizer": true,
+            "sensitivity": "private", "showAs": show,
+            "start": {"dateTime": format!("2026-11-30T{hour}:00:00Z")},
+            "end": {"dateTime": format!("2026-11-30T{hour}:30:00Z")}
+        })
+    };
+    let response = serde_json::json!({"value": [
+        event("earlier", "busy", "05"), event("free", "free", "04"), event("later", "busy", "12")
+    ]});
+    std::fs::write(&reply, response.to_string()).unwrap();
+    h.oracle_inputs.push(reply);
+    with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap());
+    with_env(&mut h, "SYNTH_GRAPH", "synthetic");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "linked calendar turn");
+    let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = results
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for title in ["Weekly review", "earlier"] {
+        let row = rows.iter().find(|r| r["title"] == title).unwrap();
+        assert_eq!(row["led"], true, "{row}");
+        assert_eq!(row["recurring"], true, "{row}");
+        if title == "earlier" {
+            assert_eq!(row["ref"], "outlook:earlier");
+            assert_eq!(row["personal"], true);
+        }
+    }
+    assert!(!rows
+        .iter()
+        .any(|r| r["title"] == "free" || r["title"] == "later"));
+}
+
 /// The calendar step adds one result for each ended meeting and logs a
 /// missing file; the next turn finds nothing new.
 #[test]
@@ -1029,11 +1097,26 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
         let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
         h
     };
-    let due = home();
+    let mut due = home();
     plant_read_grant(&due, "null");
+    // The project check comes after calendar preflight. A hand-over here
+    // must leave the keychain untouched.
+    plant(
+        &due,
+        &[(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: ics, url: 'keychain:example-link'}\n",
+        )],
+    );
+    with_env(&mut due, "USER", "sample");
+    fake_tools(
+        &mut due,
+        &[("security", "echo called > \"$HOME/lookup\"; exit 1")],
+    );
     // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
     assert_refused_unwritten(&due, args, "a due source with the grant");
+    assert!(!due.home.join("lookup").exists());
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
     plant(

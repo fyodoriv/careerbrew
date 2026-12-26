@@ -761,19 +761,45 @@ pub(super) fn plan(
     plan_as(ctx, store, vault, watch_on, watched, true)
 }
 
-/// `calendar.events_for(day)` for calendars that are local `.ics` files.
+use careerbrew_day::meetings::{Calendar, CalendarRead};
+
+/// Plan and execute against the same sources as the day log, including
+/// Outlook connectors that are absent from calendars.yaml.
+fn calendar(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+    mode: CalendarRead,
+) -> Option<Calendar> {
+    let mut plan = careerbrew_day::loader::DayPlan::new(
+        day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros(),
+    );
+    plan.days = 1;
+    plan.remote_calendars = true;
+    plan.refresh_outlook = true;
+    plan.calendar_read = mode;
+    careerbrew_day::loader::calendar(&ctx.root, store, &plan)
+}
+
+/// Validate local inputs without fetching subscriptions or resolving tokens.
 pub(super) fn local_calendar(
     ctx: &Ctx,
     store: &Store<'_>,
     day: chrono::NaiveDate,
 ) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
-    // No calendar needs no home folder and no zone.
-    if !careerbrew_day::meetings::any_configured(store, &ctx.root)? {
-        return Some((Vec::new(), Vec::new()));
+    let checked = calendar(ctx, store, day, CalendarRead::Check)?;
+    if checked.connected {
+        crate::steps::rust18::zone_file_name(ctx)?;
     }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
-    let zone = crate::steps::rust18::zone_file_name(ctx)?;
-    careerbrew_day::meetings::local_events(store, &ctx.root, &home, &zone, day)
+    if checked.linked {
+        // The feed classifier must be ready before any remote read.
+        if !absent(&ctx.root.join("work/team.yaml")) {
+            return None;
+        }
+        careerbrew_feed::feed::rules(&ctx.root).ok()?;
+        careerbrew_day::results::load(&ctx.root, day).ok()?;
+    }
+    Some(checked.into_facts())
 }
 
 /// `watch._src_calendar`: one result for each busy meeting that ended today.
@@ -783,8 +809,17 @@ fn meetings(
     store: &Store<'_>,
     day: chrono::NaiveDate,
 ) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
-    let root = ctx.root.as_path();
     let (events, notes) = local_calendar(ctx, store, day)?;
+    meeting_rows(ctx, store, events, notes)
+}
+
+fn meeting_rows(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    events: Vec<careerbrew_sources::calendar::Event>,
+    notes: Vec<String>,
+) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
+    let root = ctx.root.as_path();
     let now = crate::steps::rust18::py_now(ctx)?;
     let ended: Vec<_> = events
         .into_iter()
@@ -1245,6 +1280,7 @@ impl Refresh {
         let root = ctx.root.as_path();
         let (cpu_before, _) = usage();
         let mut cursors = self.cursors.clone();
+        let mut calendar_added = false;
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         let mut added = 0;
         for name in &self.runs {
@@ -1295,13 +1331,27 @@ impl Refresh {
                     }
                 }
                 "calendar" => {
-                    let (rows, notes) = &self.meetings;
+                    let day = self.day.parse().map_err(|_| "calendar")?;
+                    let fetched;
+                    let (rows, notes) = if calendar(ctx, store, day, CalendarRead::Check)
+                        .ok_or("calendar")?
+                        .linked
+                    {
+                        let loaded =
+                            calendar(ctx, store, day, CalendarRead::Facts).ok_or("calendar")?;
+                        let (events, errors) = loaded.into_facts();
+                        fetched = meeting_rows(ctx, store, events, errors).ok_or("calendar")?;
+                        &fetched
+                    } else {
+                        &self.meetings
+                    };
                     let notes = notes.iter().map(String::as_str);
                     crate::steps::rust28c::calendar_note_events(ctx, notes);
                     if !rows.is_empty() {
-                        let day = self.day.parse().map_err(|_| "refresh")?;
-                        added += careerbrew_day::results::append(root, rows, day)
+                        let saved = careerbrew_day::results::append(root, rows, day)
                             .map_err(|_| "refresh")?;
+                        calendar_added = saved > 0;
+                        added += saved;
                     }
                 }
                 "changes" => {
@@ -1402,7 +1452,7 @@ impl Refresh {
         // adds none, so a saved log stays as it is.
         let rebuilds = added > 0 || absent(&root.join(format!("day/log-{}.md", self.day)));
         // A row saved while the turn planned: the plan made no rebuild.
-        let late = self.work.is_none() && added > 0 && self.evidence.runs;
+        let late = self.work.is_none() && added > 0 && (self.evidence.runs || calendar_added);
         let wall = match &self.work {
             Some(work) => Some(work.wall),
             None if late => Some(crate::steps::rust28c::wall_now(ctx).ok_or("day-log")?),

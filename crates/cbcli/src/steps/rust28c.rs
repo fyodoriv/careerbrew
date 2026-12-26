@@ -1843,31 +1843,46 @@ pub(super) struct TaskPlan {
 
 /// A standalone plan uses all work hours on a date other than today.
 pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
-    task_plan_with(ctx, date, &|rel| {
-        super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
-    })
+    build_task_plan(
+        ctx,
+        date,
+        &|rel| super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel),
+        PlanUse::Standalone,
+    )
 }
 
-/// `task_plan` for a caller that checks the files `also` accepts itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlanUse {
+    Standalone,
+    Replan,
+    CheckWatch,
+    Watch,
+}
+
+/// Preflight only. A watcher must not resolve secrets or fetch links here.
 pub(super) fn task_plan_with(
     ctx: &Ctx,
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<TaskPlan> {
-    build_task_plan(ctx, date, also, false)
+    build_task_plan(ctx, date, also, PlanUse::CheckWatch)
+}
+
+pub(super) fn watch_plan(ctx: &Ctx, date: &str, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
+    build_task_plan(ctx, Some(date), also, PlanUse::Watch)
 }
 
 /// Today's plan for the replan of `changes`: it takes linked outputs and
 /// reads no inbox.
 pub(super) fn replan_task_plan(ctx: &Ctx, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
-    build_task_plan(ctx, None, also, true)
+    build_task_plan(ctx, None, also, PlanUse::Replan)
 }
 
 fn build_task_plan(
     ctx: &Ctx,
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
-    replan: bool,
+    usage: PlanUse,
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
@@ -1917,6 +1932,9 @@ fn build_task_plan(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
+    if usage == PlanUse::CheckWatch {
+        clock.calendar_read = meetings::CalendarRead::Check;
+    }
     let home = home(
         root,
         clock.day,
@@ -1942,7 +1960,7 @@ fn build_task_plan(
                 || also(rel)
         },
         SavedPlan::Unread,
-        replan,
+        usage == PlanUse::Replan,
     )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -1952,6 +1970,9 @@ fn build_task_plan(
         return None;
     }
     let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
+    if usage == PlanUse::Watch {
+        calendar_errors_on(ctx, &planner.inputs.calendar, [day]);
+    }
     Some(TaskPlan {
         day: clock.day.to_string(),
         record,
@@ -2189,6 +2210,9 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
+    if !write {
+        today.calendar_read = meetings::CalendarRead::Check;
+    }
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(

@@ -795,6 +795,7 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
         plan.outlook_refresh_started.as_deref(),
+        plan.calendar_read,
     )
 }
 
@@ -1007,6 +1008,7 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    pub calendar_read: meetings::CalendarRead,
     /// This caller can return an error after a token refresh changes connector state.
     pub refresh_outlook: bool,
     /// Task rows staged under the Inbox decision lock for a dry rebuild.
@@ -1037,6 +1039,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            calendar_read: meetings::CalendarRead::Plan,
             refresh_outlook: false,
             task_rows: None,
             feed_rows: None,

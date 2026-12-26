@@ -336,7 +336,7 @@ fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
-    gh: bool,
+    watcher: bool,
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
@@ -364,11 +364,9 @@ fn unedited(
             }
             _ => false,
         };
-        // A turn and a start read local git repositories and local calendar
-        // files as Python does.
-        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?, gh))
-            || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
-        if !equivalent && !local {
+        let supported = (rel == "work/sources.yaml" && local_git(held.as_deref()?, watcher))
+            || (rel == "day/calendars.yaml" && supported_calendars(held.as_deref()?, watcher));
+        if !equivalent && !supported {
             return None;
         }
     }
@@ -389,8 +387,8 @@ fn local_git(text: &str, gh: bool) -> bool {
     })
 }
 
-/// Every calendar is an `.ics` file on this machine.
-fn local_calendars(text: &str) -> bool {
+/// A start takes local files. The watcher also checks linked sources.
+fn supported_calendars(text: &str, watcher: bool) -> bool {
     let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
     };
@@ -401,7 +399,12 @@ fn local_calendars(text: &str) -> bool {
                     Some(Canon::Str(value)) => Some(value.as_str()),
                     _ => None,
                 };
-                text("kind") == Some("ics") && text("path").is_some_and(|path| !path.is_empty())
+                match text("kind") {
+                    Some("ics") => text("path").is_some_and(|path| !path.is_empty())
+                        || (watcher && text("url").is_some()),
+                    Some("graph") => watcher && text("token").is_some(),
+                    _ => false,
+                }
             }))
     })
 }
