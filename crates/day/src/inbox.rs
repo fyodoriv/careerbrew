@@ -1919,9 +1919,7 @@ impl<'s> Plan<'s> {
             .filter(|value| matches!(value, Canon::Map(_)))
             .ok_or_else(refused)?;
         let path = self.root.join(FEED_RULES);
-        // The Inbox lock already keeps a second rule writer out. Python locks
-        // no rules file, so this leaves no new lock file.
-        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        // The Inbox lock already keeps a second rule writer out.
         let old = self
             .store
             .read_text(&path, Some(""), false)
@@ -1950,6 +1948,8 @@ impl<'s> Plan<'s> {
                 .collect::<Vec<_>>(),
         )
         .map_err(|_| refused())?;
+        // Taken only now: a rules file that goes to Python leaves no new lock.
+        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
         let retriage = feed::prepare_retriage(&self.root, &effective).map_err(|_| refused())?;
         let canon = careerbrew_setup::value::to_canon;
         let rows = retriage.rows().iter().map(canon).collect::<Vec<_>>();
