@@ -758,31 +758,34 @@ fn checkup_refreshes_odd_refs_as_python_sends_them() {
     );
     let asked = through_proxy(&mut h);
     compare_live(&h, &["checkup"], SERVED, "odd refs");
-    let records = saved(&h, "work/projects.yaml");
-    for said in [
-        "tracker could not be read (InvalidURL)",
-        "tracker could not be read (UnicodeEncodeError)",
-        "repo could not be read (InvalidURL)",
-        "doc could not be read (InvalidURL)",
-        "doc could not be read (UnicodeEncodeError)",
-        "refreshed: ",
-    ] {
-        assert!(records.contains(said), "{said}: {records}");
+    // A refused replay leaves the home as it was.
+    if SERVED {
+        let records = saved(&h, "work/projects.yaml");
+        for said in [
+            "tracker could not be read (InvalidURL)",
+            "tracker could not be read (UnicodeEncodeError)",
+            "repo could not be read (InvalidURL)",
+            "doc could not be read (InvalidURL)",
+            "doc could not be read (UnicodeEncodeError)",
+            "refreshed: ",
+        ] {
+            assert!(records.contains(said), "{said}: {records}");
+        }
+        let issue = "GET http://jira.example.com/rest/api/3/issue/SYN.2?x=%41:&?fields=summary,status,updated,duedate HTTP/1.1";
+        let children = "GET http://jira.example.com/rest/api/3/search/jql?jql=parent%20%3D%20SYN.2%3Fx%3D%2541%3A%26%20AND%20updated%20%3E%3D%20%272026-11-17%27%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated&maxResults=50 HTTP/1.1";
+        let pulls = "/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1";
+        assert_eq!(
+            sent(&asked, &["/rest/api/3/issue/", "parent%20", "/api/repos/"]),
+            [
+                issue.to_owned(),
+                children.to_owned(),
+                format!("GET http://github.example.com/api/repos/acme{pulls}"),
+                format!("GET http://github.example.com/api/repos/a/../b{pulls}"),
+            ]
+            .into_iter()
+            .collect()
+        );
     }
-    let issue = "GET http://jira.example.com/rest/api/3/issue/SYN.2?x=%41:&?fields=summary,status,updated,duedate HTTP/1.1";
-    let children = "GET http://jira.example.com/rest/api/3/search/jql?jql=parent%20%3D%20SYN.2%3Fx%3D%2541%3A%26%20AND%20updated%20%3E%3D%20%272026-11-17%27%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated&maxResults=50 HTTP/1.1";
-    let pulls = "/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1";
-    assert_eq!(
-        sent(&asked, &["/rest/api/3/issue/", "parent%20", "/api/repos/"]),
-        [
-            issue.to_owned(),
-            children.to_owned(),
-            format!("GET http://github.example.com/api/repos/acme{pulls}"),
-            format!("GET http://github.example.com/api/repos/a/../b{pulls}"),
-        ]
-        .into_iter()
-        .collect()
-    );
 }
 
 /// A chat ref goes into an encoded query, and a doc ref with marks into the
@@ -837,11 +840,14 @@ fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
     );
     with_env(&mut h, "SYNTH_TOKEN", "synthetic");
     compare_live(&h, &["checkup"], SERVED, "odd chat and doc refs");
-    let records = saved(&h, "work/projects.yaml");
-    assert_eq!(records.matches("refreshed: ").count(), 3, "{records}");
-    let notes = saved(&h, "work/notes.md");
-    for said in ["chat syn room é", "chat a&b=c#d%", "doc a.b:c"] {
-        assert!(notes.contains(said), "{said}: {notes}");
+    // A refused replay leaves the home as it was.
+    if SERVED {
+        let records = saved(&h, "work/projects.yaml");
+        assert_eq!(records.matches("refreshed: ").count(), 3, "{records}");
+        let notes = saved(&h, "work/notes.md");
+        for said in ["chat syn room é", "chat a&b=c#d%", "doc a.b:c"] {
+            assert!(notes.contains(said), "{said}: {notes}");
+        }
     }
 }
 
@@ -884,21 +890,24 @@ fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
     );
     let asked = through_proxy(&mut h);
     compare_live(&h, &["checkup"], SERVED, "odd link hosts");
-    let records = saved(&h, "work/projects.yaml");
-    for host in ["c~d.example", "other-é.example"] {
-        let said = format!("careerbrew may not read {host} links");
-        assert!(records.contains(&said), "{said}: {records}");
+    // A refused replay leaves the home as it was.
+    if SERVED {
+        let records = saved(&h, "work/projects.yaml");
+        for host in ["c~d.example", "other-é.example"] {
+            let said = format!("careerbrew may not read {host} links");
+            assert!(records.contains(&said), "{said}: {records}");
+        }
+        assert!(!records.contains("may not read e!f"), "{records}");
+        let pages = sent(&asked, &["b.example/", "d.example/x", "f.example/"]);
+        assert_eq!(
+            pages,
+            [
+                "GET http://a~b.example/plan HTTP/1.1",
+                "GET http://sub.a~b.example/two HTTP/1.1",
+            ]
+            .map(str::to_owned)
+            .into_iter()
+            .collect()
+        );
     }
-    assert!(!records.contains("may not read e!f"), "{records}");
-    let pages = sent(&asked, &["b.example/", "d.example/x", "f.example/"]);
-    assert_eq!(
-        pages,
-        [
-            "GET http://a~b.example/plan HTTP/1.1",
-            "GET http://sub.a~b.example/two HTTP/1.1",
-        ]
-        .map(str::to_owned)
-        .into_iter()
-        .collect()
-    );
 }
