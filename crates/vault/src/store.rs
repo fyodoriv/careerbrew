@@ -157,15 +157,38 @@ impl<'a> Store<'a> {
     }
 
     /// A rename replaces the last entry, even if it is a dangling link.
-    /// Resolve parent links only. Appends still follow the original path.
+    /// Protect both the old target and the entry that takes its place.
     fn seal_replacement(&self, path: &Path) -> bool {
         self.encryption_enabled()
-            && self.sealable_location(
-                path.parent()
-                    .and_then(on_disk)
-                    .zip(path.file_name())
-                    .map(|(dir, name)| dir.join(name)),
-            )
+            && (self.sealable(path)
+                || self.sealable_location(
+                    path.parent()
+                        .and_then(on_disk)
+                        .zip(path.file_name())
+                        .map(|(dir, name)| dir.join(name)),
+                ))
+    }
+
+    // After a link is replaced, only the header records that these rows were sealed.
+    fn sealed_rows(&self, path: &Path) -> Result<bool, StoreError> {
+        if self.encryption_enabled() && self.sealable(path) {
+            return Ok(true);
+        }
+        let mut file = match OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e.into()),
+        };
+        let mut header = [0; crate::MAGIC.len()];
+        match file.read_exact(&mut header) {
+            Ok(()) => Ok(header == crate::MAGIC),
+            Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(false),
+            Err(e) => Err(e.into()),
+        }
     }
 
     fn sealable_location(&self, location: Option<PathBuf>) -> bool {
@@ -279,10 +302,14 @@ impl<'a> Store<'a> {
     }
 
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
+        self.replace_text(path, text, self.seal_replacement(path))
+    }
+
+    fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
+        let key = if seal { Some(self.key(true)?) } else { None };
+        crate::write_mark::mark();
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
-        let seal = self.seal_replacement(path);
-        let key = if seal { Some(self.key(true)?) } else { None };
         if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
             atomic::write_private_text(path, key.as_deref(), seal, text)?;
         } else {
@@ -429,8 +456,12 @@ impl<'a> Store<'a> {
             std::fs::create_dir_all(parent)?;
         }
         let new = jsonl_text(rows)?;
-        let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(), StoreError> {
+            let seal = if checked {
+                self.encryption_enabled() && self.sealable(path)
+            } else {
+                self.sealed_rows(path)?
+            };
             let old = if checked {
                 match Self::read_regular_bytes(path) {
                     Ok(raw) => {
@@ -472,7 +503,7 @@ impl<'a> Store<'a> {
                 file.write_all(new.as_bytes())?;
                 return Ok(());
             }
-            self.write_text(path, &(old + &new))
+            self.replace_text(path, &(old + &new), true)
         })??;
         Ok(rows.len())
     }
@@ -486,8 +517,8 @@ impl<'a> Store<'a> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(usize, usize), StoreError> {
+            let seal = self.sealed_rows(path)?;
             let old = self.read_jsonl(path, true)?;
             let mut out: Vec<(String, Canon)> = Vec::new();
             let mut replaced = Vec::<String>::new();
@@ -537,7 +568,11 @@ impl<'a> Store<'a> {
                     .map(|(_, row)| row)
                     .chain(added.iter().cloned())
                     .collect();
-                self.write_jsonl(path, &all)?;
+                self.replace_text(
+                    path,
+                    &jsonl_text(&all)?,
+                    seal || self.seal_replacement(path),
+                )?;
             } else if !added.is_empty() {
                 crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
