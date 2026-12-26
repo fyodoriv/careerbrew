@@ -584,6 +584,9 @@ in `scripts/check.sh` refuses that:
   dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
   incoming hunk conflicted, or keeping a file deleted on a modify/delete
   conflict all pass.
+- A `.csv` table also passes when the branch already holds every row that the
+  incoming side added, and no row that it removed. Each row is one record, so
+  nothing was dropped, also when the row stands in another place.
 - On a hosted pull-request checkout, GitHub's synthetic merge commit has
   `origin/main` as parent 1 and the branch as parent 2. The step finds the
   parent on `origin/main` instead of assuming parent 1 is the branch.
