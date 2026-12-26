@@ -2340,7 +2340,8 @@ fn a_pop_up_is_delivered_like_python() {
             None,
             1,
             "PagerDuty",
-            "TimeoutExpired",
+            // The event log lowercases each value, as Python's does.
+            "timeoutexpired",
         ),
         (
             "rust29f-pop-up-term",
