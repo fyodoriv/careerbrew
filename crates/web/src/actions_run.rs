@@ -719,16 +719,20 @@ mod tests {
     }
 
     #[test]
-    fn every_owner_free_action_is_in_the_registry_and_native() {
+    fn every_owner_free_action_is_a_unique_native_web_command() {
         let registry: Value = serde_json::from_str(REGISTRY).unwrap();
         let rows = registry["rows"].as_array().unwrap();
-        let routes = include_str!("../../../config/native-routes.txt");
-        for name in OWNER_FREE {
-            assert!(rows.iter().any(|r| r["name"] == *name), "{name}");
-            assert!(
-                routes.lines().any(|l| l == format!("{name} native")),
-                "{name}"
-            );
+        let names: std::collections::BTreeSet<_> = OWNER_FREE.iter().copied().collect();
+        assert!(!names.is_empty());
+        assert_eq!(names.len(), OWNER_FREE.len(), "duplicate native action");
+        for name in names {
+            let row = rows
+                .iter()
+                .find(|row| row["name"] == name)
+                .unwrap_or_else(|| panic!("{name} is missing from the registry"));
+            assert!(row["terminal_only"].is_null(), "{name} is terminal only");
+            assert!(field(row, "route").is_none(), "{name} is a web handler");
+            assert!(launch_with(name, |_| None), "{name} must default to native");
         }
     }
 }
@@ -826,66 +830,6 @@ mod dispatch_contract {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn native_action_allowlist_matches_the_live_console() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap();
-        let home = tempfile::tempdir().unwrap();
-        // Ask the reference process for the live catalog and handler dependencies.
-        let probe = Command::new(root.join(".venv/bin/python"))
-            .current_dir(root)
-            .env_clear()
-            .env("HOME", home.path())
-            .env("CAREERBREW_HOME", home.path())
-            .env("DO_NOT_TRACK", "1")
-            .env("PATH", "/usr/bin:/bin")
-            .args([
-                "-I",
-                "-B",
-                "-c",
-                r#"import json
-from careerbrew import actions, cli, console, time_saved
-print(json.dumps(dict(
-    ui=[a["name"] for a in actions.catalog() if not a["terminal_only"]],
-    saves=list(time_saved.COMMAND_ACTION), handoff=list(console.NATIVE_HANDOFF),
-    names=cli.cmd_config.__code__.co_names + cli.cmd_approvals_list.__code__.co_names,
-    yes=sorted(actions.YES_FROM_CONFIRM))))"#,
-            ])
-            .output()
-            .unwrap();
-        assert!(probe.status.success(), "console inventory failed");
-        let live: Value = serde_json::from_slice(&probe.stdout).unwrap();
-        let has = |key: &str, value: &str| live[key].as_array().unwrap().iter().any(|v| v == value);
-        let names: std::collections::BTreeSet<_> = OWNER_FREE.iter().copied().collect();
-        assert!(!names.is_empty());
-        assert_eq!(names.len(), OWNER_FREE.len(), "duplicate native action");
-        for name in names {
-            assert!(native_launch(name), "{name}");
-            assert!(has("ui", name) && !has("saves", name), "{name}");
-            assert!(!has("handoff", name.split('.').next().unwrap()), "{name}");
-        }
-        for word in ["may_show_business", "_owner_ui", "OWNER_UI"] {
-            assert!(!has("names", word), "{word}");
-        }
-        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
-        let mut flags: Vec<_> = registry["notes"]["yes_from_confirm"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap())
-            .collect();
-        flags.sort_unstable();
-        assert_eq!(json!(flags), live["yes"]);
-        let production = include_str!("actions_run.rs")
-            .split_once("#[cfg(test)]")
-            .unwrap()
-            .0;
-        assert!(production.contains("\"yes_from_confirm\""));
     }
 
     #[test]

@@ -363,6 +363,14 @@ fn every_later_record_has_the_pinned_time() {
             wrong.push(format!("{args:?}: {code} {out} {saved}"));
         }
     }
+    let goals: Value = careerbrew_setup::value::yaml_read(&home.read("goals.yaml")).unwrap();
+    let replacement = goals["queue"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|goal| goal["title"] == "Promotion case")
+        .unwrap_or_else(|| panic!("{goals}"));
+    assert_eq!(replacement["set_at"], "2026-01-05T13:00:00+00:00");
     // The card grade above wrote under `tutor` too, so read the attempt's row.
     let attempts = home.read("tutor/attempts.jsonl");
     let attempted = attempts.lines().any(|line| {
@@ -575,7 +583,7 @@ fn a_connector_window_counts_back_from_the_pinned_time() {
                     break;
                 }
             }
-            let body = r#"{"items": []}"#;
+            let body = r#"{"items": [], "value": []}"#;
             let _ = write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -586,7 +594,7 @@ fn a_connector_window_counts_back_from_the_pinned_time() {
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     home.write(
         "work/connectors.yaml",
-        &format!("connectors:\n- {{kind: github, api: '{base}', token: 'env:SYNTH_TOKEN', user: synth-user, days: 7}}\n"),
+        &format!("connectors:\n- {{kind: github, api: '{base}', token: 'env:SYNTH_TOKEN', user: synth-user, days: 7}}\n- {{kind: outlook, api: '{base}', token: 'env:SYNTH_TOKEN', days: 7}}\n"),
     );
     let (code, out) = home.run_env("UTC", &["work", "collect"], &[("SYNTH_TOKEN", "synthetic")]);
     let request = requests.try_iter().collect::<Vec<_>>().join("\n");
@@ -594,20 +602,66 @@ fn a_connector_window_counts_back_from_the_pinned_time() {
         request.contains("created%3A%3E%3D2025-12-29"),
         "{code} {out} {request}"
     );
+    assert!(
+        request.lines().any(|line| line.contains(
+            "/me/calendarView?startDateTime=2025-12-29T13:00:00Z&endDateTime=2026-01-05T13:00:00Z"
+        )),
+        "{code} {out} {request}"
+    );
+    home.write(
+        "mail.yaml",
+        &format!("accounts:\n- {{kind: graph, api: '{base}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    let (code, out) = home.run_env(
+        "UTC",
+        &["mail", "scan", "--days", "1"],
+        &[
+            ("SYNTH_TOKEN", "synthetic"),
+            ("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python"),
+        ],
+    );
+    assert_eq!(code, 0, "{out}");
+    let requests = requests.try_iter().collect::<Vec<_>>();
+    assert!(
+        requests.iter().any(
+            |request| request.contains("/me/mailFolders/inbox/messages?")
+                && request.contains("receivedDateTime%20ge%202026-01-04T13:00:00Z")
+        ),
+        "{out} {requests:?}"
+    );
 }
 
 /// At 20:00 at UTC-4 the UTC date is already the next day.
 #[test]
 fn a_late_step_counts_today_in_any_machine_zone() {
-    let home = Home::new("2026-01-05T20:00", "Etc/GMT+4");
+    let mut home = Home::new("2026-01-03T20:00", "Etc/GMT+4");
     home.write(
         "goals.yaml",
         "queue:\n- {id: g, kind: custom, title: Practice, minutes_per_day: 2}\n",
     );
-    home.write(
-        "teach/steps.jsonl",
-        "{\"at\": \"2026-01-06T00:00:00+00:00\", \"kind\": \"card\", \"outcome\": \"good\", \"seconds\": 120, \"ref\": \"c1\", \"rules\": \"\"}\n",
-    );
+    let added = home.ok(&["cards", "add", "Synthetic question?", "Synthetic answer"]);
+    let card = added.split_whitespace().nth(2).unwrap();
+    home.ok(&["cards", "grade", card, "again"]);
+    home.now = "2026-01-05T20:00".to_owned();
+    let next: Value = serde_json::from_str(&home.ok(&["teach", "next", "--json"])).unwrap();
+    assert_eq!(next["kind"], "card", "{next}");
+    let id = next["id"].as_str().unwrap();
+    home.ok(&[
+        "teach",
+        "complete",
+        id,
+        "--rating",
+        "good",
+        "--seconds",
+        "120",
+        "--json",
+    ]);
+    let saved = home.read("teach/steps.jsonl");
+    let row: Value = serde_json::from_str(saved.lines().last().unwrap()).unwrap();
+    assert_eq!(row["at"], "2026-01-06T00:00:00+00:00", "{row}");
+    // The step timer runs on the wall clock, so a slow command adds a second.
+    let seconds = row["seconds"].as_i64().unwrap();
+    assert!((120..180).contains(&seconds), "{row}");
     for zone in [
         "Etc/GMT+4",
         "Europe/Berlin",
@@ -669,7 +723,7 @@ fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
 #[test]
 fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     let home = Home::new("2026-10-19T09:00:00", "UTC");
-    for bad in ["nan", "inf", "-inf"] {
+    for bad in ["nan", "inf", "-inf", "1e-9", "1e6"] {
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
         assert_eq!(code, 2, "{bad}: {out}");
         assert!(
@@ -677,21 +731,18 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
             "{bad}: {out}"
         );
     }
-    for bad in ["1e-9", "1e6"] {
-        let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
-        assert_eq!(code, 2, "{bad}: {out}");
-        assert!(out.contains("hours must be a number from 0.05"), "{out}");
-    }
     assert_eq!(home.read("work/tasks.yaml"), "");
     home.ok(&["work", "task", "ok", "--hours", "1"]);
-    for bad in ["nan", "inf", "1e-9", "1e6"] {
-        // Refused here, or handed to Python to refuse.
-        let (code, out) = home.run(&["work", "done", "t001", bad]);
+    let saved = home.read("work/tasks.yaml");
+    for bad in ["nan", "inf", "-inf", "1e-9", "1e6"] {
+        let (code, out) = home.run(&["work", "done", "--", "t001", bad]);
+        assert_eq!(code, 2, "{bad}: {out}");
         assert!(
-            code == 64 || (code != 0 && out.contains("hours")),
-            "{bad}: {code} {out}"
+            out.contains("hours must be a number from 0.05"),
+            "{bad}: {out}"
         );
     }
+    assert_eq!(home.read("work/tasks.yaml"), saved);
     assert_eq!(home.read("metrics.jsonl"), "");
     let (code, out) = home.run(&["work", "done", "t999", "1"]);
     assert_ne!(code, 0);
@@ -1073,4 +1124,24 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     assert!(output.contains("prep marked stale for Amazon"), "{output}");
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");
+}
+
+/// A UTC pin with `+00:00` is the same moment as the plain pin in a UTC home,
+/// so these writers serve both and save the same record (#2153).
+#[test]
+fn writers_serve_a_utc_offset_pin_as_the_plain_pin() {
+    let saved = ["2026-01-05T09:00:00", "2026-01-05T09:00:00+00:00"].map(|now| {
+        let home = Home::new(now, "UTC");
+        let request = home.ok(&["approvals", "request", "T", "--detail", "D", "--by", "me"]);
+        let id = request.split_whitespace().nth(1).unwrap();
+        home.ok(&["goals", "set", "Learn hashing"]);
+        home.ok(&["cards", "grade", "kb-182800cfcc4c", "good"]);
+        [
+            home.read("approvals.json").replace(id, "ID"),
+            home.read("goals.yaml"),
+            home.read("tutor/card-reviews.jsonl"),
+        ]
+    });
+    assert!(saved[0].iter().all(|text| !text.is_empty()), "{saved:?}");
+    assert_eq!(saved[0], saved[1]);
 }

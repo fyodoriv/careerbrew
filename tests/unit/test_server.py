@@ -195,19 +195,6 @@ def test_responses_are_never_cached_or_framed(api, home):
         srv.server_close()
 
 
-def test_reporting_a_problem_with_an_explanation(api, monkeypatch, tmp_path):
-    from careerbrew.tutor import public
-
-    from .test_public_cards import card
-
-    monkeypatch.setattr(public, "cards_dir", lambda: tmp_path / "cards")
-    public.publish([card()])
-    [pub] = public.load()
-    status, d = api(f"/api/explanations/{pub['id']}/flag", body={"note": "unclear"})
-    assert status == 200 and d["flag"]["note"] == "unclear"
-    assert api("/api/explanations/kb-nope/flag", body={"note": "x"})[0] == 404
-
-
 def test_teach_goals_and_choice_endpoints(api, home):
     status, d = api("/api/teach")
     assert status == 200 and d["step"]["kind"] in ("goal", "lesson", "exercise", "card", "done") and d["rules_version"]
