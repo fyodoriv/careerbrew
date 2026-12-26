@@ -171,7 +171,7 @@ fn since_names_each_state_and_stamps_nothing() {
     // With reading off only local files are compared.
     let off = since(&home, NOW, &recorded(), "UTC", false);
     state(&off, &old, "unchanged", "since");
-    state(&off, "acme/billing", "unchanged", "since");
+    state(&off, "acme/billing", "unknown", "reading business data is off");
     state(&off, "doc-prd-1", "unknown", "reading business data is off");
 }
 

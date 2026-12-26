@@ -276,6 +276,7 @@ fn team_feed_groups_teammate_events_and_the_note_line_names_them() {
     slack.replies("", &[message("1792591260.000300", "U0ANA", flag, "C0ENG")]);
     let home = home(&[("Sam Lee", "U0SAM")]);
     pull(&home, &slack, NOW);
+    home.write("work/export.md", "# export\n");
     home.ok(
         NOW,
         &[
