@@ -1937,20 +1937,20 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.inbox\";items\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 7;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 2616 b2d026735ac9068d",
+          "day/inbox.json 3072 73a1c49614c58585",
           "day/inbox.lock 0 cbf29ce484222325",
-          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 229 1d31d2ff5be25354",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 301 1118a5eab20b103b",
           "work/sources.yaml 91 cab75c1cf7de6146"
         ],
-        "stdout": "group    grp-7aac86277a       new-task  (5 alike: day accept-all or dismiss-all grp-7aac86277a --yes --count 5)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+        "stdout": "group    grp-7aac86277a       new-task  (6 alike: day accept-all or dismiss-all grp-7aac86277a --yes --count 6)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "64c1ba3b2ab1ddf8977a302107cc488171626f12281ecdce06f6b458a9ca1162"
+      "start": "cd6b1d2da0964d175eb191ee3c79742217e279a3083e50ad0709bfb492141730"
     },
     "day_inbox_reads_summaries_impacts_and_marks#2": {
       "args": [
@@ -1961,22 +1961,46 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
-          "day/inbox.json 2017 575f7745b0a8bb52",
+          "day/2026-11-20.jsonl 198 7e66c72aeac3c1d4",
+          "day/inbox.json 589 e753bbb17a9bffc1",
           "day/inbox.lock 0 cbf29ce484222325",
-          "work/evidence.jsonl 239 75ec914b5be61fd1"
+          "work/evidence.jsonl 369 c9f19607e6d9408d"
         ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "4a44ddc90274effec9abb72878f87554aac82f8c7770e78a017125ff297809de"
+      "start": "a0ac75013d8a1cfb2030cd9463df35f9a0584f7e8ac87b0f325a00995bcb68fc"
     },
     "day_inbox_reads_summaries_impacts_and_marks#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-odd-marks",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 2347 dd4a0233a5ecd7f1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 82 17e04a8ef8d97247",
+          "work/feed/events.jsonl 2345 51c3fd3b7529cca5"
+        ],
+        "stdout": "proposal feed-rule-ac51dd0f   feed-rule  (accept or dismiss)\nproposal feed-rule-3c2bf7ee   feed-rule  (accept or dismiss)\nproposal feed-rule-f5f182ba   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "d684325d3370ac8b6302a5e87efdd341860126df4eb701a3e040436079707151"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#4": {
       "args": [
         "day",
         "inbox"
@@ -1999,7 +2023,7 @@
       "served": true,
       "start": "5cbeb5e2d525d0a7e1f95baf3c244d657ff762d46ab5dafaa5b2ca31756ba0af"
     },
-    "day_inbox_reads_summaries_impacts_and_marks#4": {
+    "day_inbox_reads_summaries_impacts_and_marks#5": {
       "args": [
         "day",
         "inbox"
@@ -2023,7 +2047,7 @@
       "served": true,
       "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
     },
-    "day_inbox_reads_summaries_impacts_and_marks#5": {
+    "day_inbox_reads_summaries_impacts_and_marks#6": {
       "args": [
         "day",
         "inbox"
@@ -2046,7 +2070,7 @@
       "served": true,
       "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
     },
-    "day_inbox_reads_summaries_impacts_and_marks#6": {
+    "day_inbox_reads_summaries_impacts_and_marks#7": {
       "args": [
         "day",
         "inbox"
