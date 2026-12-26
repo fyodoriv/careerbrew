@@ -1237,9 +1237,11 @@ fn add_lines_inner(
         }
         format!("plugin:{plugin}")
     };
-    let raw = serde_json::from_str::<Value>(input)
-        .ok()
-        .and_then(|data| raw_events(&data, source).ok().flatten());
+    // A bad source name is refused here, not read as JSON lines.
+    let raw = match serde_json::from_str::<Value>(input) {
+        Ok(data) => raw_events(&data, source)?,
+        Err(_) => None,
+    };
     if let Some((mut events, skipped, source)) = raw {
         if !plugin.is_empty() {
             for event in &mut events {
