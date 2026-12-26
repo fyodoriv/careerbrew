@@ -396,6 +396,26 @@ fn osascript_is_the_fallback_without_a_clickable_notifier() {
 }
 
 #[test]
+fn an_osascript_pop_up_is_cut_at_180_characters() {
+    let desk = Desk::new("notify_backend: auto");
+    // Each listed word becomes a longer placeholder.
+    desk.home.write(
+        "sensitive-terms.txt",
+        "you\nSlack\nwas\nhave\nnot\nWhy\nNext\nsent\nreply\nmessage\nasks\ndirect\n",
+    );
+    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    for tool in ["alerter", "terminal-notifier"] {
+        std::fs::remove_file(desk.home.base.join("bin").join(tool)).unwrap();
+    }
+    desk.tool("osascript");
+    in_process(&desk, &[("CAREERBREW_RUST14_PLATFORM", "darwin")]);
+    notify::run(&desk.home.data, false, None).unwrap();
+    let said = desk.calls()[0].last().unwrap().clone();
+    assert_eq!(said.chars().count(), 180, "{said}");
+    assert!(!said.contains("Slack"), "{said}");
+}
+
+#[test]
 fn a_personal_mark_removes_its_notification() {
     let desk = Desk::new("");
     desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
@@ -469,14 +489,37 @@ fn a_missing_backend_shows_nothing_and_names_the_fix() {
 #[test]
 fn a_second_burst_waits_for_the_batch_window() {
     let desk = Desk::new("notify_batch_minutes: 10");
-    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    let review = ev("github:pr-1", "review-request", json!({"source": "github"}));
+    desk.feed(NOW, &[page(), dm("slack:C1:1.0", FRESH), review]);
     desk.check(NOW);
+    let calls = desk.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        arg(&calls[0], "-subtitle"),
+        "3 new for you: 1 page, 1 direct message, 1 review request"
+    );
+    assert_eq!(
+        arg(&calls[0], "-message"),
+        "Most urgent: PagerDuty: a page is assigned to you. Next: open careerbrew to act on each one."
+    );
+    assert_eq!(arg(&calls[0], "-actions"), "Open,Snooze");
     let soon = "2026-10-21T10:05:00-04:00";
-    desk.feed(soon, &[dm("slack:C5:5.0", "2026-10-21T14:04:00Z")]);
+    desk.feed(
+        soon,
+        &[
+            dm("slack:C5:5.0", "2026-10-21T14:04:00Z"),
+            dm("slack:C6:6.0", "2026-10-21T14:04:30Z"),
+        ],
+    );
     desk.check(soon);
     assert_eq!(desk.calls().len(), 1);
     desk.check("2026-10-21T10:11:00-04:00");
-    assert_eq!(desk.calls().len(), 2);
+    let calls = desk.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(
+        arg(&calls[1], "-subtitle"),
+        "2 new for you: 2 direct messages"
+    );
 }
 
 #[test]
@@ -507,4 +550,154 @@ fn off_by_default_nothing_is_stored_or_shown() {
     desk.check(NOW);
     assert!(!desk.home.data.join("day/notifications.json").exists());
     assert!(desk.calls().is_empty());
+}
+
+#[test]
+fn an_acknowledged_page_a_mention_and_important_mail_score_three() {
+    let desk = Desk::new("notify_min_priority: 1");
+    let acknowledged = json!({"source": "pagerduty", "status": "acknowledged"});
+    let mail = json!({"source": "outlook", "importance": "high"});
+    desk.feed(
+        NOW,
+        &[
+            ev("pagerduty:P2", "page", acknowledged),
+            ev("slack:C2:2.0", "mention", json!({})),
+            ev("outlook:mail:1", "mail", mail),
+        ],
+    );
+    desk.check(NOW);
+    let mut got: Vec<(String, i64)> = desk
+        .items()
+        .iter()
+        .map(|row| {
+            let kind = row["kind"].as_str().unwrap().to_owned();
+            (kind, row["priority"].as_i64().unwrap())
+        })
+        .collect();
+    got.sort();
+    let three = |kind: &str| (kind.to_owned(), 3);
+    assert_eq!(got, [three("mail"), three("mention"), three("page")]);
+}
+
+#[test]
+fn a_batch_pop_up_takes_snooze_and_no_accept() {
+    for (click, status) in [("Accept", "new"), ("Snooze", "snoozed")] {
+        let desk = Desk::new("notify_min_priority: 3");
+        desk.propose();
+        desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+        desk.click(NOW, click);
+        assert_eq!(desk.calls().len(), 1);
+        let items = desk.items();
+        assert_eq!(items.len(), 2, "{items:?}");
+        assert!(
+            items.iter().all(|row| row["status"] == status),
+            "{click}: {items:?}"
+        );
+        assert_eq!(desk.task_status(), "proposed");
+        assert!(desk.home.read("day/inbox.json").contains("\"open\""));
+    }
+}
+
+/// What a dismiss in Today leaves: the inbox item and its task.
+fn dismissed_in_today(desk: &Desk) -> [(&'static str, String); 2] {
+    let tasks = desk
+        .home
+        .read("work/tasks.yaml")
+        .replace("proposed", "dismissed");
+    let inbox = desk
+        .home
+        .read("day/inbox.json")
+        .replace("\"open\"", "\"dismissed\"");
+    [("work/tasks.yaml", tasks), ("day/inbox.json", inbox)]
+}
+
+#[test]
+fn a_late_accept_on_a_pop_up_dismissed_elsewhere_plans_nothing() {
+    let desk = Desk::new("notify_min_priority: 3");
+    desk.propose();
+    // The dismiss lands while the pop-up waits for its click.
+    let writes: Vec<String> = dismissed_in_today(&desk)
+        .iter()
+        .map(|(name, text)| {
+            let path = desk.home.data.join(name);
+            format!("printf '%s' '{text}' > '{}'", path.display())
+        })
+        .collect();
+    let before = writes.join("; ");
+    let env = [
+        ("CLICK", "Accept"),
+        ("BEFORE", before.as_str()),
+        ("CAREERBREW_EVENTS", "on"),
+    ];
+    let (code, out, err) = desk.run(NOW, &env, &["notify", "check", "--wait"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(desk.calls().len(), 1);
+    assert_eq!(desk.task_status(), "dismissed");
+    let item = &desk.items()[0];
+    assert_eq!(
+        (&item["status"], &item["resolved"]),
+        (&json!("done"), &json!("decided"))
+    );
+    let events = desk.home.read("logs/events.jsonl");
+    assert!(events.contains("notify.check"));
+    assert!(!events.contains("notify.act"), "{events}");
+}
+
+#[test]
+fn a_suggestion_dismissed_in_today_shows_closed_with_no_actions() {
+    let desk = Desk::new("notify_min_priority: 3");
+    desk.propose();
+    desk.check(NOW);
+    for (name, text) in dismissed_in_today(&desk) {
+        desk.home.write(name, &text);
+    }
+    let item = desk.view(NOW)["items"][0].clone();
+    assert_eq!(
+        (&item["status"], &item["resolved"], &item["actions"]),
+        (&json!("done"), &json!("decided"), &json!([])),
+        "{item}"
+    );
+}
+
+#[test]
+fn an_answered_ask_reopens_and_pops_again_for_a_new_ask() {
+    let desk = Desk::new("");
+    let thread = json!({"thread": "slack:C1"});
+    desk.feed(NOW, &[ev("slack:C1:1.0", "dm", thread.clone())]);
+    desk.check(NOW);
+    let mine = json!({"actor": "me", "to_me": false, "at": "2026-10-21T13:50:00Z",
+        "thread": "slack:C1"});
+    desk.feed(NOW, &[ev("slack:C1:1.1", "message", mine)]);
+    desk.check(NOW);
+    let item = &desk.items()[0];
+    assert_eq!(
+        (&item["status"], &item["resolved"]),
+        (&json!("done"), &json!("closed"))
+    );
+    let later = "2026-10-21T10:30:00-04:00";
+    let again = json!({"at": "2026-10-21T14:20:00Z", "thread": "slack:C1"});
+    desk.feed(later, &[ev("slack:C1:1.2", "dm", again)]);
+    desk.check(later);
+    let items = desk.items();
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["status"], "new");
+    assert_eq!(desk.calls().len(), 2);
+}
+
+#[test]
+fn a_capped_notification_stays_in_the_list_and_never_pops_later() {
+    let desk = Desk::new("notify_daily_cap: 1");
+    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    desk.check(NOW);
+    let later = "2026-10-21T11:00:00-04:00";
+    desk.feed(later, &[dm("slack:C2:2.0", "2026-10-21T14:50:00Z")]);
+    desk.check(later);
+    assert_eq!(desk.calls().len(), 1);
+    assert_eq!(desk.view(later)["items"].as_array().unwrap().len(), 2);
+    let next_day = "2026-10-22T10:00:00-04:00";
+    desk.feed(next_day, &[dm("slack:C3:3.0", "2026-10-22T13:50:00Z")]);
+    desk.check(next_day);
+    let calls = desk.calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(arg(&calls[1], "-subtitle"), DM);
 }

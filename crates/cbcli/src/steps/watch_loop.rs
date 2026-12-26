@@ -1182,3 +1182,28 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
 }
+
+#[cfg(test)]
+mod popup_tests {
+    /// `test_v2_grader.py`: the employer of `profile.yaml` and the terms of
+    /// `sensitive-terms.txt` leave a suggestion pop-up.
+    #[test]
+    fn a_suggestion_pop_up_hides_the_terms_of_your_files() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", root.join("backup.key"));
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("profile.yaml"), "employer: CANARYCORP\n").unwrap();
+        std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\n").unwrap();
+        let terms = crate::say_terms(&root).unwrap();
+        let title = "migrate PROJECTZEBRA for CANARYCORP";
+        let args = super::suggestion_popup("task", title, "Work on t001 now.", &terms);
+        let all = args.join(" ");
+        assert!(all.contains("Next: migrate"), "{all}");
+        assert!(
+            !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
+            "{all}"
+        );
+    }
+}

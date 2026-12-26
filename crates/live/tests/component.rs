@@ -64,6 +64,9 @@ fn quiet_hours_include_start_and_exclude_end() {
     assert!(notify::in_quiet(at("07:59"), "19:00-08:00"));
     assert!(!notify::in_quiet(at("08:00"), "19:00-08:00"));
     assert!(!notify::in_quiet(at("18:59"), "19:00-08:00"));
+    assert!(notify::in_quiet(at("12:30"), "12:00-13:00"));
+    assert!(!notify::in_quiet(at("13:00"), "12:00-13:00"));
+    assert!(!notify::in_quiet(at("03:00"), ""));
 }
 
 #[test]
