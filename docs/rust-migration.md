@@ -12790,6 +12790,7 @@ The first census uses the audit heads for retained data (#1821,
 - Watch status accepts finite decimals, booleans and integer text in `day/watch.json` as Python does. It hands a version outside its supported range or shape to Python before it probes the watcher lock.
 - Indie run hands off a measurement row whose bet key is missing or holds a list or map before it saves a run.
 - The web API authenticates the request, then forwards it when `machine.yaml` cannot be read or is outside the plain YAML subset. Python decides the response and logs the request.
+- The focused `broken_inputs` test compares all damaged copies of the plugin lock, watcher version file and indie measurements in the used-home fixture.
 
 ### Remaining setup and transfer inputs (#1834)
 
