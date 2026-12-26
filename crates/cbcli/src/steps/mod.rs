@@ -798,6 +798,18 @@ mod collection {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn both_page_commands_stop_on_a_failed_machine_proxy_read() {
+        use careerbrew_sources::transport::ProxyProblem;
+        for command in ["jobs levels", "changes --fetch"] {
+            let result = super::page_proxy_refusal(ProxyProblem::SystemRead, command, &[]).unwrap();
+            assert_eq!(result.code, 2);
+            assert!(result.stdout.is_empty());
+            assert_eq!(result.stderr, "error: Could not read the macOS proxy settings after two attempts, so no request was sent.\n");
+        }
+        assert!(super::page_proxy_refusal(ProxyProblem::Unknown, "changes --fetch", &[]).is_none());
+    }
+
+    #[test]
     fn the_console_script_flag_wins_over_the_binarys_own_stdout() {
         for own in [false, true] {
             assert!(super::terminal(Some("1"), own));
@@ -821,4 +833,29 @@ pub(crate) fn no_json_at_start(text: &str) -> bool {
 /// without its value (#2274).
 pub(crate) fn unusable_proxy(setting: &str, command: &str) -> String {
     format!("careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again")
+}
+
+// A failed scutil is a machine fault. Once the helper has started, retry
+// once in transport and stop here before a request, without handing over.
+fn page_proxy_refusal(
+    problem: careerbrew_sources::transport::ProxyProblem,
+    command: &str,
+    terms: &[String],
+) -> Option<Outcome> {
+    use careerbrew_sources::transport::ProxyProblem;
+    let message = match problem {
+        ProxyProblem::SystemRead => {
+            "Could not read the macOS proxy settings after two attempts, so no request was sent."
+                .to_owned()
+        }
+        ProxyProblem::Stops(setting) => unusable_proxy(&setting, command),
+        _ if command == "jobs levels" => unusable_proxy("your proxy settings", command),
+        _ => return None,
+    };
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: say_text(&format!("error: {message}"), terms),
+        code: 2,
+        emit_event: false,
+    })
 }
