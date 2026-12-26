@@ -14089,6 +14089,20 @@ So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0
 Any other value still goes to Python.
 The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.
 
+### `day inbox` in the browser-test home (#2165)
+
+`day inbox` now runs without Python in the seeded home.
+Two checks kept it on Python.
+It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
+Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
+
+- Hypothesis: these two checks are why the seeded `day inbox` needs Python.
+- Measurement: `grep -c '^day.inbox,seeded,native,' config/python-need.csv`.
+- Success: 1, with 0 differences from Python's recorded answers in `step_rust13`.
+- Pivot: 1 or more differences; then that input stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ## Four more hand-overs (#2171)
 
 Four normal commands no longer hand over to Python.

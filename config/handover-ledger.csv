@@ -744,7 +744,7 @@ changes,"A promotion replan whose ladder or level name holds spaces or brackets"
 changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::changes,rare,refuse,
 settings.team;config.show,An installed plugin's team settings file turns invalid after install,crates/setup/src/team_settings.rs::layers;crates/cbcli/src/steps/rust07.rs::select_team,state,done,#2206
 connect,The piped Outlook sign-in refusal (the output is not a terminal),crates/cbcli/src/steps/rust28c_policy.rs::outlook_device,state,done,#2206
-day.check;day.end;day.history;day.inbox;day.log;day.next;day.plan;day.pm-grade;day.question.add;day.question.check-text;day.question.recheck;day.question.stamp;day.render;day.run;day.send;day.start;day.update,"Run a day command in the home of the browser tests; the cause is only partly known (census home seeded).",crates/cbcli/src/steps/rust15.rs::plan_settings_ok,normal,port,#2165
+day.check;day.end;day.history;day.inbox;day.log;day.next;day.plan;day.pm-grade;day.question.add;day.question.check-text;day.question.recheck;day.question.stamp;day.render;day.run;day.send;day.start;day.update,"Run a day command in the home of the browser tests; the cause is only partly known (census home seeded).",crates/cbcli/src/steps/rust15.rs::plan_settings_ok,normal,done,#2165
 notify.check;notify.list,"List or check notifications after a first check saved its queue in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust14.rs::notify_list,normal,done,#2166
 work.live.status,"Show the live feed after a standup was saved in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2166
 work.focus,"Show the focus page in the home of the browser tests, which reads only the base knowledge set (census home seeded).",crates/cbcli/src/steps/rust28c.rs::run,normal,port,#2166
@@ -806,6 +806,8 @@ work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/step
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,refuse,
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
+day.inbox,Use the saved whole-number limit when ranking new questions.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2088
+day.inbox,"Read a saved questions_per_day value that is text, a decimal number such as 3.0, a boolean or null.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
 work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,port,#1835
 work.claim.take,A claim names a resource with characters the store does not accept,crates/cbcli/src/steps/rust10.rs::claim_take,normal,port,#1835
 day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,port,#1835
