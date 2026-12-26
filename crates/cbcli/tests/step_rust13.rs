@@ -4176,7 +4176,7 @@ fn day_inbox_skips_a_denied_jira_connector() {
             r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
         );
         let connector = format!(
-            "connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n"
+            "connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'op://synthetic/item/field'}}\n"
         );
         let manifest =
             format!("name: demo\nversion: '1'\npolicy:\n  allowed_connectors: {allowed}\n");
@@ -4197,7 +4197,7 @@ fn day_inbox_skips_a_denied_jira_connector() {
             cli: &[],
             files: Box::leak(Box::new(files)),
         });
-        with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        fake_tools(&mut home, &[("op", r#"echo read >> "$HOME/token-reads"; echo synthetic"#)]);
         let got = observe(&home, &["day", "inbox"], &Side::Native);
         assert_eq!(got.code, Some(0), "{}", got.stdout);
         assert_eq!(
@@ -4205,6 +4205,8 @@ fn day_inbox_skips_a_denied_jira_connector() {
             expected,
             "{id}"
         );
+        let reads = std::fs::read_to_string(home.home.join("token-reads")).unwrap_or_default();
+        assert_eq!(reads.lines().count(), expected, "{id}");
         let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
         assert_eq!(saved.contains("new-task"), expected == 1, "{id}: {saved}");
     }
