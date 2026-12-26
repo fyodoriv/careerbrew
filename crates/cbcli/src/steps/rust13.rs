@@ -2523,7 +2523,7 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, ready_for_add, Ingest};
+    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2591,6 +2591,15 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         count => format!(", {count} skipped (no id, time, or title)"),
     };
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
+    if let Some(class) = memory_stop(ctx, allowed) {
+        // Python forgets the personal notes before it reads the file.
+        let _ = careerbrew_memory::memory_sync::sync_out(&ctx.root, allowed);
+        let mut stopped = cli_error(ctx, "work.feed", class, "")?;
+        stopped.stdout = stdout;
+        stopped.stderr = "error: work/projects.yaml holds no list of projects, so the project memory was not updated; fix that file.\n".into();
+        stopped.code = 1;
+        return Some(stopped);
+    }
     if !memory(ctx, allowed, &mut stdout) {
         return cli_error(
             ctx,

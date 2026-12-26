@@ -1385,17 +1385,35 @@ pub(super) mod populated {
     /// `ready` for `work feed add`: Python keeps the events when the project
     /// file cannot be loaded, and logs a `work.promise` error.
     /// Two cases stay with Python, before the first write: YAML that this
-    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and a
-    /// terminal, where Python prints the `added` line before it stops.
+    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
+    /// terminal a file that cannot be opened and is no folder.
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
         let allowed = ready_with_plugins(ctx, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
-            Ok(Canon::Null | Canon::Map(_)) => Some(allowed),
             Err(StoreError::Codec(_)) => None,
-            _ => (!allowed).then_some(allowed),
+            Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
+            _ => Some(allowed),
         }
+    }
+
+    /// The class of the exception Python's project memory sync stops with on
+    /// this project file, after the `added` line (#2496). It reads the file
+    /// only on a terminal with the sync on, and a false value such as `[]`
+    /// holds no project.
+    pub(crate) fn memory_stop(ctx: &Ctx, allowed: bool) -> Option<&'static str> {
+        if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).ok()? {
+            return None;
+        }
+        let path = ctx.root.join("work/projects.yaml");
+        if path.is_dir() {
+            return Some("isadirectoryerror");
+        }
+        let context = careerbrew_feed::context().ok()?;
+        let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+        (!matches!(value, Canon::Map(_)) && careerbrew_day::inbox::truthy(&value))
+            .then_some("attributeerror")
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
