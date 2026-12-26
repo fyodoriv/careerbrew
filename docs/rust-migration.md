@@ -15204,3 +15204,13 @@ It does not establish why that invocation returned 64.
   US-136 tries a personal goal on a work machine.
 - US-138 installs a plugin with `provides.checks`, outside the keys accepted by `watch_served`.
   It uses the signed-in server for checks and actions. The owner sees pending text there while terminal output still hides sensitive terms.
+
+## Self-update, job search and token counts without Python (#2246)
+
+US-102 started a Python wrapper twice, US-117 ran one pytest case and US-137 forced a rollback for each machine role.
+
+- **Hypothesis**: Native self-update, the existing deep-array proof and a real web action will let three more stories run without Python while preserving the original assertions.
+- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-start-search-tokens -f part=e2e -f no_python=true -f suites="us-102-work-day-start us-117-job-search-center us-137-work-tokens"`
+- **Success**: 3 of 3 stories pass both runs with 0 Python starts.
+- **Pivot**: If 1 story loses an assertion or still starts Python, trace that invocation before retiring the old route.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
