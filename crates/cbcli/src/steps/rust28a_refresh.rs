@@ -115,7 +115,8 @@ pub(super) fn stale_sources(
         for source in sources {
             let fields = plain_map(source)?;
             let (kind, reference) = absorb::kind_ref(source)?;
-            if !written && (!printable(kind) || !printable(reference)) {
+            // An address or a path outside ASCII is read as it is saved.
+            if !written && (!printable(kind) || reference.chars().any(char::is_control)) {
                 return None;
             }
             // The link checks take ASCII only. The host, which decides them,
@@ -238,8 +239,8 @@ fn prepare(
         }
         let path = crate::events::expand_user(reference, std::env::var("HOME").ok())?;
         let path = root.join(path);
-        let notes = absorb::local_notes(&vault.store(), root, path.to_str()?)?;
-        return Some(Ok(Job::Done(notes)));
+        let notes = absorb::local_notes(&vault.store(), root, kind, path.to_str()?)?;
+        return Some(notes.map(Job::Done));
     }
     match kind {
         "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),

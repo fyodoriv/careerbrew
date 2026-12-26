@@ -181,17 +181,6 @@ const CASES: &[Case] = &[
         "company name stale is reserved",
     ),
     (
-        &[
-            (
-                "data/work/projects.yaml",
-                "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
-            ),
-            ("memory.md", "a\r\nb\r\n"),
-        ],
-        &["work", "project", "sync"],
-        "unusual line breaks",
-    ),
-    (
         &[(
             "data/work/feed/events.jsonl",
             "{\"id\":\"a\",\"title\":1}\n",

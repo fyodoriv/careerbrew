@@ -703,10 +703,9 @@ fn jira(home: &Home, address: &str) {
     );
 }
 
-/// The evidence collect cannot use a proxy, so the run hands over before the
-/// refresh sends a request that Python would send again.
+/// The evidence collect reads through the proxy, as Python's `urllib` does.
 #[test]
-fn a_collect_that_cannot_use_the_proxy_sends_no_request_first() {
+fn a_collect_reads_through_the_proxy() {
     let (address, asked) = proxy(|_| "{}");
     let home = with_source("tracker", "ABC-1");
     jira(&home, "http://jira.example.invalid");
@@ -715,8 +714,140 @@ fn a_collect_that_cannot_use_the_proxy_sends_no_request_first() {
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked
+            .iter()
+            .any(|first| first.starts_with("GET http://jira.example.invalid/rest/api/3/search")),
+        "{asked:?}"
+    );
+}
+
+/// The status or stale reason the one source keeps after a checkup.
+fn said(home: &Home, env: &[(&str, &str)]) -> String {
+    let (code, out, err) = home.run_with(NOW, env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let row = &sources(home, "billing")[0];
+    row["stale_reason"]
+        .as_str()
+        .or_else(|| row["status"].as_str())
+        .unwrap()
+        .to_owned()
+}
+
+/// Each address is requested, or refused, as `urllib` does it.
+#[test]
+fn an_address_is_read_as_urllib_reads_it() {
+    let failed = |class: &str| format!("url could not be read ({class})");
+    for (reference, scheme, want, line) in [
+        (
+            "http://pages.example.net/plan#part",
+            "http",
+            "refreshed: 3 note(s)".to_owned(),
+            Some("GET http://pages.example.net/plan HTTP/1.1"),
+        ),
+        (
+            "http://pages.example.net/plan/\u{e9}",
+            "http",
+            failed("UnicodeEncodeError"),
+            None,
+        ),
+        (
+            "http://someone@pages.example.net/plan",
+            "http",
+            "careerbrew cannot send an address with a user name through a proxy; remove the user name from the address.".to_owned(),
+            None,
+        ),
+        (
+            "http://pages.example.net/plan",
+            "socks5",
+            failed("URLError"),
+            None,
+        ),
+        (
+            "http://pages.example.net/plan",
+            "https",
+            "careerbrew cannot send an http address through an https:// proxy; set HTTP_PROXY to http://host:port, or use an https address.".to_owned(),
+            None,
+        ),
+    ] {
+        let (address, asked) = proxy(|_| PAGE);
+        let home = with_source("url", reference);
+        let address = address.replace("http://", &format!("{scheme}://"));
+        assert_eq!(said(&home, &[("http_proxy", &address)]), want, "{reference} {scheme}");
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.first().map(String::as_str), line, "{reference} {scheme}");
+    }
+}
+
+/// `urllib` sends CONNECT to a proxy of any scheme for an https address.
+#[test]
+fn a_socks_address_gets_connect_for_an_https_page() {
+    let (address, asked) = proxy(|_| "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+    let home = with_source("url", "https://pages.example.net/plan");
+    let address = address.replace("http://", "socks5://");
+    assert_eq!(
+        said(&home, &[("https_proxy", &address)]),
+        "url could not be read (URLError)"
+    );
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "CONNECT pages.example.net:443 HTTP/1.1"
+    );
+}
+
+#[test]
+fn a_local_file_source_is_read_in_any_shape_python_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let mut big = "x\n".repeat(600_000);
+    big.push_str("Decision: caf\u{e9}\n");
+    std::fs::write(base.join("caf\u{e9}.md"), big).unwrap();
+    std::fs::write(
+        base.join("bad.md"),
+        b"Decision: \xff\r\ntodo: one\x0crisk: two\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(base.join("bad.md"), base.join("link.md")).unwrap();
+    for (name, want) in [
+        ("caf\u{e9}.md", "refreshed: 1 note(s)"),
+        ("link.md", "refreshed: 3 note(s)"),
+    ] {
+        let home = with_source("doc", base.join(name).to_str().unwrap());
+        assert_eq!(said(&home, &[]), want, "{name}");
+    }
+}
+
+/// Windows line endings in a memory file inside the data folder, and source
+/// refs in an old form, sync without Python.
+#[test]
+fn a_sync_reads_windows_line_endings_and_repairs_old_refs() {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    let memory = home.data.join("notes.md");
+    let text = "tracker: ABC-12\r\nlinks: https://github.com/acme/billing\u{c}status: on track\r\n";
+    std::fs::write(&memory, text).unwrap();
+    memory_project(&home, "billing", memory.to_str().unwrap());
+    let ledger = home.read(LEDGER).replace(
+        "    tasks: []",
+        "    - {kind: chat, ref: '#C0123', checked_at: null, status: ''}\n    - {kind: url, ref: ' https://example.net/x ', checked_at: null, status: ''}\n    tasks: []",
+    );
+    home.write(LEDGER, &ledger);
+    home.ok(NOW, &["work", "project", "sync"]);
+    let rows = sources(&home, "billing");
+    let refs: Vec<&str> = rows
+        .iter()
+        .map(|row| row["ref"].as_str().unwrap())
+        .collect();
+    for want in ["C0123", "https://example.net/x", "ABC-12", "acme/billing"] {
+        assert!(refs.contains(&want), "{want}: {refs:?}");
+    }
+    assert!(
+        rows.iter().any(|row| row["status"] == "on track"),
+        "{rows:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&memory).unwrap(), text);
 }
 
 #[test]
