@@ -671,6 +671,15 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     match std::fs::symlink_metadata(src) {
         Ok(meta) if meta.is_file() => {}
+        // Python ends with IsADirectoryError.
+        Ok(meta) if meta.is_dir() => {
+            return Some(super::rust14::cli_error(
+                ctx,
+                "ladder.import",
+                "isadirectoryerror",
+                "that is a folder; name the ladder YAML file",
+            ))
+        }
         // Python reads a missing file as an empty mapping.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return refused(),
         _ => return None,
@@ -1231,7 +1240,11 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
         && !notes.is_empty()
         && notes.iter().all(|name| {
             crate::events::expand_user(name, std::env::var("HOME").ok())
-                .is_some_and(|path| std::fs::read_to_string(path).is_ok())
+                // A pipe stays unread: the command may still hand over.
+                .is_some_and(|path| {
+                    std::fs::metadata(&path).is_ok_and(|file| file.is_file())
+                        && std::fs::read_to_string(path).is_ok()
+                })
         })
         && assembly::cfg(&ctx.root)
             .and_then(|cfg| assembly::window(&ctx.root, &cfg))

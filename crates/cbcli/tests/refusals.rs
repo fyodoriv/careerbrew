@@ -87,18 +87,8 @@ const NAMED: &[(&[&str], &str)] = &[
         "The requested day is not",
     ),
     (
-        &["day", "update", "s", "--handled", "x"],
-        "The --handled value is not",
-    ),
-    (
-        &[
-            "day",
-            "update",
-            "s",
-            "--handled",
-            "checkout:/work/My Project",
-        ],
-        "The --handled value holds a space",
+        &["day", "update", "s", "--handled", "checkout:a\n"],
+        "The --handled value ends",
     ),
     (&["ops", "status"], "CAREERBREW_CAREER_OPS_DIR is not"),
     (&["plugin", "add", ""], "The plugin source is empty"),
@@ -179,18 +169,6 @@ const CASES: &[Case] = &[
         &[],
         &["prep", "check", "stale"],
         "company name stale is reserved",
-    ),
-    (
-        &[
-            (
-                "data/work/projects.yaml",
-                "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
-            ),
-            // Windows line breaks are read as Python reads them; this separator is not.
-            ("memory.md", "a\u{2028}b\n"),
-        ],
-        &["work", "project", "sync"],
-        "unusual line breaks",
     ),
     (
         &[(

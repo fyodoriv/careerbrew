@@ -15,8 +15,8 @@
 //! encrypted home. Issue #289 adds an id already saved in a carried day: an open
 //! record updates in place and keeps its first `createdAt`, a closed one of
 //! today with the same text stays closed, and a closed one of an earlier day
-//! opens again today. A command recheck, a quiet project and a day with two
-//! records of one id stay with Python.
+//! opens again today. A saved quiet date refuses until its day. A command
+//! recheck and a day with two records of one id stay with Python.
 //!
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
@@ -671,8 +671,12 @@ pub(super) fn refused_session(message: String) -> Option<Outcome> {
 /// needs escapes.
 pub(super) fn no_session(target: &str) -> Option<String> {
     let shown: String = target.chars().take(64).collect();
-    let shown = plain_repr(&shown)?;
-    Some(format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
+    Some(no_session_text(&plain_repr(&shown)?))
+}
+
+/// The text of `sessions._must` around the target's `repr`.
+pub(super) fn no_session_text(shown: &str) -> String {
+    format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)")
 }
 
 /// The saved sessions as `sessions._load` accepts them (none when the file
@@ -705,9 +709,10 @@ pub(super) fn ask_sessions(root: &Path) -> Option<Vec<Canon>> {
     Some(sessions.to_vec())
 }
 
-/// `projects.quiet(project)` is False: the project's record exists, is a
-/// mapping, and has no quiet date. Anything else stays with Python.
-fn not_quiet(root: &Path, project: &str) -> Option<()> {
+/// `projects.quiet(project)` on the local day `today`: a saved quiet date
+/// holds until that day. None, and Python runs it: no readable record, or a
+/// saved value that `date.fromisoformat` refuses.
+fn quiet(root: &Path, project: &str, today: &str) -> Option<bool> {
     let file = read_yaml(root, "work/projects.yaml")?;
     let Some(Canon::Map(pairs)) = get(&file, "projects") else {
         return None;
@@ -720,8 +725,9 @@ fn not_quiet(root: &Path, project: &str) -> Option<()> {
         return None;
     }
     match get(record, "quiet_until") {
-        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(()),
-        Some(Canon::Str(text)) if text.is_empty() => Some(()),
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(false),
+        Some(Canon::Str(text)) if text.is_empty() => Some(false),
+        Some(Canon::Str(text)) => Some(today < super::rust16::iso_date(text)?.as_str()),
         Some(_) => None,
     }
 }
@@ -935,7 +941,12 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
         );
     }
-    not_quiet(root, string(session, "project")?)?;
+    if quiet(root, string(session, "project")?, &today)? {
+        return session_error(
+            root,
+            "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
+        );
+    }
     // `questions.record`: its `ValueError` reaches `cli.main`, which prints
     // it plainly (no story suffix) with one `cli.error` row.
     let (text, opts, pick) = match ask_record(raw, options, pick) {
@@ -1463,16 +1474,25 @@ fn pm_promise_ok(promise: &Canon) -> bool {
 }
 
 /// The day command reads today's file and carries from yesterday's. A damaged
-/// one gets another answer, or other words, from Python.
-pub(super) fn recent_day_files_ok(root: &Path) -> bool {
+/// one gets another answer, or other words, from Python. With `any_shape`, one
+/// that parses and is no map passes: Python reads it as empty (#2413).
+pub(super) fn recent_day_files_ok(root: &Path, any_shape: bool) -> bool {
     let today = careerbrew_workday::today();
     [Some(today), today.pred_opt()]
         .into_iter()
         .flatten()
         .all(|day| {
             let rel = format!("day/work-{day}.json");
-            !root.join(&rel).exists() || matches!(read_json(root, &rel), Some(Canon::Map(_)))
+            !root.join(&rel).exists()
+                || read_json(root, &rel)
+                    .is_some_and(|got| any_shape || matches!(got, Canon::Map(_)))
         })
+}
+
+/// Python never reads job-search state on a corporate machine, so a damaged
+/// file there stops nothing (#2411).
+fn unread_search(rel: &str) -> bool {
+    rel == "jobs/search.json" && careerbrew_setup::machine::role().is_ok_and(|r| r == "corporate")
 }
 
 fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
@@ -1868,6 +1888,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            empty_days: true,
             team: true,
             ..day_opts()
         },
@@ -1958,6 +1979,9 @@ pub(super) struct Opts {
     pub(super) kept_plans: bool,
     /// Check and update report invalid step declarations to the caller.
     pub(super) step_errors: bool,
+    /// A status file that is no map reads as empty on every day, as Python
+    /// reads it: `day run` and `day update` (#2413).
+    pub(super) empty_days: bool,
 }
 
 impl Opts {
@@ -2002,7 +2026,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
-            || (opts.records && other_record(root, rel))
+            || (opts.records && (other_record(root, rel) || unread_search(rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
@@ -2019,7 +2043,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || plugin_file(rel)
     })?;
     // A home in daily use holds these; a broken one stops Python.
-    if (opts.used || opts.records) && !recent_day_files_ok(root) {
+    if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days) {
         return None;
     }
     if opts.records {
@@ -2072,8 +2096,8 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
             // Python reads an older file that is not a map as empty (#2110).
-            // Only `day update` and `day question add` rely on that.
-            let empty_day = opts.linked_day && n > 1 && !data.is_object();
+            // `day question add` takes that only before yesterday.
+            let empty_day = (opts.empty_days || opts.linked_day && n > 1) && !data.is_object();
             if !empty_day && !day_file_shape_ok(&data, opts) {
                 return None;
             }
@@ -2165,6 +2189,33 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
         work_days,
         installed,
     }))
+}
+
+/// Python's message when the configured steps cannot make a plan: a bad
+/// field, or steps that wait for each other or for one that never ends.
+fn staging_fault(ctx: &Ctx) -> Option<String> {
+    let installed = plan_plugins(ctx)?;
+    let settings = pin_clock(&ctx.root)?;
+    let configured = settings.get("work_steps").cloned();
+    let configured = configured.unwrap_or_else(|| Value::Array(Vec::new()));
+    let timeout = settings.get("work_step_timeout").and_then(Value::as_i64);
+    let sets = plugin_steps(&installed);
+    // A bad step of a plugin is a fault of its manifest: Python words that one.
+    if sets
+        .iter()
+        .any(|(origin, raw)| careerbrew_workday::steps::validate(raw, origin).is_err())
+    {
+        return None;
+    }
+    let own = careerbrew_workday::steps::validate(&configured, "settings").err();
+    let found =
+        careerbrew_workday::steps::declared(&ctx.root, &configured, &sets, timeout.unwrap_or(30));
+    found
+        .map_or(own, |found| {
+            careerbrew_workday::stages::build(&found, &Default::default()).err()
+        })
+        .filter(|error| error.class == "StepError")
+        .map(|error| error.message.to_string())
 }
 
 /// Each plugin's `work_steps`, under the origin Python gives them.
@@ -2629,8 +2680,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         let rel = format!("day/work-{day}.json");
         match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
             Ok(Canon::Map(_)) => {}
-            // Python reads an older record that is not a map as empty (#2110).
-            Ok(_) if offset > 1 => {}
+            // Python reads a record that is not a map as empty (#2110, #2413).
+            // The plan says which commands take one of today or yesterday.
+            Ok(_) => {}
             Err(
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
@@ -2687,7 +2739,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Python's `$` accepts one final line break, which the update does not.
     if handled
         .iter()
-        .any(|item| item.ends_with('\n') && !handled_ok(item))
+        .any(|item| item.strip_suffix('\n').is_some_and(handled_ok))
     {
         return blame("--handled value ends");
     }
@@ -2698,9 +2750,13 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         team: true,
         linked_day: true,
         step_errors: true,
+        empty_days: true,
         ..day_opts()
     };
-    let plan = match plan_result(ctx, opts)? {
+    let Some(result) = plan_result(ctx, opts) else {
+        return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));
+    };
+    let plan = match result {
         Ok(plan) => plan,
         Err(error) if error.class == "StepError" => return Some(day_update_error(&error.message)),
         Err(_) => return None,
