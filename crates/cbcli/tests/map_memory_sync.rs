@@ -713,6 +713,24 @@ fn the_sync_command_reads_without_business_reading() {
 }
 
 #[test]
+fn collect_on_a_terminal_writes_the_notes_and_the_report_counts_them() {
+    let fx = items();
+    let out = fx.run(&["work", "project", "sync"]);
+    assert!(out.contains("memory in: 1 changed file(s)"), "{out}");
+    assert!(notes(&fx.mem).is_empty());
+    let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(notes(&fx.mem).len(), 4, "{}", fx.text());
+    let report = fx.run(&["report", "latest"]);
+    assert!(
+        report.contains("Updated project memory files: 4 note(s) written to 1 project(s)"),
+        "{report}"
+    );
+    let again = fx.run(&["work", "project", "sync"]);
+    assert!(again.contains("memory in: 0 changed file(s)"), "{again}");
+}
+
+#[test]
 fn the_sync_events_hold_no_content() {
     let fx = items();
     fx.append(EDIT);
