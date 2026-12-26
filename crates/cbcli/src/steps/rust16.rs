@@ -1161,7 +1161,7 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = store_ctx.store();
         let mut invalid_shape = false;
-        if existing_record(&store, &root.join("day/loops.json"), |text| {
+        let read = existing_record(&store, &root.join("day/loops.json"), |text| {
             let Ok(state) = serde_json::from_str::<Value>(text) else {
                 return false;
             };
@@ -1171,9 +1171,10 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     && obj.get("inputs").is_none_or(Value::is_object)
             });
             !invalid_shape
-        })
-        .is_err()
-        {
+        });
+        // Python's `end` reads the session store first, each under its lock:
+        // `loop_end` gives that answer for a store of another shape.
+        if read.is_err() && !(invalid_shape && action == "end") {
             let message = if invalid_shape {
                 "saved loop records are invalid; repair the loop store before continuing"
             } else {
