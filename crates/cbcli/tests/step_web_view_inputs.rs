@@ -95,7 +95,11 @@ fn native(home: &Home, path: &str) -> Value {
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
     std::env::set_var("CAREERBREW_EVENTS", "off");
-    std::env::set_var("CAREERBREW_NATIVE_REPO", repo());
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    std::env::set_var("CAREERBREW_NATIVE_REPO", built);
     let front = State::new(
         Context::from_env().unwrap(),
         8765,
