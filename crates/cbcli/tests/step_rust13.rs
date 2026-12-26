@@ -3258,6 +3258,14 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
             Some("feed_tool_sources: ''\n"),
         ),
         ("sensible-schema", format!("{CALL}{SCHEMA}\n"), None, None),
+        // A cut emoji in a line that stores nothing: text, an unmapped tool
+        // result, and a key Python never reads (#2380).
+        (
+            "sensible-cut-emoji",
+            format!("{CALL}{CUT}\n{{\"note\":\"\\udc00 \\ud83d\\ude00\"}}\n"),
+            None,
+            None,
+        ),
     ] {
         let run = |side: &Side| {
             restore(&home);
@@ -3321,7 +3329,6 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
     for (key, line) in [
         ("line-nan", r#"{"n":NaN}"#),
-        ("line-cut-emoji", r#"{"note":"\ud83d"}"#),
         ("line-unmapped-block-type", block),
         ("reply-large-number", big),
     ] {
@@ -3359,6 +3366,10 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             put(name, &text);
         });
     }
+    // A cut emoji in a reply that would be stored is Python's.
+    assert_hands_over_damaged(&home, &args, "cut emoji in a reply", || {
+        std::fs::write(file, CALL.replace("Synthetic", "Synthetic \\ud83d")).unwrap();
+    });
     // Python stops on this one, and says it.
     assert_hands_over_damaged(&home, &args, "original with a number time", || {
         std::fs::write(file, CALL).unwrap();
@@ -3385,6 +3396,9 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
         put("work/feed/feed-cycle.json", "[1]");
     });
 }
+
+/// An agent message and another tool's result, each with half an emoji.
+const CUT: &str = r#"{"type":"user","message":{"content":[{"type":"text","text":"\ud83d"},{"type":"tool_result","tool_use_id":"other","content":"cut \ud83d"}]}}"#;
 
 /// The control: good files are served with the same answer.
 #[test]

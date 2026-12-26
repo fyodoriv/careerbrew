@@ -2138,8 +2138,11 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
     }
     let bytes = std::fs::read(session).map_err(|_| Stop::HandOver)?;
     let text = String::from_utf8_lossy(&bytes);
+    use careerbrew_feed::transcript;
+    let mut cut = false;
     for (number, line) in text.split('\n').enumerate() {
         for piece in python_lines(line) {
+            cut |= matches!(transcript::mend(piece), std::borrow::Cow::Owned(_));
             match line_reads(piece) {
                 Some(true) => {}
                 Some(false) => {
@@ -2150,10 +2153,14 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
             }
         }
     }
-    use careerbrew_feed::transcript;
     let pairs = transcript::tool_map(root).map_err(|_| Stop::HandOver)?;
     let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
-    if !replies.iter().all(|reply| reply_reads(reply)) {
+    // A cut character in a reply would be stored: that one is Python's.
+    let stored_cut = |reply: &String| cut && reply.contains('\u{fffd}');
+    if !replies
+        .iter()
+        .all(|reply| !stored_cut(reply) && reply_reads(reply))
+    {
         return Err(Stop::HandOver);
     }
     Ok(())
@@ -2184,8 +2191,9 @@ fn small(value: &serde_json::Value) -> bool {
 /// `_blocks` and `_text` read are looked at.
 fn line_reads(text: &str) -> Option<bool> {
     use serde_json::Value;
-    let Ok(row) = serde_json::from_str::<Value>(text) else {
-        // Python reads `NaN` and a lone surrogate.
+    let mended = careerbrew_feed::transcript::mend(text);
+    let Ok(row) = serde_json::from_str::<Value>(&mended) else {
+        // Python reads `NaN`.
         return matches!(python_json(text), PyJson::Rejects).then_some(true);
     };
     // `row.get("type") in {...}`, unless `message` is a map.
