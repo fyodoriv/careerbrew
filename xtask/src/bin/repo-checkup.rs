@@ -4,33 +4,25 @@ use std::{
     collections::BTreeMap,
     env, fs,
     io::{self, Read, Seek, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, ExitCode, Stdio},
 };
 
 fn report(action: &str, args: &[&std::ffi::OsStr]) -> io::Result<bool> {
-    let run = |cmd: &mut Command| {
-        if action == "enabled" {
-            cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    let mut cmd = Command::new("bash");
+    cmd.args(["scripts/native.sh", "__report-html", action])
+        .args(args);
+    if action == "enabled" {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    let status = cmd.status()?;
+    // Only 64 promises no write. Recover a missing HOME for this child alone.
+    if status.code() == Some(64) && env::var_os("HOME").is_none_or(|home| home.is_empty()) {
+        if let Some(home) = env::home_dir().filter(|path| path.is_absolute()) {
+            return Ok(cmd.env("HOME", home).status()?.success());
         }
-        cmd.arg(action).args(args).status()
-    };
-    let status = run(Command::new("bash").args(["scripts/native.sh", "__report-html"]))?;
-    // Only 64 promises the renderer has written nothing. Never retry a failed write.
-    if status.code() == Some(64) {
-        return Ok(run(python().args(["-m", "careerbrew.report"]))?.success());
     }
     Ok(status.success())
-}
-
-fn python() -> Command {
-    if Path::new(".venv/bin/python").is_file() {
-        Command::new(".venv/bin/python")
-    } else {
-        let mut cmd = Command::new("uv");
-        cmd.args(["run", "--quiet", "python"]);
-        cmd
-    }
 }
 
 fn history() -> Command {

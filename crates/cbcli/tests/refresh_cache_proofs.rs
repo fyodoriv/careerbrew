@@ -328,7 +328,7 @@ fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
         "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\n",
         alias.display()
     );
-    fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
+    fs::write(f.root.join("records/settings.yaml"), &settings).unwrap();
     let report = |env: &[(&str, &str)], status| {
         let out = f.start_at(START, &["--json", "--force"], env);
         assert_eq!(out.status.code(), Some(status), "{out:?}");
@@ -338,6 +338,20 @@ fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
     let rows = with["refresh"].as_array().unwrap();
     assert_eq!(rows.len(), 2, "{with}");
     assert_eq!(rows[1]["status"], "detached");
+    // The report hides checkout paths. Check the root Git actually received.
+    let checked_linked_root = || {
+        let log = f.root.join("git-calls");
+        let calls = fs::read_to_string(&log).unwrap();
+        let expected = format!("-C {} symbolic-ref --quiet --short HEAD", linked.display());
+        assert!(calls.lines().any(|line| line == expected), "{calls}");
+        fs::remove_file(log).unwrap();
+    };
+    checked_linked_root();
+    let direct = settings.replace(alias.to_str().unwrap(), nested.to_str().unwrap());
+    fs::write(f.root.join("records/settings.yaml"), direct).unwrap();
+    assert_eq!(report(&[], 1)["refresh"][1]["status"], "detached");
+    checked_linked_root();
+    fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
     let ceiling = linked.join("ceiling");
     let without = report(&[("GIT_CEILING_DIRECTORIES", ceiling.to_str().unwrap())], 0);
     assert_eq!(without["refresh"].as_array().unwrap().len(), 1, "{without}");
@@ -378,11 +392,19 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[],"start":{"preflight":[{"check":"synthetic","ok":true,"value":"saved fixture","safe":"no host check"}]}}"#,
     )
     .unwrap();
+    // Use the same root for the built-in command and the primary checkout.
+    let own_commands = built_in_commands();
+    let primary = own_commands.parent().unwrap();
     let plan = || {
         let out = f.run_at(
             START,
             &["day", "run", "--json"],
-            &[("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap())],
+            &[
+                ("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap()),
+                ("CAREERBREW_NATIVE_REPO", primary.to_str().unwrap()),
+                ("GIT_ALLOW_PROTOCOL", ""),
+                ("CAREERBREW_LLM", "off"),
+            ],
         );
         assert_eq!(out.status.code(), Some(0), "{out:?}");
         let raw = String::from_utf8(out.stdout).unwrap();
@@ -391,7 +413,7 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     };
     let before = plan();
     let existing = before["start_of_day"]["checkouts"].as_array().unwrap();
-    assert!(!existing.is_empty(), "{before}");
+    assert_eq!(existing.len(), 1, "{before}");
     git(&outside, &["init", "-q", "--template="]);
     git(&outside, &["add", "."]);
     git(&outside, &["commit", "-q", "-m", "Synthetic external step"]);
@@ -402,6 +424,28 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     assert!(!after.to_string().contains("remote-canary"), "{after}");
     // Each folder's root is asked once in one plan.
     let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
+    for line in calls.lines() {
+        let (folder, args) = line.strip_prefix("-C ").unwrap().split_once(' ').unwrap();
+        assert!(
+            [
+                primary,
+                own_commands.as_path(),
+                outside.as_path(),
+                commands.as_path()
+            ]
+            .contains(&Path::new(folder)),
+            "{line}"
+        );
+        assert!(
+            matches!(
+                args,
+                "rev-parse --show-toplevel"
+                    | "rev-parse --short=12 HEAD"
+                    | "config --get remote.origin.url"
+            ),
+            "{line}"
+        );
+    }
     let mut roots: Vec<&str> = calls
         .lines()
         .filter(|call| call.ends_with("rev-parse --show-toplevel"))
@@ -412,14 +456,17 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     assert_eq!((asked, asked <= 4), (roots.len(), true), "{calls}");
     assert!(calls.lines().count() <= 15, "{calls}");
     let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
-    assert_eq!(checkouts.len(), existing.len() + 1, "{before}\n{after}");
+    assert_eq!(checkouts.len(), 2, "{before}\n{after}");
     let aliases = serde_json::json!(["step:/map-alpha", "step:/map-beta"]);
     let added = checkouts
         .iter()
         .find(|row| row["for"] == aliases)
         .unwrap_or_else(|| panic!("{after}"));
     let head = &added["commit"];
-    assert!(head.as_str().is_some_and(|value| value.len() == 12));
+    assert_eq!(
+        head.as_str().unwrap(),
+        git(&outside, &["rev-parse", "--short=12", "HEAD"])
+    );
     assert!(existing.iter().all(|row| row["commit"] != *head));
     let steps = after["steps"].as_array().unwrap();
     let source = |name: &str| {

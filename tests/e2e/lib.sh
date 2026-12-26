@@ -50,7 +50,7 @@ fi
 python_start() { # python_start <by> <command words>
   [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\t%s\n' "$(basename "$0" .sh)" "$*" "${E2E_WHY:-}" >> "$E2E_PYTHON_STARTS"
 }
-# The invocation without its values: the command words and flag names (as xtask/src/bin/web-seed.rs).
+# The invocation without its values: the command words and flag names.
 shape_of() {
   local word out=""
   for word in "$@"; do

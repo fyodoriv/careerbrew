@@ -1077,6 +1077,17 @@ fn through_proxy(url: &str, headers: &[(&str, String)], limit: std::time::Durati
 /// True when only Python can send this connector's requests with these proxy
 /// settings. `collect` asks before the first request.
 pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
+    address_of(kind, cfg).is_some_and(|address| {
+        careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address)
+    })
+}
+
+/// True for a connector address outside ASCII, which `split_url` refuses.
+pub(super) fn odd_address(kind: &str, cfg: &Canon) -> bool {
+    address_of(kind, cfg).is_some_and(|address| !address.is_ascii())
+}
+
+fn address_of<'a>(kind: &str, cfg: &'a Canon) -> Option<&'a str> {
     let (key, default) = match kind {
         "github" => ("api", "https://api.github.com"),
         "jira" => ("base_url", ""),
@@ -1085,13 +1096,12 @@ pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
         "zoom" => ("", "https://api.zoom.us/"),
         "pagerduty" => ("api", PAGERDUTY_API),
         "outlook" => ("api", GRAPH_API),
-        _ => return false,
+        _ => return None,
     };
-    let address = match get(cfg, key) {
+    Some(match get(cfg, key) {
         Some(Canon::Str(address)) => address,
         _ => default,
-    };
-    careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address)
+    })
 }
 
 /// urllib's `getproxies()` on macOS reads the system proxy settings

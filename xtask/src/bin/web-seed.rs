@@ -2,14 +2,15 @@
 //!
 //! `web-seed <fixtures folder>`; `tests/e2e/web-seed-and-serve.sh` sets the
 //! environment, runs this, then serves. Each step is one `careerbrew` command,
-//! run by the release program. Python runs a step only when the program hands
-//! it over (exit 64), when there is no release build (not on CI: the seed
-//! stops there), or with `CAREERBREW_NATIVE=off`.
+//! run by the release program. A missing build or failed step stops the seed.
+//! A hand-over (exit 64) is a failed step too, so this program notes no
+//! hand-over for the story runner.
 //! The command census supplies its own Cargo-built binary with
 //! `CAREERBREW_WEB_SEED_TEST_BIN` and requires every step to finish natively.
 
 use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
+use careerbrew_xtask::native_program::{check, RELEASE};
 use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, TimeDelta, Weekday};
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -169,42 +170,16 @@ fn test_home() -> Option<PathBuf> {
 }
 
 struct Seed {
-    repo: PathBuf,
-    /// This explicit test binary serves every step or the seed fails.
-    test_native: Option<PathBuf>,
-    /// `CAREERBREW_NATIVE=off`: every step runs on Python.
-    python_only: bool,
-    /// `CI=true`: a missing release build stops the seed.
-    on_ci: bool,
+    program: PathBuf,
 }
 
 impl Seed {
-    /// The two switches, read through `env`. A release program that is not the build of the sources in `repo`
-    /// stops the seed: without this, a machine seeds with whatever it built last.
     fn new(repo: PathBuf, env: impl Fn(&str) -> Option<OsString>) -> Result<Seed, String> {
-        let is = |name: &str, value: &str| env(name).is_some_and(|set| set == value);
-        let test_native = env("CAREERBREW_WEB_SEED_TEST_BIN").map(PathBuf::from);
-        let python_only = is("CAREERBREW_NATIVE", "off");
-        let native = repo.join("target/release/careerbrew-native");
-        if test_native.is_none() && !python_only && native.is_file() {
-            let check = Command::new("bash")
-                .args(["scripts/build-native.sh", "--check"])
-                .current_dir(&repo)
-                .env_remove("CAREERBREW_NATIVE_BIN")
-                .status()
-                .map_err(|e| format!("scripts/build-native.sh --check did not run: {e}"))?;
-            if !check.success() {
-                return Err(format!(
-                    "{} is not the build of the current sources: run scripts/build-native.sh, then start the seed again",
-                    native.display()
-                ));
-            }
-        }
+        let program = env("CAREERBREW_WEB_SEED_TEST_BIN")
+            .map_or_else(|| PathBuf::from(RELEASE), PathBuf::from);
+        check(&repo, &program)?;
         Ok(Seed {
-            on_ci: is("CI", "true"),
-            repo,
-            test_native,
-            python_only,
+            program: repo.join(program),
         })
     }
 
@@ -214,11 +189,7 @@ impl Seed {
 
     /// One command: its output is dropped, and a failure stops the seed.
     fn run(&self, argv: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(), String> {
-        let (code, errors) = if let Some(native) = &self.test_native {
-            call(native, argv, stdin, env)?
-        } else {
-            self.run_browser(argv, stdin, env)?
-        };
+        let (code, errors) = call(&self.program, argv, stdin, env)?;
         if code != Some(0) {
             return Err(format!(
                 "`careerbrew {}` exited {}\n{errors}",
@@ -227,37 +198,6 @@ impl Seed {
             ));
         }
         Ok(())
-    }
-
-    fn run_browser(
-        &self,
-        argv: &[&str],
-        stdin: &str,
-        env: &[(&str, &str)],
-    ) -> Result<(Option<i32>, String), String> {
-        let native = self.repo.join("target/release/careerbrew-native");
-        if !self.python_only && self.on_ci && !native.is_file() {
-            return Err(format!(
-                "no release program at {}: on CI the seed does not run on Python instead (scripts/build-native.sh)",
-                native.display()
-            ));
-        }
-        let mut done = None;
-        if !self.python_only && native.is_file() {
-            let out = call(&native, argv, stdin, env)?;
-            if out.0 == Some(64) {
-                note_handover(argv, &out.1);
-            } else {
-                done = Some(out);
-            }
-        }
-        match done {
-            Some(out) => Ok(out),
-            None => {
-                note_python(argv);
-                call(&self.repo.join(".venv/bin/careerbrew"), argv, stdin, env)
-            }
-        }
     }
 }
 
@@ -288,70 +228,6 @@ fn call(
         out.status.code(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     ))
-}
-
-/// The log that `var` names, only when it is a file in the story runner's own folder:
-/// `$E2E_LOGS` with the mark that `scripts/e2e.sh` writes (as `tests/e2e/lib.sh`).
-fn runner_log(env: impl Fn(&str) -> Option<OsString>, var: &str) -> Option<PathBuf> {
-    let folder = PathBuf::from(env("E2E_LOGS").filter(|v| !v.is_empty())?);
-    let path = PathBuf::from(env(var)?);
-    let marked = folder
-        .join(".e2e-runner")
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_file());
-    let link = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
-    (marked && !link && path.parent() == Some(folder.as_path())).then_some(path)
-}
-
-/// Counted with the other Python starts of the stories (`scripts/e2e.sh`).
-fn note_python(argv: &[&str]) {
-    let Some(path) = runner_log(|name| std::env::var_os(name), "E2E_PYTHON_STARTS") else {
-        return;
-    };
-    let words = argv.iter().take(2).copied().collect::<Vec<_>>().join(" ");
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(path)
-    {
-        let _ = writeln!(file, "web-seed\t{words}");
-    }
-}
-
-/// The same hand-over line as `handed_over` of `tests/e2e/lib.sh`: `scripts/e2e.sh` checks it.
-fn note_handover(argv: &[&str], errors: &str) {
-    let Some(path) = runner_log(|name| std::env::var_os(name), "E2E_HANDOVERS") else {
-        return;
-    };
-    let plain = |w: &str| {
-        w.starts_with(|c: char| c.is_ascii_lowercase())
-            && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')
-    };
-    let words: Vec<&str> = argv
-        .iter()
-        .filter_map(|word| match word.strip_prefix("--") {
-            Some(flag) => {
-                let name = flag.split('=').next().unwrap_or(flag);
-                plain(name).then(|| &word[..name.len() + 2])
-            }
-            None => plain(word).then_some(*word),
-        })
-        .collect();
-    let why = if errors.contains("refused: possible causes") {
-        "possible causes"
-    } else {
-        errors
-            .lines()
-            .find_map(|line| line.strip_prefix("refused: - "))
-            .unwrap_or("no sentence")
-    };
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(path)
-    {
-        let _ = writeln!(file, "web-seed {}\t{why}", words.join(" "));
-    }
 }
 
 /// Each event of the work feed fixture moves from its Monday to the pinned day
@@ -705,17 +581,24 @@ mod tests {
     }
 
     #[test]
-    fn the_seed_reads_its_two_switches_by_their_names() {
-        // Answers for one exact name only: another name reads as unset.
-        let seed = |name: &'static str, value: &'static str| {
-            let env = move |asked: &str| (asked == name).then(|| OsString::from(value));
-            let seed = Seed::new(PathBuf::from("no-such-repo"), env).unwrap();
-            (seed.python_only, seed.on_ci)
-        };
-        assert_eq!(seed("CAREERBREW_NATIVE", "off"), (true, false));
-        assert_eq!(seed("CI", "true"), (false, true));
-        assert_eq!(seed("CAREERBREW_NATIVE", "on"), (false, false));
-        assert_eq!(seed("CI", "false"), (false, false));
+    fn explicit_program_receives_the_command_and_input() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("fixture");
+        std::fs::write(
+            &program,
+            r#"#!/bin/sh
+read -r input
+[ "$*:$input:$CAREERBREW_TEST_OWNER" = "work note:sample:1" ]
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let seed = Seed::new(folder.path().to_owned(), |key| {
+            (key == "CAREERBREW_WEB_SEED_TEST_BIN").then(|| program.clone().into_os_string())
+        })
+        .unwrap();
+        seed.run(&["work", "note"], "sample\n", &[]).unwrap();
     }
 
     #[test]
@@ -735,22 +618,15 @@ mod tests {
         check(1);
         let fault = Seed::new(repo.to_path_buf(), |_| None).err().unwrap();
         assert!(fault.contains("run scripts/build-native.sh"), "{fault}");
-        // A seed that runs every step on Python does not use the program.
         let off = |name: &str| (name == "CAREERBREW_NATIVE").then(|| OsString::from("off"));
-        assert!(Seed::new(repo.to_path_buf(), off).is_ok());
+        assert!(Seed::new(repo.to_path_buf(), off).is_err());
     }
 
     #[test]
-    fn on_ci_the_seed_stops_without_a_release_build() {
+    fn missing_release_stops_the_seed() {
         let folder = tempfile::tempdir().unwrap();
-        let seed = Seed {
-            repo: folder.path().to_path_buf(),
-            test_native: None,
-            python_only: false,
-            on_ci: true,
-        };
-        let fault = seed.cb(&["init"]).unwrap_err();
-        assert!(fault.starts_with("no release program at "), "{fault}");
+        let fault = Seed::new(folder.path().to_owned(), |_| None).err().unwrap();
+        assert!(fault.starts_with("no program at "), "{fault}");
     }
 
     #[test]
@@ -766,30 +642,6 @@ mod tests {
             std::fs::read_to_string(reports.join("001-northwind.md")).unwrap(),
             "kept"
         );
-    }
-
-    #[test]
-    fn a_log_is_taken_only_inside_the_marked_runner_folder() {
-        let folder = tempfile::tempdir().unwrap();
-        let runner = folder.path().join("runner");
-        std::fs::create_dir(&runner).unwrap();
-        let ask = |path: &Path| {
-            runner_log(
-                |name| match name {
-                    "E2E_LOGS" => Some(runner.clone().into_os_string()),
-                    _ => Some(path.as_os_str().to_owned()),
-                },
-                "E2E_HANDOVERS",
-            )
-        };
-        let inside = runner.join("us-00.handovers");
-        assert_eq!(ask(&inside), None, "no mark");
-        std::fs::write(runner.join(".e2e-runner"), "").unwrap();
-        assert_eq!(ask(&inside), Some(inside.clone()));
-        assert_eq!(ask(&folder.path().join("outside")), None);
-        assert_eq!(ask(&runner.join("sub/outside")), None);
-        std::os::unix::fs::symlink(folder.path().join("outside"), &inside).unwrap();
-        assert_eq!(ask(&inside), None, "a link");
     }
 
     #[test]

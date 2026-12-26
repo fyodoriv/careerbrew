@@ -1,82 +1,32 @@
-//! Console routing across the live Python entry points and the Rust registry.
-//! Each case owns its home, route file, event log and child process records.
+//! Native routing and web launch contracts after the Python dispatcher.
+//! Each case owns its synthetic home, event log and child process records.
 mod common;
 use careerbrew_cli::{command_name, registry::Registry};
-use common::{base, prepare_setup, repo, routes, Home, Setup};
+use common::{base, routes, Home, Setup};
 use serde_json::Value;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::process::{Command, Output};
-
-const ACTIONS: &[&str] = &["actions", "--json"];
-// The probe maps Python's None to a distinct status. It never runs a fallback.
-const SKIPPED: i32 = 77;
-const ROUTE: &str = "rc = console._native_route(sys.argv[1:]); sys.exit(77 if rc is None else rc)";
-const STUB: &str = r#"#!/bin/sh
-printf '%s\n' "$@" >> "$HOME/argv"
-printf '%s\n' "$CAREERBREW_NATIVE_REPO" "$CAREERBREW_NATIVE_STDOUT_TTY" > "$HOME/context"
-echo "native out"
-echo "fake stderr" >&2
-[ -z "$FAKE_SIGNAL" ] || kill -"$FAKE_SIGNAL" $$
-exit "${FAKE_RC:-0}"
-"#;
+use std::process::{Command, Output, Stdio};
 
 struct Case(Home);
 
 impl Case {
-    fn new(routes: &str) -> Self {
-        let home = prepare_setup(&Setup {
-            id: "routes",
-            cli: &[],
-            files: &[],
-        });
-        fs::write(home.home.join("routes"), format!("# header\n{routes}")).unwrap();
-        let binary = home.home.join("native");
-        fs::write(&binary, STUB).unwrap();
-        fs::set_permissions(binary, fs::Permissions::from_mode(0o755)).unwrap();
-        Self(home)
+    fn new() -> Self {
+        Self(common::prepare_step(
+            &Setup {
+                id: "routes",
+                cli: &[],
+                files: &[],
+            },
+            tempfile::tempdir().unwrap(),
+            |_, _| {},
+        ))
     }
 
-    fn python(&self) -> Command {
-        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    fn native(&self) -> Command {
+        let mut cmd = Command::new(common::BIN);
         base(&mut cmd, &self.0);
-        cmd.env_remove("COLUMNS")
-            .env("CAREERBREW_NATIVE_BIN", self.0.home.join("native"));
         cmd
-    }
-
-    fn probe(&self, code: &str, argv: &[&str]) -> Command {
-        let mut cmd = self.python();
-        cmd.env_remove("CAREERBREW_NATIVE_BIN")
-            .arg("-c")
-            .arg(format!(
-                r#"
-import os, sys
-from pathlib import Path
-from careerbrew import console
-console.NATIVE_ROUTES = Path.home() / "routes"
-console.NATIVE_BIN = Path.home() / "native"
-sys.argv[0] = "careerbrew"
-{code}
-"#
-            ))
-            .args(argv);
-        cmd
-    }
-
-    fn ran(&self, argv: &[&str]) {
-        let path = self.0.home.join("argv");
-        if argv.is_empty() {
-            assert!(!path.exists(), "unexpected native attempt");
-        } else {
-            assert_eq!(
-                fs::read_to_string(path)
-                    .unwrap()
-                    .lines()
-                    .collect::<Vec<_>>(),
-                argv
-            );
-        }
     }
 
     fn events(&self) -> Vec<Value> {
@@ -89,6 +39,13 @@ sys.argv[0] = "careerbrew"
         log.lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
+    }
+
+    fn application_files(&self) -> Vec<String> {
+        let mut files = Vec::new();
+        common::walk(&self.0.data, &self.0.data, &mut files);
+        files.sort();
+        files
     }
 }
 
@@ -103,10 +60,9 @@ fn run(cmd: &mut Command, code: i32) -> Output {
     out
 }
 
-// A failed native start must finish here. If the console falls back, the
-// second invocation appends another line to the same launch log.
-fn failed_open(args: &[&str], port: u16, native: bool, hang: bool) -> (Vec<u8>, Value) {
-    let case = Case::new("");
+// One launch attempt must leave a usable diagnostic and clear the saved state.
+fn failed_open(args: &[&str], port: u16, hang: bool) {
+    let case = Case::new();
     let h = &case.0;
     fs::create_dir_all(h.data.join("day")).unwrap();
     fs::write(h.data.join(".plaintext"), "").unwrap();
@@ -129,12 +85,6 @@ fn failed_open(args: &[&str], port: u16, native: bool, hang: bool) -> (Vec<u8>, 
     let browser = h.home.join("browser");
     for (path, script) in [
         (
-            h.home.join("native"),
-            r#"echo routed >> "$HOME/routed"
-export CAREERBREW_NATIVE_REPO="$HOME"
-exec "$REAL_NATIVE" "$@""#,
-        ),
-        (
             front.clone(),
             r#"echo start >> "$HOME/starts"
 if [ "$HANG" = yes ]; then exec /bin/sleep 55; fi
@@ -145,20 +95,17 @@ exit 1"#,
         fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let mut cmd = case.python();
-    cmd.args(["-m", "careerbrew"])
-        .args(args)
-        .env("CAREERBREW_NATIVE", if native { "on" } else { "off" })
+    let mut cmd = case.native();
+    cmd.args(args)
+        .env("CAREERBREW_NATIVE_REPO", &h.home)
         .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
-        .env("CAREERBREW_WEB_BIN", front)
-        .env("CAREERBREW_NATIVE_PYTHON", repo().join(".venv/bin/python"))
-        .env("REAL_NATIVE", common::BIN)
+        .env("CAREERBREW_WEB_BIN", &front)
+        .env("CAREERBREW_NATIVE_PYTHON", &front)
         .env("HANG", if hang { "yes" } else { "no" })
         .env("BROWSER", browser);
     let start = std::time::Instant::now();
     let out = run(&mut cmd, 2);
     let elapsed = start.elapsed();
-    assert_eq!(h.home.join("routed").exists(), native);
     assert_eq!(
         fs::read_to_string(h.home.join("starts")).unwrap(),
         "start\n"
@@ -180,37 +127,42 @@ exit 1"#,
     let mut rows = case.events();
     assert_eq!(rows.len(), 1);
     let mut row = rows.pop().unwrap();
-    assert_eq!(row["event"], "cli.error");
-    assert_eq!(row["command"], args.join("."));
-    assert_eq!(row["error"], "runtimeerror");
-    row.as_object_mut().unwrap().remove("ts");
-    (out.stdout, row)
+    assert!(row.as_object_mut().unwrap().remove("ts").is_some());
+    assert_eq!(
+        row,
+        serde_json::json!({
+            "command": args.join("."),
+            "error": "runtimeerror",
+            "event": "cli.error",
+            "v": careerbrew_vault::events::project_version(),
+            "via": "cli",
+        })
+    );
+    let detail = if args[0] == "notify" {
+        "[REDACTED]"
+    } else {
+        "another program"
+    };
+    let want = format!("error: the web app did not start on port {port}: {detail} may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)\n");
+    assert_eq!(out.stdout, want.as_bytes());
 }
 
 #[test]
-fn a_failed_web_start_is_never_repeated_by_the_console() {
+fn an_early_exit_or_timeout_starts_the_web_front_only_once() {
     for args in [&["open"][..], &["notify", "open"]] {
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
             .unwrap()
             .port();
-        // Python uses the same error for an early exit and a timeout.
-        let expected = failed_open(args, port, false, false);
-        assert!(expected
-            .0
-            .starts_with(b"error: the web app did not start on port "));
-        if args[0] == "notify" {
-            assert!(!String::from_utf8_lossy(&expected.0).contains("another program"));
-        }
-        assert_eq!(failed_open(args, port, true, args[0] == "open"), expected);
+        failed_open(args, port, args[0] == "open");
     }
 }
 
 #[test]
 fn open_checks_error_redaction_before_starting_a_server() {
     for args in [&["open"][..], &["notify", "open"]] {
-        let case = Case::new("");
+        let case = Case::new();
         let h = &case.0;
         fs::create_dir_all(&h.data).unwrap();
         fs::write(h.data.join("sensitive-terms.txt"), [0xff]).unwrap();
@@ -233,29 +185,9 @@ fn open_checks_error_redaction_before_starting_a_server() {
 }
 
 #[test]
-fn every_command_matches_the_console_route_table() {
-    let case = Case::new("");
-    let out = run(
-        case.python().args([
-            "-c",
-            r#"
-import json
-from careerbrew import console
-routes = console._native_routes()
-print(json.dumps([str(console.NATIVE_ROUTES), routes,
-                  [console._native_action(name.split('.'), routes) for name in routes]]))
-"#,
-        ]),
-        0,
-    );
-    let actual: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(
-        actual[0],
-        repo().join("config/native-routes.txt").to_str().unwrap()
-    );
+fn every_command_matches_the_installed_route_table() {
     let routes = routes();
     assert!(routes.len() >= 281);
-    assert_eq!(actual[1].as_object().unwrap().len(), routes.len());
     for name in [
         "actions",
         "machine.show",
@@ -265,7 +197,12 @@ print(json.dumps([str(console.NATIVE_ROUTES), routes,
         "data.status",
         "backup.verify",
     ] {
-        assert_eq!(actual[1][name], "native", "{name}");
+        assert!(
+            routes
+                .iter()
+                .any(|(key, route)| key == name && route == "native"),
+            "{name}"
+        );
     }
     let registry = Registry::load().unwrap();
     let cli_names: Vec<_> = registry
@@ -277,8 +214,6 @@ print(json.dumps([str(console.NATIVE_ROUTES), routes,
     assert_eq!(cli_names.len(), routes.len());
     for (i, (name, route)) in routes.iter().enumerate() {
         assert!(matches!(route.as_str(), "native" | "python"));
-        assert_eq!(actual[1][name], *route);
-        assert_eq!(actual[2][i], *name);
         assert_eq!(cli_names[i], name);
         // The catalog has a separate parser and no command event key.
         if route == "native" && name != "actions" {
@@ -289,361 +224,162 @@ print(json.dumps([str(console.NATIVE_ROUTES), routes,
 }
 
 #[test]
-fn longest_name_and_the_full_argv_reach_the_child() {
-    for (routes, argv) in [
-        (
-            "work.priority.set native\nwork.priority python",
-            &["work", "priority", "set", "demo", "--rank", "1"][..],
-        ),
-        ("config.show native", &["config", "show"]),
-        ("actions native", ACTIONS),
-    ] {
-        let case = Case::new(routes);
-        let out = run(case.probe(ROUTE, argv).env("FAKE_RC", "3"), 3);
-        case.ran(argv);
-        assert_eq!(out.stdout, b"native out\n");
-        assert_eq!(out.stderr, b"fake stderr\n");
-    }
-}
-
-#[test]
-fn the_console_passes_its_checkout_and_actual_terminal_state() {
-    for (tty, want, spoof) in [("True", "1", "0"), ("False", "0", "1")] {
-        let case = Case::new("actions native");
-        let code = format!("sys.stdout.isatty = lambda: {tty}\n{ROUTE}");
-        run(
-            case.probe(&code, ACTIONS)
-                .env("CAREERBREW_NATIVE_STDOUT_TTY", spoof),
-            0,
-        );
-        let context = fs::read_to_string(case.0.home.join("context")).unwrap();
-        assert_eq!(context, format!("{}\n{want}\n", repo().display()));
-    }
-}
-
-#[test]
-fn rollback_overrides_and_missing_routes() {
-    for (route, key, value) in [
-        ("actions python", "", ""),
-        ("actions native", "CAREERBREW_NATIVE", "off"),
-        ("actions native", "CAREERBREW_ROUTE_ACTIONS", "python"),
-        ("actions python", "CAREERBREW_ROUTE_ACTIONS", "yes"),
-        ("", "", ""),
-    ] {
-        let case = Case::new(route);
-        if route.is_empty() {
-            fs::remove_file(case.0.home.join("routes")).unwrap();
-        }
-        let mut cmd = case.probe(ROUTE, ACTIONS);
-        if !key.is_empty() {
-            cmd.env(key, value);
-        }
-        run(&mut cmd, SKIPPED);
-        case.ran(&[]);
-        assert!(case.events().is_empty());
-    }
-    let case = Case::new("config.show python");
-    let argv = &["config", "show"];
-    run(
-        case.probe(ROUTE, argv)
-            .env("CAREERBREW_ROUTE_CONFIG_SHOW", "native"),
-        0,
+fn native_serve_replaces_its_process_and_passes_the_server_arguments() {
+    let case = Case::new();
+    let h = &case.0;
+    fs::create_dir_all(&h.data).unwrap();
+    fs::write(h.data.join(".plaintext"), "").unwrap();
+    let dist = h.home.join("web/dist");
+    fs::create_dir_all(&dist).unwrap();
+    fs::write(dist.join("index.html"), "").unwrap();
+    let front = h.home.join("front");
+    fs::write(&front, "#!/bin/sh\nprintf '%s\\n' \"$$\" \"$@\"\nexit 3\n").unwrap();
+    fs::set_permissions(&front, fs::Permissions::from_mode(0o755)).unwrap();
+    let child = case
+        .native()
+        .args(["serve", "--port", "8999"])
+        .env("CAREERBREW_NATIVE_REPO", &h.home)
+        .env("CAREERBREW_WEB_BIN", &front)
+        .env("CAREERBREW_NATIVE_PYTHON", &front)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!(
+            "{pid}\nserve\n--port\n8999\n--python\n{}\n--dist\n{}\n",
+            front.display(),
+            dist.display()
+        )
     );
-    case.ran(argv);
 }
 
 #[test]
-fn root_arguments_and_unknown_names_skip_the_child() {
-    let case = Case::new("actions native");
-    for argv in [
-        &["--version"][..],
-        &["-h"],
-        &["--bogus", "actions"],
-        &[],
-        &["--no-watch"],
-        &["--no-web", "actions"],
-        &["nosuch"],
+fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
+    let case = Case::new();
+    let h = &case.0;
+    let log = h.data.join("logs/events.jsonl");
+    fs::create_dir_all(h.data.join("work")).unwrap();
+    fs::write(h.data.join(".plaintext"), "").unwrap();
+    fs::write(h.data.join("work/projects.yaml"), "projects: [1]\n").unwrap();
+    let application_files = case.application_files();
+    let invalid = ["actions", "--json=secret_argument"];
+    for (args, reason) in [
+        (&invalid[..], b"arguments".as_slice()),
+        (&["work", "project", "list"][..], b"handler".as_slice()),
     ] {
-        run(&mut case.probe(ROUTE, argv), SKIPPED);
-    }
-    case.ran(&[]);
-}
-
-#[test]
-fn only_pinned_help_width_routes() {
-    let case = Case::new("actions native");
-    run(&mut case.probe(ROUTE, &["actions", "--help"]), SKIPPED);
-    let argv = &["actions", "-h"];
-    run(case.probe(ROUTE, argv).env("COLUMNS", "120"), SKIPPED);
-    case.ran(&[]);
-    run(case.probe(ROUTE, argv).env("COLUMNS", "80"), 0);
-    case.ran(argv);
-}
-
-#[test]
-fn launch_failures_and_refusals_emit_one_content_free_event_and_no_output() {
-    for failure in ["missing", "permissions", "interpreter", "refusal"] {
-        let case = Case::new("actions native");
-        let binary = case.0.home.join("native");
-        let mut cmd = case.probe(ROUTE, ACTIONS);
-        match failure {
-            "missing" => {
-                cmd.env("CAREERBREW_NATIVE_BIN", case.0.home.join("gone"));
-            }
-            "permissions" => {
-                fs::set_permissions(binary, fs::Permissions::from_mode(0o644)).unwrap()
-            }
-            "interpreter" => fs::write(binary, "#!/nonexistent/interpreter\n").unwrap(),
-            _ => {
-                cmd.env("FAKE_RC", "64");
-            }
-        }
-        let out = run(&mut cmd, SKIPPED);
-        assert!(out.stdout.is_empty() && out.stderr.is_empty());
-        let refused = failure == "refusal";
-        case.ran(if refused { ACTIONS } else { &[] });
-        let events = case.events();
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0]["command"], "actions");
-        assert_eq!(
-            events[0]["reason"],
-            if refused { "legacy" } else { "binary" }
+        let out = run(
+            case.native()
+                .args(args)
+                .env("CAREERBREW_NATIVE_REASON", "1"),
+            64,
         );
-        assert!(!events[0].to_string().contains("fake stderr"));
-        assert_eq!(
-            events[0]["event"],
-            if refused {
-                "cli.native_unsupported"
-            } else {
-                "cli.native_fallback"
-            }
-        );
+        assert!(out.stdout.is_empty());
+        assert_eq!(out.stderr, reason);
+        assert_eq!(case.application_files(), application_files);
     }
-}
-
-#[test]
-fn explicit_argv_and_web_calls_skip_the_route_but_cli_main_uses_it() {
-    let case = Case::new("actions native");
-    for code in [
-        "from careerbrew import cli; sys.exit(cli.main(sys.argv[1:]))",
-        "from careerbrew import actions; sys.exit(actions.run('actions', {})['exit'])",
-    ] {
-        run(&mut case.probe(code, ACTIONS), 0);
-        case.ran(&[]);
-    }
-    run(
-        &mut case.probe("from careerbrew import cli; sys.exit(cli.main())", ACTIONS),
-        0,
+    let streamed = run(
+        case.native()
+            .args(invalid)
+            .env("CAREERBREW_NATIVE_HANDOFF", "1"),
+        64,
     );
-    case.ran(ACTIONS);
-}
-
-#[test]
-fn the_console_imports_the_cli_only_after_a_single_refusal() {
-    for rc in ["0", "64"] {
-        let case = Case::new("actions native");
-        let code = r#"
-rc = console.main()
-print("imported", "careerbrew.cli" in sys.modules, file=sys.stderr)
-sys.exit(rc)
-"#;
-        let out = run(case.probe(code, ACTIONS).env("FAKE_RC", rc), 0);
-        case.ran(ACTIONS);
-        let refusals = case
-            .events()
-            .iter()
-            .filter(|event| event["event"] == "cli.native_unsupported")
-            .count();
-        if rc == "0" {
-            assert_eq!(refusals, 0);
-            assert_eq!(out.stderr, b"fake stderr\nimported False\n");
-            assert_eq!(out.stdout, b"native out\n");
-        } else {
-            assert_eq!(refusals, 1);
-            assert_eq!(out.stderr, b"imported True\n");
-            let rows: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
-            assert!(!rows.is_empty());
-        }
-    }
-}
-
-#[test]
-fn both_module_entry_points_run_and_a_served_action_avoids_the_cli_import() {
-    let case = Case::new("");
-    let out = run(
-        case.python()
-            .args(["-X", "importtime", "-m", "careerbrew"])
-            .args(ACTIONS),
-        0,
-    );
-    case.ran(ACTIONS);
-    assert_eq!(out.stdout, b"native out\n");
-    let imports = String::from_utf8(out.stderr).unwrap();
-    assert!(imports.contains("careerbrew.console") && !imports.contains("careerbrew.cli"));
-    let out = run(case.python().args(["-m", "careerbrew.cli", "--help"]), 0);
-    assert!(!String::from_utf8(out.stderr).unwrap().contains("NameError"));
-}
-
-#[test]
-fn signal_exit_and_interrupted_wait_use_shell_status_codes() {
-    let case = Case::new("actions native");
-    run(case.probe(ROUTE, ACTIONS).env("FAKE_SIGNAL", "9"), 137);
-    let code = format!("from unittest.mock import patch\nwith patch('subprocess.run', side_effect=KeyboardInterrupt):\n    {ROUTE}");
-    let out = run(&mut case.probe(&code, ACTIONS), 130);
-    assert!(out.stderr.is_empty());
-}
-
-#[test]
-fn only_a_supported_server_argv_replaces_the_original_process() {
-    let case = Case::new("serve native");
-    fs::write(
-        case.0.home.join("native"),
-        "#!/bin/sh\necho \"$$\" \"$CAREERBREW_NATIVE_HANDOFF\" \"$@\"\n",
-    )
-    .unwrap();
-    let code = format!("print(os.getpid(), flush=True)\n{ROUTE}");
-    for argv in [
-        &["serve", "--port=8999"][..],
-        &["serve", "--port", "x"],
-        &["serve", "--port", "1", "--extra"],
-    ] {
-        let out = run(&mut case.probe(&code, argv), SKIPPED);
-        assert_eq!(String::from_utf8(out.stdout).unwrap().lines().count(), 1);
-    }
-    let out = run(&mut case.probe(&code, &["serve", "--port", "8999"]), 0);
+    assert!(streamed.stdout.is_empty() && streamed.stderr.is_empty());
+    assert_eq!(case.application_files(), application_files);
+    assert!(!log.exists());
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let now = chrono::Utc::now() - chrono::Duration::seconds(1);
+    let rows = [
+        ("actions", "arguments"),
+        ("actions", "arguments"),
+        ("work.project.list", "handler"),
+        ("actions", "secret_argument"),
+        ("unregistered.command", "handler"),
+    ]
+    .map(|(command, reason)| {
+        serde_json::json!({
+            "event": "cli.native_unsupported",
+            "command": command,
+            "reason": reason,
+            "ts": now.to_rfc3339(),
+        })
+        .to_string()
+    })
+    .join("\n");
+    fs::write(&log, format!("{rows}\n")).unwrap();
+    let before = fs::read(&log).unwrap();
+    let out = run(case.native().args(["metrics", "field", "--handovers"]), 0);
     let text = String::from_utf8(out.stdout).unwrap();
-    let (pid, child) = text.split_once('\n').unwrap();
-    assert_eq!(child, format!("{pid} 1 serve --port 8999\n"));
-}
-
-#[test]
-fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
-    let case = Case::new("actions native\nwork.project.list native\nmetrics.field native");
-    // A project list of a wrong shape goes to Python.
-    fs::create_dir_all(case.0.data.join("work")).unwrap();
-    fs::write(case.0.data.join("work/projects.yaml"), "projects: [1]\n").unwrap();
-    let probe = |args: &[&str]| {
-        let mut cmd = case.probe(ROUTE, args);
-        cmd.env("CAREERBREW_NATIVE_BIN", common::BIN);
-        cmd
-    };
-    let refused = ["actions", "--json=secret_argument"];
-    for _ in 0..2 {
-        let out = run(&mut probe(&refused), SKIPPED);
-        assert!(out.stdout.is_empty() && out.stderr.is_empty());
-    }
-    run(&mut probe(&["work", "project", "list"]), SKIPPED);
-    run(probe(&refused).env("CAREERBREW_EVENTS", "off"), SKIPPED);
-    run(&mut probe(ACTIONS), 0);
-    let rows = case.events();
-    let handovers: Vec<_> = rows
-        .iter()
-        .filter(|row| row["event"] == "cli.native_unsupported")
-        .collect();
-    assert_eq!(handovers.len(), 3);
-    assert_eq!(handovers[0]["reason"], "arguments");
-    assert_eq!(handovers[2]["reason"], "handler");
-    assert!(!serde_json::to_string(&rows)
-        .unwrap()
-        .contains("secret_argument"));
-    let out = run(&mut probe(&["metrics", "field", "--handovers"]), 0);
-    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(!text.contains("secret_argument"), "{text}");
+    assert!(!text.contains("unregistered.command"), "{text}");
     assert_eq!(
         text.matches("actions arguments 2\nwork.project.list handler 1\n")
             .count(),
         2
     );
-    assert_eq!(case.events(), rows);
+    assert_eq!(fs::read(&log).unwrap(), before);
 }
 
-// A project without `sources` makes Rust exec Python for checkup. The replacement
-// interpreter enters the real console again but stops at the CLI boundary.
-// Only Rust can set the delegation marker in this path.
-fn delegated_checkup(case: &Case) {
-    let home = &case.0;
-    fs::create_dir_all(home.data.join("work")).unwrap();
-    fs::write(
-        home.data.join("work/projects.yaml"),
-        "projects: {alpha: {}}\n",
-    )
-    .unwrap();
-    let interpreter = home.home.join("interpreter");
-    fs::write(
-        &interpreter,
-        r#"#!/bin/sh
-[ "$1" = -m ] && [ "$2" = careerbrew ] || exit 11
-shift 2
-exec "$INTERPRETER" -c "$AT_ENTRY" "$@"
-"#,
-    )
-    .unwrap();
-    fs::set_permissions(&interpreter, fs::Permissions::from_mode(0o755)).unwrap();
-    let out = run(
-        case.probe(
-            "sys.executable = str(Path.home() / 'interpreter'); sys.exit(console.main())",
-            &["checkup", "--offline"],
+#[test]
+fn native_checkup_passes_the_full_argv_and_records_one_local_handover() {
+    for blocked_log in [false, true] {
+        let case = Case::new();
+        let h = &case.0;
+        fs::create_dir_all(h.data.join("work")).unwrap();
+        fs::write(h.data.join(".plaintext"), "").unwrap();
+        fs::write(h.data.join("work/projects.yaml"), "projects: {alpha: {}}\n").unwrap();
+        let application_files = case.application_files();
+        // Before exec, native writes its daily hand-over counter outside the data root.
+        let counter = h.home.join(".local/state/careerbrew/handovers");
+        if blocked_log {
+            fs::create_dir_all(counter.parent().unwrap()).unwrap();
+            fs::write(&counter, "blocked").unwrap();
+        }
+        let stub = h.home.join("interpreter");
+        fs::write(
+            &stub,
+            "#!/bin/sh\nprintf '%s\\n' \"$CAREERBREW_PYTHON_HANDOFF\" \"$CAREERBREW_NATIVE\" \"$@\"\n",
         )
-        .env("CAREERBREW_NATIVE_BIN", common::BIN)
-        .env("INTERPRETER", repo().join(".venv/bin/python"))
-        .env("AT_ENTRY", PYTHON_ENTRY),
-        0,
-    );
-    assert_eq!(out.stdout, b"python checkup --offline\n");
-    assert!(out.stderr.is_empty());
-}
-
-// The command itself must not need to write the log in the failure test.
-const PYTHON_ENTRY: &str = r#"
-from careerbrew import cli, console
-cli.main = lambda args: print("python", *args)
-raise SystemExit(console.main())
-"#;
-
-#[test]
-fn a_failed_handover_log_cannot_suppress_python() {
-    let case = Case::new("actions native\ncheckup native");
-    let path = case.0.data.join("logs/events.jsonl");
-    fs::create_dir_all(&path).unwrap();
-    delegated_checkup(&case);
-    for args in [ACTIONS, &["checkup", "--offline"]] {
-        let out = run(case.probe(PYTHON_ENTRY, args).env("FAKE_RC", "64"), 0);
-        assert!(out
-            .stdout
-            .ends_with(format!("python {}\n", args.join(" ")).as_bytes()));
+        .unwrap();
+        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+        let out = run(
+            case.native()
+                .args(["checkup", "--offline"])
+                .env("CAREERBREW_NATIVE_PYTHON", stub)
+                .env("CAREERBREW_NATIVE_REASON", "1"),
+            0,
+        );
+        assert_eq!(
+            out.stdout,
+            b"checkup\noff\n-m\ncareerbrew\ncheckup\n--offline\n"
+        );
+        assert!(out.stderr.is_empty());
+        assert_eq!(case.application_files(), application_files);
+        assert!(!h.data.join("logs/events.jsonl").exists());
+        if blocked_log {
+            assert_eq!(fs::read_to_string(&counter).unwrap(), "blocked");
+        } else {
+            let files: Vec<_> = fs::read_dir(&counter)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            assert_eq!(files.len(), 1);
+            assert_eq!(
+                fs::read_to_string(&files[0]).unwrap(),
+                "checkup\tpipe\tpython\n"
+            );
+        }
     }
-    let out = run(
-        case.probe(PYTHON_ENTRY, ACTIONS)
-            .env("CAREERBREW_NATIVE_BIN", case.0.home.join("missing")),
-        0,
-    );
-    assert_eq!(out.stdout, b"python actions --json\n");
-    assert!(path.is_dir());
-}
-
-#[test]
-fn streamed_refusals_and_delegated_runs_are_counted_once() {
-    let case = Case::new("checkup native");
-    let args = ["checkup", "--offline"];
-    fs::write(case.0.home.join("native"), "#!/bin/sh\nexit 64\n").unwrap();
-    run(&mut case.probe(ROUTE, &args), SKIPPED);
-    delegated_checkup(&case);
-    run(
-        case.probe(ROUTE, &args)
-            .env("CAREERBREW_NATIVE", "off")
-            .env("CAREERBREW_PYTHON_HANDOFF", "private_word"),
-        SKIPPED,
-    );
-    let rows = case.events();
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0]["reason"], "stream");
-    assert_eq!(rows[1]["reason"], "delegate");
-    assert!(rows.iter().all(|r| r["command"] == "checkup"));
 }
 
 #[test]
 fn server_launch_and_state_errors_never_ask_python_to_retry() {
     for state_error in [false, true] {
-        let case = Case::new("");
+        let case = Case::new();
         let h = &case.0;
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()

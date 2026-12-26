@@ -824,10 +824,6 @@ fn compact_date_prefix(day: &str) -> Option<&str> {
         .flatten()
 }
 
-pub fn has_valid_compact_date_prefix(day: &str) -> bool {
-    compact_date_prefix(day).and_then(iso_date).is_some()
-}
-
 fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<chrono::NaiveDate> {
     if !year.bytes().chain(week.bytes()).all(|b| b.is_ascii_digit()) {
         return None;

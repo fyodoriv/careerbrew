@@ -1,49 +1,49 @@
 kind,path,key,task
-agent-command,commands/careerbrew-checkup.md,"commands/careerbrew-checkup.md",rust-27
-agent-command,commands/careerbrew-grind.md,"commands/careerbrew-grind.md",rust-27
-agent-command,commands/careerbrew.md,"commands/careerbrew.md",rust-27
-agent-command,commands/work.md,"commands/work.md",rust-27
+agent-command,commands/careerbrew-checkup.md,commands/careerbrew-checkup.md,rust-27
+agent-command,commands/careerbrew-grind.md,commands/careerbrew-grind.md,rust-27
+agent-command,commands/careerbrew.md,commands/careerbrew.md,rust-27
+agent-command,commands/work.md,commands/work.md,rust-27
 agent-hook,Agentfile.yaml,"command: 'f=""$HOME/apps/careerbrew/hooks/block-local-tests.sh""; [ ! -f ""$f"" ] || bash ""$f""'",rust-27
-agent-hook,Agentfile.yaml,"command: sh",rust-27
-agent-skill,skills/careerbrew-ai-lessons/SKILL.md,"skills/careerbrew-ai-lessons/SKILL.md",rust-27
-agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-practices/SKILL.md",rust-27
-agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
-agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
-agent-skill,skills/careerbrew-card-explainer/SKILL.md,"skills/careerbrew-card-explainer/SKILL.md",rust-27
-agent-skill,skills/careerbrew-card-refresh/SKILL.md,"skills/careerbrew-card-refresh/SKILL.md",rust-27
-agent-skill,skills/careerbrew-career-gains/SKILL.md,"skills/careerbrew-career-gains/SKILL.md",rust-27
-agent-skill,skills/careerbrew-career-ops/SKILL.md,"skills/careerbrew-career-ops/SKILL.md",rust-27
-agent-skill,skills/careerbrew-company-research/SKILL.md,"skills/careerbrew-company-research/SKILL.md",rust-27
-agent-skill,skills/careerbrew-corporate-plugin/SKILL.md,"skills/careerbrew-corporate-plugin/SKILL.md",rust-27
-agent-skill,skills/careerbrew-corporate-setup/SKILL.md,"skills/careerbrew-corporate-setup/SKILL.md",rust-27
-agent-skill,skills/careerbrew-day-planner/SKILL.md,"skills/careerbrew-day-planner/SKILL.md",rust-27
-agent-skill,skills/careerbrew-day-watch/SKILL.md,"skills/careerbrew-day-watch/SKILL.md",rust-27
-agent-skill,skills/careerbrew-decision-round/SKILL.md,"skills/careerbrew-decision-round/SKILL.md",rust-27
-agent-skill,skills/careerbrew-inbox-triage/SKILL.md,"skills/careerbrew-inbox-triage/SKILL.md",rust-27
-agent-skill,skills/careerbrew-indie/SKILL.md,"skills/careerbrew-indie/SKILL.md",rust-27
-agent-skill,skills/careerbrew-interview-coach/SKILL.md,"skills/careerbrew-interview-coach/SKILL.md",rust-27
-agent-skill,skills/careerbrew-interview-drill/SKILL.md,"skills/careerbrew-interview-drill/SKILL.md",rust-27
-agent-skill,skills/careerbrew-job-hunt/SKILL.md,"skills/careerbrew-job-hunt/SKILL.md",rust-27
-agent-skill,skills/careerbrew-job-market/SKILL.md,"skills/careerbrew-job-market/SKILL.md",rust-27
-agent-skill,skills/careerbrew-learn-project/SKILL.md,"skills/careerbrew-learn-project/SKILL.md",rust-27
-agent-skill,skills/careerbrew-linkedin-profile/SKILL.md,"skills/careerbrew-linkedin-profile/SKILL.md",rust-27
-agent-skill,skills/careerbrew-linkedin-search/SKILL.md,"skills/careerbrew-linkedin-search/SKILL.md",rust-27
-agent-skill,skills/careerbrew-live-feed/SKILL.md,"skills/careerbrew-live-feed/SKILL.md",rust-27
-agent-skill,skills/careerbrew-notion-import/SKILL.md,"skills/careerbrew-notion-import/SKILL.md",rust-27
-agent-skill,skills/careerbrew-privacy-guard/SKILL.md,"skills/careerbrew-privacy-guard/SKILL.md",rust-27
-agent-skill,skills/careerbrew-project-explainer/SKILL.md,"skills/careerbrew-project-explainer/SKILL.md",rust-27
-agent-skill,skills/careerbrew-project-push/SKILL.md,"skills/careerbrew-project-push/SKILL.md",rust-27
-agent-skill,skills/careerbrew-promo-research/SKILL.md,"skills/careerbrew-promo-research/SKILL.md",rust-27
-agent-skill,skills/careerbrew-start-session/SKILL.md,"skills/careerbrew-start-session/SKILL.md",rust-27
-agent-skill,skills/careerbrew-teacher/SKILL.md,"skills/careerbrew-teacher/SKILL.md",rust-27
-agent-skill,skills/careerbrew-weekly-review/SKILL.md,"skills/careerbrew-weekly-review/SKILL.md",rust-27
-agent-skill,skills/careerbrew-work-companion/SKILL.md,"skills/careerbrew-work-companion/SKILL.md",rust-27
-agent-skill,skills/careerbrew-work-day/SKILL.md,"skills/careerbrew-work-day/SKILL.md",rust-27
-agent-skill,skills/careerbrew-work-plan/SKILL.md,"skills/careerbrew-work-plan/SKILL.md",rust-27
-embedded,hooks/block-local-tests.sh,"# `python -c` code that names pytest counts as `pytest`. Quoted words that",rust-27
+agent-hook,Agentfile.yaml,command: sh,rust-27
+agent-skill,skills/careerbrew-ai-lessons/SKILL.md,skills/careerbrew-ai-lessons/SKILL.md,rust-27
+agent-skill,skills/careerbrew-best-practices/SKILL.md,skills/careerbrew-best-practices/SKILL.md,rust-27
+agent-skill,skills/careerbrew-bet-options/SKILL.md,skills/careerbrew-bet-options/SKILL.md,rust-27
+agent-skill,skills/careerbrew-browser-research/SKILL.md,skills/careerbrew-browser-research/SKILL.md,rust-27
+agent-skill,skills/careerbrew-card-explainer/SKILL.md,skills/careerbrew-card-explainer/SKILL.md,rust-27
+agent-skill,skills/careerbrew-card-refresh/SKILL.md,skills/careerbrew-card-refresh/SKILL.md,rust-27
+agent-skill,skills/careerbrew-career-gains/SKILL.md,skills/careerbrew-career-gains/SKILL.md,rust-27
+agent-skill,skills/careerbrew-career-ops/SKILL.md,skills/careerbrew-career-ops/SKILL.md,rust-27
+agent-skill,skills/careerbrew-company-research/SKILL.md,skills/careerbrew-company-research/SKILL.md,rust-27
+agent-skill,skills/careerbrew-corporate-plugin/SKILL.md,skills/careerbrew-corporate-plugin/SKILL.md,rust-27
+agent-skill,skills/careerbrew-corporate-setup/SKILL.md,skills/careerbrew-corporate-setup/SKILL.md,rust-27
+agent-skill,skills/careerbrew-day-planner/SKILL.md,skills/careerbrew-day-planner/SKILL.md,rust-27
+agent-skill,skills/careerbrew-day-watch/SKILL.md,skills/careerbrew-day-watch/SKILL.md,rust-27
+agent-skill,skills/careerbrew-decision-round/SKILL.md,skills/careerbrew-decision-round/SKILL.md,rust-27
+agent-skill,skills/careerbrew-inbox-triage/SKILL.md,skills/careerbrew-inbox-triage/SKILL.md,rust-27
+agent-skill,skills/careerbrew-indie/SKILL.md,skills/careerbrew-indie/SKILL.md,rust-27
+agent-skill,skills/careerbrew-interview-coach/SKILL.md,skills/careerbrew-interview-coach/SKILL.md,rust-27
+agent-skill,skills/careerbrew-interview-drill/SKILL.md,skills/careerbrew-interview-drill/SKILL.md,rust-27
+agent-skill,skills/careerbrew-job-hunt/SKILL.md,skills/careerbrew-job-hunt/SKILL.md,rust-27
+agent-skill,skills/careerbrew-job-market/SKILL.md,skills/careerbrew-job-market/SKILL.md,rust-27
+agent-skill,skills/careerbrew-learn-project/SKILL.md,skills/careerbrew-learn-project/SKILL.md,rust-27
+agent-skill,skills/careerbrew-linkedin-profile/SKILL.md,skills/careerbrew-linkedin-profile/SKILL.md,rust-27
+agent-skill,skills/careerbrew-linkedin-search/SKILL.md,skills/careerbrew-linkedin-search/SKILL.md,rust-27
+agent-skill,skills/careerbrew-live-feed/SKILL.md,skills/careerbrew-live-feed/SKILL.md,rust-27
+agent-skill,skills/careerbrew-notion-import/SKILL.md,skills/careerbrew-notion-import/SKILL.md,rust-27
+agent-skill,skills/careerbrew-privacy-guard/SKILL.md,skills/careerbrew-privacy-guard/SKILL.md,rust-27
+agent-skill,skills/careerbrew-project-explainer/SKILL.md,skills/careerbrew-project-explainer/SKILL.md,rust-27
+agent-skill,skills/careerbrew-project-push/SKILL.md,skills/careerbrew-project-push/SKILL.md,rust-27
+agent-skill,skills/careerbrew-promo-research/SKILL.md,skills/careerbrew-promo-research/SKILL.md,rust-27
+agent-skill,skills/careerbrew-start-session/SKILL.md,skills/careerbrew-start-session/SKILL.md,rust-27
+agent-skill,skills/careerbrew-teacher/SKILL.md,skills/careerbrew-teacher/SKILL.md,rust-27
+agent-skill,skills/careerbrew-weekly-review/SKILL.md,skills/careerbrew-weekly-review/SKILL.md,rust-27
+agent-skill,skills/careerbrew-work-companion/SKILL.md,skills/careerbrew-work-companion/SKILL.md,rust-27
+agent-skill,skills/careerbrew-work-day/SKILL.md,skills/careerbrew-work-day/SKILL.md,rust-27
+agent-skill,skills/careerbrew-work-plan/SKILL.md,skills/careerbrew-work-plan/SKILL.md,rust-27
+embedded,hooks/block-local-tests.sh,# `python -c` code that names pytest counts as `pytest`. Quoted words that,rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
-embedded,hooks/block-local-tests.sh,"perl -MJSON::PP -0777 -e '",rust-27
+embedded,hooks/block-local-tests.sh,perl -MJSON::PP -0777 -e ',rust-27
 embedded,hooks/block-local-tests.sh,"push @extra, unq($1); ""sh -c Q""/gse;",rust-27
 embedded,hooks/block-local-tests.test.sh,"""bash -c 'uv run pytest'"" ""sh -c \""scripts/check.sh fast\"""" ""eval pytest"" ""eval 'cargo test'"" \",rust-27
 embedded,hooks/block-local-tests.test.sh,"# Launchers: xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, uvx, bash -c, eval.",rust-27
@@ -72,106 +72,108 @@ embedded,src/careerbrew/plugins.py,"verified = git(""-c"", f""gpg.ssh.allowedSig
 embedded,src/careerbrew/tutor/exercises.py,"[sys.executable, ""-I"", ""-c"", HARNESS],",rust-22
 embedded,src/careerbrew/workday/end.py,"found[(m[1].lower(), m[2])] = {""text"": f""PR {m[1]}#{m[2]} from {step}"", ""link"": """", ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR_IN, m[2], m[1]])}",rust-16
 embedded,src/careerbrew/workday/end.py,"found[key] = {""text"": f""PR {m[1]}#{m[2]} from {row['step']}"", ""link"": row[""link""], ""recheck"": shlex.join([""sh"", ""-c"", OPEN_PR, row[""link""]])}",rust-16
-embedded,src/careerbrew/workday/gate.py,"argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`",rust-16
+embedded,src/careerbrew/workday/gate.py,argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`,rust-16
 embedded,src/careerbrew/workday/start.py,"""safe"": ""zsh does not split $F into words: loop over an array, or `${=F}`, or run the line with bash -c"" if shell == ""zsh"" else 'quote every ""$var""; loop over arrays, not split strings',",rust-16
 embedded,src/careerbrew/workday/start.py,"rc, text = runner([""bash"", ""-c"", ""echo ${BASH_VERSINFO[0]}""])",rust-16
 embedded,src/careerbrew/workday/start.py,"rc, text = runner([""sh"", ""-c"", ""command -v python3""])",rust-16
 embedded,src/careerbrew/workday/start.py,"sed_rc, sed_path = runner([""sh"", ""-c"", ""command -v sed""]) if not gnu else (0, ""sed"")",rust-16
 embedded,src/careerbrew/workday/steps.py,"head = (head[head.index(""-c"") + 1 :] or [""""])[0].split()  # the first word of `sh -c '...'`",rust-15
 embedded,src/careerbrew/workday/steps.py,"if head and Path(head[0]).name in (""sh"", ""bash"", ""zsh"") and ""-c"" in head[1:]:",rust-15
-embedded,src/careerbrew/workday/watch.py,"argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`",rust-16
+embedded,src/careerbrew/workday/watch.py,argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`,rust-16
 embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, verify: ""sh -c 'echo synthetic-verify-output; exit 3'""}",rust-27
+embedded,tests/e2e/us-102-work-day-start.sh,"sh -c ""$helper"" | jq -e '. == {""Authorization"": ""Bearer synthetic-header-canary-7""}' >/dev/null || fail ""the helper gives the token""",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
+embedded,tests/e2e/us-103-work-day-watch.sh,"perl -MFcntl=:flock -e 'open(my $f, "">>"", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $h, "">"", $ARGV[1]) or die; close $h; sleep 20' \",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
 embedded,web/e2e/pm-slack-fixture.ts,"const child = spawn(join(repo, "".venv/bin/python""), [""-I"", ""-B"", ""-c"", seed], {",rust-27
 embedded,web/e2e/signin.spec.ts,"const serverPid = () => Number(execFileSync(join(ROOT, "".venv/bin/python""), [""-c"", ""from careerbrew import server, store; print(store.read_json(server.web_state_path(), {})['pid'])""], { env: ENV, encoding: ""utf8"" }).trim());",rust-27
-git-hook,hooks/lefthook/pre-push/privacy.sh,"hooks/lefthook/pre-push/privacy.sh",rust-27
-git-hook,hooks/pre-commit,"hooks/pre-commit",rust-27
-git-hook,hooks/pre-push,"hooks/pre-push",rust-27
+git-hook,hooks/lefthook/pre-push/privacy.sh,hooks/lefthook/pre-push/privacy.sh,rust-27
+git-hook,hooks/pre-commit,hooks/pre-commit,rust-27
+git-hook,hooks/pre-push,hooks/pre-push,rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --no-banner --redact -l warn --log-opts=-20",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --staged --no-banner --redact -l warn",rust-27
-lefthook-run,lefthook.yml,"run: scripts/check-commit-files.sh",rust-27
-lefthook-run,lefthook.yml,"run: scripts/check-docs.sh",rust-27
-lefthook-run,lefthook.yml,"run: scripts/check-xtask-sources.sh",rust-27
-lefthook-run,lefthook.yml,"run: scripts/leak-check.sh --staged",rust-27
-npm-script,web/package.json,"build",rust-27
-npm-script,web/package.json,"dev",rust-27
-npm-script,web/package.json,"e2e",rust-27
-npm-script,web/package.json,"lint",rust-27
-npm-script,web/package.json,"test",rust-27
-npm-script,web/package.json,"typecheck",rust-27
-npm-script,web/package.json,"visual",rust-27
-npm-script,web/package.json,"visual:update",rust-27
-pyproject-script,pyproject.toml,"careerbrew",rust-26
-pyproject-script,pyproject.toml,"careerbrew-sponsors-count",rust-26
+lefthook-run,lefthook.yml,run: scripts/check-commit-files.sh,rust-27
+lefthook-run,lefthook.yml,run: scripts/check-docs.sh,rust-27
+lefthook-run,lefthook.yml,run: scripts/check-xtask-sources.sh,rust-27
+lefthook-run,lefthook.yml,run: scripts/leak-check.sh --staged,rust-27
+npm-script,web/package.json,build,rust-27
+npm-script,web/package.json,dev,rust-27
+npm-script,web/package.json,e2e,rust-27
+npm-script,web/package.json,lint,rust-27
+npm-script,web/package.json,test,rust-27
+npm-script,web/package.json,typecheck,rust-27
+npm-script,web/package.json,visual,rust-27
+npm-script,web/package.json,visual:update,rust-27
+pyproject-script,pyproject.toml,careerbrew,rust-26
+pyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
-workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
-workflow-run,.github/workflows/career-ops-drift.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/ci.yml,"run: scripts/step-oracle.sh hosted",rust-27
-workflow-run,.github/workflows/ci.yml,"run: |",rust-27
-workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/ci.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/ci.yml,"run: | #4",rust-27
-workflow-run,.github/workflows/ci.yml,"run: | #5",rust-27
-workflow-run,.github/workflows/ci.yml,"run: | #6",rust-27
-workflow-run,.github/workflows/ci.yml,"run: scripts/transport-repeat.sh",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/clippy-changed.sh",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh #2",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/metrics.sh proof print",rust-27
+workflow-run,.github/workflows/career-ops-drift.yml,run: |,rust-27
+workflow-run,.github/workflows/career-ops-drift.yml,run: | #2,rust-27
+workflow-run,.github/workflows/ci.yml,run: scripts/step-oracle.sh hosted,rust-27
+workflow-run,.github/workflows/ci.yml,run: |,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #2,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #3,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #4,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #5,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #6,rust-27
+workflow-run,.github/workflows/ci.yml,run: scripts/transport-repeat.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: npx playwright install --with-deps chromium,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: npx playwright install --with-deps chromium #2,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/check.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/clippy-changed.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/check.sh #2,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/metrics.sh proof print,rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/e2e.sh check ""$STORIES""",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/component-oracle.sh replay",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/web-oracle.sh replay",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/replay-source-guard.sh",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/yaml-oracle.sh replay",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: |",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #8",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #9",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #10",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: | #11",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: exit 1",rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/component-oracle.sh replay,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/web-oracle.sh replay,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/replay-source-guard.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/yaml-oracle.sh replay,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: scripts/visual-pictures.sh failures,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: |,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #2,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #3,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #4,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #5,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #6,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #7,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #8,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #9,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #10,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: | #11,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
-workflow-run,.github/workflows/macos-nightly.yml,"run: scripts/transport-repeat.sh",rust-27
-workflow-run,.github/workflows/macos-nightly.yml,"run: |",rust-27
-workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readiness.sh --released",rust-27
-workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
-workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
-workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/public-readiness.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/public-readiness.yml,"run: | #4",rust-27
+workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
+workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: scripts/public-readiness.sh --released,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: uv sync --locked,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: |,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #2,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #3,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: | #4,rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: gh workflow run release-program.yml --repo ""$GITHUB_REPOSITORY"" --ref main -f tag=""$TAG""",rust-27
-workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
-workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
-workflow-run,.github/workflows/release-program.yml,"run: |",rust-27
-workflow-run,.github/workflows/release-program.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/release-program.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
+workflow-run,.github/workflows/release-on-need.yml,run: |,rust-27
+workflow-run,.github/workflows/release-on-need.yml,run: | #2,rust-27
+workflow-run,.github/workflows/release-on-need.yml,run: | #3,rust-27
+workflow-run,.github/workflows/release-on-need.yml,run: | #4,rust-27
+workflow-run,.github/workflows/release-program.yml,run: |,rust-27
+workflow-run,.github/workflows/release-program.yml,run: | #2,rust-27
+workflow-run,.github/workflows/release-program.yml,run: | #3,rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: npm ci --no-audit --no-fund && npm run build,rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: npx playwright install --with-deps chromium,rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: npx playwright install --with-deps chromium #2,rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: bash scripts/build-native.sh && cargo build --locked -p careerbrew-xtask --bin web-seed",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt,rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: uv sync --locked,rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture,rust-27
+workflow-run,.github/workflows/visual-pictures.yml,run: bash scripts/build-native.sh && cargo build --locked -p careerbrew-xtask --bin web-seed,rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright test live-source-health.spec.ts --grep ""both views expire"" --reporter=list",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27
@@ -183,8 +185,8 @@ embedded,evals/fixtures/artifact-proof/source-preflight-v3-registration/source-c
 embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!doctype html><html><head><meta charset=\""utf-8\""><style>html{margin:0;min-height:800px;background:white;scroll-behavior:auto}body{margin:0;min-height:800px;background:white;color:black;font:48px Arial,sans-serif}#target{position:absolute;left:40px;top:40px;width:240px;height:80px}</style></head><body><p id=\""target\"">SAFE</p><img src=\""assets/not-allowlisted.png\""><script>document.body.dataset.executed=\""yes\"";document.body.style.background=\""red\""</script></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!doctype html><html><head><meta charset=\""utf-8\""><style>html{margin:0;min-height:800px;background:white;scroll-behavior:auto}body{margin:0;min-height:800px;background:white;color:black;font:48px Arial,sans-serif}#target{position:absolute;left:40px;top:40px;width:240px;height:80px}</style></head><body><p id=\""target\"">SAFE</p><script>document.body.dataset.executed=\""yes\"";document.body.style.background=\""red\""</script></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!doctype html><html><head><meta charset=\""utf-8\""><style>html{margin:0;min-height:800px;background:white;scroll-behavior:auto}body{margin:0;min-height:800px;background:white;color:black;font:48px Arial,sans-serif}#target{position:absolute;left:40px;top:40px;width:240px;height:80px}</style><script type=\""application/json\"">{\""metadata\"":\""HIDDEN-METADATA\""}</script></head><body><div id=\""target\"" style=\""\"">SAFE</div></body></html>"",",rust-27
-agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
-agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
-agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
-agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
+agent-skill,skills/careerbrew-switch-strategy/SKILL.md,skills/careerbrew-switch-strategy/SKILL.md,rust-27
+agent-skill,skills/careerbrew-company-shortlist/SKILL.md,skills/careerbrew-company-shortlist/SKILL.md,rust-27
+agent-skill,skills/careerbrew-study-plan/SKILL.md,skills/careerbrew-study-plan/SKILL.md,rust-27
+agent-skill,skills/careerbrew-profession-switch/SKILL.md,skills/careerbrew-profession-switch/SKILL.md,rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $dir, ""<&="", 9) or die $!; flock($dir, LOCK_EX) or die $!'",rust-27

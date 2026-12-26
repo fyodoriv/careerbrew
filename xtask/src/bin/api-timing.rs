@@ -211,10 +211,7 @@ impl Seed {
             "CAREERBREW_WEB_BIN",
             "CAREERBREW_WEB_SEED_BIN",
             "CI",
-            // web-seed notes a Python retry here, so that the story runner sees it.
-            // It writes only into the runner's own folder, E2E_LOGS.
-            "E2E_LOGS",
-            "E2E_HANDOVERS",
+            // `E2E_HANDOVERS` stays out: web-seed fails on a hand-over and notes none.
         ] {
             if let Some(value) = env::var_os(key) {
                 cmd.env(key, value);
@@ -236,14 +233,7 @@ impl Seed {
     }
 
     fn cli(&self, args: &[&str]) -> Result<()> {
-        // The program hands a cycle after a `work note` over (#2509).
-        let mut cmd = if args == ["day", "watch", "once"] {
-            let mut python = self.command(".venv/bin/python");
-            python.args(["-m", "careerbrew"]);
-            python
-        } else {
-            self.command(RELEASE)
-        };
+        let mut cmd = self.command(RELEASE);
         cmd.args(args);
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
@@ -618,18 +608,22 @@ mod tests {
     }
 
     #[test]
-    fn the_seed_gets_the_hand_over_log_of_its_story() {
-        let set = [("E2E_LOGS", "runner"), ("E2E_HANDOVERS", "us-00.handovers")];
-        for (key, value) in set {
-            std::env::set_var(key, value);
+    fn watcher_runs_the_release_program_after_the_note_and_when_idle() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut seed = Seed::new(0).unwrap();
+        seed.root = seed.temp.path().to_owned();
+        let program = seed.root.join(RELEASE);
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, "#!/bin/sh\necho \"$*\" >> calls\n").unwrap();
+        std::fs::set_permissions(program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        seed.cli(&["work", "note", "fixture"]).unwrap();
+        for _ in 0..2 {
+            seed.cli(&["day", "watch", "once"]).unwrap();
         }
-        let seed = Seed::new(0).unwrap();
-        let command = seed.command("web-seed");
-        for (key, value) in set {
-            let passed = command.get_envs().find(|(name, _)| *name == key);
-            std::env::remove_var(key);
-            assert_eq!(passed.and_then(|(_, v)| v).unwrap(), value, "{key}");
-        }
+        assert_eq!(
+            std::fs::read_to_string(seed.root.join("calls")).unwrap(),
+            "work note fixture\nday watch once\nday watch once\n"
+        );
     }
 
     #[test]

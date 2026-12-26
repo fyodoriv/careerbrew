@@ -30,7 +30,8 @@ port="$(story_data port)"
 HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_SERVE_TOKEN=story-token "$NATIVE" serve --port "$port" >"$SCRATCH/serve.log" 2>&1 &
 served=$!
 trap 'kill "$served" 2>/dev/null || true; rm -rf "$SCRATCH"' EXIT
-inbox="$(curl -sS --retry 100 --retry-delay 0 --retry-connrefused --retry-max-time 30 -H "X-Careerbrew-Token: story-token" "http://127.0.0.1:$port/api/inbox")" ||
+signed="X-Careerbrew-Token: story-token"
+inbox="$(curl -sS --retry 100 --retry-delay 0 --retry-connrefused --retry-max-time 30 -H "$signed" "http://127.0.0.1:$port/api/inbox")" ||
   { cat "$SCRATCH/serve.log" >&2; fail "the served program answers /api/inbox"; }
 kill "$served" 2>/dev/null || true
 trap 'rm -rf "$SCRATCH"' EXIT
