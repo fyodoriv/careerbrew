@@ -2574,7 +2574,8 @@ fn a_work_turn_runs_two_connectors_like_python() {
     connector_turn(&h, id, "connector.run", true);
 }
 
-/// A running watcher with no work, ready for one turn.
+/// A running watcher with no work, ready for one turn. `keep` the home after
+/// each later edit: a turn starts from the kept copy.
 fn idle(id: &'static str) -> Home {
     let h = started(Setup {
         id,
@@ -2597,6 +2598,7 @@ fn a_turn_beside_an_empty_feed_or_evidence_file_matches_python() {
     ] {
         let h = idle(id);
         plant(&h, &[(rel, "")]);
+        keep(&h);
         same_turn(&h, rel);
     }
 }
@@ -2623,6 +2625,7 @@ fn a_turn_that_rebuilds_beside_a_note_with_no_title_matches_python() {
         ],
     );
     let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    keep(&h);
     same_turn(&h, "a note with no title");
 }
 
@@ -2640,6 +2643,7 @@ fn a_turn_on_an_odd_watcher_state_matches_python() {
         edit_state(&h, |state| {
             state.insert(name.into(), value.clone());
         });
+        keep(&h);
         same_turn(&h, id);
     }
 }

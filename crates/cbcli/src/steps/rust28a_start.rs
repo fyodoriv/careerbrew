@@ -1326,8 +1326,9 @@ fn watch_running(root: &Path) -> Option<bool> {
 /// True where `read_state()` raises in Python: a file that does not read, a
 /// truthy value that is no map, or a `version` that `int()` rejects.
 fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
-    let Ok(value) = store.read_json(&root.join("day/watch.json"), Canon::Null, false) else {
-        return true;
+    let path = root.join("day/watch.json");
+    let Ok(value) = store.read_json(&path, Canon::Null, false) else {
+        return !only_python_reads(store, &path);
     };
     match value {
         Canon::Map(pairs) => match get_pair(&pairs, "version") {
@@ -1337,6 +1338,20 @@ fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
         },
         other => careerbrew_day::inbox::truthy(&other),
     }
+}
+
+/// True for JSON that Python reads and the native reader does not: a lone
+/// surrogate escape, also beside `NaN` or `Infinity`.
+fn only_python_reads(store: &Store<'_>, path: &Path) -> bool {
+    let Ok(Some(text)) = store.read_text(path, None, false) else {
+        return false;
+    };
+    let plain = text
+        .replace("\\ud", "\\u0")
+        .replace("\\uD", "\\u0")
+        .replace("NaN", "0")
+        .replace("Infinity", "0");
+    serde_json::from_str::<serde_json::Value>(&plain).is_ok()
 }
 
 /// False only for ASCII text that Python's `int()` rejects.

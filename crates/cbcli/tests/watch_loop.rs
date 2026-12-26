@@ -1641,6 +1641,19 @@ fn a_watch_once_beside_a_kept_row_needs_no_python() {
     }
 }
 
+/// Python reads a lone surrogate escape, so nobody is told to delete the file.
+#[test]
+fn day_watch_on_hands_over_a_state_only_python_reads() {
+    let home = Home::new();
+    let state = r#"{"state":"off","note":"\ud800"}"#;
+    home.write("day/watch.json", state);
+    let out = home.run(&["day", "watch", "on"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
     // A folder at the loop file is refused natively (`step_rust23`).
