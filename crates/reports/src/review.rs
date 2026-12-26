@@ -486,9 +486,9 @@ fn target_level(r: &Reader, vault: &Context) -> Option<String> {
 pub fn untimed_evidence(r: &Reader, clock: &Clock) -> Option<bool> {
     upkeep_before_evidence(r, clock)?;
     let rows = r.rows(&r.path("work/evidence.jsonl"))?;
-    // Python skips a time that is missing, null or an empty text.
+    // Python skips a time that is missing or an empty text.
     let untimed = |row| match get(row, "at") {
-        None | Some(Canon::Null) => true,
+        None => true,
         Some(Canon::Str(at)) => at.is_empty(),
         Some(_) => false,
     };

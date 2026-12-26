@@ -15167,8 +15167,10 @@ Other forms that the new reader refuses still go to Python.
 
 ## Null evidence times, and no program in the weekly preflight (#1835)
 
-A kept evidence row with `at: null` or `at: ""` has no time, as in Python.
-The watcher turn now reads both natively.
+A kept evidence row with `at: ""` has no time, as in Python.
+The watcher turn now reads it natively.
+A row with `at: null` still goes to Python.
+The weekly review skips it too, but Python's inbox and day log fail on it with `AttributeError`.
 
 The watcher checks the weekly numbers before its first write.
 That check started career-ops' `calibrate.mjs`, so the program ran twice, or ran before a hand-over.

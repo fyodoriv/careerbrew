@@ -1137,15 +1137,15 @@ fn weekly_numbers_over_untimed_evidence_like_python() {
     );
 }
 
-/// Python reads a null or empty time as no time, alone and beside a time.
+/// Python reads an empty time as no time, alone and beside a time.
 #[test]
-fn a_work_turn_reads_null_and_empty_evidence_times_like_python() {
+fn a_work_turn_reads_empty_evidence_times_like_python() {
     strict(NOW);
     for (id, evidence, skips) in [
-        ("rust29f-null-times", NULL_TIMES.to_owned(), true),
+        ("rust29f-empty-times", EMPTY_TIMES.to_owned(), true),
         (
-            "rust29f-null-and-timed",
-            format!("{NULL_TIMES}{TIMED}"),
+            "rust29f-empty-and-timed",
+            format!("{EMPTY_TIMES}{TIMED}"),
             false,
         ),
     ] {
@@ -1170,10 +1170,30 @@ fn a_work_turn_reads_null_and_empty_evidence_times_like_python() {
     }
 }
 
-const NULL_TIMES: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "Resolved a sample incident"}
+const EMPTY_TIMES: &str = r#"{"at": "", "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "Resolved a sample incident"}
 {"at": "", "id": "e2", "kind": "review", "origin": "user", "source": "github", "title": "Reviewed a sample change"}
 "#;
 const TIMED: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e3", "kind": "review", "origin": "user", "source": "github", "title": "Shipped a sample fix"}
+"#;
+
+/// Python fails the inbox and the log on a null time, so the turn is Python's.
+#[test]
+fn a_work_turn_over_a_null_evidence_time_hands_over_unwritten() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-null-time",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    weekly_due(
+        &mut h,
+        "{\"machine_id\": \"0123456789abcdef\"}",
+        &[("work/evidence.jsonl", NULL_TIME)],
+    );
+    assert_refused_unwritten(&h, &["day", "watch", "once"], "a null time");
+}
+
+const NULL_TIME: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "A sample entry"}
 "#;
 
 /// The preflight reads the weekly numbers without starting career-ops'

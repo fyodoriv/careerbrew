@@ -241,10 +241,7 @@ fn collect(
     }
     let mut items = 0_i64;
     for row in r.rows(&r.path("work/evidence.jsonl"))? {
-        // Python reads `str(None)`, which is in no week.
-        if !matches!(get(&row, "at"), Some(Canon::Null)) {
-            items += i64::from(in_week(&stamp(&row, "at")?)?.is_some());
-        }
+        items += i64::from(in_week(&stamp(&row, "at")?)?.is_some());
     }
     m.push(("evidence_items", Num::Int(items)));
     let (lo, hi) = (start.to_string(), end.to_string());
