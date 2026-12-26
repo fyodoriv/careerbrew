@@ -550,6 +550,20 @@ fn jobs_log_date_only_adds_the_date_option_to_jobs_log() {
 }
 
 #[test]
+fn job_plan_only_adds_the_funnel_choice_to_jobs_metric() {
+    let (mut old, new) = (actions("ops-install-v16"), actions("job-plan-v17"));
+    let metric = old.iter_mut().find(|row| name(row) == "jobs.metric");
+    let args = metric.expect("jobs.metric")["args"].as_array_mut().unwrap();
+    let arg = args.iter_mut().find(|arg| arg["name"] == "name").unwrap();
+    arg["choices"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("funnels"));
+    assert_eq!(new, old);
+    assert_http_delta("ops-install-v16", "job-plan-v17", &new);
+}
+
+#[test]
 fn merge_train_takes_each_change_from_one_sibling_successor() {
     let siblings = [
         "job-plan-v17",

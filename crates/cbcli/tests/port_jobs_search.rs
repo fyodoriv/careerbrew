@@ -560,3 +560,186 @@ fn only_an_interview_spends_a_company_and_makes_a_loop() {
         json!(["Contoso"])
     );
 }
+
+#[test]
+fn the_study_plan_and_the_week_page_follow_the_saved_target() {
+    // A 34-week, 3-hour study plan moves only the week pivot (issue 763).
+    let home = Home::new(&[("jobs/search.json", "{\"started\": \"2026-07-20\"}")]);
+    switch_plan(&home, "2026-07-20", START, 34, json!(3));
+    let got = jobs(&home, "2026-12-13", &["week"]);
+    assert!(number(&got["weeks_elapsed"]) > 19.5, "{got}");
+    for (key, want) in [
+        ("target_weeks", 34.0),
+        ("pivot_weeks", 34.0),
+        ("target_hours", 102.0),
+        ("pivot_hours", 117.0),
+    ] {
+        assert_eq!(number(&got["baseline"][key]), want, "{key}");
+    }
+    assert_eq!(tripped(&got, "past-pivot")["tripped"], false);
+    assert_ne!(got["status"], "pivot");
+    let days: Vec<String> = (13..21).map(|day| format!("2026-12-{day}")).collect();
+    let rows: Vec<(&str, f64)> = days.iter().map(|day| (day.as_str(), 15.0)).collect();
+    hours(&home, &rows);
+    let over = jobs(&home, "2026-12-21", &["week"]);
+    assert_eq!(number(&over["values"]["hours-total"]), 120.0);
+    assert!(number(&over["values"]["weeks-to-offer"]) < 34.0, "{over}");
+    assert_eq!(tripped(&over, "past-pivot-hours")["tripped"], true);
+    assert_eq!(over["status"], "pivot");
+    // 126.4 h with no offer is past both hour lines, and the page says so.
+    let home = Home::new(&[("jobs/search.json", "{\"started\": \"2026-09-07\"}")]);
+    let from: chrono::NaiveDate = "2026-09-07".parse().unwrap();
+    let days: Vec<String> = (0..16)
+        .map(|i| (from + chrono::Days::new(i * 7)).to_string())
+        .collect();
+    let rows: Vec<(&str, f64)> = days.iter().map(|day| (day.as_str(), 7.9)).collect();
+    hours(&home, &rows);
+    let got = jobs(&home, "2026-12-27", &["week"]);
+    let total = number(&got["values"]["hours-total"]);
+    assert!((total - 126.4).abs() < 1e-6, "{got}");
+    assert_eq!(tripped(&got, "past-target-hours")["tripped"], true);
+    assert_eq!(tripped(&got, "past-pivot")["tripped"], false);
+    assert_eq!(got["status"], "pivot");
+    let page = week_page(&home, "2026-12-27");
+    let blockers = column(&page["blockers"], "label");
+    let crossed = "Pivot line crossed: past-pivot-hours";
+    assert!(blockers.contains(&crossed), "{blockers:?}");
+    // Week 15 is past the 3x week 13 and inside the plan's 24 weeks.
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 24, json!(5));
+    hours(&home, &[("2026-12-01", 16.0)]);
+    let day = "2027-03-08";
+    let got = jobs(&home, day, &["week"]);
+    let line = tripped(&got, "past-target");
+    assert_eq!(line["tripped"], false);
+    assert_eq!(line["from_week"], 25);
+    let rule = "past week 24 with no offer: the saved plan's target is missed";
+    assert_eq!(line["rule"], rule);
+    let rule = "over 120 h with no offer: the saved plan's hours target is missed";
+    assert_eq!(tripped(&got, "past-target-hours")["rule"], rule);
+    let page = week_page(&home, day);
+    for (id, said) in [
+        ("hours", "target 120 from the saved plan"),
+        ("weeks", "target 24 from the saved plan"),
+    ] {
+        let done = page["done"].as_array().unwrap();
+        let item = done.iter().find(|item| item["id"] == id).expect(id);
+        let label = item["label"].as_str().unwrap();
+        assert!(label.contains(said), "{label}");
+    }
+    let shown = command_center(&home, day);
+    assert_eq!(number(&shown["hours"]["target_total"]), 121.0);
+}
+
+fn week_page(home: &Home, day: &str) -> Value {
+    home.ok(&at(day), &["jobs", "week"]);
+    serde_json::from_str(&home.read("out/reports/latest.json")).unwrap()
+}
+
+fn command_center(home: &Home, day: &str) -> Value {
+    let now = format!("{day}T10:00:00");
+    let (status, body) = home.get(&now, "/api/jobs/search").expect("native");
+    assert_eq!(status, 200, "{body}");
+    body
+}
+
+#[test]
+fn the_weekly_target_is_the_saved_plans_hours_for_that_week() {
+    let settings = "{\"started\": \"2026-11-30\", \"hours_per_week\": 8}";
+    let home = Home::new(&[("jobs/search.json", settings)]);
+    let plan = |first: u32| {
+        let weeks: Vec<Value> = [
+            ("2026-11-30", first),
+            ("2026-12-07", 5),
+            ("2026-12-14", 8),
+            ("2026-12-21", 8),
+        ]
+        .iter()
+        .zip(1..)
+        .map(|((date, hours), week)| {
+            json!({"week": week, "date": date, "stage": "Study", "hours": hours})
+        })
+        .collect();
+        let body = json!({"version": 1, "companies": [], "weeks": weeks});
+        home.write("out/reports/job-switch-2026-11-30.json", &body.to_string());
+    };
+    let over = || {
+        let problems = command_center(&home, START)["switch"]["plan_problems"].to_string();
+        problems.contains("over your limit")
+    };
+    plan(5);
+    for (day, want) in [
+        ("2026-11-27", 5.0),
+        ("2026-11-30", 5.0),
+        ("2026-12-13", 5.0),
+        ("2026-12-14", 8.0),
+        ("2027-01-29", 8.0),
+    ] {
+        let got = jobs(&home, day, &["week"]);
+        let week = &got["comparisons"]["hours-week"];
+        assert_eq!(number(&week["target"]), want, "{day}");
+        assert_eq!(number(&got["pace"]["plan"]), want, "{day}");
+        assert_eq!(number(&week["pivot"]), 8.0, "{day}");
+    }
+    assert!(!over());
+    plan(10);
+    let got = jobs(&home, START, &["week"]);
+    assert_eq!(number(&got["comparisons"]["hours-week"]["target"]), 8.0);
+    assert!(!over(), "the Command center names the week");
+}
+
+#[test]
+fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
+    let home = Home::new(&[]);
+    let on = [("CAREERBREW_EVENTS", "on")];
+    let day = at("2026-12-01");
+    let log = [
+        "jobs",
+        "hours",
+        "1",
+        "--kind",
+        "apply",
+        "--date",
+        "2026-12-01",
+    ];
+    for args in [&["jobs", "search-start", "--date", START][..], &log] {
+        let (code, out, err) = home.run_with(&day, &on, args);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+    let sent: Vec<Value> = home
+        .read("logs/events.jsonl")
+        .lines()
+        .map(|line| {
+            let row: Value = serde_json::from_str(line).unwrap();
+            careerbrew_reports::telemetry::to_event(&row, "id", "")
+        })
+        .filter(|event| {
+            let name = event["event"].as_str();
+            name.is_some_and(|name| name.starts_with("search."))
+        })
+        .collect();
+    let names: Vec<&Value> = sent.iter().map(|event| &event["event"]).collect();
+    assert_eq!(names, ["search.start", "search.hours"]);
+    let text_keys = ["action", "app_version", "os", "arch", "runtime"];
+    for event in &sent {
+        for (key, value) in event["properties"].as_object().unwrap() {
+            let allowed = text_keys.contains(&key.as_str());
+            assert!(
+                value.is_boolean() || value.is_number() || allowed,
+                "{key}: {value}"
+            );
+        }
+    }
+    // A drill times itself, so the track asks to log only untimed work (issue 824).
+    let plan = home.json(&day, &["day", "run", "job", "--json"]);
+    let done = plan["tracks"][0]["done_when"].as_str().unwrap();
+    assert!(done.contains("times itself"), "{done}");
+    assert!(done.contains("only untimed work"), "{done}");
+    let doc = include_str!("../../../skills/careerbrew-work-day/tracks.md");
+    assert!(!doc.contains("Log the time with `careerbrew jobs hours <h>`"));
+    assert!(doc.contains("log only untimed work"));
+    let row = json!({"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"});
+    home.write("tutor/attempts.jsonl", &format!("{row}\n"));
+    let got = jobs(&home, "2026-12-02", &["week"]);
+    assert_eq!(number(&got["values"]["hours-total"]), 0.6);
+}
