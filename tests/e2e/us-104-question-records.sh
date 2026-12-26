@@ -39,7 +39,7 @@ expect "$out" "--allow-exec" "error case: a plugin's recheck does not run withou
 [ ! -e "$SCRATCH/plugin-ran" ] || fail "a plugin recheck ran without --allow-exec"
 event_seen workday.recheck
 
-agent_id="$(cb day question recheck --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["agent"][0])')"
+agent_id="$(cb day question recheck --json | jq -er '.agent[0]')"
 expect "$(cb day question check-text 'Review the synthetic link?' 2>&1 || true)" "needs a fresh live stamp" "an unstamped link cannot reach the owner"
 expect "$(cb day question stamp "$agent_id" --evidence https://example.com/synthetic/1)" "live check recorded" "an agent records its evidence"
 expect "$(cb day question check-text 'Review the synthetic link?')" "question $agent_id is still open" "fresh evidence permits the ask"

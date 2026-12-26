@@ -93,53 +93,38 @@ export CAREERBREW_NOW="2026-10-29T08:00+00:00"
 expect "$(cb day handoff show)" "Project sessions (2)" "the next morning starts from each project's handoff"
 # Sent Tomorrow items get coverage even without ranked projects (#331).
 export CAREERBREW_NOW="2026-11-02T09:00:00-04:00"
-uv run python - "$SCRATCH/sent-pm.txt" <<'PM_PROMISES'
-import sys
-from pathlib import Path
-from careerbrew.day import pm_learn
-pm_learn.remember("2026-10-30", "Today", "Today")
-Path(sys.argv[1]).write_text("Today\n- Delivered prototype\nTomorrow\n- Deliver billing export\n- Review RFC\n- Share hiring notes\n")
-PM_PROMISES
+# A story has no terminal: the program is told it has one for the owner's own view.
+owner() { HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_NATIVE_STDOUT_TTY=1 "$NATIVE" "$@"; }
+# The day's draft as the owner saw it, then the text they sent.
+printf '{"raw": "Today", "shown": "Today"}' | data_write day/pm-shown-2026-10-30.json
+printf 'Today\n- Delivered prototype\nTomorrow\n- Deliver billing export\n- Review RFC\n- Share hiring notes\n' >"$SCRATCH/sent-pm.txt"
 expect "$(cb day pm-sent --day 2026-10-30 "$SCRATCH/sent-pm.txt")" "learned" "sent Tomorrow bullets are recorded"
 expect "$(cb work promise list)" "promises: 3 open" "every sent bullet becomes a promise"
 cb day pm-sent --day 2026-10-30 "$SCRATCH/sent-pm.txt" >/dev/null
 expect "$(cb work promise list)" "promises: 3 open" "repeated saves create no duplicates"
 for heading in "Tomorrow (Mon)" "Tomorrow - Monday" "Next week"; do
-  uv run python - "$SCRATCH/sent-pm.txt" "$heading" <<'PM_HEADING'
-import sys
-from pathlib import Path
-Path(sys.argv[1]).write_text(
-    f"Today\n- Delivered prototype\n{sys.argv[2]}\n- Deliver billing export\n- Review RFC\n- Share hiring notes\nRisks\n- Do not record this\n"
-)
-PM_HEADING
+  printf 'Today\n- Delivered prototype\n%s\n- Deliver billing export\n- Review RFC\n- Share hiring notes\nRisks\n- Do not record this\n' \
+    "$heading" >"$SCRATCH/sent-pm.txt"
   cb day pm-sent --day 2026-10-30 "$SCRATCH/sent-pm.txt" >/dev/null
   expect "$(cb work promise list)" "promises: 3 open" "named future section records each promise once"
-  uv run python - <<'PM_HEADING_CHECK'
-from careerbrew.work import promises
-
-assert {row["title"] for row in promises.open_list()} == {
-    "Deliver billing export", "Review RFC", "Share hiring notes"
-}
-PM_HEADING_CHECK
+  titles="$(owner work promise list --json | jq -c '[.promises[].title] | sort')"
+  [ "$titles" = '["Deliver billing export","Review RFC","Share hiring notes"]' ] || fail "the three promises by name: $titles"
 done
 out="$(cb day run --json)"
 expect "$out" "pm_promises" "the plan exposes promise coverage"
 refute "$out" "Deliver billing export" "restricted plan keeps promise text private"
-uv run python - "$out" <<'PM_COVERAGE'
-import json, sys
-from careerbrew.day import log
-from careerbrew.work import sessions
-from careerbrew.workday import plan
-from datetime import date
-public = json.loads(sys.argv[1])["pm_promises"]
-assert not public["missing"] and len(public["items"]) == 3
-assert all(r["due"] == "2026-11-02" for r in public["items"])
-row = plan.build(date(2026, 11, 2))["pm_promises"]["items"][0]
-sessions.open_session(row["session_project"], "pm-session")
-assert plan.build(date(2026, 11, 2))["pm_promises"]["items"][0]["covered"]
-text = "\n".join(log.pm_lines({"day": "2026-11-02", "done": {}, "details": {}}, learn=False))
-assert all(t in text for t in ("Deliver billing export", "Review RFC", "Share hiring notes"))
-PM_COVERAGE
+jq -e '.pm_promises | has("missing") and (.missing == false or .missing == []) and (.items | length) == 3 and all(.items[]; .due == "2026-11-02")' <<<"$out" >/dev/null ||
+  fail "the three promises are due and covered by the plan"
+# A session belongs to the promise's parent project, which the restricted plan leaves out.
+promise="$(jq -er '.pm_promises.items[0].promise' <<<"$out")"
+project="$(data_cat work/projects.yaml | name="$promise" yq '.projects[strenv(name)].parent // strenv(name)')"
+cb work session open "$project" --id pm-session >/dev/null
+cb day run --json | jq -e '.pm_promises.items[0].covered == true' >/dev/null || fail "a session covers its promise"
+cb day log --date 2026-11-02 >/dev/null
+update="$(data_cat day/log-2026-11-02.md)"
+for title in "Deliver billing export" "Review RFC" "Share hiring notes"; do
+  expect "$update" "$title" "the PM update names each promise"
+done
 # A quiet project stays out of new sessions until its return date.
 cb work project add quiet-test >/dev/null
 cb work project set quiet-test --quiet-until 2026-11-04 >/dev/null
@@ -183,18 +168,15 @@ cb work session open resume-test --id prior-session >/dev/null
 cb work session handoff prior-session 'SYNTHETIC-SESSION-RESUME' >/dev/null
 for state in ready merged; do
   expect "$(cb work session pr-state prior-session "$state")" "session PR state recorded: $state" "record PR state after handoff"
-  cb work session list --json | uv run python -c '
-import json, sys
-row = next(r for r in json.load(sys.stdin)["sessions"] if r["id"] == "prior-session")
-assert row["attention"] == {"ready": "soon", "merged": "done"}[sys.argv[1]]
-' "$state" || fail "wrong attention after PR state $state"
+  attention=soon
+  [ "$state" = ready ] || attention=done
+  cb work session list --json | jq -e --arg want "$attention" '.sessions[] | select(.id == "prior-session") | .attention == $want' >/dev/null ||
+    fail "wrong attention after PR state $state"
 done
 cb work session end prior-session >/dev/null
 export CAREERBREW_NOW="2026-11-03T09:00:00-04:00"
 out="$(cb work session open resume-test --id resumed-session --json)"
 refute "$out" "SYNTHETIC-SESSION-RESUME" "restricted output hides the prior handoff"
-uv run python - <<'PRIOR_HANDOFF'
-from careerbrew.work import sessions
-assert sessions.open_session("resume-test", "resumed-session")["brief"] == "SYNTHETIC-SESSION-RESUME"
-PRIOR_HANDOFF
+brief="$(owner work session open resume-test --id resumed-session --json | jq -r .brief)"
+[ "$brief" = SYNTHETIC-SESSION-RESUME ] || fail "the owner gets the prior handoff"
 echo "ok US-107 project sessions"

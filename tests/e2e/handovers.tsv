@@ -1,21 +1,21 @@
 # Stories where the native program still hands a command over (exit 64), #2246.
 # story, command, its sentence in config/handover-ledger.csv. A hand-over that is not listed fails the story.
 # Remove a line when the program serves that input. Do not add one without a row.
-us-104-question-records	day question	no single row named (2 possible causes)
-us-106-end-of-day	day check	no single row named (3 possible causes)
-us-106-end-of-day	day end	no single row named (5 possible causes)
-us-106-end-of-day	day loop	no single row named (5 possible causes)
-us-106-end-of-day	day question	no single row named (2 possible causes)
-us-106-end-of-day	day run	no single row named (5 possible causes)
-us-106-end-of-day	day start	no single row named (4 possible causes)
-us-106-end-of-day	day update	no single row named (6 possible causes)
-us-107-project-sessions	day run	no single row named (5 possible causes)
-us-133-corporate-growth	day end	no single row named (5 possible causes)
-us-133-corporate-growth	day run	no single row named (5 possible causes)
-us-136-growth-privacy	day end	no single row named (5 possible causes)
-us-136-growth-privacy	day run	no single row named (5 possible causes)
-us-136-growth-privacy	goals set	no single row named (3 possible causes)
-us-138-work-check	day watch	no single row named (2 possible causes)
+us-104-question-records	day question	The --recheck command has an unclosed quote, so close the quote and add the question again.
+us-106-end-of-day	day check	Work-day settings and stored rows outside the native day shape
+us-106-end-of-day	day end	End after a previous run or with additional settings, sources or saved control state
+us-106-end-of-day	day loop	Wrap or loop with configured catch-up or end work outside the native subset
+us-106-end-of-day	day question	Supported question fields or recheck paths outside native workflow
+us-106-end-of-day	day run	Supported scheduled inputs outside the native run fixture and continuation paths
+us-106-end-of-day	day start	Plugin steps, PM promises, supported checkout paths or a refresh that can reinstall plugins
+us-106-end-of-day	day update	Work-day settings and stored rows outside the native day shape
+us-107-project-sessions	day run	Supported scheduled inputs outside the native run fixture and continuation paths
+us-133-corporate-growth	day end	Day end, first or repeated, while goals.yaml or work/tasks.yaml holds records, such as a grow goal
+us-133-corporate-growth	day run	Start or run with a grow goal, or run with a saved verify or extra row field and a business grant on a pipe
+us-136-growth-privacy	day end	Day end, first or repeated, while goals.yaml or work/tasks.yaml holds records, such as a grow goal
+us-136-growth-privacy	day run	Start or run with a grow goal, or run with a saved verify or extra row field and a business grant on a pipe
+us-136-growth-privacy	goals set	This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.
+us-138-work-check	day watch	A watcher turn beside a company plugin that sets more than team work hours and the business read policy
 us-14-connectors	day plan	no single row named (4 possible causes)
 us-28-ladder-import	ladder import	no single row named (3 possible causes)
 us-30-hot-reload	day watch	no single row named (2 possible causes)
@@ -42,5 +42,5 @@ us-93-prep-readiness	day plan	no single row named (4 possible causes)
 us-95-standup-proofs	work standup	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
 us-96-work-day-stages	day run	no single row named (5 possible causes)
 us-97-live-feed	work live	The input path names another user's home directory, so pass an absolute path you can read.
-us-116-job-search-measure	jobs search	native gives no sentence
+us-116-job-search-measure	jobs search	No ledger row for the ambiguous jobs search command
 us-61-work-feed	work feed	native gives no sentence

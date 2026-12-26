@@ -15184,3 +15184,18 @@ The first pass checks behavior. The second measures which product commands still
 - **Success**: 8 stories pass the standard run and 0 helper calls require Python. Count product handovers separately in the second pass.
 - **Pivot**: If 2 or more stories fail, revisit the shared helpers before converting more stories.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
+
+The third column of `tests/e2e/handovers.tsv` names the existing ledger input that covers each scenario.
+A command can print several possible causes or none.
+A matching row marked `done` describes an input to recheck if the story still starts Python.
+It does not establish why that invocation returned 64.
+
+- US-104 exercises an unclosed quote as well as valid question records.
+- US-106 uses a custom end time, reminders, a checkout path, rechecks and a held wrap-up.
+- US-107 reads a scheduled plan after a project handoff and again with sent promises.
+- US-116 checks the ambiguous `jobs search` spelling. No ledger row names it.
+- US-133 and US-136 run and end a day with a growth goal.
+  They also deliberately select a missing binary to verify the fallback message or its privacy.
+  US-136 tries a personal goal on a work machine.
+- US-138 installs a plugin with `provides.checks`, outside the keys accepted by `watch_served`.
+  It uses the signed-in server for checks and actions. The owner sees pending text there while terminal output still hides sensitive terms.

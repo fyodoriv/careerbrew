@@ -278,16 +278,17 @@ growth_tasks() { # made-up tasks: 1 of 4 finished hours is AI work, one AI task 
   cb work task "Tidy the build notes" --hours 1 >/dev/null
 }
 # the plan /work reads each time: only its `growth` key
-growth() { cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["growth"]))'; }
+growth() { cb day run --json | jq -e '.growth'; }
 growth_course() { # answers the four agent platform topics in the reading course and prints what it says (made-up guides, no network)
   local guides="$SCRATCH/guides" repos dir concept
-  "$ROOT/.venv/bin/python" -c '
-import pathlib, re, sys
-for cited in set(re.findall(r"repo:([^:\s]+):\d+", pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))):
-    path = pathlib.Path(sys.argv[2]) / cited
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("A made-up line.\n" * 2000, encoding="utf-8")
-' "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" "$guides"
+  local cited
+  grep -Eo 'repo:[^:[:space:]]+:[0-9]+' "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" |
+    cut -d: -f2 | sort -u >"$SCRATCH/citations" || return 1
+  while IFS= read -r cited; do
+    case "/$cited/" in */../*) fail "guide path leaves the fixture" ;; esac
+    mkdir -p "$(dirname "$guides/$cited")" || return 1
+    awk 'BEGIN { for (i = 0; i < 2000; i++) print "A made-up line." }' >"$guides/$cited" || return 1
+  done <"$SCRATCH/citations"
   repos=()
   for dir in "$guides"/*; do repos+=(--repo "$dir"); done
   cb learn start ai-engineering "${repos[@]}" >/dev/null

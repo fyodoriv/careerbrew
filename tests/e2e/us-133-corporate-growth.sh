@@ -23,9 +23,8 @@ expect "$out" "Next moves:" "moves"
 cb day plan >/dev/null
 expect "$(cb report latest)" "goal:exercise" "the day plan has the goal's study block"
 out="$(growth)"
-for part in '"share": {"now": 25' '"target": 10' '"moves": [{"area": "python"' '"minutes": 30'; do
-  expect "$out" "$part" "day run reads the report on a plugin home"
-done
+jq -e '.share.now == 25 and .share.target == 10 and .moves[0].area == "python" and .lane.minutes == 30' \
+  <<<"$out" >/dev/null || fail "day run reads the report on a plugin home"
 
 # the evening keeps the day's counts
 cb day end >/dev/null
