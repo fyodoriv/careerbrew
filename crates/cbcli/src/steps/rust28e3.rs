@@ -43,7 +43,7 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// The sentence for a home the report cannot be built from.
-pub const WEEKLY_REFUSED: &str = "The weekly metrics cannot be built, so check settings.yaml, metrics-share.json and the other data files with careerbrew data show, and keep CAREERBREW_METRICS_DIR a full folder path outside the data folder.";
+pub const WEEKLY_REFUSED: &str = "The weekly metrics cannot be built, so check settings.yaml, metrics-share.json and the other data files with careerbrew data show, and keep CAREERBREW_METRICS_DIR a full folder path outside the encrypted folders of the data folder.";
 
 /// Runs one of `COMMANDS`.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -82,7 +82,7 @@ fn repo_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
+        Err(_) => Some(careerbrew_vault::checkout::program()),
     }
 }
 

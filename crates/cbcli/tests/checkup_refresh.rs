@@ -562,6 +562,27 @@ fn a_synced_memory_source_is_read_into_the_project_and_stamped() {
     }
 }
 
+/// `tests/unit/test_memory_sync.py`: the memory file is its own notes file, so
+/// a refresh of the stale source must not copy a dated line into it again.
+#[test]
+fn a_stale_memory_source_is_not_copied_into_itself() {
+    const LATER: &str = "2026-10-30T09:00:00";
+    let text = "status: green\nShip the sample by 2026-11-01.\n";
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", text);
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    checkup(&home, &["checkup"]);
+    let (code, out, err) = home.run(LATER, &["checkup"]);
+    assert!(code == 0 || code == 1, "{out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+    assert_eq!(std::fs::read_to_string(&memory).unwrap(), text);
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[0]["status"], "green", "{rows:?}");
+    let stamp = rows[0]["checked_at"].as_str().unwrap_or_default();
+    assert!(stamp.starts_with("2026-10-30"), "{rows:?}");
+}
+
 /// One sync reads both files, so the second source is skipped.
 #[test]
 fn two_synced_memory_sources_are_one_refresh() {
@@ -885,13 +906,19 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// What only Python can send is handed over before any request.
+/// What only Python can send is handed over before any request: `ureq`
+/// would change these addresses, and Python reads the digits of this port.
 #[test]
-fn a_proxy_shape_only_python_sends_hands_over_before_any_request() {
+fn a_shape_only_python_sends_hands_over_before_any_request() {
     for (reference, setting) in [
-        ("http://someone@pages.example.net/plan", "http://{}"),
-        ("http://pages.example.net/plan", "https://{}"),
-        ("http://pages.example.net/plan", "http://[no:pe]:8080"),
+        ("http://pages.example.net/{plan}", "http://{}"),
+        ("http://pages.example.net/a/../plan", "http://{}"),
+        ("http://pages.example.net/a^b", "http://{}"),
+        ("http://pages.example.net/a`b", "http://{}"),
+        (
+            "http://pages.example.net/plan",
+            "http://127.0.0.1:\u{668}\u{660}",
+        ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
         let home = with_saved("url", "http://pages.example.net/added", reference);
@@ -900,6 +927,103 @@ fn a_proxy_shape_only_python_sends_hands_over_before_any_request() {
         assert_eq!(code, 64, "{reference} {setting}: {out}{err}");
         assert!(asked.lock().unwrap().is_empty(), "{reference} {setting}");
     }
+}
+
+/// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
+#[test]
+fn a_tls_proxy_behind_another_proxy_hands_over_before_any_request() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let env = [
+        ("http_proxy", "https://proxy.example.net"),
+        ("HTTPS_PROXY", address.as_str()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+/// The proxy's password is not carried to another host by a redirect.
+#[test]
+fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
+    let (server, asked) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: http://other.example.net/next\r\nContent-Length: 0\r\n\r\n",
+        HELLO,
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        "http://someone@pages.example.net/plan",
+    );
+    let setting = format!("http://{}{server}", concat!("me", ":", "synthetic@"));
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        concat!(
+            "redirect to another address refused for a request that carries a token ",
+            "(other.example.net)"
+        )
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
+
+/// A setting that names no server is a row of the run.
+#[test]
+fn a_proxy_setting_that_names_no_server_is_recorded() {
+    let home = with_source("url", "http://pages.example.net/plan");
+    assert_eq!(
+        said(&home, &[("http_proxy", "http://[no:pe]:8080")]),
+        "url could not be read (URLError)"
+    );
+}
+
+/// A memory file inside the data folder that is not UTF-8 is Python's to
+/// stop on, and the run hands over before any request.
+#[test]
+fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let memory = home.data.join("notes.md");
+    std::fs::write(&memory, b"status: on track \xff\n").unwrap();
+    memory_project(&home, "other", memory.to_str().unwrap());
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+/// A collect whose connector needs Python hands over before the refresh
+/// sends anything.
+#[test]
+fn a_connector_only_python_sends_hands_over_before_any_request() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    jira(&home, "http://jira.example.invalid/{site}");
+    let env = [
+        ("http_proxy", address.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+/// A sign-in page in place of JSON is the source's row, through a proxy too.
+#[test]
+fn a_page_that_is_no_json_is_a_row_of_the_collect() {
+    let (address, asked) = proxy(|_| "<html>sign in</html>");
+    let home = with_source("tracker", "ABC-1");
+    jira(&home, "http://jira.example.invalid");
+    let env = [
+        ("http_proxy", address.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(!asked.lock().unwrap().is_empty(), "{out}{err}");
+    assert!(out.contains("1 source error(s)"), "{out}{err}");
+    assert_eq!(
+        sources(&home, "billing")[0]["stale_reason"],
+        "tracker could not be read (JSONDecodeError)"
+    );
 }
 
 /// A proxy that is down is a row of the run, as in Python, not a hand-over
@@ -1247,4 +1371,205 @@ fn an_allowed_entry_the_host_check_cannot_read_hands_over() {
     let (code, out, err) = home.run(NOW, &["checkup"]);
     assert_eq!(code, 64, "{out}{err}");
     assert_eq!(home.read(LEDGER), saved);
+}
+
+/// A loopback proxy that keeps each whole request head.
+fn head_proxy(answers: &'static [&'static str]) -> (String, Asked) {
+    use std::io::{BufRead, BufReader, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = server.local_addr().unwrap().to_string();
+    let asked = Asked::default();
+    let seen = std::sync::Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for (link, answer) in server.incoming().zip(answers) {
+            let mut link = link.unwrap();
+            let head: Vec<String> = BufReader::new(link.try_clone().unwrap())
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            seen.lock()
+                .unwrap()
+                .push(head.join("\n").to_ascii_lowercase());
+            let _ = write!(link, "{answer}");
+        }
+    });
+    (address, asked)
+}
+
+const HELLO: &str =
+    "HTTP/1.1 200 OK\r\nContent-Length: 17\r\nConnection: close\r\n\r\ndecided: chunked\n";
+
+/// The proxy's own login goes with the request, as `urllib` sends it.
+#[test]
+fn a_proxy_with_a_password_gets_it_with_the_request() {
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let setting = format!("http://{}{server}", concat!("me", ":", "synthetic@"));
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        "refreshed: 1 note(s)"
+    );
+    let head = asked.lock().unwrap()[0].clone();
+    // "me:synthetic" in base64.
+    assert!(
+        head.contains("\nproxy-authorization: basic bwu6c3ludghldglj"),
+        "{head}"
+    );
+}
+
+/// `urllib` sends an address with a user name to the proxy as it is, and
+/// follows a redirect of it.
+#[test]
+fn an_address_with_a_user_name_is_sent_to_the_proxy_as_it_is() {
+    let (server, asked) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n11\r\ndecided: chunked\n\r\n0\r\n\r\n",
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        "http://someone@pages.example.net/plan?q=1#part",
+    );
+    let setting = format!("http://{server}");
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        "refreshed: 1 note(s)"
+    );
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked[0].starts_with(
+            "get http://someone@pages.example.net/plan?q=1#part http/1.1\nhost: someone@pages.example.net\n"
+        ),
+        "{asked:?}"
+    );
+    assert!(
+        asked[1].starts_with("get http://someone@pages.example.net/next http/1.1\n"),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn an_https_address_with_a_user_name_only_asks_for_a_tunnel() {
+    let (server, asked) = head_proxy(&["HTTP/1.1 200 OK\r\n\r\n"]);
+    let home = with_saved(
+        "url",
+        "https://pages.example.net/added",
+        "https://someone@pages.example.net/plan",
+    );
+    let setting = format!("http://{server}");
+    assert_eq!(
+        said(&home, &[("https_proxy", &setting)]),
+        "url could not be read (URLError)"
+    );
+    assert!(
+        asked.lock().unwrap()[0].starts_with("connect someone@pages.example.net:443 http/1.1\n"),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+}
+
+/// An `https://` proxy of a plain request is spoken to over TLS, and its
+/// certificate is checked against the system's roots.
+#[test]
+fn a_tls_proxy_reads_a_plain_address() {
+    tls_proxy(true);
+}
+
+/// A certificate the system does not trust gets no request.
+#[test]
+fn a_tls_proxy_with_an_untrusted_certificate_gets_no_request() {
+    tls_proxy(false);
+}
+
+fn tls_proxy(trusted: bool) {
+    use std::io::{BufRead, BufReader, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let (cert, key) = (path("cert.pem"), path("key.pem"));
+    let made = std::process::Command::new("openssl")
+        .args([
+            "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        ])
+        .args([
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+        ])
+        .args(["-addext", "basicConstraints=critical,CA:FALSE"])
+        .args(["-keyout", &key, "-out", &cert])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let der = path("key.der");
+    let made = std::process::Command::new("openssl")
+        .args([
+            "pkcs8", "-topk8", "-nocrypt", "-in", &key, "-outform", "DER", "-out", &der,
+        ])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let made = std::process::Command::new("openssl")
+        .args([
+            "x509",
+            "-in",
+            &cert,
+            "-outform",
+            "DER",
+            "-out",
+            &path("cert.der"),
+        ])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let config = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![std::fs::read(path("cert.der")).unwrap().into()],
+        rustls::pki_types::PrivateKeyDer::Pkcs8(std::fs::read(&der).unwrap().into()),
+    )
+    .unwrap();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = Asked::default();
+    let seen = std::sync::Arc::clone(&asked);
+    std::thread::spawn(move || {
+        let (link, _) = server.accept().unwrap();
+        let session = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
+        let mut link = BufReader::new(rustls::StreamOwned::new(session, link));
+        let mut first = String::new();
+        if link.read_line(&mut first).is_err() {
+            return; // the client refused the certificate
+        }
+        let mut line = first.clone();
+        while line != "\r\n" {
+            line.clear();
+            link.read_line(&mut line).unwrap();
+        }
+        seen.lock().unwrap().push(first.trim_end().to_owned());
+        let link = link.get_mut();
+        let _ = write!(link, "{HELLO}");
+        link.conn.send_close_notify();
+        let _ = link.flush();
+    });
+    let home = with_source("url", "http://pages.example.net/plan");
+    let setting = format!("https://127.0.0.1:{port}");
+    let mut env = vec![("http_proxy", setting.as_str())];
+    if trusted {
+        env.push(("SSL_CERT_FILE", cert.as_str()));
+    }
+    let got = said(&home, &env);
+    let asked = asked.lock().unwrap();
+    if trusted {
+        assert_eq!(got, "refreshed: 1 note(s)");
+        assert_eq!(asked[0], "GET http://pages.example.net/plan HTTP/1.1");
+    } else {
+        assert_eq!(got, "url could not be read (URLError)");
+        assert!(asked.is_empty(), "{asked:?}");
+    }
 }

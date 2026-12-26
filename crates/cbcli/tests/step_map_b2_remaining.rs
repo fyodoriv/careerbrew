@@ -215,6 +215,9 @@ fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
     assert!(added.status.success(), "{added:?}");
     let text = result(scan(&home, &repo, true), 1);
     assert!(text.contains("1 finding(s)"), "{text}");
+    // The one finding is the term in the whole path, not a failed scan.
+    assert!(text.contains("odd-\u{fffd}\nname.txt"), "{text}");
+    assert!(!text.contains("scan-incomplete"), "{text}");
 }
 
 #[test]

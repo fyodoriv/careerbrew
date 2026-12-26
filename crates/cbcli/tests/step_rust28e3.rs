@@ -365,7 +365,7 @@ fn every_shared_metric_is_a_number() {
     let metrics = shared["metrics"].as_object().unwrap();
     assert!(!metrics.is_empty());
     for (name, value) in metrics {
-        assert!(value.is_number() || value.is_null(), "{name}: {value}");
+        assert!(value.is_number(), "{name}: {value}");
     }
 }
 
@@ -407,6 +407,13 @@ fn metrics_weekly_writes_into_the_plaintext_folders_of_the_data_folder() {
         let dir = on.data.join(folder).join("metrics");
         with_env(&mut on, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
         same(&on, &["metrics", "weekly"], folder);
+        assert_eq!(
+            observe(&on, &["metrics", "weekly"], &Side::Native).code,
+            Some(0)
+        );
+        let file = on.data.join(folder).join("metrics/weekly-2026-W47.json");
+        let mode = std::os::unix::fs::PermissionsExt::mode(&file.metadata().unwrap().permissions());
+        assert_eq!(mode & 0o777, 0o600, "{folder}");
     }
 }
 
