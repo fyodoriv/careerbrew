@@ -209,6 +209,15 @@ if [ -f pyproject.toml ]; then
   # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
 fi
+# #304 removed the Python code, and these four checked only it. The names stay
+# because the workflows ask for them: a named step that does not run is refused.
+if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
+  python_retired() { echo "retired: #304 removed the Python code"; }
+  step format python_retired
+  step lint python_retired
+  step types python_retired
+  step unit python_retired
+fi
 # These two read no Python, so they stay when pyproject.toml goes (#2462).
 if [ -f pyproject.toml ] || [ -d crates/cbcli/registry ]; then
   # The committed action registry and route table agree with each other (rust-03). It reads no Python: the
