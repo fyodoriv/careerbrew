@@ -744,5 +744,6 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
     let row = json!({"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"});
     home.write("tutor/attempts.jsonl", &format!("{row}\n"));
     let got = jobs(&home, "2026-12-02", &["week"]);
-    assert_eq!(number(&got["values"]["hours-total"]), 0.5);
+    // The hour logged above, plus the half hour on the drill's own clock.
+    assert_eq!(number(&got["values"]["hours-total"]), 1.5);
 }
