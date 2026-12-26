@@ -223,6 +223,8 @@ pub fn named_by_goal(comp: &Value, goal_words: &BTreeSet<String>) -> bool {
 #[derive(Clone)]
 pub struct Row {
     pub id: String,
+    /// The id, when the ladder writes a whole number.
+    pub number: Option<i64>,
     pub name: String,
     pub weight: Value,
     pub weight_f: f64,
@@ -336,6 +338,7 @@ pub fn assess_inputs(
         sorted.truncate(8);
         rows.push(Row {
             id: key_text(comp.get("id")),
+            number: comp.get("id").and_then(Value::as_i64),
             name: key_text(comp.get("name")),
             weight: comp["weight"].clone(),
             weight_f,
@@ -388,7 +391,11 @@ pub fn gaps(a: &Assessment) -> Vec<Row> {
         y.priority
             .partial_cmp(&x.priority)
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| x.id.cmp(&y.id))
+            // Python compares the ids as the ladder writes them.
+            .then_with(|| match (x.number, y.number) {
+                (Some(x), Some(y)) => x.cmp(&y),
+                _ => x.id.cmp(&y.id),
+            })
     });
     out
 }

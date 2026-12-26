@@ -1950,6 +1950,66 @@ fn changes_ladder_replan_reads_other_field_forms_like_python() {
     assert_same(&home, &["changes"], true, "other ladder forms");
 }
 
+/// A number is an id too: Python sorts numbers as numbers, 2 before 10.
+#[test]
+fn changes_ladder_replan_sorts_number_ids_as_python_does() {
+    strict(NOW);
+    let home = one_competency(
+        "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - {id: 10, name: Craft, weight: 1, signals: {}, expect: {one: 1}}\n  - {id: 2, name: Mentoring, weight: 1, signals: {}, expect: {one: 1}}\n  - {id: delivery, name: Delivery, weight: 3, signals: {}, expect: {one: 1}}\n",
+    );
+    assert_same(&home, &["changes"], true, "number ids");
+}
+
+/// Python stops on each of these, so native names the field.
+#[test]
+fn changes_ladder_replan_stops_on_a_field_python_stops_on() {
+    strict(NOW);
+    const HEAD: &str = "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n";
+    let fields = [
+        ("id", "craft"),
+        ("name", "Craft"),
+        ("weight", "1"),
+        ("signals", "{}"),
+        ("expect", "{one: 1}"),
+    ];
+    let row = |fields: &[(&str, &str)]| {
+        let fields: Vec<String> = fields.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+        format!("  - {{{}}}\n", fields.join(", "))
+    };
+    let mut cases = Vec::new();
+    for (lacking, _) in fields {
+        let kept: Vec<_> = fields
+            .iter()
+            .filter(|(k, _)| *k != lacking)
+            .copied()
+            .collect();
+        cases.push((lacking, format!("{HEAD}{}", row(&kept))));
+    }
+    let other = |key: &str, value: &'static str| {
+        let mut changed = fields;
+        for field in &mut changed {
+            if field.0 == key {
+                field.1 = value;
+            }
+        }
+        row(&changed)
+    };
+    cases.push(("expect", format!("{HEAD}{}", other("expect", "{two: 1}"))));
+    cases.push(("weight", format!("{HEAD}{}", other("weight", "'2'"))));
+    cases.push((
+        "number id",
+        format!("{HEAD}{}{}", row(&fields), other("id", "7")),
+    ));
+    cases.push(("levels", "id: one\ncompetencies: [1]\n".to_owned()));
+    for (word, ladder) in cases {
+        let home = one_competency(Box::leak(ladder.clone().into_boxed_str()));
+        assert_stopped_unwritten(&home, &["changes"], &ladder);
+        let said = said(&home, &["changes"]);
+        assert!(said.contains(word), "{ladder}: {said}");
+        assert_python_fails(&home, &["changes"]);
+    }
+}
+
 /// Python writes a replan through a linked output, and so does the binary.
 #[cfg(unix)]
 #[test]
