@@ -332,6 +332,8 @@ __pycache__/
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/handover_review_parity.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
+!/crates/cbcli/tests/remaining_work_live.rs
+!/crates/cbcli/tests/remaining_work_native.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/checkup_refresh.rs
 !/crates/cbcli/tests/map_c_mcp_cases.rs
@@ -341,6 +343,7 @@ __pycache__/
 !/crates/cbcli/tests/map_workday.rs
 !/crates/cbcli/tests/map_2088_telemetry.rs
 !/crates/cbcli/tests/map_2088_339.rs
+!/crates/cbcli/tests/map_2531_run_pages.rs
 !/crates/cbcli/tests/map_2088_plugins_privacy.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs

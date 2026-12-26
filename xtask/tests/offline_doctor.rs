@@ -201,7 +201,6 @@ fn installed() -> tempfile::TempDir {
         "scripts/setup.sh",
         "scripts/rust-readiness.sh",
         "scripts/build-native.sh",
-        "src/careerbrew/jobs/node_runtime.py",
         "rust-toolchain.toml",
     ] {
         // The Node installer is Python until #2464 replaces it.
