@@ -1601,7 +1601,7 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                         )
                     };
                     // Python's answer for a warmed view that fails (#1995).
-                    let warmed = req.method == "GET" && crate::response_cache::warmed(req.path());
+                    let warmed = req.method == "GET" && crate::response_cache::warmed(&req.target);
                     let status = if warmed { 500 } else { 502 };
                     let _ = write_answer(
                         &mut stream,

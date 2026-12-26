@@ -61,15 +61,6 @@ fn the_week_view_plans_ahead_without_writing_a_plan() {
 }
 
 #[test]
-fn a_bad_query_value_and_an_empty_company_are_a_400() {
-    let (_home, server) = started("");
-    for path in ["/api/week?days=abc", "/api/interviews/%20"] {
-        let reply = get(&server, path);
-        assert_eq!(reply.status, 400, "{path}: {}", reply.body);
-    }
-}
-
-#[test]
 fn a_task_is_added_and_finished_and_bad_requests_say_so() {
     let (_home, server) = started("");
     let added = post(

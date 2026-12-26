@@ -158,12 +158,12 @@ pub(crate) const WARM_READERS: &[&str] = &[
     "/api/focus/stale",
 ];
 
-/// True for a view the warmer keeps built.
-pub(crate) fn warmed(path: &str) -> bool {
+/// True for a view the warmer keeps built. A changed query is another view.
+pub(crate) fn warmed(target: &str) -> bool {
     WARM_WRITERS
         .iter()
         .chain(WARM_READERS)
-        .any(|target| target.split('?').next() == Some(path))
+        .any(|view| *view == target)
 }
 
 #[derive(Default)]
