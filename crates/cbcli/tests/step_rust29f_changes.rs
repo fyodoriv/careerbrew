@@ -78,6 +78,9 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
+/// The refresh writes through a linked `changes` or `prep` folder as Python
+/// does (#1835): it shares the writes of `changes`.
+#[cfg(unix)]
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
@@ -2006,6 +2009,31 @@ fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
     }
 }
 
+/// A home with no work whose only kept record is the evidence file takes the
+/// work turn too, and today's row joins today's results.
+#[test]
+fn a_turn_with_no_work_reads_kept_evidence_alone_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-evidence",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+    plant(&h, &[("work/evidence.jsonl", KEPT_ALONE)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "kept evidence alone");
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.contains("Resolved a sample incident"), "{rows}");
+}
+
+const KEPT_ALONE: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e1", "kind": "review", "origin": "user", "source": "github", "tags": ["ownership"], "title": "Resolved a sample incident", "url": "https://example.invalid/e1"}
+"#;
+
 /// A home with no work that has today's log but no saved plan: the turn
 /// builds the plan, also where the watcher already announced today's.
 #[test]
@@ -2255,6 +2283,12 @@ fn a_work_turn_runs_two_connectors_like_python() {
     connector_turn(&h, id, "connector.run", true);
 }
 
+/// A watcher that hands over runs Python's loop, which never ends: with no
+/// Python to run, the native side fails instead.
+fn no_hand_over(h: &mut Home) {
+    with_env(h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+}
+
 const DEMO_PLUGIN: [(&str, &str); 3] = [
     (
         "plugins.lock.json",
@@ -2277,6 +2311,7 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
         "rust29f-connector-plugin-collect",
     ] {
         let mut h = connected(id, "connectors: []\n");
+        no_hand_over(&mut h);
         plant(&h, &DEMO_PLUGIN);
         replies(&mut h, FOUND);
         age_cursors(&h);
@@ -2346,6 +2381,7 @@ fn a_work_turn_runs_a_jira_connector_like_python() {
         ),
     ] {
         let mut h = connected(id, JIRA);
+        no_hand_over(&mut h);
         jira_replies(&mut h, myself, search);
         age_cursors(&h);
         saved_turn(&h, id, row, "SYN-1: Synthetic ticket", found);
@@ -2372,19 +2408,21 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
         ),
     ] {
         serve(port, body);
-        let h = connected(
+        let mut h = connected(
             id,
             &JIRA.replace(
                 "https://jira.example.invalid",
                 &format!("http://127.0.0.1:{port}"),
             ),
         );
+        no_hand_over(&mut h);
         age_cursors(&h);
         saved_turn(&h, id, row, "SYN-1: Synthetic ticket", body.is_some());
         assert_ticket(&h, id, body.is_some());
     }
     let id = "rust29f-connector-jira-start";
     let mut h = connected(id, JIRA);
+    no_hand_over(&mut h);
     jira_replies(&mut h, "{}", JIRA_TICKETS);
     age_cursors(&h);
     keep(&h);

@@ -48,15 +48,34 @@ impl ProjectError {
     }
 }
 
+/// The name Python's exception has for a file system failure.
+fn os_class(error: &std::io::Error) -> &'static str {
+    match error.kind() {
+        std::io::ErrorKind::PermissionDenied => "PermissionError",
+        std::io::ErrorKind::NotFound => "FileNotFoundError",
+        std::io::ErrorKind::AlreadyExists => "FileExistsError",
+        std::io::ErrorKind::IsADirectory => "IsADirectoryError",
+        std::io::ErrorKind::NotADirectory => "NotADirectoryError",
+        std::io::ErrorKind::Interrupted => "InterruptedError",
+        std::io::ErrorKind::TimedOut => "TimeoutError",
+        std::io::ErrorKind::BrokenPipe => "BrokenPipeError",
+        _ => "OSError",
+    }
+}
+
 impl From<std::io::Error> for ProjectError {
-    fn from(_: std::io::Error) -> Self {
-        Self::new("OSError", "project file operation failed")
+    fn from(error: std::io::Error) -> Self {
+        Self::new(os_class(&error), "project file operation failed")
     }
 }
 
 impl From<careerbrew_vault::atomic::StoreError> for ProjectError {
-    fn from(_: careerbrew_vault::atomic::StoreError) -> Self {
-        Self::new("StoreError", "project storage operation failed")
+    fn from(error: careerbrew_vault::atomic::StoreError) -> Self {
+        let class = match &error {
+            careerbrew_vault::atomic::StoreError::Io(error) => os_class(error),
+            _ => "StoreError",
+        };
+        Self::new(class, "project storage operation failed")
     }
 }
 
@@ -230,4 +249,31 @@ pub fn python_round(value: f64, digits: i32) -> f64 {
 pub fn date(value: &str) -> Result<chrono::NaiveDate> {
     chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
         .map_err(|_| ProjectError::value(format!("invalid ISO date {value:?}")))
+}
+
+#[cfg(test)]
+mod os_names {
+    use super::ProjectError;
+    use careerbrew_vault::atomic::StoreError;
+    use std::io::ErrorKind;
+
+    #[test]
+    fn a_file_system_failure_has_python_s_name() {
+        for (kind, name) in [
+            (ErrorKind::PermissionDenied, "PermissionError"),
+            (ErrorKind::NotFound, "FileNotFoundError"),
+            (ErrorKind::AlreadyExists, "FileExistsError"),
+            (ErrorKind::IsADirectory, "IsADirectoryError"),
+            (ErrorKind::NotADirectory, "NotADirectoryError"),
+            (ErrorKind::Interrupted, "InterruptedError"),
+            (ErrorKind::TimedOut, "TimeoutError"),
+            (ErrorKind::BrokenPipe, "BrokenPipeError"),
+            (ErrorKind::StorageFull, "OSError"),
+            (ErrorKind::ReadOnlyFilesystem, "OSError"),
+        ] {
+            assert_eq!(ProjectError::from(std::io::Error::from(kind)).class, name);
+            let stored = StoreError::Io(kind.into());
+            assert_eq!(ProjectError::from(stored).class, name);
+        }
+    }
 }
