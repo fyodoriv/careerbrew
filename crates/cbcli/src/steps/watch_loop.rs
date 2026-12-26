@@ -12,8 +12,8 @@
 //! The native turn refuses before its first write.
 use super::refresh::{pop_up, pop_up_args};
 use super::{
-    get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
-    state_stops_python, stopped_watcher, watch_ready, watch_running,
+    get_pair, key, read_state, refresh, served_extra, start_loop, state_stops_python,
+    stopped_watcher, unedited, update_state, watch_ready, watch_running,
 };
 use crate::args::Parsed;
 use crate::registry::Registry;

@@ -1557,9 +1557,8 @@ fn a_control_hands_over_a_state_it_cannot_read() {
                 }
                 _ => {
                     let key = home.dir.path().join("other.key");
-                    let keys = |create| {
-                        careerbrew_vault::synthetic::key_for_data(&data, &key, create)
-                    };
+                    let keys =
+                        |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
                     let store = careerbrew_vault::store::Store::new(&data, true, &keys);
                     fs::remove_file(data.join(".plaintext")).unwrap();
                     store.write_text(&path, "{\"state\": \"on\"}").unwrap();
