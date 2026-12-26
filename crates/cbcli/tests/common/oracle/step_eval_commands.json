@@ -48,6 +48,30 @@
       "served": true,
       "start": "abea3c2e1bca3aba8f78e6f4880050cddf9416fc961b1b0a9af4365d284afcdf"
     },
+    "a_note_on_stdin_and_a_dotted_folder_answer_as_python#2": {
+      "args": [
+        "plugin",
+        "new",
+        "Example Org",
+        "--dir",
+        "././docs",
+        "--no-prompt"
+      ],
+      "label": "././docs",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: docs is not empty (fix: choose --dir or remove it)\n"
+      },
+      "served": true,
+      "start": "c3b18342411ba3fc6638ecfc36c92deb14f8f41d7a726dba976da864eb1904d9"
+    },
     "stdin-before-rows/-": {
       "answer": {
         "code": 2,
