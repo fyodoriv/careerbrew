@@ -727,6 +727,7 @@ fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
     assert!(page.contains("pending: 0 event(s)"), "{page}");
     assert!(line(&other.summary()).contains("pending: 0 event(s)"));
     assert!(!page.contains(ID) && !page.contains("install id"), "{page}");
+    assert_eq!(other.home.read("out/reports/latest.html"), page);
 }
 
 /// The path of the `page:` line a run prints.
@@ -817,6 +818,67 @@ fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
         "{page}"
     );
     assert!(!page.contains("odd-output"), "{page}");
+}
+
+/// The line of an existing `.venv` follows the rule of the built program.
+#[test]
+fn checkup_sh_takes_the_host_and_an_odd_day_off_the_python_line() {
+    let checkup = Checkup::new();
+    script(
+        &checkup.home.base.join("repo/.venv/bin/python"),
+        "case \"$*\" in\n'-c '*) printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: odd.example.com\\n' ;;\n*) exit 1 ;;\nesac",
+    );
+    let (_, out, err) = checkup.run(&[]);
+    let want = "telemetry: off (the plugin policy allowed_hosts does not list the telemetry host); answer: yes; pending: 0 event(s); last send: unknown";
+    assert!(out.contains(want), "{out}{err}");
+    assert!(!out.contains("example.com"), "{out}");
+}
+
+#[test]
+fn the_checkup_line_makes_no_plugin_folder() {
+    let home = Home::new(&[
+        ("settings.yaml", "telemetry_consent: 'yes'\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        ),
+    ]);
+    let said = brief(&home, None);
+    assert!(said.starts_with("telemetry: off ("), "{said}");
+    assert!(!home.data.join("plugins").exists(), "{said}");
+}
+
+/// A `.venv` that cannot import careerbrew leaves the line to the built
+/// program, and its error text stays off the page. A current built program
+/// answers before the `.venv`.
+#[test]
+fn checkup_sh_keeps_a_broken_venv_off_the_page() {
+    let checkup = Checkup::new();
+    let root = checkup.home.base.join("repo");
+    let renderer = format!(
+        "'-m careerbrew.report html '*) shift 3; exec '{BIN}' __report-html html \"$@\" ;;"
+    );
+    script(
+        &root.join(".venv/bin/python"),
+        &format!(
+            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'synthetic-marker-2699' >&2; exit 1 ;;\nesac"
+        ),
+    );
+    let line = |checkup: &Checkup| {
+        let (_, out, err) = checkup.run(&[]);
+        let page = checkup.home.read("out/reports/latest.html");
+        assert!(!page.contains("synthetic-marker"), "{out}{err}{page}");
+        assert!(page.contains("pending: 0 event(s)"), "{out}{err}{page}");
+    };
+    line(&checkup);
+    script(&root.join("scripts/build-native.sh"), "exit 0");
+    script(
+        &root.join(".venv/bin/python"),
+        &format!(
+            "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'telemetry: synthetic-marker-2699' ;;\nesac"
+        ),
+    );
+    line(&checkup);
 }
 
 /// The page runs no script and asks the network for nothing.

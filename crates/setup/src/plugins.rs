@@ -1585,7 +1585,7 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     let lock = read_lock(ctx, true)?;
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
-        let root = plugins_dir(ctx)?.join(name);
+        let root = ctx.root.join("plugins").join(name);
         let manifest = value::from_canon(&ctx.store().read_yaml(
             &root.join(MANIFEST),
             careerbrew_vault::canon::Canon::Map(Vec::new()),
