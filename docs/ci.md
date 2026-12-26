@@ -436,6 +436,14 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ## Parallel parts
 
+### Rehearse without Python
+
+- **Hypothesis**: Blocking Python after setup reveals which tests and stories still depend on it, even when callers ignore errors.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=<part> -f rehearse=true` for checks, native, native-cli, xtask and e2e. Count completed parts, blocked calls and passing cases from the logs.
+- **Success**: 8 share reports and 0 blocked calls without an identified test, story or gate step.
+- **Pivot**: If 1 share is missing or 1 call has no owner, report the gap before using totals to plan removals.
+- **Anchor**: [Python removal steps 9 to 11](https://github.com/fyodoriv/careerbrew/issues/2767).
+
 Before environment setup, the xtask job runs five release and leak-check
 suites plus the browser receipt and wrapper suites. They need no Python
 on PATH and no virtual environment. Each test binary runs under
