@@ -265,6 +265,98 @@
       "served": true,
       "start": "e306980a7dd801027b330014a4d003289741d81392400545494fe2d016a2923f"
     },
+    "metrics_weekly_writes_into_the_plaintext_folders_of_the_data_folder#0": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "plugins",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";",
+          "event\": \"cli.run\";",
+          "event\": \"cli.run\";",
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-10.json 31 b2f038cfb4c7b274",
+          "day/plan-2026-11-17.json 31 0688bff3efaee3ea",
+          "day/plan-2026-11-18.json 71 4a1685d6bbe7d880",
+          "day/suggestions.jsonl 219 47806a958331f394",
+          "day/watch.json 87 86e3d8333f0eecf9",
+          "jobs/applications.jsonl 968 ddf46533ee3758b0",
+          "jobs/inbox.jsonl 194 1a12cf3341a8cb2a",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "metrics.jsonl 467 3b4b54b2e6b85c61",
+          "plugins/metrics/weekly-2026-W47.json 286 08c5ff42ce8aece8",
+          "prep/example-shop.json 114 a253b23886f225e8",
+          "prep/example-tools.json 62 d50e44db610570dc",
+          "profile.yaml 126 10acead215a4de8d",
+          "review.jsonl 1704 f78884da6f539b8d",
+          "settings.yaml 38 c5dfdea7be4e3640",
+          "tutor/attempts.jsonl 380 7f3fa86a6b4083d2",
+          "tutor/card-reviews.jsonl 137 25f81cc6e44e7d10",
+          "tutor/cards.json 543 d5a24728aebd6a0a",
+          "work/evidence.jsonl 116 632c2fc4640f54c6",
+          "work/tasks.yaml 198 e12003446ba5aa32"
+        ],
+        "stdout": "wrote <root>/live/data/plugins/metrics/weekly-2026-W47.json\n"
+      },
+      "served": true,
+      "start": "6c44f4c106a4b7ad6770657ee404d52c97f6c8b79ec988b42eaf8b5247c5ad57"
+    },
+    "metrics_weekly_writes_into_the_plaintext_folders_of_the_data_folder#1": {
+      "args": [
+        "metrics",
+        "weekly"
+      ],
+      "label": "out",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";",
+          "event\": \"cli.run\";",
+          "event\": \"cli.run\";",
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-10.json 31 b2f038cfb4c7b274",
+          "day/plan-2026-11-17.json 31 0688bff3efaee3ea",
+          "day/plan-2026-11-18.json 71 4a1685d6bbe7d880",
+          "day/suggestions.jsonl 219 47806a958331f394",
+          "day/watch.json 87 86e3d8333f0eecf9",
+          "jobs/applications.jsonl 968 ddf46533ee3758b0",
+          "jobs/inbox.jsonl 194 1a12cf3341a8cb2a",
+          "metrics-share.json 35 0fa8a0de0aef30d2",
+          "metrics.jsonl 467 3b4b54b2e6b85c61",
+          "out/metrics/weekly-2026-W47.json 286 08c5ff42ce8aece8",
+          "prep/example-shop.json 114 a253b23886f225e8",
+          "prep/example-tools.json 62 d50e44db610570dc",
+          "profile.yaml 126 10acead215a4de8d",
+          "review.jsonl 1704 f78884da6f539b8d",
+          "settings.yaml 38 c5dfdea7be4e3640",
+          "tutor/attempts.jsonl 380 7f3fa86a6b4083d2",
+          "tutor/card-reviews.jsonl 137 25f81cc6e44e7d10",
+          "tutor/cards.json 543 d5a24728aebd6a0a",
+          "work/evidence.jsonl 116 632c2fc4640f54c6",
+          "work/tasks.yaml 198 e12003446ba5aa32"
+        ],
+        "stdout": "wrote <root>/live/data/out/metrics/weekly-2026-W47.json\n"
+      },
+      "served": true,
+      "start": "860195bc9cac167193bd30f3c43a125ee47f50ac5c3c89db1fe0f0750f31adef"
+    },
     "sealed-rows": {
       "answer": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"WATCH\", \"evidence_freshness_days\": \"KEEP\", \"gap_closure\": \"KEEP\", \"interview_followup\": \"KEEP\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"PIVOT\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"KEEP\", \"prep_score\": \"WATCH\", \"promo_coverage\": \"WATCH\", \"readiness\": \"WATCH\", \"retention\": \"KEEP\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"WATCH\", \"watcher_cpu_ms\": \"KEEP\"}, \"values\": {\"estimate_ratio\": 1.5, \"evidence_freshness_days\": 1.7, \"gap_closure\": 0.05, \"interview_followup\": 1.0, \"loops_sourced\": null, \"plan_done_rate\": 0.333, \"plugin_setup_minutes\": null, \"practice_pass_rate\": 0.5, \"prep_score\": 0.725, \"promo_coverage\": 0.6, \"readiness\": 0.315, \"retention\": 0.8, \"score_separation\": null, \"suggestion_follow_rate\": 0.5, \"watcher_cpu_ms\": 300.0}}\n",
       "start": "e8fc6180f017358f18b4bbd1eaa2a456d57d549bedf77b3ce07d11811cc3aafe"
@@ -389,5 +481,5 @@
       "start": "e72055ac98877e09f6f974694701051542e221f103a94c27ae4266ff997acf3a"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }
