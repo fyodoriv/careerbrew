@@ -1,4 +1,4 @@
-//! Cases of `tests/unit/test_issue_336.py` and `test_proof_pack.py` through the
+//! Cases of `tests/unit/test_issue_336.py` and the proof pack through the
 //! native command: a send off a terminal names the checks and no line, the
 //! edit history stays sealed, and the run page labels hold no row text.
 mod port_home;

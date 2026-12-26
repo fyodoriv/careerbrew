@@ -1,1 +1,1 @@
-crates/cbcli/tests/step_rust25.rs,keep-native,rust-00,Replay pinned Rust 25 CLI observations and verify native writes and refusal boundaries (#2247)
+crates/cbcli/tests/step_rust25.rs,keep-native,rust-00,Replay pinned Rust 25 CLI observations and verify native writes and refusal boundaries and failing pull request selection (#2247)

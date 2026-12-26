@@ -84,9 +84,9 @@ fn certified(host: &str) -> String {
         )
 }
 
-fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
+fn connect(server: &str, tls: bool, end: Instant) -> Result<Box<dyn Stream>> {
     let limit = left(end).map_err(unreached)?;
-    let addresses = crate::transport::resolve(&route.server).map_err(unreached)?;
+    let addresses = crate::transport::resolve(server).map_err(unreached)?;
     let mut last = None;
     let socket = addresses
         .iter()
@@ -97,10 +97,10 @@ fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
         })
         .ok_or_else(|| unreached(last.map_or_else(|| "no address".into(), |k| format!("{k}"))))?;
     let socket = Timed { socket, end };
-    if !route.tls {
+    if !tls {
         return Ok(Box::new(socket));
     }
-    secure(socket, &route.server)
+    secure(socket, server)
 }
 
 /// TLS over `stream`, with the certificate checked for the host of `server`.
@@ -161,6 +161,26 @@ fn exchange(
     // A direct request has no fragment; a proxy gets it.
     let path = crate::transport::before_fragment(&rest[netloc.len()..]);
     let slash = if path.starts_with('/') { "" } else { "/" };
+    let https = scheme.eq_ignore_ascii_case("https");
+    // `urllib` decodes the codes of a host before it uses it.
+    let odd = crate::transport::decodes_host(url);
+    let host = if odd {
+        crate::transport::unquoted(netloc)
+    } else {
+        netloc.to_owned()
+    };
+    // The peer an odd host names: the server itself, or the tunnel's end.
+    let peer = if odd && (route.direct || route.tunnel.is_some()) {
+        let controls = if route.direct {
+            "InvalidURL"
+        } else {
+            "ValueError"
+        };
+        let default = if https { 443 } else { 80 };
+        Some(crate::odd_host::peer(&host, controls, default)?)
+    } else {
+        None
+    };
     let target = if route.direct || route.tunnel.is_some() {
         format!("{slash}{path}")
     } else {
@@ -179,16 +199,41 @@ fn exchange(
             "the address is not ASCII",
         ));
     }
-    let https = scheme.eq_ignore_ascii_case("https");
+    let encoded = |(name, port): &(String, String)| {
+        crate::odd_host::idna(name).map(|name| format!("{name}:{port}"))
+    };
+    // A tunnel takes the IDNA name before the `Host` line exists. A direct
+    // request writes the line first.
+    let early = match &peer {
+        Some(peer) if !route.direct => Some(encoded(peer)?),
+        _ => None,
+    };
+    let host_line = if odd {
+        crate::odd_host::line(&host)?
+    } else {
+        host.into_bytes()
+    };
+    let peer = match early {
+        Some(name) => Some(name),
+        None => peer.as_ref().map(encoded).transpose()?,
+    };
     let signs_in = route.login.as_ref().map(|login| {
         use base64::Engine as _;
         let coded = base64::engine::general_purpose::STANDARD.encode(login);
         format!("Proxy-Authorization: Basic {coded}\r\n")
     });
     let end = Instant::now() + limit;
-    let mut stream = connect(route, end)?;
+    let server = match &peer {
+        Some(peer) if route.direct => peer,
+        _ => &route.server,
+    };
+    let mut stream = connect(server, route.tls, end)?;
     if https && !route.direct {
-        let name = route.tunnel.as_deref().unwrap_or(netloc);
+        let name = peer
+            .as_deref()
+            .or(route.tunnel.as_deref())
+            .unwrap_or(netloc);
+        let name = name.strip_suffix(':').unwrap_or(name);
         let host = name.rsplit_once('@').map_or(name, |(_, host)| host);
         let port = if host.rfind(':') > host.rfind(']') {
             ""
@@ -197,7 +242,7 @@ fn exchange(
         };
         let login = signs_in.as_deref().unwrap_or_default();
         let ask = format!("CONNECT {name}{port} HTTP/1.1\r\nHost: {name}{port}\r\n{login}\r\n");
-        send(&mut stream, &ask)?;
+        send(&mut stream, ask.as_bytes())?;
         // Nothing follows the answer until this side speaks again.
         let mut answer = BufReader::new(stream);
         let code = read(&mut answer, true)?.code;
@@ -206,23 +251,25 @@ fn exchange(
         }
         stream = secure(answer.into_inner(), &format!("{name}{port}"))?;
     }
-    let mut head = format!("GET {target} HTTP/1.1\r\nHost: {netloc}\r\n");
-    head.push_str("Accept-Encoding: identity\r\nConnection: close\r\n");
+    let mut head = b"\r\nAccept-Encoding: identity\r\nConnection: close\r\n".to_vec();
     if !headers.iter().any(|(name, _)| *name == "User-Agent") {
-        head.push_str("User-Agent: careerbrew\r\n");
+        head.extend(b"User-Agent: careerbrew\r\n");
     }
     for (name, value) in headers {
-        if value.contains(['\r', '\n']) {
-            return Err(SourceError::new("ValueError", "invalid header value"));
-        }
-        head.push_str(&format!("{name}: {value}\r\n"));
+        head.extend(format!("{name}: ").into_bytes());
+        head.extend(crate::odd_host::line(value)?);
+        head.extend(b"\r\n");
     }
     // A tunnel already took the proxy's password.
     if route.tunnel.is_none() {
-        head.push_str(signs_in.as_deref().unwrap_or_default());
+        head.extend(signs_in.as_deref().unwrap_or_default().bytes());
     }
-    head.push_str("\r\n");
-    send(&mut stream, &head)?;
+    head.extend(b"\r\n");
+    // The `Host` line is Latin-1, not UTF-8.
+    let mut wire = format!("GET {target} HTTP/1.1\r\nHost: ").into_bytes();
+    wire.extend(host_line);
+    wire.extend(head);
+    send(&mut stream, &wire)?;
     read(&mut BufReader::new(stream), false)
 }
 
@@ -324,8 +371,9 @@ fn join(base: &str, url: &str) -> String {
         }
         return unparse(&to);
     }
+    let relative = !to.path.starts_with('/');
     let mut segments: Vec<&str> = Vec::new();
-    if !to.path.starts_with('/') {
+    if relative {
         segments = from.path.split('/').collect();
         if segments.last() != Some(&"") {
             segments.pop();
@@ -336,8 +384,9 @@ fn join(base: &str, url: &str) -> String {
     let mut resolved = Vec::new();
     for (at, segment) in segments.iter().enumerate() {
         match *segment {
-            // Empty segments inside the path are dropped.
-            "" if at > 0 && at < end => {}
+            // A relative path drops its empty inner segments; a path from
+            // the root keeps them.
+            "" if relative && at > 0 && at < end => {}
             ".." => {
                 resolved.pop();
             }
@@ -378,8 +427,8 @@ pub(crate) fn redirected(base: &str, location: &str) -> Option<String> {
     Some(join(base, &quoted))
 }
 
-fn send(stream: &mut Box<dyn Stream>, text: &str) -> Result<()> {
-    stream.write_all(text.as_bytes()).map_err(unreached)?;
+fn send(stream: &mut Box<dyn Stream>, bytes: &[u8]) -> Result<()> {
+    stream.write_all(bytes).map_err(unreached)?;
     stream.flush().map_err(unreached)
 }
 
@@ -546,6 +595,7 @@ mod tests {
             ("http:rel", "http://h.example/rel", "/rel"),
             ("https:/x", "https:///x", ""),
             ("/a\tb", "http://h.example/ab", "/ab"),
+            ("/p//q", "http://h.example/p//q", "/p//q"),
         ] {
             assert_eq!(redirected(deep, location).unwrap(), from_deep, "{location}");
             // An empty third column: the same answer from both addresses.

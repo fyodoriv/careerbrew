@@ -754,8 +754,14 @@ fn the_setup_trap_keeps_the_exit_code_and_uses_only_the_checkout_command() {
 
     let own = Home::new(&[]);
     let called = own.base.join("called");
-    let body = format!("echo \"$@\" > \"{}\"\nexit 3", called.display());
-    command(&own.base.join("trap/.venv/bin/careerbrew"), &body);
+    let body = format!(
+        "[ \"$CAREERBREW_NATIVE_REPO\" = \"$PWD\" ] || exit 91\necho \"$@\" > \"{}\"\nexit 3",
+        called.display()
+    );
+    command(
+        &own.base.join("trap/target/release/careerbrew-native"),
+        &body,
+    );
     assert_eq!(trap(&own, "/usr/bin:/bin").status.code(), Some(7));
     let line = fs::read_to_string(&called).unwrap();
     let started = line
@@ -769,7 +775,8 @@ fn the_setup_trap_keeps_the_exit_code_and_uses_only_the_checkout_command() {
     let called = other.base.join("called");
     let body = format!("echo \"$@\" > \"{}\"", called.display());
     command(&other.base.join("bin/careerbrew"), &body);
+    command(&other.base.join("trap/.venv/bin/careerbrew"), &body);
     let path = format!("{}:/usr/bin:/bin", other.base.join("bin").display());
     assert_eq!(trap(&other, &path).status.code(), Some(7));
-    assert!(!called.exists(), "a launcher on PATH can write other data");
+    assert!(!called.exists(), "a stale launcher can write other data");
 }
