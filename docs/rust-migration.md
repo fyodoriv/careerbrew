@@ -14424,10 +14424,13 @@ Where Python stops with a traceback, the command says so in one sentence:
 
 Native stops before writing on the following damaged inputs (#2380).
 For a project file, distinguish a syntax error from a valid form the feed reader cannot load.
+Check for duplicate anchors before import, even when the storage reader accepts the project file.
+An open sequence or mapping at the end of the YAML stream is damaged.
+Other uncertain forms still go to Python before any write.
 
 - **Hypothesis**: Checking a rejected project file with the shared YAML reader prevents partial feed imports.
 - **Measurement**: Run `gh workflow run ci.yml --ref fix/2380-input-forms -f part=native-cli -f suites=step_input_forms` and compare the home before and after the refusal.
-- **Success**: 0 changed files and 1 successful import after repair.
+- **Success**: 0 changed files on an unclosed collection or duplicate anchor and exactly 1 matching event stored after repair.
 - **Pivot**: Revise the check after 1 changed file or 1 valid alias reported as damage.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2381
 

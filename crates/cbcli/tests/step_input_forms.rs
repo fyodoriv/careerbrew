@@ -116,16 +116,23 @@ fn feed_checks_every_line_before_ingest() {
     }
     put(root, "input.jsonl", row);
     let projects = "work/projects.yaml";
-    for broken in ["*missing", "[unclosed"] {
-        put(
-            root,
-            projects,
-            &format!("# synthetic\nprojects: {broken}\n"),
-        );
+    for broken in [
+        "# synthetic\nprojects: *missing\n",
+        "# synthetic\nprojects: [unclosed\n",
+        "# synthetic\nprojects: {entry: []",
+        "defaults: &empty {}\nprojects: &empty {}\n",
+    ] {
+        put(root, projects, broken);
         refuses(root, &args, "work/projects.yaml, line 2: key projects is not readable YAML (fix: restore it from a backup)");
     }
     put(root, projects, "defaults: &empty {}\nprojects: *empty\n");
     repaired(root, &args);
+    let events = fs::read_to_string(root.join("work/feed/events.jsonl")).unwrap();
+    let stored: serde_json::Value = serde_json::from_str(&events).unwrap();
+    let expected: serde_json::Value = serde_json::from_str(row).unwrap();
+    for key in ["id", "source", "at", "title"] {
+        assert_eq!(stored[key], expected[key], "{key}");
+    }
 }
 
 #[test]
