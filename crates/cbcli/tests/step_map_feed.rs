@@ -207,7 +207,8 @@ fn a_source_name_that_is_not_short_and_lowercase_writes_nothing() {
         "Bad Source",
     ];
     for (args, source) in [(&cycle[..], "not a source"), (&add[..], "bad source")] {
-        let got = observe(&h, args, &Side::Native);
+        let (got, served) = oracle::compare_live(&h, args, true, source);
+        assert!(served);
         assert_eq!(got.code, Some(2), "{args:?}");
         assert_eq!(
             got.stdout,

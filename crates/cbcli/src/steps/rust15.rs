@@ -2548,6 +2548,19 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 // ---------- day update ----------
 
+fn day_update_error(message: &str) -> Outcome {
+    let us100 = [
+        "blocked needs",
+        "failed needs",
+        "error class",
+        "--error-class",
+        "--allow-exec",
+    ]
+    .iter()
+    .any(|word| message.contains(word));
+    workday_fail(message, if us100 { "US-100" } else { "US-94" })
+}
+
 /// A `--handled` item `status.HANDLED` accepts, with no whitespace at all
 /// (Python's `$` also matches before a final line break).
 fn handled_ok(item: &str) -> bool {
@@ -2650,9 +2663,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     };
     let plan = match plan_result(ctx, opts)? {
         Ok(plan) => plan,
-        Err(error) if error.class == "StepError" => {
-            return Some(workday_fail(&error.message, "US-94"))
-        }
+        Err(error) if error.class == "StepError" => return Some(day_update_error(&error.message)),
         Err(_) => return None,
     };
     plan_locks_ready(root, &plan)?;
@@ -2718,19 +2729,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
         Ok(row) => row,
-        Err(error) if error.class == "ValueError" => {
-            let us100 = [
-                "blocked needs",
-                "failed needs",
-                "error class",
-                "--error-class",
-                "--allow-exec",
-            ]
-            .iter()
-            .any(|w| error.message.contains(w));
-            let story = if us100 { "US-100" } else { "US-94" };
-            return Some(workday_fail(&error.message, story));
-        }
+        Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
     };
     if needs_you.is_some() || status.is_some() {

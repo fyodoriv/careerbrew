@@ -1,0 +1,58 @@
+//! Pinned Python answers for invalid step declarations and staging.
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[allow(dead_code)]
+#[path = "common/seed.rs"]
+mod seed;
+
+use common::{strict, Setup};
+use oracle::compare_live;
+use seed::prepare_setup;
+
+const CHECK: &[&str] = &["day", "check", "--json"];
+const UPDATE: &[&str] = &["day", "update", "/careerbrew", "--status", "running"];
+
+#[test]
+fn day_check_and_update_match_python_on_invalid_steps() {
+    strict("2026-11-20T09:00:00+00:00");
+    for (id, settings) in [
+        (
+            "two-faults",
+            "work_steps: [{step: /a, scope: 'x y', after: 'p q'}]\n",
+        ),
+        (
+            "bad-after-name",
+            "work_steps: [{step: /a, scope: 'x y', after: '!!'}]\n",
+        ),
+        (
+            "loop",
+            "work_steps: [{step: /b, after: /a}, {step: /a, after: /b}]\n",
+        ),
+        ("invalid-name", "work_steps: [{step: 'error class'}]\n"),
+        ("verify-type", "work_steps: [{step: /a, verify: 3}]\n"),
+        ("verify-empty", "work_steps: [{step: /a, verify: ''}]\n"),
+        (
+            "verify-quote",
+            "work_steps: [{step: /a, verify: \"echo '\"}]\n",
+        ),
+        ("timeout-zero", "work_steps: [{step: /a, timeout: 0}]\n"),
+        ("timeout-type", "work_steps: [{step: /a, timeout: 30m}]\n"),
+        (
+            "long-timeout",
+            "work_steps: [{step: /a, longRunning: true, timeout: 30}]\n",
+        ),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", settings)],
+        });
+        for args in [CHECK, UPDATE] {
+            let (got, served) = compare_live(&h, args, true, id);
+            assert!(served);
+            assert_eq!(got.code, Some(2), "{id}: {args:?}");
+            assert!(!h.data.join("day/work-2026-11-20.json").exists());
+        }
+    }
+}

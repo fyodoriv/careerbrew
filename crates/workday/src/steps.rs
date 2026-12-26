@@ -274,6 +274,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     {
         return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
     }
+    let scope = strings(fields.get("scope"), "scope", &where_)?;
     let after = strings(fields.get("after"), "after", &where_)?
         .iter()
         .map(|value| normalize(value))
@@ -291,7 +292,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     let mut out = json!({
         "step": step,
         "from": origin,
-        "scope": strings(fields.get("scope"), "scope", &where_)?,
+        "scope": scope,
         "after": after,
         "long_running": long_running,
         "operator_turn": operator_turn,
