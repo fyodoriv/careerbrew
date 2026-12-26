@@ -162,7 +162,7 @@ pub(super) fn after_inbox_decision(calendar: &DecisionCalendar) -> Option<String
 }
 
 pub(super) fn ready(ctx: &Ctx, vault: &Context) -> Option<DecisionCalendar> {
-    if super::unowned::knowledge_changed() {
+    if crate::steps::unowned::knowledge_changed() {
         return None;
     }
     let wall = super::wall_now(ctx)?;
