@@ -210,9 +210,15 @@ fn a_start_reads_the_repository_in_place_and_seals_the_fetched_text() {
     let read = |path: &std::path::Path| store.read_text(path, None, false).unwrap().unwrap();
     assert_eq!(read(&stored), "Deploy with make ship.\n");
     let manifest = read(&toy.home.data.join("learn/toy/manifest.json"));
-    for source in ["repo:toyrepo", "doc:runbook"] {
-        assert!(manifest.contains(source), "{manifest}");
-    }
+    let manifest: Value = serde_json::from_str(&manifest).unwrap();
+    let mut keys: Vec<_> = manifest["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["key"].as_str().unwrap())
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["doc:runbook", "repo:toyrepo"]);
     assert_eq!(toy.status(T0)["sources"], 2);
 }
 
@@ -228,9 +234,8 @@ fn a_second_start_names_the_changed_sources_and_keeps_them_stale() {
         .contains("changed: repo:toyrepo; unchanged: 0"));
     toy.start_repo();
     assert_eq!(toy.status(T0)["stale"], json!(["repo:toyrepo"]));
-    // An import of the concepts teaches from the new text.
-    let cited = QUEUE.replace("src/queue.py", "README.md");
-    toy.import(&[&cited]);
+    // Reimporting a concept clears staleness for the whole repository.
+    toy.import(&[QUEUE]);
     assert_eq!(toy.status(T0)["stale"], json!([]));
 }
 
@@ -337,7 +342,10 @@ fn each_section_starts_with_a_pretest_and_prerequisites_come_first() {
     let toy = Toy::staged("learn-order");
     assert_eq!(toy.next(T0), step("pretest", "queue"));
     toy.answer(T0, "queue", "dontknow", "low", "understand", "pretest");
-    assert_eq!(toy.next(T0), step("pretest", "deploy"));
+    let second = toy.json(T0, "next");
+    assert_eq!(second["mode"], "pretest");
+    assert_eq!(second["concept"], "deploy");
+    assert_eq!(second["section"], "ops");
     toy.answer(T0, "deploy", "wrong", "low", "apply", "pretest");
     let (mode, concept) = toy.next(T0);
     assert_eq!(mode, "teach");

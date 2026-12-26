@@ -545,6 +545,30 @@ fn synced_home() -> Home {
     home
 }
 
+#[test]
+fn a_restricted_pull_request_stamps_only_the_reference() {
+    let home = Home::new(&[SETTINGS]);
+    let memory = "work/billing-notes.md";
+    memory_project(&home, "billing", memory);
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", "tracker", "PROJ-1"],
+    );
+    let url = "https://github.com/acme/billing/pull/41";
+    let out = home.ok(NOW, &["work", "project", "absorb", "billing", url]);
+    assert!(
+        out.contains("reading business data is off here: stored the ref and date only"),
+        "{out}"
+    );
+    let rows = sources(&home, "billing");
+    let mut matching = rows.iter().filter(|row| row["ref"] == url);
+    let saved = matching.next().unwrap();
+    assert!(matching.next().is_none(), "{rows:?}");
+    assert_eq!(saved["kind"], "url");
+    assert_eq!(saved["checked_at"], "2026-10-20T09:00:00+00:00");
+    assert!(!home.data.join(memory).try_exists().unwrap());
+}
+
 fn outside(dir: &tempfile::TempDir, name: &str, text: &str) -> String {
     let file = dir.path().canonicalize().unwrap().join(name);
     std::fs::write(&file, text).unwrap();
