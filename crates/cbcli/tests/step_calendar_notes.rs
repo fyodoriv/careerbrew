@@ -331,7 +331,7 @@ fn a_subscribed_link_is_like_python() {
         if matches!(name, "card" | "other-block" | "slash-block" | "no-from") {
             if !recording() {
                 let out = observe(&h, &["day", "plan"], &Side::Native);
-                assert_eq!(out.code, Some(1), "{name}");
+                assert_eq!(out.code, Some(2), "{name}");
                 assert!(
                     !out.files.iter().any(|f| f.starts_with("day/plan")),
                     "{name}"

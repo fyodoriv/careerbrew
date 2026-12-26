@@ -327,7 +327,17 @@ pub(crate) fn checkout() -> Option<String> {
 
 /// One run: `args` are the arguments after the program name.
 pub fn run(args: &[String], env: &Env) -> Outcome {
-    keep_gone_terms(args, serve(args, env))
+    careerbrew_day::meetings::forget_link();
+    keep_link(keep_gone_terms(args, serve(args, env)))
+}
+
+/// A command that fetched a calendar link is never handed over: see
+/// `meetings::LINK_STOP`. Every command leaves through here.
+fn keep_link(outcome: Outcome) -> Outcome {
+    if outcome.code != UNSUPPORTED || !careerbrew_day::meetings::link_was_read() {
+        return outcome;
+    }
+    steps::rust16::fail(careerbrew_day::meetings::LINK_STOP, "US-59")
 }
 
 /// Python reads a plugin terms file that is gone as "no terms", so such a

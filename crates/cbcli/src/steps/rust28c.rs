@@ -172,14 +172,7 @@ fn lock_ready(path: &Path) -> bool {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    careerbrew_day::meetings::forget_link();
     run_checked(name, args, ctx).or_else(|| {
-        if careerbrew_day::meetings::link_was_read() {
-            return Some(super::rust16::fail(
-                careerbrew_day::meetings::LINK_STOP,
-                "US-59",
-            ));
-        }
         careerbrew_vault::write_mark::started().then(|| {
             super::rust16::fail(
                 "could not finish the command after reading its saved inputs",
