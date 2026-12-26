@@ -1210,9 +1210,10 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
-/// The one input that is standard input: `-`, or else a path that names it.
-/// Such a path is read once, as `-` is, so a hand-over gets the same bytes
-/// (macOS shares the offset of a redirected file, #2529).
+/// The one input that is standard input: `-`, or else a path that names a file
+/// redirected to it. Such a file is read once, as `-` is, so a hand-over gets
+/// the same bytes (macOS shares its offset, #2529). A pipe named by a path
+/// stays unread, for Python.
 fn stdin_input(args: &Parsed) -> Option<&'static str> {
     const KEYS: [&str; 4] = ["rows", "talk", "extra", "proof"];
     const PATHS: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
@@ -1223,7 +1224,8 @@ fn stdin_input(args: &Parsed) -> Option<&'static str> {
         .into_iter()
         .filter(|key| args.text(key).is_some_and(|name| PATHS.contains(&name)));
     let key = named.next()?;
-    named.next().is_none().then_some(key)
+    let file = std::fs::metadata(args.text(key)?).is_ok_and(|file| file.is_file());
+    (file && named.next().is_none()).then_some(key)
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It
