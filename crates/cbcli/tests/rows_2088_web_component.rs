@@ -771,7 +771,13 @@ fn every_get_view_of_a_team_home_is_served_natively() {
             .split(' ')
             .nth(1)
             .and_then(|code| code.parse::<u16>().ok());
-        assert!(status.is_some_and(|code| code < 500), "{path}: {answer}");
+        // The two made-up names are the only misses.
+        let want = if path.ends_with("/no-such-report") || path.ends_with("/no-such-page") {
+            404
+        } else {
+            200
+        };
+        assert_eq!(status, Some(want), "{path}: {answer}");
     }
 }
 
