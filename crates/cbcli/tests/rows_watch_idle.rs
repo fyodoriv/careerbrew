@@ -121,3 +121,106 @@ fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     assert_ne!(after.0, before.0, "the live views see the new result");
     assert_ne!(after.1, before.1, "the cached views see the new result");
 }
+
+/// A started home with one open task and the watcher on.
+fn watching() -> Home {
+    let home = Home::new(&[]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    let mut state: serde_json::Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+    state["state"] = "on".into();
+    home.write("day/watch.json", &state.to_string());
+    home
+}
+
+/// The rows the last cycle added, as the watcher saved them.
+fn added(home: &Home) -> u64 {
+    let state: serde_json::Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+    state["last_cycle"]["added"].as_u64().unwrap()
+}
+
+/// True when any object in `value` has this `kind`.
+fn has_kind(value: &serde_json::Value, kind: &str) -> bool {
+    match value {
+        serde_json::Value::Array(items) => items.iter().any(|item| has_kind(item, kind)),
+        serde_json::Value::Object(map) => {
+            value["kind"] == kind || map.values().any(|item| has_kind(item, kind))
+        }
+        _ => false,
+    }
+}
+
+/// `test_watcher_cycle_with_new_rows_rebuilds_log_and_inbox`.
+#[test]
+fn a_cycle_with_a_new_row_rebuilds_the_log_and_the_inbox() {
+    let home = watching();
+    home.write(
+        "work/evidence.jsonl",
+        &note("pr:9", "Ship the export").replace("\"note\"", "\"pr\""),
+    );
+    home.write("day/cursors.json", "{}");
+    native(&home, &["day", "watch", "once"]);
+    assert_eq!(added(&home), 1);
+    let log = home.read("day/log-2026-10-19.md");
+    assert!(log.contains("Ship the export"), "{log}");
+    let inbox: serde_json::Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    assert!(has_kind(&inbox, "impact"), "{inbox}");
+}
+
+/// `test_watcher_settles_when_evidence_stored_an_id_twice`: one rebuild for
+/// the corrected row, then the watcher adds nothing.
+#[test]
+fn a_cycle_settles_when_the_evidence_holds_an_id_twice() {
+    let home = watching();
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- kind: github\n  token: env:CB_T\n  user: me\n",
+    );
+    let stale = note("github:reviews-2026-10-19", "Reviewed 1411 pull requests")
+        .replace("\"note\"", "\"github\"");
+    home.write("work/evidence.jsonl", &stale.repeat(2));
+    home.write("day/2026-10-19.jsonl", &stale);
+    let fixtures = tempfile::tempdir().unwrap();
+    let api = fixtures.path().join("api.github.com");
+    fs::create_dir_all(&api).unwrap();
+    let search = serde_json::json!({"total_count": 1, "items": [{
+        "id": 7, "number": 7, "title": "Synthetic 7", "created_at": "2026-10-10T10:00:00Z",
+        "state": "open", "html_url": "https://github.example.test/o/r/pull/7",
+        "repository_url": "https://api.github.com/repos/o/r"}]});
+    fs::write(api.join("search_issues.json"), search.to_string()).unwrap();
+    let review =
+        serde_json::json!([{"user": {"login": "me"}, "submitted_at": "2026-10-19T08:00:00Z"}]);
+    fs::write(
+        api.join("repos_o_r_pulls_7_reviews.json"),
+        review.to_string(),
+    )
+    .unwrap();
+
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let env = [
+        ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),
+        ("CAREERBREW_NOTIFY", "off"),
+        (
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.path().to_str().unwrap(),
+        ),
+        ("CB_T", "x"),
+    ];
+    let mut cycles = Vec::new();
+    for _ in 0..3 {
+        home.write("day/cursors.json", "{}");
+        let (code, out, err) = home.run_with(NOW, &env, &["day", "watch", "once"]);
+        assert_eq!(code, 0, "{out}{err}");
+        cycles.push(added(&home));
+    }
+    assert_eq!(cycles, [1, 0, 0]);
+    for file in ["work/evidence.jsonl", "day/2026-10-19.jsonl"] {
+        let text = home.read(file);
+        let reviews = text.lines().filter(|line| line.contains("github:reviews-"));
+        let titles: Vec<String> = reviews
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .map(|row| row["title"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(titles, ["Reviewed 1 pull requests"], "{file}: {text}");
+    }
+}
