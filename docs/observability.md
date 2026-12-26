@@ -412,4 +412,4 @@ That fallback does not have the native path filter. Keep its output local.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.
 - **Success**: 0 live interpreter calls for reports and 0 failing checkup cases.
 - **Pivot**: At 1 page, privacy or exit-code mismatch, separate the affected case before rollout.
-- **Anchor**: [Repository checkup migration, 2026](https://github.com/fyodoriv/careerbrew/issues/2463).
+- **Anchor**: issue #2463 of this repository.
