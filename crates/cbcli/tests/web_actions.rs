@@ -199,6 +199,31 @@ fn decrypt_needs_a_confirm_and_then_opens_the_files() {
 }
 
 #[test]
+fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
+    let home = action_home("");
+    let log = home.home.join("server-stderr");
+    let mut cmd = command(&home, NOW, &["serve", "--port", "0"]);
+    cmd.stderr(std::fs::File::create(&log).unwrap());
+    let server = start(cmd);
+    // A valid id longer than NAME_MAX fails at the filesystem write.
+    let id = format!("canary-840-{}", "a".repeat(256));
+    let path = home.home.join("ladder.yaml");
+    std::fs::write(&path, format!("id: {id}\nlevels: [one]\ncompetencies:\n  - {{id: a, name: A, weight: 1, signals: {{}}, expect: {{one: 1}}}}\n")).unwrap();
+    let (code, output) = ran(&server, "ladder.import", json!({"values":{"file":path}}));
+    assert_eq!(code, 2, "{output}");
+    assert_eq!(
+        output,
+        "error: could not confirm the ladder write; check ladder list before retrying\n"
+    );
+    assert!(events(&home).iter().any(|row| row["event"] == "cli.error"
+        && row["command"] == "ladder.import"
+        && row["error"] == "oserror"
+        && row["via"] == "ui"));
+    drop(server);
+    assert!(std::fs::read_to_string(log).unwrap().is_empty());
+}
+
+#[test]
 fn a_bad_value_or_folder_fails_in_the_action_output() {
     let home = action_home("");
     let server = serve(&home, NOW);
@@ -342,6 +367,7 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
         assert_eq!(code, 0, "{output}");
         assert!(output.contains("saved to settings.yaml"), "{output}");
         assert!(!output.contains("Synthetic task"), "{output}");
+        assert!(!output.contains("added t001"), "{output}");
         let (code, output) = slow.join().unwrap();
         assert_eq!(code, 0, "{output}");
         assert_eq!(output, "added t001\n");

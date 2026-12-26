@@ -514,6 +514,13 @@ fn a_refused_correction_says_why_and_changes_nothing() {
     let (code, out, _) = fx.correct(second, "metric-scope", "", "r");
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("correct metric to empty first"), "{out}");
+    let saved = fx
+        .records()
+        .into_iter()
+        .find(|row| row["id"] == second)
+        .unwrap();
+    assert_eq!(saved["history"], json!([]));
+    assert_eq!(saved["metric_scope"], "errors a day");
 }
 
 fn cache(fx: &Fx) -> PathBuf {

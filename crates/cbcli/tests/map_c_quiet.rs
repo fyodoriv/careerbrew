@@ -179,6 +179,28 @@ fn a_held_project_ask_returns_once_without_hiding_its_shared_thread() {
     assert_eq!(refs, [&json!("slack:C1:1.0")]);
 }
 
+// The detached branch runs current_exe with "present <id>". Here that
+// selects this test in the child. Exit without acknowledging the popup.
+#[test]
+fn present() {
+    use std::io::Write;
+    let Some(log) = std::env::var_os("CB_TEST_ATTEMPTS") else {
+        return;
+    };
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [command, id] = args.as_slice() {
+        if command == "present" {
+            let mut file = fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(log)
+                .unwrap();
+            writeln!(file, "{id}").unwrap();
+            std::process::exit(23);
+        }
+    }
+}
+
 #[test]
 fn a_popup_reservation_rechecks_the_project_at_delivery() {
     use careerbrew_live::notify;
@@ -187,7 +209,15 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
         time::{Duration, Instant},
     };
 
-    for mode in ["held", "mixed", "disabled", "spawn-fails", "two-presenters"] {
+    for mode in [
+        "detached",
+        "unconfirmed",
+        "held",
+        "mixed",
+        "disabled",
+        "spawn-fails",
+        "two-presenters",
+    ] {
         let home = Home::new(&[(
             "settings.yaml",
             "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_batch_minutes: 0\nnotify_min_priority: 1\nproject_priority: ['billing=*invoice*']\n",
@@ -215,8 +245,65 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
             rows += &format!("{}\n", ask("C2", "unrelated ask"));
         }
         home.write("work/feed/events.jsonl", &rows);
+        if mode == "unconfirmed" {
+            let attempts = home.base.join("attempts");
+            std::env::set_var("CB_TEST_ATTEMPTS", &attempts);
+            let run = || notify::run(&home.data, false, None).unwrap();
+            assert_eq!(run()["reason"], "scheduled");
+            let state = notify::load(&home.data).unwrap();
+            let id = state["popups"][0]["id"].as_str().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while fs::read_to_string(&attempts).unwrap_or_default().is_empty() {
+                assert!(Instant::now() < deadline, "{state}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let view = notify::view(&home.data).unwrap();
+            assert!(
+                view["items"][0]["popup"]
+                    .as_str()
+                    .unwrap()
+                    .contains("not confirmed"),
+                "{view}"
+            );
+            assert_ne!(run()["reason"], "scheduled");
+            std::env::remove_var("CB_TEST_ATTEMPTS");
+            assert_eq!(fs::read_to_string(attempts).unwrap(), format!("{id}\n"));
+            continue;
+        }
+        if mode == "detached" {
+            let path = format!("{}:/usr/bin:/bin", home.base.display());
+            let env = [("PATH", path.as_str()), ("CAREERBREW_NOTIFY", "on")];
+            let (code, out, err) = home.run_with(TODAY, &env, &["notify", "check"]);
+            assert_eq!(code, 0, "{out}{err}");
+            assert!(
+                out.contains("scheduled") && out.contains("not yet confirmed"),
+                "{out}"
+            );
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let state = notify::load(&home.data).unwrap();
+                if state["popups"][0]["launch_state"] == "launched"
+                    && fs::read_to_string(home.base.join("alerts"))
+                        .is_ok_and(|text| !text.is_empty())
+                {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "{state}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert_eq!(
+                fs::read_to_string(home.base.join("alerts")).unwrap(),
+                "alert\n"
+            );
+            continue;
+        }
         let (stats, popup) = notify::process(&home.data, None).unwrap();
         let popup = popup.unwrap_or_else(|| panic!("{mode}: {stats}"));
+        if mode == "mixed" {
+            let ids = popup["ids"].as_array().unwrap();
+            assert_eq!(ids.len(), 2, "{popup}");
+            assert_ne!(ids[0], ids[1]);
+        }
         let id = popup["id"].as_str().unwrap();
         let quiet = || {
             home.ok(
