@@ -16,6 +16,7 @@ const INSTALL: &str = "0123456789abcdef0123456789abcdef";
 const CANARY: &str = "synthetic-private-telemetry-example";
 const SEND: &[&str] = &["telemetry", "send"];
 const STATUS: &[&str] = &["telemetry", "status"];
+const TICK: &[&str] = &["machine", "show"];
 
 fn epoch() -> Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap()
@@ -35,11 +36,12 @@ fn collector() -> Fixture {
 
 fn run(home: &Home, server: &Fixture, extra: &[(&str, &str)], args: &[&str]) -> Ran {
     let url = server.url();
+    let collector = url.strip_suffix("/v1").unwrap();
     let key = ["phc", "synthetic0000"].join("_");
     let read_key = ["phx", "fixture0000"].join("_");
     let mut env = vec![
-        ("CAREERBREW_TELEMETRY_URL", url.as_str()),
-        ("CAREERBREW_POSTHOG_API_URL", url.as_str()),
+        ("CAREERBREW_TELEMETRY_URL", collector),
+        ("CAREERBREW_POSTHOG_API_URL", collector),
         ("CAREERBREW_POSTHOG_KEY", key.as_str()),
         ("CAREERBREW_POSTHOG_PERSONAL_KEY", read_key.as_str()),
         ("CAREERBREW_EVENTS", "off"),
@@ -495,7 +497,7 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
         (0..1100).map(|n| json!({"event":"cli.run","command":"review","n":n})),
     );
     let start = Instant::now();
-    let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], &["config"]);
+    let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
     let elapsed = start.elapsed();
     assert_eq!(code, 0, "{out}{err}");
     assert!(
@@ -508,7 +510,7 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
         500
     );
     assert_eq!(server.seen().len(), 2);
-    let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], &["config"]);
+    let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(server.seen().len(), 2);
     assert_eq!(state(&home)["last_attempt_day"], "2026-11-20");
@@ -530,7 +532,7 @@ fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
         [json!({"event":"cli.run","command":"day.log","ts":"2026-11-10T09:00:00Z"})],
     );
     let tick = |home| {
-        let (code, out, err) = run(home, &server, &[("CAREERBREW_EVENTS", "on")], &["config"]);
+        let (code, out, err) = run(home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
         assert_eq!(code, 0, "{out}{err}");
     };
     tick(&home);
