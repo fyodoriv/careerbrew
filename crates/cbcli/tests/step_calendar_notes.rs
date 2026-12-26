@@ -63,16 +63,25 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
     }
 }
 
-/// A calendar server on this machine; it lives as long as the test program.
-/// The port is fixed: the link is part of each recorded case's inputs. So all
-/// tests share one server.
+/// A calendar server on this machine; it lives as long as the test process.
+/// The port is fixed: the link is part of each recorded case's inputs. So the
+/// tests of one process share one server, and a test in another process waits.
 fn serve() -> String {
     static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ADDRESS.get_or_init(listen).clone()
 }
 
 fn listen() -> String {
-    let listener = TcpListener::bind(("127.0.0.1", 47_371)).unwrap();
+    let started = std::time::Instant::now();
+    let listener = loop {
+        match TcpListener::bind(("127.0.0.1", 47_371)) {
+            Ok(listener) => break listener,
+            Err(error) if started.elapsed() > std::time::Duration::from_secs(60) => {
+                panic!("the calendar server port stays busy: {error}")
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        }
+    };
     let address = listener.local_addr().unwrap();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().map_while(Result::ok) {
