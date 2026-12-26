@@ -8,7 +8,7 @@ trap 'rm -rf "$scratch"' EXIT
 # wrapper appends the local offset if the host is outside UTC.
 phase_controls() {
     local teacher="$bins/teacher-component" zone status out plant
-    local -a verify21=("$bins/careerbrew-xtask" migration verify --step rust-21)
+    local -a replay21=("$bins/careerbrew-xtask" replay --step rust-21)
     ln -s "$teacher" "$scratch/clock.bin"
     cat > "$scratch/clock" <<'SH'
 #!/bin/sh
@@ -23,7 +23,7 @@ SH
     for zone in UTC Asia/Tokyo; do
         out="$scratch/clock-${zone##*/}.json"
         status=0
-        env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=$zone" "${verify21[@]}" --test-candidate "$scratch/clock" --out "$out" || status=$?
+        env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=$zone" "${replay21[@]}" --candidate "$scratch/clock" --out "$out" || status=$?
         if [[ $zone == UTC ]]; then
             [[ $status == 0 ]]
             jq -e '.passed and .case_count == 7' "$out" >/dev/null
@@ -36,25 +36,25 @@ SH
     for plant in utc-day extra; do
         out="$scratch/$plant.json"
         status=0
-        env -i "PATH=$scratch/tools" "HOME=$scratch" TZ=UTC "${verify21[@]}" --test-candidate "$teacher" --test-plant-home-write "$plant" --out "$out" || status=$?
+        env -i "PATH=$scratch/tools" "HOME=$scratch" TZ=UTC "${replay21[@]}" --candidate "$teacher" --plant "$plant" --out "$out" || status=$?
         [[ $status == 1 ]]
         jq -e --arg plant "$plant" '.passed == false and .oracle_revision and
             (if $plant == "utc-day" then .violations.contract > 0 and (.failed_cases | index("component:teacher-local-day") != null)
              else .violations.side_effect > 0 and (.failed_cases | index("component:goals-queue") != null) end)' "$out" >/dev/null
     done
+    local setup
+    setup="$bins/$(jq -er '.rust07.bin' "$spec")"
+    out="$scratch/rust07-extra.json"
+    status=0
+    env -i "PATH=$scratch/tools" "HOME=$scratch" TZ=UTC "$bins/careerbrew-xtask" replay --step rust-07 \
+        --candidate "$setup" --plant extra --out "$out" || status=$?
+    [[ $status == 1 ]]
+    jq -e '.passed == false and .violations.side_effect > 0 and
+        (.failed_cases | index("component:manifest-policy") != null)' "$out" >/dev/null
 }
 
 mode=${1:-}
 verify=xtask/tests/fixtures/oracle/verify.json
-if [[ $mode == record-verify ]]; then
-    revision=f4a32505a46f3b1a1fc359944996f9b5dc238c23
-    git archive "$revision" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
-    uv sync --locked --group dev --directory "$scratch" --quiet
-    printf '%s\n' "$revision" > "$scratch/revision"
-    CB_PHASE_RECORD="$scratch" cargo test --locked -p careerbrew-xtask --bin careerbrew-xtask phase_oracle::record -- --exact --ignored
-    cp "$scratch/verify.json" "$verify"
-    exit
-fi
 case "$mode" in
     record)
         git archive "$pin" -- . ':!private/**' ':!data/**' \
@@ -65,7 +65,7 @@ case "$mode" in
     replay|replay-verify)
         [[ ! -e .venv ]] || { echo "Replay before environment setup." >&2; exit 1; }
         ;;
-    *) echo "usage: $0 record|replay|record-verify|replay-verify" >&2; exit 2 ;;
+    *) echo "usage: $0 record|replay|replay-verify" >&2; exit 2 ;;
 esac
 steps=(05 06 07 08 09 10 11 12 13 14 15 16 17 18 20 21 22 23 24)
 spec=xtask/tests/fixtures/component-parity.json
@@ -87,19 +87,26 @@ if [[ $mode != record ]]; then
     jq -e --args '.steps | keys == $ARGS.positional' "${phases[@]/#/rust-}" < "$verify" >/dev/null
     zones=(UTC Asia/Tokyo)
     if [[ $mode == replay-verify && -n ${TZ:-} ]]; then zones=("$TZ"); fi
+    red=()
     for zone in "${zones[@]}"; do
         echo "Verification replay TZ=$zone"
         total=0
         for n in "${phases[@]}"; do
             candidate=$(jq -er --arg k "rust$n" '.[$k].bin' "$spec")
             run=(env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=$zone" "$bins/careerbrew-xtask"
-                 migration verify --step "rust-$n" --test-candidate "$bins/$candidate")
-            "${run[@]}" --out "$scratch/${zone##*/}-$n.json"
+                 replay --step "rust-$n" --candidate "$bins/$candidate")
+            # Run every step before the script fails, and say what differed.
+            "${run[@]}" --out "$scratch/${zone##*/}-$n.json" || {
+                red+=("$zone:rust-$n")
+                jq -c '.cases[]? | select(.passed | not) | del(.extra_write_paths[20:]?, .missing_write_paths[20:]?)' "$scratch/${zone##*/}-$n.json" 2>/dev/null || true
+                continue
+            }
             count=$(jq -er 'select(.passed and .oracle_revision) | .case_count' "$scratch/${zone##*/}-$n.json")
             total=$((total + count))
         done
-        [[ $total == 68 ]] || { echo "expected 68 verification cases, got $total" >&2; exit 1; }
+        [[ ${#red[@]} != 0 || $total == 68 ]] || { echo "expected 68 verification cases, got $total" >&2; exit 1; }
     done
+    [[ ${#red[@]} == 0 ]] || { echo "replay failed: ${red[*]}" >&2; exit 1; }
     phase_controls
     if [[ $mode == replay-verify ]]; then exit 0; fi
 fi

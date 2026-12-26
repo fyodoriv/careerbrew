@@ -95,7 +95,11 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
     if adapter == "connector" && text(field(value, "connector")).trim().is_empty() {
         return Err(live_error(format!("{where_} ({name}): a connector adapter needs connector: a kind such as slack (careerbrew connect <kind>)")));
     }
-    let pull = field(value, "pull").cloned().unwrap_or_else(|| json!({}));
+    // Python's `s.get("pull") or {}`: an empty value of any type is no pull.
+    let pull = field(value, "pull")
+        .filter(|pull| truthy(Some(pull)))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     if !pull.is_object() {
         return Err(live_error(format!(
             "{where_} ({name}): pull is a mapping such as {{hosts: [...], channels: [...]}}"
@@ -167,11 +171,37 @@ fn yaml(path: &Path, where_: &str) -> Result<Value> {
     if !path.exists() {
         return Ok(json!({}));
     }
-    crate::read_yaml(Path::new(""), &path.to_string_lossy(), json!({})).map_err(|_| {
+    let broken = || {
         live_error(format!(
             "{where_} is not YAML (fix: sources: [{{name, kind, adapter, ...}}])"
         ))
-    })
+    };
+    let mut config = crate::context()?
+        .store()
+        .read_yaml(path, Canon::Map(Vec::new()), true)
+        .map_err(|_| broken())?;
+    keep_non_finite_pulls(&mut config);
+    Ok(careerbrew_setup::value::from_canon(&config))
+}
+
+/// `from_canon` turns `.nan` and `.inf` into null, which reads as no pull.
+/// Python keeps the number, and a number is no mapping: keep it as one.
+pub fn keep_non_finite_pulls(config: &mut Canon) {
+    let named = |key: &Canon, name: &str| matches!(key, Canon::Str(text) if text == name);
+    let Canon::Map(pairs) = config else { return };
+    for (_, sources) in pairs.iter_mut().filter(|(key, _)| named(key, "sources")) {
+        let Canon::List(sources) = sources else {
+            continue;
+        };
+        for source in sources {
+            let Canon::Map(fields) = source else { continue };
+            for (_, pull) in fields.iter_mut().filter(|(key, _)| named(key, "pull")) {
+                if matches!(pull, Canon::Float(number) if !number.is_finite()) {
+                    *pull = Canon::Bool(true);
+                }
+            }
+        }
+    }
 }
 
 pub fn plugin_files(key: &str) -> Result<Vec<(String, PathBuf)>> {
@@ -263,6 +293,10 @@ pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
 
 pub fn state(root: &Path) -> Result<Value> {
     let mut state = read_json(root, "work/live/state.json", json!({}))?;
+    // Python's `or {}`: a stored `[]`, `null` or `0` is an empty state.
+    if !truthy(Some(&state)) {
+        state = json!({});
+    }
     for (key, value) in [
         ("running", json!(false)),
         ("cursors", json!({})),
@@ -356,13 +390,15 @@ pub fn identity(root: &Path, source: &Value) -> Result<String> {
     json_digest(&bound)
 }
 
+/// `Path.expanduser()` for `~` and `~name`. An unknown account stays as
+/// written.
 fn shellexpand(value: &str) -> String {
-    if value == "~" || value.starts_with("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return format!("{}{}", PathBuf::from(home).to_string_lossy(), &value[1..]);
-        }
-    }
-    value.to_owned()
+    std::env::var_os("HOME")
+        .and_then(|home| careerbrew_vault::keyfile::expand_user(value, Path::new(&home)).ok())
+        .map_or_else(
+            || value.to_owned(),
+            |path| path.to_string_lossy().into_owned(),
+        )
 }
 
 /// Python's datetime.isoformat omits zero microseconds and prints six otherwise.
@@ -440,7 +476,9 @@ fn source_health(
         .cloned()
         .unwrap_or_else(|| json!({}));
     if text(field(&receipt, "identity")) != identity
-        || field(&receipt, "fingerprint") != field(row, "fingerprint")
+        // A connector row has no fingerprint: its saved `null` matches that.
+        || field(&receipt, "fingerprint").unwrap_or(&Value::Null)
+            != field(row, "fingerprint").unwrap_or(&Value::Null)
         || text(field(&receipt, "acquired_at")) != utc_iso(acquisition)
     {
         return Ok(());

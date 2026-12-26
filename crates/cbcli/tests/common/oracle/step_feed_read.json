@@ -1,0 +1,786 @@
+{
+  "cases": {
+    "a_reply_on_a_tracker_link_outside_the_prefixes_closes_the_ask#0": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "counts",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 51 4db6122498e5ea69",
+          "work/feed/events.jsonl 373 356e7086b4f59cfd"
+        ],
+        "stdout": "work feed: 2 event(s): act=1, fyi=0, noise=0, mine=1; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: jira=1, slack=1\ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+      },
+      "served": true,
+      "start": "068d0a05fb1efa44cdeddbf724ac9855299cc98c40730e9702cb996eb2ca42a1"
+    },
+    "feed_show_and_links_with_events_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+      },
+      "served": true,
+      "start": "bddfe0c0e26a6a30951915ced6d74a77fb152576dc320087d493e54cef75ab52"
+    },
+    "feed_show_and_links_with_events_match_python#10": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "2 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research\n- ev-2  1 link(s), 0 to research\nlinks hidden: stdout is not a terminal and no plugin policy allows agents to read business data\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "7fc8e5daf5eda3d14333e5c412cabd6529303b8470edd597109de8f75b75dce3"
+    },
+    "feed_show_and_links_with_events_match_python#12": {
+      "args": [
+        "work",
+        "feed",
+        "links",
+        "--pending",
+        "--top",
+        "1"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "1 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research\nlinks hidden: stdout is not a terminal and no plugin policy allows agents to read business data\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "415b3a9203a2174f667cafab343d84276ae972fd419db4f207cb5901dfcf4bef"
+    },
+    "feed_show_and_links_with_events_match_python#14": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+      },
+      "served": true,
+      "start": "a349db2e215c966c8da62a9e9c5315401c241748694d6f1f75ea081ebbc73361"
+    },
+    "feed_show_and_links_with_events_match_python#16": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "be451acbb1da711727ee22a68ce45517a1632b367a2ce39e7973625545f4d84d"
+    },
+    "feed_show_and_links_with_events_match_python#18": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show",
+        "--open"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "7e71d070469556f7094e9a3b710ebd7ed20228deb7acdce7c0df313c04fe8e57"
+    },
+    "feed_show_and_links_with_events_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "0d614743a4fe2902dd9e687c4256081a124578b9ff9ac56c83db65b18d824922"
+    },
+    "feed_show_and_links_with_events_match_python#20": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show",
+        "--triage",
+        "fyi",
+        "--personal"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "cb66550fea172161a4e20389e56bbfde0d9535fb56896b6e92092ca35df5b3da"
+    },
+    "feed_show_and_links_with_events_match_python#22": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show",
+        "--source",
+        "slack",
+        "--top",
+        "1"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "db09730cc269988077cc7af22bef4a6545c053d6dc3d08fda4e3a4abeb90ea50"
+    },
+    "feed_show_and_links_with_events_match_python#24": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "2 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research\n- ev-2  1 link(s), 0 to research\nlinks hidden: stdout is not a terminal and no plugin policy allows agents to read business data\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "4507b1b27bfdb0974705a9191ffe91a46b74bfd5cc359bd622cdbb1324e1268c"
+    },
+    "feed_show_and_links_with_events_match_python#26": {
+      "args": [
+        "work",
+        "feed",
+        "links",
+        "--pending",
+        "--top",
+        "1"
+      ],
+      "label": "feed-read-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 27 54e67e50be02a851",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "1 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research\nlinks hidden: stdout is not a terminal and no plugin policy allows agents to read business data\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+      },
+      "served": true,
+      "start": "777287c54756ddba5293fcd26ff430ad332a6c1f7969a0b9617d050da546e246"
+    },
+    "feed_show_and_links_with_events_match_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show",
+        "--open"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "3efa8f85c137ea44db67ecd5f151712fabc11f5fa773ba0d7b0b5ac95e7578a5"
+    },
+    "feed_show_and_links_with_events_match_python#6": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show",
+        "--triage",
+        "fyi",
+        "--personal"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "3badb3d967ee0bfaadd7430afe4ba526fbd5f0f673ed4d4425f57d32b06a0c2a"
+    },
+    "feed_show_and_links_with_events_match_python#8": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--show",
+        "--source",
+        "slack",
+        "--top",
+        "1"
+      ],
+      "label": "feed-read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/events.jsonl 1133 ade265f02fb5db59"
+        ],
+        "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "c178dde324e8b58d5fa73ee3864bb0cefeac10d18804cd1153301c9c046e7847"
+    },
+    "terminal/a_reply_on_a_tracker_link_outside_the_prefixes_closes_the_ask#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--open"
+          ],
+          "open"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 51 4db6122498e5ea69",
+            "work/feed/events.jsonl 373 356e7086b4f59cfd"
+          ],
+          "stdout": "work feed: 2 event(s): act=1, fyi=0, noise=0, mine=1; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: jira=1, slack=1\n"
+        }
+      },
+      "start": "f86040f19f90d1ae189dc7e144c69bfec733fdc0791b9264b5d295b391c4c95b"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+        }
+      },
+      "start": "33371c1a54bbf52013efbd99d19ebbd438dfc9627f1647ff303197f90e7c5eb2"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#11": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "links"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "2 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research  team: Synthetic Lead\n    https://example.com/a\n    https://example.com/b\n- ev-2  1 link(s), 0 to research\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+        }
+      },
+      "start": "2d2d267b4d833018975330caadb391c5ac8c32ee5d3466c6d79e4c32319e2dca"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#13": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "links",
+            "--pending",
+            "--top",
+            "1"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "1 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research  team: Synthetic Lead\n    https://example.com/a\n    https://example.com/b\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+        }
+      },
+      "start": "0c71057acc89986f0c3829714e7bd0773e8c54d5e280979944319a16e6578dd9"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#15": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+        }
+      },
+      "start": "d845c0f64b68956b996e0fa51e7fbd414318ed48c095329f318f684339bd507c"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#17": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\n- 2026-11-17 10:00 [act] [REDACTED]     Synthetic ask – café  (ev-1)\n- 2026-11-18 10:00 [fyi] outlook   Synthetic [REDACTED]  (ev-2)\n- 2026-11-19 10:00 [fyi] [REDACTED]     Synthetic reviewed  (ev-3)\n- 2026-11-19 11:00 [act] pagerduty Synthetic closed  (ev-4)\n"
+        }
+      },
+      "start": "8e321e173063953675033ae87d5ac6731065c062cfb0dbd6cafcb236a2316c85"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#19": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--open"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\n- 2026-11-17 10:00 [act] [REDACTED]     Synthetic ask – café  (ev-1)\n- 2026-11-19 10:00 [fyi] [REDACTED]     Synthetic follow-up  (ev-3)\n"
+        }
+      },
+      "start": "ba415b2dc5c8c350aae08064a042a71f234e3f02813263719f0c15d930fbc948"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#21": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--triage",
+            "fyi",
+            "--personal"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\n- 2026-11-18 10:00 [fyi] outlook   Synthetic [REDACTED]  (ev-2)\n- 2026-11-19 10:00 [fyi] [REDACTED]     Synthetic reviewed  (ev-3)\n"
+        }
+      },
+      "start": "936df648a2f4f5f6514367e6e09fea25e2d1d1e6fa0e698e4e1bc98648bb4866"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#23": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--source",
+            "slack",
+            "--top",
+            "1"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, [REDACTED]=2\n- 2026-11-19 10:00 [fyi] [REDACTED]     Synthetic reviewed  (ev-3)\n"
+        }
+      },
+      "start": "ca407702a6bd2fca61d20a00c4ebf0b193d7ee52cd31b3eb48f1258e743e47eb"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#25": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "links"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "2 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research  team: Synthetic Lead\n    https://example.com/a\n    https://example.com/b\n- ev-2  1 link(s), 0 to research\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+        }
+      },
+      "start": "f5e5e2e24c39425985a818d90b280feb04f9283635ea9294bab01d55b51c5b8e"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#27": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "links",
+            "--pending",
+            "--top",
+            "1"
+          ],
+          "feed-read-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "profile.yaml 27 54e67e50be02a851",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "1 kept event(s) with links; 2 link(s) not researched yet\n- ev-1  2 link(s), 2 to research  team: Synthetic Lead\n    https://example.com/a\n    https://example.com/b\nresearch one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)\n"
+        }
+      },
+      "start": "3d31747861e2f0eccc62ecbffde7f48fe53f5d5ec2c86b0aa977807bb5625052"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#3": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\n- 2026-11-17 10:00 [act] slack     Synthetic ask – café  (ev-1)\n- 2026-11-18 10:00 [fyi] outlook   Synthetic notice  (ev-2)\n- 2026-11-19 10:00 [fyi] slack     Synthetic reviewed  (ev-3)\n- 2026-11-19 11:00 [act] pagerduty Synthetic closed  (ev-4)\n"
+        }
+      },
+      "start": "60476b3c33959b41296f98ef787687bce8e0b3bb453ffbd37f172c1cf05273ec"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#5": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--open"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\n- 2026-11-17 10:00 [act] slack     Synthetic ask – café  (ev-1)\n- 2026-11-19 10:00 [fyi] slack     Synthetic follow-up  (ev-3)\n"
+        }
+      },
+      "start": "4d4b7548dbad544f406a76fcdd1ca4794d835fdced82c90002a9ebffe5bdca16"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#7": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--triage",
+            "fyi",
+            "--personal"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\n- 2026-11-18 10:00 [fyi] outlook   Synthetic notice  (ev-2)\n- 2026-11-19 10:00 [fyi] slack     Synthetic reviewed  (ev-3)\n"
+        }
+      },
+      "start": "f29d6d021734724e39cc218b9182e780ddbb5b72b5ed7896d88f2638cf3246ed"
+    },
+    "terminal/feed_show_and_links_with_events_match_python#9": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "show",
+            "--show",
+            "--source",
+            "slack",
+            "--top",
+            "1"
+          ],
+          "feed-read"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/events.jsonl 1133 ade265f02fb5db59"
+          ],
+          "stdout": "work feed: 5 event(s): act=2, fyi=2, noise=0, mine=0; open asks=2 (2 waiting over 8 work hours); evidence=1; personal=1 (kept out of evidence, the day log, project memory, and the PM update)\nby source: outlook=1, pagerduty=1, slack=2\n- 2026-11-19 10:00 [fyi] slack     Synthetic reviewed  (ev-3)\n"
+        }
+      },
+      "start": "05db387e5892343ef5f4d7f5fcb5be5b04bc64491dd2ed9f980f9017f055a52f"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

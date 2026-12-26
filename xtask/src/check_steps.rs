@@ -217,9 +217,7 @@ impl Gate {
                 &[
                     "-u",
                     "CAREERBREW_PUBLIC_CARDS",
-                    "uv",
-                    "run",
-                    "careerbrew",
+                    "scripts/native.sh",
                     "cards",
                     "public-check",
                 ],
@@ -417,6 +415,20 @@ fn rust_group(group: &str) -> bool {
                 &["nextest", "run", "-p", "careerbrew-cli", "--no-fail-fast"],
             ) && run("cargo", &["test", "--doc", "-p", "careerbrew-cli"])
         }
+        "broken-inputs" => run(
+            "cargo",
+            &[
+                "nextest",
+                "run",
+                "-p",
+                "careerbrew-cli",
+                "--no-fail-fast",
+                "--test",
+                "broken_inputs",
+                "--run-ignored",
+                "all",
+            ],
+        ),
         "workspace-libs" => {
             run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"])
                 && run(
@@ -428,6 +440,7 @@ fn rust_group(group: &str) -> bool {
                         "careerbrew-xtask",
                         "--exclude",
                         "careerbrew-cli",
+                        "--no-fail-fast",
                     ],
                 )
         }

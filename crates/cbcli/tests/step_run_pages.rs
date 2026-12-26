@@ -1,18 +1,24 @@
 //! A command with a run page refuses before its first write when the page
 //! files cannot be written (issue #1279).
 mod common;
-use common::{observe, restore, Scenario, Side};
+use common::{observe, restore, Setup, Side};
 
 #[test]
 fn a_blocked_page_file_refuses_before_the_first_write() {
-    let h = common::prepare(&Scenario {
-        id: "run-page-blocked",
-        cli: &[&["init"]],
-        files: &[],
-        serves: &[],
-        must_refuse: false,
-        odd_key_path: false,
-    });
+    let h = common::prepare_step(
+        &Setup {
+            id: "run-page-blocked",
+            cli: &[],
+            files: &[],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let mut init = std::process::Command::new(common::BIN);
+            common::base(&mut init, home);
+            let output = init.arg("init").output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        },
+    );
     let args = ["indie", "review"];
     let open = observe(&h, &args, &Side::Native);
     assert_eq!(open.code, Some(0), "{}", open.stdout);

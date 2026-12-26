@@ -11,7 +11,7 @@ use oracle::{assert_same, prepare_setup};
 const NOW: &str = "2026-12-07T10:00:00";
 const PREFERENCES: &str = "jobs/preferences-2027.yaml";
 
-fn check(id: &'static str, files: Vec<(&'static str, &'static str)>) {
+fn check(id: &'static str, files: Vec<(&'static str, &'static str)>) -> common::Home {
     strict(NOW);
     let mut all = vec![(".plaintext", "")];
     all.extend(files);
@@ -25,6 +25,7 @@ fn check(id: &'static str, files: Vec<(&'static str, &'static str)>) {
     for args in [text, json] {
         assert_same(&home, args, true, id);
     }
+    home
 }
 
 #[test]
@@ -34,6 +35,8 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
         ("income-pair-and-weeks", "current_pay_cad_year: [80000, 120000]\ncurrent_hours_week: 50\nworking_weeks_year: 50\n"),
         ("income-text-numbers", "current_pay_cad_year: ' 96_000 '\ncurrent_hours_week: '40'\n"),
         ("income-one-hour", "current_pay_cad_year: 48000\ncurrent_hours_week: 1\n"),
+        ("income-pair-default-weeks", "current_pay_cad_year: [90000, 110000]\ncurrent_hours_week: 40\n"),
+        ("income-hours-half", "current_pay_cad_year: 90000\ncurrent_hours_week: 0.5\n"),
         ("income-cents", "current_pay_cad_year: 12345.67\ncurrent_hours_week: 1\nworking_weeks_year: 1\n"),
         ("income-millions", "current_pay_cad_year: 5000000\ncurrent_hours_week: 1\nworking_weeks_year: 1\n"),
         ("income-pay-words", "current_pay_cad_year: synthetic-lots\ncurrent_hours_week: 40\n"),
@@ -57,6 +60,26 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
     }
 }
 
+/// PyYAML reads a bracket closed left of its key's indent, and the native
+/// reader does not, so Python answers.
+#[test]
+fn a_file_only_pyyaml_reads_is_handed_over() {
+    strict(NOW);
+    let id = "income-yaml-only-python-reads";
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                PREFERENCES,
+                "extra:\n  list: [\n    1\n]\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n",
+            ),
+        ],
+    });
+    assert!(!assert_same(&home, &["jobs", "metric", "income-per-hour"], false, id));
+}
+
 #[test]
 fn a_missing_preferences_file_names_the_file() {
     check("income-no-file", vec![]);
@@ -70,7 +93,7 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
         ("income-bet-zero-baseline", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0,\"baseline\":true}\n"),
         ("income-bet-other-measure", "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric hours-total\n    success: 1.05\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0.8,\"baseline\":true}\n"),
     ] {
-        check(
+        let home = check(
             id,
             vec![
                 (PREFERENCES, "current_pay_cad_year: 48\ncurrent_hours_week: 1\n"),
@@ -78,5 +101,7 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
                 ("indie/measures.jsonl", readings),
             ],
         );
+        // An agent reads the two lines of the bet, and no reading.
+        assert_same(&home, &["indie", "bet", "careerbrew"], true, id);
     }
 }

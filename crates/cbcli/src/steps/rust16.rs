@@ -489,7 +489,7 @@ fn restore_now(pinned: Option<&str>) {
 
 /// `pin_clock`'s refusals, with `CAREERBREW_NOW` left as it was.
 pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
-    let pinned = std::env::var_os("CAREERBREW_NOW");
+    let pinned = careerbrew_vault::clock::raw();
     let found = check();
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
@@ -1578,7 +1578,7 @@ pub(super) fn plugin_file(rel: &str) -> bool {
 /// Whether `day history` may meet plugin files. Python names a plugin's
 /// declared step by its plugin and number, and Rust reads no plugin steps,
 /// so a plugin with `work_steps` is Python's.
-fn history_plugins(ctx: &Ctx) -> Option<bool> {
+fn history_plugins(ctx: &Ctx, steps: bool) -> Option<bool> {
     if !ctx.plugins_present() {
         return Some(false);
     }
@@ -1592,10 +1592,11 @@ fn history_plugins(ctx: &Ctx) -> Option<bool> {
                 .entry
                 .get("origin")
                 .is_some_and(serde_json::Value::is_string)
-                && plugin
-                    .manifest
-                    .get("work_steps")
-                    .is_none_or(serde_json::Value::is_null)
+                && (steps
+                    || plugin
+                        .manifest
+                        .get("work_steps")
+                        .is_none_or(serde_json::Value::is_null))
         })
         .then_some(true)
 }
@@ -1643,6 +1644,8 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
                     | "day/work-history.json"
                     | "day/.work-history.json.lock"
             )
+            // A damaged history that the writer moved aside; nothing reads it.
+            || rel.starts_with("day/work-history.json.unreadable-")
             || super::rust15::initial_list_ok(root, &rel)
             || (plugins && plugin_file(&rel));
         if !known && super::rust15::day_input(&rel) {
@@ -1705,6 +1708,12 @@ fn entry_seconds(entry: &Canon) -> Result<Option<i64>, ()> {
 
 type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
+/// True unless `dir` is missing or empty. `day run` leaves an empty
+/// `plugins` folder in a home with no plugin.
+fn holds_entries(dir: &Path) -> bool {
+    dir.exists() && !std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
+}
+
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
     let show = ctx.business_visibility()?;
@@ -1732,14 +1741,18 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .as_object()
         .is_some_and(|map| map.keys().any(|key| key != "timezone" && !init(key)))
         && super::rust15::init_settings_ok(&settings)
-        && history_plugins(ctx)
+        && history_plugins(ctx, false)
             .is_some_and(|plugins| history_home_ok(root, root, plugins).is_some());
     let declared = if small {
         vec![("/careerbrew".to_owned(), "careerbrew".to_owned())]
-    } else if ctx.plugins_present() || root.join("plugins").exists() {
-        // A home with a plugin is served in the small form only.
+    } else if !ctx.plugins_present() && holds_entries(&root.join("plugins")) {
+        // Plugin files with no lock are an interrupted install.
         return None;
     } else {
+        // A plugin's work steps are named as `plan.build` declares them.
+        if ctx.plugins_present() {
+            history_plugins(ctx, true)?;
+        }
         super::rust15::declared_steps(ctx)?
     };
     if root.join("machine.yaml").exists() {
@@ -3795,19 +3808,44 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
 /// day before, so it places nothing and its calibration is 1.0; and
 /// `next_step` finds no meeting, stale source, result or open ask. Python
 /// reads the profile and the terms file only to redact (`say`).
-fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> bool) -> Option<()> {
+/// A file or folder that a promotion replan writes. Python reads and writes
+/// through a link there (#2274).
+fn linked_output(rel: &str) -> bool {
+    matches!(
+        rel,
+        "out"
+            | "logs"
+            | "logs/events.jsonl"
+            | "metrics.jsonl"
+            | ".metrics.jsonl.lock"
+            | "goals.yaml"
+            | "work/evidence.jsonl"
+    ) || rel.starts_with("out/promo-")
+        || (rel.starts_with("day/plan-") && rel.ends_with(".json"))
+}
+
+fn planner_home(
+    root: &Path,
+    dir: &Path,
+    plan: &str,
+    links: bool,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
-        let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        let mut kind = std::fs::symlink_metadata(&path).ok()?.file_type();
         let rel = path.strip_prefix(root).ok()?.to_str()?.to_owned();
         if kind.is_symlink() {
-            return None;
+            if !(links && linked_output(&rel)) {
+                return None;
+            }
+            kind = std::fs::metadata(&path).ok()?.file_type();
         }
         if kind.is_dir() {
             if super::rust15::day_input(&rel) && super::rust28c::folder_as_record(&path) {
                 return None;
             }
-            planner_home(root, &path, plan, extra)?;
+            planner_home(root, &path, plan, links, extra)?;
             continue;
         }
         let known = rel.starts_with("logs/")
@@ -4006,14 +4044,12 @@ pub(super) fn prepare_promotion_plan(
     let rel = format!("day/plan-{}.json", plan.today);
     let root = &ctx.root;
     let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, &|rel| {
+    planner_home(root, root, &rel, true, &|rel| {
         extra(rel) || (plugins && plugin_file(rel))
     })?;
     let path = root.join(rel);
-    match path.symlink_metadata() {
-        Ok(meta) if meta.is_file() => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+    if !super::rust25::output_ok(&path, false) {
+        return None;
     }
     let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
     Some((path, with_waiting(ctx, &plan.today, text)?))
@@ -4143,7 +4179,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
     let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
+    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -4288,7 +4324,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
     let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
+    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;

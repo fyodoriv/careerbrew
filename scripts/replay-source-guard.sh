@@ -1,28 +1,9 @@
 #!/usr/bin/env bash
-# rust-tooling: build the policy candidate and the three xtask controls below.
+# rust-tooling: build the policy candidate and the two xtask controls below.
 # Record synthetic or policy vectors, or replay all suites before setup.
 set -euo pipefail
 tools=$(mktemp -d)
 trap 'rm -rf "$tools"' EXIT
-if [[ ${1:-} == record-vectors ]]; then
-    pin=7e9be41b3942082a019d9fbef33e2a15538b1c45
-    dir=xtask/tests/fixtures/vecdriver
-    for fixture in generator driver; do
-        git show "$pin:$dir/$fixture.py" > "$tools/$fixture.py"
-    done
-    python=$(uv python find 3.12 --system)
-    "$python" -I "$tools/generator.py" "$tools/generator.json"
-    "$python" -I "$tools/driver.py" unicode-version > "$tools/unicode-version"
-    for set in fold split; do
-        "$python" -I "$tools/driver.py" "$set" "$tools/generator.json" > "$tools/$set"
-    done
-    digest=$(shasum -a 256 "$tools/generator.json" | cut -d' ' -f1)
-    jq -n --arg revision "$pin" --arg start "$digest" \
-        --rawfile version "$tools/unicode-version" --rawfile fold "$tools/fold" --rawfile split "$tools/split" \
-        '{revision: $revision, start: $start, "unicode-version": $version, fold: $fold, split: $split}' > "$tools/driver.json"
-    cp "$tools/generator.json" "$tools/driver.json" "$dir/"
-    exit
-fi
 if [[ ${1:-} == record-policy ]]; then
     pin=06dc61a5dc3d78192816f67ba9b383264dddf118
     git archive "$pin" -- pyproject.toml uv.lock README.md LICENSE src/careerbrew \
@@ -51,7 +32,7 @@ for case in vectors["sets"]["public-scrub"]:
         case["text"] = "<" + case["id"] + ">"
 json.dump(vectors, sys.stdout, sort_keys=True)
 PY
-    # Match the five registered inputs in baseline::step("rust-04").
+    # The five inputs the recording was made from.
     for name in tests/oracles/rust04{,_vectors}.py src/careerbrew/{privacy,approvals,work/access}.py; do
         sum=$(shasum -a 256 "$tools/$name" | cut -d' ' -f1)
         jq -n --arg name "$name" --arg sum "$sum" '{sha256: $sum, path: $name}'
@@ -63,12 +44,12 @@ PY
     cp "$tools/policy.json" xtask/tests/fixtures/vecdriver/
     exit
 fi
-[[ $# == 0 ]] || { echo "usage: $0 [record-vectors|record-policy]" >&2; exit 2; }
+[[ $# == 0 ]] || { echo "usage: $0 [record-policy]" >&2; exit 2; }
 [[ ! -e .venv ]] || { echo "Replay needs a checkout without .venv." >&2; exit 1; }
 ln -s "$(command -v git)" "$tools/git"
 ln -s "$(command -v dirname)" "$tools/dirname"
 cargo build --locked -p careerbrew-policy --bin policy-vectors
-for suite in repository_checks vecdriver rust04_verify; do
+for suite in repository_checks policy_vectors; do
     binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json-render-diagnostics |
         jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')
     for zone in UTC Asia/Tokyo; do

@@ -1,0 +1,749 @@
+{
+  "cases": {
+    "a_business_reading_plugin_can_show_saved_questions_and_results#0": {
+      "args": [
+        "day",
+        "question",
+        "recheck",
+        "--json"
+      ],
+      "label": "plugin-visible questions",
+      "python": {
+        "code": 0,
+        "events": [
+          "agent\": 1;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 295 b09d54e5676c45e8",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "sensitive-terms.txt 11 1f0002944cfac483",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q-quillstone\", \"step\": \"/careerbrew\", \"text\": \"review quillstone today?\", \"options\": [\"now\", \"later\"], \"pick\": \"now\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"recheck\": \"https://example.com/review\", \"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\", \"day\": \"2026-11-20\", \"age\": \"1 h\", \"state\": \"agent\", \"why\": \"an agent checks the link, then closes the item when it is done\"}], \"dropped\": [], \"agent\": [\"q-quillstone\"], \"deferred\": []}\n"
+      },
+      "served": true,
+      "start": "e35ed05e45bed2adf1797df6a720e0e282435fb22c6660b03878ef86a2a00abb"
+    },
+    "a_business_reading_plugin_can_show_saved_questions_and_results#1": {
+      "args": [
+        "day",
+        "results",
+        "--show"
+      ],
+      "label": "plugin-visible results",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 89 279d27a36e246301",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "results of 2026-11-20: 1 item(s): note=1\n- 08:30 [note] Synthetic result\n"
+      },
+      "served": true,
+      "start": "6d05051d1caa05bba464a0cbb4280fc40272d58616c447a7fe68fd637af2d405"
+    },
+    "a_business_reading_plugin_can_show_saved_questions_and_results#2": {
+      "args": [
+        "work",
+        "session",
+        "list",
+        "--json"
+      ],
+      "label": "plugin-visible sessions",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sessions.json 162 69226263849b89ce"
+        ],
+        "stdout": "{\"cap\": 3, \"sessions\": [{\"id\": \"sess-1\", \"project\": \"synthetic\", \"day\": \"2026-11-20\", \"started\": \"2026-11-20T08:30:00+00:00\", \"ended\": \"\", \"handoff\": \"Synthetic session\", \"handoff_link\": \"\", \"wrap_requested_at\": \"\", \"handoff_at\": \"\", \"state\": \"live\", \"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0, \"title\": \"\"}, \"claims\": [], \"questions\": 0, \"has_handoff\": true, \"attention\": \"done\"}]}\n"
+      },
+      "served": true,
+      "start": "a1857f155595baf91974713732e6d89fa19c0e9d669d839679bb9cf8fceb5ba5"
+    },
+    "a_day_row_can_carry_verification_and_extra_fields#0": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "saved verification and extra fields",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 160 25f2ed761a19acfc",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": []}\n"
+      },
+      "served": true,
+      "start": "6dbacdadd84b6f7df66d0351e212fdc7ca866a6a6a22c3586b9c0ef3e2e466ee"
+    },
+    "a_day_row_can_carry_verification_and_extra_fields#1": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "saved verification and extra fields",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 160 25f2ed761a19acfc",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "work-day: ok: work day 2026-11-20: 1 done, 0 running, 0 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow; 1 done, 0 blocker(s), 0 next action(s) (no page: run_pages is off; careerbrew config set run_pages true)\n"
+      },
+      "served": true,
+      "start": "e6359e61d27c69e3a2f8230a1035cd0934816cb72114e6d399e674e9195f925a"
+    },
+    "an_interrupted_end_reuses_the_saved_claim#0": {
+      "args": [
+        "day",
+        "end"
+      ],
+      "label": "interrupted end",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 94 78953da2ad2bd0b0",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "end of day: already ended at 2026-11-20T08:30+00:00 (by owner); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"
+      },
+      "served": true,
+      "start": "9ce4eeb2aa3f7ea462cf50a72c6e5f62afbda6d84e373614574127aee6ddd169"
+    },
+    "an_interrupted_end_reuses_the_saved_claim#1": {
+      "args": [
+        "day",
+        "end",
+        "--json"
+      ],
+      "label": "interrupted end",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 94 78953da2ad2bd0b0",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T08:30+00:00\", \"by\": \"owner\", \"already\": true, \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {}, \"loops\": {\"stopped\": [], \"running\": []}}\n"
+      },
+      "served": true,
+      "start": "e672571a50c67e632ad1402b3bc0c7db074b7eebe07e0db36bbc8299eb83325e"
+    },
+    "day_pm_sent_expands_a_home_relative_file#0": {
+      "args": [
+        "day",
+        "pm-sent",
+        "~/sent.txt"
+      ],
+      "label": "home-relative sent PM update",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.pm-sent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "no draft was shown for 2026-11-20: show the PM update first (Day log in the web app, or `careerbrew day send` without --yes)\n"
+      },
+      "served": true,
+      "start": "2755c2d22e0e3d306642041c830a797cb454f21883f5e8eae70eea0416271d19"
+    },
+    "interrupted_end_json_reports_running_loops#0": {
+      "args": [
+        "day",
+        "end",
+        "--json"
+      ],
+      "label": "interrupt with a running loop",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.end\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/loops.json 163 753bcaac9009472d",
+          "day/work-2026-11-20.json 94 78953da2ad2bd0b0",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T08:30+00:00\", \"by\": \"owner\", \"already\": true, \"handoff\": {\"prs\": 0, \"questions\": 0, \"other\": 0}, \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {}, \"loops\": {\"stopped\": [], \"running\": [{\"kind\": \"monitor\", \"id\": \"synth-monitor\", \"step\": \"/careerbrew\"}]}}\n"
+      },
+      "served": true,
+      "start": "ecf723751d247cc3a07388e3b431e5d62dc9c8325d0d5d821c2c379c92f2db54"
+    },
+    "pair/corporate": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key (store it in your password manager, then `careerbrew pair join <key>` on the other machine):\n<generated>\n"
+      },
+      "start": "fdba5ff24f80618393390d85d478c12283d154c50cf303f23d7244762f3f7060"
+    },
+    "pair/personal": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 15 792977e1bf551cc3"
+        ],
+        "stdout": "pairing key (store it in your password manager, then `careerbrew pair join <key>` on the other machine):\n<generated>\n"
+      },
+      "start": "79dc990245ef4634ddf87fbedadb6c043d3b63858d49c3d2dea7a54773c341f7"
+    },
+    "plugin/plugin-owner-questions": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "e4defceb1f52fe47d6f7fabde3b7c077980984201e1b7c0c920dbd704ebca2b2"
+    },
+    "plugin/plugin-owner-results": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "49bd9af4d29b144a3ec5cedb612255ea75047b0fb9451d24dbebd76756bb498d"
+    },
+    "plugin/plugin-owner-sessions": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "7167fa30c64ff86797bb72d93478ac0c584b400d3a8510c2b6be266a51f2d689"
+    },
+    "terminal/absent_pick_does_not_select_an_empty_option#0": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "list"
+          ],
+          "absent pick"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 271 fedb9ccbba068c87",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "  q-[REDACTED]  /careerbrew  1 h old  review [REDACTED] today?\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
+        }
+      },
+      "start": "0e5c203907b9ea779dafde3d17eae4e814d1ef8bd87eb9fa66a39e91f457ea9e"
+    },
+    "terminal/absent_pick_does_not_select_an_empty_option#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "recheck"
+          ],
+          "absent pick"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "agent\": 1;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 271 fedb9ccbba068c87",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "  q-[REDACTED]  /careerbrew  1 h old [agent]  review [REDACTED] today?\n  check each [agent] item's link yourself, then: careerbrew day question close <id> (1 item(s))\nquestions: 1 to ask, 0 dropped as closed, 1 for an agent to check\n"
+        }
+      },
+      "start": "4e85a4b6233d33a8870aa75feaaba7d91fcc53d309519a494c2e3a8a7f68c1ba"
+    },
+    "terminal/absent_pick_does_not_select_an_empty_option#2": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "list"
+          ],
+          "absent pick"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 279 7137c71e605f2b59",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "  q-[REDACTED]  /careerbrew  1 h old  review [REDACTED] today?  [, later]\nquestions: 1 open; before the batched ask: careerbrew day question recheck\n"
+        }
+      },
+      "start": "e84b7f7084324e2d265e518f099f835574ae3c7ea1e8ad07d319f72d27c2a363"
+    },
+    "terminal/absent_pick_does_not_select_an_empty_option#3": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "recheck"
+          ],
+          "absent pick"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "agent\": 1;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 279 7137c71e605f2b59",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "  q-[REDACTED]  /careerbrew  1 h old [agent]  review [REDACTED] today?  [, later]\n  check each [agent] item's link yourself, then: careerbrew day question close <id> (1 item(s))\nquestions: 1 to ask, 0 dropped as closed, 1 for an agent to check\n"
+        }
+      },
+      "start": "c62c79ca29d1f21628962f918536a6a3913fccd8110f2a96d60694adb060ed4f"
+    },
+    "terminal/day_results_keep_gap_wall_time_and_windows_line_endings#0": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "results",
+            "--show",
+            "--date",
+            "2026-03-08"
+          ],
+          "result with a local gap and a Windows line end"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/2026-03-08.jsonl 182 2e51ce0880c96410",
+            "settings.yaml 26 18420f561acccad8"
+          ],
+          "stdout": "results of 2026-03-08: 2 item(s): note=2\n- 03:15 [note] Earlier instant\n- 02:30 [note] Synthetic note\r\nSecond line\n"
+        }
+      },
+      "start": "e5f375e810ad23471be27943dd02cf12a3de9670a38c453e0491ba69731e63ce"
+    },
+    "terminal/day_results_orders_the_first_occurrence_of_an_ambiguous_local_time#0": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "results",
+            "--show",
+            "--date",
+            "2026-11-01"
+          ],
+          "repeated local hour"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/2026-11-01.jsonl 186 e2bcd3d703cba9e9",
+            "settings.yaml 27 7643d9835502f4d5"
+          ],
+          "stdout": "results of 2026-11-01: 2 item(s): note=2\n- 01:30 [note] First occurrence\n- 01:05 [note] Second occurrence\nMore detail\n"
+        }
+      },
+      "start": "1743f424e1f5991f306b65ff619d5f914c67a5cf0deb717915c5d86952424dcf"
+    },
+    "terminal/day_results_shows_titles_with_minute_precision_timestamps#0": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "results",
+            "--show"
+          ],
+          "minute precision result clocks"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/2026-11-20.jsonl 145 e7563f8abc64d725",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "results of 2026-11-20: 2 item(s): pr=2\n- 08:30 [pr] Earlier\n- 10:10 [pr] Later\n"
+        }
+      },
+      "start": "bd5909dd64dbc735bb1f7da8d971466cc33c60714d6a10062c964a5c06827536"
+    },
+    "terminal/terminal_questions_and_team_match_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "close",
+            "q-quillstone"
+          ],
+          "close"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 463 a8fb15c96e6ba4b5",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "question q-[REDACTED] closed\n"
+        }
+      },
+      "start": "026effca40a70ad6c8814641c898b847f73ab25464ef718b3a73f89095b7a290"
+    },
+    "terminal/terminal_questions_and_team_match_python#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "recheck"
+          ],
+          "recheck"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "agent\": 1;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 295 b09d54e5676c45e8",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "  q-[REDACTED]  /careerbrew  1 h old [agent]  review [REDACTED] today?  [now (pick), later]\n  check each [agent] item's link yourself, then: careerbrew day question close <id> (1 item(s))\nquestions: 1 to ask, 0 dropped as closed, 1 for an agent to check\n"
+        }
+      },
+      "start": "1f473d8e3215653018d5cbd691d742722d7ed3a78d9946f991aab4089159ce93"
+    },
+    "terminal/terminal_questions_and_team_match_python#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "add",
+            "Quillstone Sample",
+            "--chat",
+            "U0SAMPLE"
+          ],
+          "add"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+            "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 295 b09d54e5676c45e8",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.team.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/team.yaml 49 b58c5bf58457b321"
+          ],
+          "stdout": "on your team: [REDACTED] Sample (chat); feed events retriaged: 0 changed\n"
+        }
+      },
+      "start": "2676a59b87a05775c41b2723402faa3783fb3d311767c3a24e25b9cf4f1f3218"
+    },
+    "terminal/terminal_questions_and_team_match_python#3": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "close",
+            "q-quillstone"
+          ],
+          "missing question"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+            "day/.work-2026-11-20.json.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "error: no open question q-quillstone (see: careerbrew day question list) (breaks US-104)\n"
+        }
+      },
+      "start": "cb45560c24e4b903415de7dcac4d8560c8a4c50900dab42ee25c74536e56e844"
+    },
+    "terminal/terminal_questions_and_team_match_python#4": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "add",
+            "Quillstone Sample",
+            "--chat",
+            "U0SAMPLE"
+          ],
+          "visible name"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+            "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "work/.team.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/team.yaml 49 b58c5bf58457b321"
+          ],
+          "stdout": "on your team: Quillstone Sample (chat); feed events retriaged: 0 changed\n"
+        }
+      },
+      "start": "351171f68afc2ad6b7133db2c7b150445b3cff5a2d918d47218ff61a8db85301"
+    },
+    "terminal/terminal_questions_and_team_match_python#5": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "add",
+            "quillstone sample",
+            "--login",
+            "demo"
+          ],
+          "preserve the saved name"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"set\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+            "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "work/.team.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/team.yaml 46 c97f16bb3c432684"
+          ],
+          "stdout": "on your team: Quillstone Sample (login); feed events retriaged: 0 changed\n"
+        }
+      },
+      "start": "f16719d15b51e0fdaae3bb69469644ee8459b58322fa0492f842900cd18bdeec"
+    },
+    "terminal/terminal_questions_and_team_match_python#6": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "recheck",
+            "--json"
+          ],
+          "empty recheck JSON"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "agent\": 0;ask\": 0;checked\": 0;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325"
+          ],
+          "stdout": "{\"checked\": 0, \"ask\": [], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
+        }
+      },
+      "start": "b4f512968a1533d05403fd15671dbee0ec3133c52af8403e1720e528c35b195b"
+    },
+    "terminal/terminal_questions_and_team_match_python#7": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "recheck",
+            "--json"
+          ],
+          "owner JSON keeps stored key order"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "agent\": 1;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/work-2026-11-20.json 295 b09d54e5676c45e8",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q-quillstone\", \"step\": \"/careerbrew\", \"text\": \"review quillstone today?\", \"options\": [\"now\", \"later\"], \"pick\": \"now\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"recheck\": \"https://example.com/review\", \"source\": \"agent\", \"closed\": \"\", \"closedAt\": \"\", \"day\": \"2026-11-20\", \"age\": \"1 h\", \"state\": \"agent\", \"why\": \"an agent checks the link, then closes the item when it is done\"}], \"dropped\": [], \"agent\": [\"q-quillstone\"], \"deferred\": []}\n"
+        }
+      },
+      "start": "2406c4765b0d2d2f21ded7491cdc9b310055efeff7895ccf871a01e747ae1592"
+    },
+    "writer/unknown_policy_role_or_encoding_stops_before_writing#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 463 a8fb15c96e6ba4b5",
+          "plugins.lock.json 14 f9c60baaa876147f",
+          "sensitive-terms.txt 11 1f0002944cfac483",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "question q-[REDACTED] closed\n"
+      },
+      "start": "a98ef8b950860e916e67b1c4846bd5e3c20c4da9adad6422a6523af6c2f24c3f"
+    },
+    "writer/unknown_policy_role_or_encoding_stops_before_writing#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "agent\": 1;ask\": 1;checked\": 1;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 295 b09d54e5676c45e8",
+          "plugins.lock.json 14 f9c60baaa876147f",
+          "sensitive-terms.txt 11 1f0002944cfac483",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  q-[REDACTED]  /careerbrew  1 h old [agent]  review [REDACTED] today?  [now (pick), later]\n  check each [agent] item's link yourself, then: careerbrew day question close <id> (1 item(s))\nquestions: 1 to ask, 0 dropped as closed, 1 for an agent to check\n"
+      },
+      "start": "600ba022f3428fb177502762f67965ff9cb171dbc3476b0563cdb33c622abdef"
+    },
+    "writer/unknown_policy_role_or_encoding_stops_before_writing#2": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 295 b09d54e5676c45e8",
+          "plugins.lock.json 14 f9c60baaa876147f",
+          "sensitive-terms.txt 11 1f0002944cfac483",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "pairing key (store it in your password manager, then `careerbrew pair join <key>` on the other machine):"
+      },
+      "start": "38ec841ac1e7e8d4da3907441ebfd2b7c3bf7ad190d772da4f571c0e5368ceaa"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

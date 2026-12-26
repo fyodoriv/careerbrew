@@ -200,7 +200,7 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
     expect(alert).toHaveTextContent("Not saved:");
     expect(alert).toHaveTextContent("sign in required");
-    expect(alert).toHaveTextContent("uv run careerbrew open");
+    expect(alert).toHaveTextContent("careerbrew open");
     expect(editor).toHaveValue("def contains_duplicate(nums):\n    return True\n");
   });
 

@@ -8,5 +8,3 @@ crates/voice/src/judge.rs,port,rust-23,Eval judge prompts finish-reason check ca
 crates/voice/src/voice.rs,port,rust-23,Speech-to-text adapter temporary audio cues grading and drill speak
 crates/voice/src/synthetic.rs,port,rust-23,Synthetic routes judge labels and voice workload with fake engines
 crates/voice/src/bin/voice-component.rs,port,rust-23,Synthetic-only native voice candidate entry point
-xtask/src/rust23.rs,port,rust-23,Shared differential registration with exact reports semantic writes and write controls
-xtask/tests/rust23.rs,keep-native,rust-00,rust-23 registration evidence identity and planted write controls

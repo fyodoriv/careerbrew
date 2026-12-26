@@ -195,15 +195,15 @@ fn check_front(home: &Home) {
     assert!(body.contains("NEW-1") && body != stale, "{body}");
     std::fs::write(&path, before).unwrap();
 
-    for target in [
-        "/api/focus/today",
-        "/api/focus/no-such-block",
-        "/api/focus/stale/x",
-    ] {
-        assert!(
-            matches!(get(&state, target), Outcome::Forward("rust-09")),
-            "{target}"
-        );
+    assert!(matches!(
+        get(&state, "/api/focus/today"),
+        Outcome::Forward("rust-09")
+    ));
+    for target in ["/api/focus/no-such-block", "/api/focus/stale/x"] {
+        let Outcome::Answer(reply) = get(&state, target) else {
+            panic!("{target} was forwarded");
+        };
+        assert_eq!(reply.status, 404, "{target}");
     }
 }
 
@@ -542,12 +542,16 @@ fn planned_home(files: &[(&str, &str)], now: &str) -> tempfile::TempDir {
 
 /// The horizon of one focus block, as the browser gets it.
 fn view(id: &str) -> serde_json::Value {
-    let ctx = Context::from_env().unwrap();
-    let state = State::new(ctx, 8765, Some("synthetic".into()), repo().join("web/dist"));
-    let (_, body) = cached(&state, &format!("/api/focus/{id}"));
-    let mut body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let mut body = focus_response(&format!("/api/focus/{id}"));
     let key = if id == "tomorrow" { id } else { "horizon" };
     body[key].take()
+}
+
+fn focus_response(path: &str) -> serde_json::Value {
+    let ctx = Context::from_env().unwrap();
+    let state = State::new(ctx, 8765, Some("synthetic".into()), repo().join("web/dist"));
+    let (_, body) = cached(&state, path);
+    serde_json::from_str(&body).unwrap()
 }
 
 fn refs(view: &serde_json::Value) -> Vec<&str> {
@@ -564,11 +568,23 @@ fn check_focus_plans() {
 - {id: t002, title: Write the synthetic queue doc, impact: 3, urgency: 3, estimate_h: 1.5}
 - {id: t003, title: Migrate the synthetic billing jobs, impact: 5, urgency: 3, estimate_h: 6}
 ";
-    let files = [("work/tasks.yaml", three)];
+    let files = [
+        ("work/tasks.yaml", three),
+        (
+            "work/projects.yaml",
+            "projects:\n  billing: {tasks: [t003]}\n",
+        ),
+    ];
     let home = planned_home(&files, "2026-11-23T09:00");
     let tomorrow = view("tomorrow");
     assert_eq!(tomorrow["day"], "2026-11-24", "{tomorrow}");
     assert_eq!(refs(&tomorrow), ["t003"], "{tomorrow}");
+    let item = &tomorrow["items"][0];
+    assert_eq!(item["title"], "Migrate the synthetic billing jobs");
+    assert_eq!(item["project"], "billing");
+    let start = item["start"].as_str().unwrap();
+    let end = item["end"].as_str().unwrap();
+    assert!(start.len() == 5 && start < end, "{item}");
     let today = view("today");
     let mut first = refs(&today);
     first.sort_unstable();
@@ -576,6 +592,7 @@ fn check_focus_plans() {
     let week = view("week");
     let why = week["items"][0]["why"].as_str().unwrap();
     assert!(why.starts_with("planned for Tue 2026-11-24"), "{why}");
+    check_tomorrow_schedule(&tomorrow);
     view("month");
     // No view keeps a plan of another day.
     let kept: Vec<_> = std::fs::read_dir(home.path().join("data/day"))
@@ -590,11 +607,27 @@ fn check_focus_plans() {
     let _late = planned_home(&files, "2026-11-23T17:00");
     let tomorrow = view("tomorrow");
     assert_eq!(refs(&tomorrow), ["t001", "t002"], "{tomorrow}");
+    assert!(refs(&view("today")).is_empty());
+    check_tomorrow_schedule(&tomorrow);
+
+    let _friday = planned_home(&files, "2026-11-27T17:00");
+    assert_eq!(view("tomorrow")["day"], "2026-11-30");
+    let _empty = planned_home(&[], "2026-11-23T09:00");
+    let tomorrow = view("tomorrow");
+    assert!(refs(&tomorrow).is_empty());
+    assert!(tomorrow["empty"].as_str().unwrap().contains("Add a task"));
+    let today = view("today");
+    assert!(refs(&today).is_empty());
+    assert!(today["empty"].as_str().unwrap().contains("Add a task"));
+    assert!(!refs(&view("quarter")).is_empty());
+    assert!(view("now")["items"][0]["why"]
+        .as_str()
+        .is_some_and(|why| !why.is_empty()));
 
     // The reasons quote the divisor and the dates that ranking used.
     let two = "tasks:
 - {id: t001, title: Tiny synthetic fix, impact: 3, urgency: 3, estimate_h: 0.1}
-- {id: t002, title: Old synthetic chore, impact: 3, urgency: 3, estimate_h: 1, due: '2026-11-20'}
+- {id: t002, title: Old synthetic chore, impact: high, urgency: null, estimate_h: 1, due: '2026-11-20'}
 ";
     let _why = planned_home(&[("work/tasks.yaml", two)], "2026-11-23T09:00");
     let today = view("today").to_string();
@@ -603,10 +636,24 @@ fn check_focus_plans() {
         "overdue by 3 days",
         "rank 1 of 2",
         "rank 2 of 2",
+        "impact 3",
     ] {
         assert!(today.contains(part), "{part}: {today}");
     }
-    assert!(!today.contains("sqrt(0.1h)"), "{today}");
+    let reasons = ["now", "today", "week", "month"]
+        .map(view)
+        .map(|horizon| horizon["items"].clone())
+        .map(|items| items.to_string())
+        .join("\n");
+    for wrong in [
+        "sqrt(0.1h)",
+        "impact high",
+        "urgency None",
+        "due in -",
+        "the most value per hour among",
+    ] {
+        assert!(!reasons.contains(wrong), "{wrong}: {reasons}");
+    }
     let tomorrow = view("tomorrow");
     let empty = tomorrow["empty"].as_str().unwrap();
     assert!(empty.starts_with("Today's plan holds every"), "{empty}");
@@ -617,7 +664,7 @@ fn check_focus_plans() {
     );
 
     // A company ladder whose competencies have no weight says so.
-    let _ladder = planned_home(
+    let ladder_home = planned_home(
         &[
             (
                 "plugins.lock.json",
@@ -638,6 +685,120 @@ fn check_focus_plans() {
     assert!(company["items"].as_array().unwrap().is_empty(), "{company}");
     let company = company.to_string();
     assert!(company.contains("no weighted competencies"), "{company}");
+
+    let ladder = ladder_home
+        .path()
+        .join("data/plugins/sample/ladders/generic-swe.yaml");
+    let weighted = std::fs::read_to_string(&ladder)
+        .unwrap()
+        .replace("name: A, weight: 0", "name: Business impact, weight: 5");
+    std::fs::write(ladder, weighted).unwrap();
+    let company = view("company");
+    let item = &company["items"][0];
+    assert!(
+        item["title"].as_str().unwrap().contains("Business impact"),
+        "{item}"
+    );
+    assert!(
+        item["why"].as_str().unwrap().contains("company's ladder"),
+        "{item}"
+    );
+}
+
+fn check_full_focus() {
+    let mut tasks = String::from("tasks:\n");
+    for (id, title, hours, due, impact) in [
+        (
+            "t001",
+            "Fix synthetic checkout",
+            1,
+            ", due: '2026-11-24'",
+            4,
+        ),
+        ("t002", "Write a synthetic queue design", 2, "", 3),
+        (
+            "t015",
+            "Migrate synthetic billing",
+            16,
+            ", due: '2026-12-13'",
+            5,
+        ),
+    ] {
+        tasks.push_str(&format!("- {{id: {id}, title: {title}, impact: {impact}, urgency: 3, estimate_h: {hours}{due}}}\n"));
+    }
+    for n in 3..15 {
+        tasks.push_str(&format!(
+            "- {{id: t{n:03}, title: Synthetic chore {n}, impact: 2, urgency: 2, estimate_h: 3}}\n"
+        ));
+    }
+    let evidence: String = (0..5)
+        .map(|n| format!("{{\"title\":\"feat: shipped synthetic change {n}\",\"kind\":\"note\",\"tags\":[\"delivery\"],\"at\":\"2026-11-23T09:00:00+00:00\"}}\n"))
+        .collect();
+    let _home = planned_home(
+        &[
+            ("work/tasks.yaml", &tasks),
+            ("work/evidence.jsonl", &evidence),
+        ],
+        "2026-11-23T10:00",
+    );
+    let full = focus_response("/api/focus");
+    let horizons = full["horizons"].as_array().unwrap();
+    let ids: Vec<_> = horizons.iter().map(|h| h["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        ids,
+        ["now", "today", "week", "month", "quarter", "year", "company"]
+    );
+    for horizon in horizons {
+        let items = horizon["items"].as_array().unwrap();
+        assert!(!items.is_empty(), "{horizon}");
+        for item in items {
+            for field in ["title", "why"] {
+                assert!(
+                    item[field].as_str().is_some_and(|text| !text.is_empty()),
+                    "{item}"
+                );
+            }
+        }
+    }
+    assert!(refs(&horizons[1]).contains(&"t001"));
+    assert!(refs(&horizons[3]).contains(&"t015"));
+    let quarter = refs(&horizons[4]);
+    assert!(refs(&horizons[5]).iter().all(|id| !quarter.contains(id)));
+    let why = horizons[4]["items"][0]["why"].as_str().unwrap();
+    assert!(
+        why.contains("priority") && why.contains("/ effort"),
+        "{why}"
+    );
+    assert!(horizons[6]["items"][0]["why"]
+        .as_str()
+        .unwrap()
+        .contains("generic ladder"));
+    let planned = horizons[1..=3].iter().flat_map(refs).collect::<Vec<_>>();
+    assert_eq!(
+        planned.len(),
+        planned
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    );
+}
+
+fn check_tomorrow_schedule(tomorrow: &serde_json::Value) {
+    let week = focus_response("/api/week?days=7");
+    let day = week["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["day"] == tomorrow["day"])
+        .unwrap();
+    let scheduled: Vec<_> = day["schedule"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["task"].as_str().unwrap())
+        .filter(|id| !id.starts_with("goal:") && !id.starts_with("gate:"))
+        .collect();
+    assert_eq!(refs(tomorrow), scheduled, "{day}");
 }
 
 /// One test: the view reads the data folder from the process environment.
@@ -791,6 +952,7 @@ fn the_focus_blocks_answer_as_python() {
     check_plugin_calendar();
     check_saved_plan_does_not_forward();
     check_focus_plans();
+    check_full_focus();
     // The planted files are read: without them these lines cannot appear.
     for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {
         assert!(bodies.contains(seen), "{seen}: {bodies}");

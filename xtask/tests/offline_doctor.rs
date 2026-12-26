@@ -49,6 +49,7 @@ fn fixture() -> tempfile::TempDir {
         &root.join("bin/cargo"),
         r#"case "$*" in
     --version) echo 'cargo 1.2.3 (fixture)' ;;
+    'run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor') exec "$OFFLINE_DOCTOR" ;;
     'metadata --locked --offline --no-deps --format-version 1') cat metadata ;;
     *) exit 9 ;;
 esac"#,
@@ -77,6 +78,7 @@ fn compare(root: &Path, full: bool, override_name: &str, expected: bool) {
         };
         cmd.env_clear()
             .env("HOME", root)
+            .env("OFFLINE_DOCTOR", env!("CARGO_BIN_EXE_offline-doctor"))
             .env(
                 "PATH",
                 format!("{0}/proxy:{0}/bin:/usr/bin:/bin", root.display()),
@@ -257,6 +259,7 @@ fn installed() -> tempfile::TempDir {
 case "$*" in
   --version) echo 'cargo 1.100.1 (fixture)' ;;
   fetch | "fetch --locked") ;;
+  'run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor') exec "$OFFLINE_DOCTOR" ;;
   'build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host')
     made="$CARGO_TARGET_DIR/fixture-host/release"
     mkdir -p "$made"
@@ -291,6 +294,7 @@ fn run_script(root: &Path, script: &str, env: &[(&str, &str)], code: i32) -> (St
         .env_clear()
         .env("HOME", root)
         .env("PATH", format!("{0}/proxy:{0}/bin", root.display()))
+        .env("OFFLINE_DOCTOR", env!("CARGO_BIN_EXE_offline-doctor"))
         .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -477,7 +481,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
     let dir = installed();
     let root = dir.path();
-    // The doctor's native program check passes (tests/unit/test_native_build.py covers it).
+    // The doctor's native program check passes (crates/cbcli/tests/map_native_build.rs covers it).
     stub(&root.join("scripts/build-native.sh"), "exit 0");
     for case in [
         "good",
@@ -512,6 +516,8 @@ fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification
                 .filter(|line| line.starts_with("cargo "))
                 .collect::<Vec<_>>(),
             [
+                "cargo --version auto=0",
+                "cargo run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor auto=0",
                 "cargo --version auto=0",
                 "cargo metadata --locked --offline --no-deps --format-version 1 auto=0"
             ]
@@ -584,12 +590,13 @@ fn doctor_checks_node_boundaries_and_only_reports_personal_ops_flags() {
                 "note  career-ops status unavailable".into(),
             ),
         };
+        fs::create_dir_all(root.join("target/release")).unwrap();
         stub(
-            &root.join("bin/uv"),
+            &root.join("target/release/careerbrew-native"),
             &format!(
                 r#"case "$*" in
-  'run --quiet careerbrew machine show') echo 'role: {role}' ;;
-  'run --quiet careerbrew ops status --json') echo ops >> calls; echo '{response}'; exit {exit} ;;
+  'machine show') echo 'role: {role}' ;;
+  'ops status --json') echo ops >> calls; echo '{response}'; exit {exit} ;;
 esac"#
             ),
         );

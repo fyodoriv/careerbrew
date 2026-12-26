@@ -359,6 +359,490 @@ fn a_stale_local_file_with_a_space_stays_in_the_row() {
     assert!(!out.contains("the agent reads itself"), "{out}");
 }
 
+type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+/// A loopback server that stands for an HTTP proxy, so a plain HTTP request
+/// to any name reaches it. It keeps each request line and answers with the
+/// body `answer` gives for it.
+fn proxy(answer: fn(&str) -> &'static str) -> (String, Asked) {
+    use std::io::{BufRead, BufReader, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    let asked = Asked::default();
+    let seen = std::sync::Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            let mut link = link.unwrap();
+            let mut lines = BufReader::new(link.try_clone().unwrap()).lines();
+            let first = lines.next().unwrap().unwrap();
+            while !lines.next().unwrap().unwrap().is_empty() {}
+            let body = answer(&first);
+            seen.lock().unwrap().push(first);
+            // An answer that starts with a status line is sent as it is.
+            let _ = if body.starts_with("HTTP/") {
+                write!(link, "{body}")
+            } else {
+                write!(
+                    link,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            };
+        }
+    });
+    (address, asked)
+}
+
+/// A home with one project that holds one source.
+fn with_source(kind: &str, reference: &str) -> Home {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", kind, reference],
+    );
+    home
+}
+
+const PAGE: &str = "<html><head><title>Plan</title></head><body>\n<p>Decision: ship the synthetic plan</p>\n<p>Nothing here</p>\n<p>Caf\u{e9} launch</p>\n</body></html>\n<script launch: synthetic unclosed\n";
+
+#[test]
+fn a_plain_web_page_is_read_through_the_proxy() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let ledger = home
+        .read(LEDGER)
+        .replace("memory: ''", "memory: work/notes.md");
+    home.write(LEDGER, &ledger);
+    home.write("work/notes.md", "");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "GET http://pages.example.net/plan HTTP/1.1"
+    );
+    let notes = home.read("work/notes.md");
+    assert!(
+        notes.contains("Decision: ship the synthetic plan"),
+        "{notes}"
+    );
+    assert!(notes.contains("Caf\u{e9} launch"), "{notes}");
+    assert!(!notes.contains("Nothing here"), "{notes}");
+    for tag in ["<p>", "</p>", "<body>"] {
+        assert!(!notes.contains(tag), "{tag}: {notes}");
+    }
+    // A tag that is never closed is text, as in Python.
+    assert!(
+        notes.contains("<script launch: synthetic unclosed"),
+        "{notes}"
+    );
+    assert_eq!(
+        sources(&home, "billing")[0]["status"],
+        "refreshed: 3 note(s)"
+    );
+}
+
+#[test]
+fn a_connector_over_plain_http_with_a_query_is_read() {
+    let (address, asked) = proxy(|first| {
+        if first.contains("/pulls?") {
+            r#"[{"number": 7, "state": "open", "title": "Synthetic", "updated_at": "2030-01-01T00:00:00Z"}]"#
+        } else {
+            "[]"
+        }
+    });
+    let home = with_source("repo", "acme/billing");
+    github(&home, &format!("{address}/api?k=1"));
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let line = "GET /api?k=1/repos/acme/billing/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1";
+    assert!(
+        asked.lock().unwrap().iter().any(|first| first == line),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+    assert_eq!(
+        sources(&home, "billing")[0]["status"],
+        "refreshed: 2 note(s)"
+    );
+}
+
+/// A project whose memory file is also its source, as `--memory` makes it.
+fn memory_project(home: &Home, name: &str, memory: &str) {
+    home.ok(NOW, &["work", "project", "add", name, "--memory", memory]);
+}
+
+fn synced_home() -> Home {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    home
+}
+
+fn outside(dir: &tempfile::TempDir, name: &str, text: &str) -> String {
+    let file = dir.path().canonicalize().unwrap().join(name);
+    std::fs::write(&file, text).unwrap();
+    file.to_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_synced_memory_source_is_read_into_the_project_and_stamped() {
+    for text in [
+        "status: on track\n- Decision: synthetic\n",
+        "status: on track\r\n- Decision: synthetic\r\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = outside(&dir, "billing.md", text);
+        let home = synced_home();
+        memory_project(&home, "billing", &memory);
+        let out = checkup(&home, &["checkup"]);
+        assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+        let rows = sources(&home, "billing");
+        assert!(rows[0]["checked_at"].is_string(), "{rows:?}");
+        assert_eq!(rows[0]["status"], "on track", "{rows:?}");
+        assert_eq!(std::fs::read_to_string(&memory).unwrap(), text);
+    }
+}
+
+/// One sync reads both files, so the second source is skipped.
+#[test]
+fn two_synced_memory_sources_are_one_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = synced_home();
+    for name in ["a", "b"] {
+        let memory = outside(&dir, &format!("{name}.md"), "status: on track\n");
+        memory_project(&home, name, &memory);
+    }
+    let out = checkup(&home, &["checkup"]);
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+    for name in ["a", "b"] {
+        assert_eq!(sources(&home, name)[0]["status"], "on track");
+    }
+    let events = home.read("logs/events.jsonl");
+    assert_eq!(
+        events.matches("\"action\": \"check\"").count(),
+        1,
+        "{events}"
+    );
+}
+
+/// The page's note reads the unread edit of the memory file, which stamps its
+/// source, so the refresh does not count that source again.
+#[test]
+fn a_note_that_reads_the_memory_file_first_skips_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", "status: on track\n");
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    home.ok("2026-08-01T09:00:00", &["checkup"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "source",
+            "billing",
+            "url",
+            "http://pages.example.net/plan",
+        ],
+    );
+    std::fs::write(&memory, "status: at risk\n").unwrap();
+    let checks = |home: &Home| {
+        home.read("logs/events.jsonl")
+            .matches("\"action\": \"check\"")
+            .count()
+    };
+    let before = checks(&home);
+    let (address, _) = proxy(|_| PAGE);
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(checks(&home) - before, 1);
+    let rows = sources(&home, "billing");
+    let row = rows.iter().find(|row| row["kind"] == "memory").unwrap();
+    assert_eq!(row["status"], "at risk", "{rows:?}");
+    assert!(
+        row["checked_at"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-10-20"),
+        "{rows:?}"
+    );
+}
+
+/// The sync adds `ABC-2` first, so a later read does not propose it.
+#[test]
+fn a_source_the_sync_added_is_not_proposed() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", "- ABC-2 is next\n");
+    // A loopback server, read directly by the refresh and the collect.
+    let (address, _) = proxy(|first| {
+        if first.contains("assignee") {
+            r#"{"issues": []}"#
+        } else if first.contains("/search/") {
+            r#"{"issues": [{"key": "ABC-2", "fields": {"summary": "Synthetic"}}]}"#
+        } else {
+            r#"{"fields": {"summary": "Synthetic"}}"#
+        }
+    });
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", "tracker", "ABC-1"],
+    );
+    jira(&home, &address);
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 2, proposed 0"), "{out}{err}");
+}
+
+/// The page's note imports the edit that adds `ABC-2`, so the tracker read
+/// after it does not propose it, though the memory source is skipped.
+#[test]
+fn a_source_a_note_write_imported_is_not_proposed() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", "status: on track\n");
+    let (address, _) = proxy(|first| {
+        if first.contains("/plan") {
+            PAGE
+        } else if first.contains("assignee") {
+            r#"{"issues": []}"#
+        } else if first.contains("/search/") {
+            r#"{"issues": [{"key": "ABC-2", "fields": {"summary": "Synthetic"}}]}"#
+        } else {
+            r#"{"fields": {"summary": "Synthetic"}}"#
+        }
+    });
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    home.ok("2026-08-01T09:00:00", &["checkup"]);
+    let page = format!("{address}/plan");
+    for (kind, reference) in [("url", page.as_str()), ("tracker", "ABC-1")] {
+        home.ok(
+            NOW,
+            &["work", "project", "source", "billing", kind, reference],
+        );
+    }
+    jira(&home, &address);
+    std::fs::write(&memory, "- ABC-2 is next\n").unwrap();
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 2, proposed 0"), "{out}{err}");
+    let rows = sources(&home, "billing");
+    assert!(rows.iter().any(|row| row["ref"] == "ABC-2"), "{rows:?}");
+}
+
+/// Alpha's page note comes before billing's tracker read, and billing's own
+/// note, written after that read, imports `ABC-2`: the read did not know it.
+/// With `later_sync`, a third project's memory file is synced after both.
+fn a_ref_imported_after_its_read_is_counted(later_sync: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = outside(&dir, "alpha.md", "status: on track\n");
+    let billing = outside(&dir, "billing.md", "status: on track\n");
+    let (address, _) = proxy(|first| {
+        if first.contains("/plan") {
+            PAGE
+        } else if first.contains("assignee") {
+            r#"{"issues": []}"#
+        } else if first.contains("/search/") {
+            r#"{"issues": [{"key": "ABC-2", "fields": {"summary": "Synthetic"}}]}"#
+        } else {
+            r#"{"fields": {"summary": "Synthetic"}}"#
+        }
+    });
+    let home = synced_home();
+    memory_project(&home, "alpha", &alpha);
+    memory_project(&home, "billing", &billing);
+    if later_sync {
+        let carol = outside(&dir, "carol.md", "status: on track\n");
+        memory_project(&home, "carol", &carol);
+    }
+    home.ok("2026-08-01T09:00:00", &["checkup"]);
+    let page = format!("{address}/plan");
+    for (project, kind, reference) in [
+        ("alpha", "url", page.as_str()),
+        ("billing", "tracker", "ABC-1"),
+    ] {
+        home.ok(
+            NOW,
+            &["work", "project", "source", project, kind, reference],
+        );
+    }
+    jira(&home, &address);
+    std::fs::write(&alpha, "status: at risk\n").unwrap();
+    std::fs::write(&billing, "- ABC-2 is next\n").unwrap();
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let count = if later_sync { 3 } else { 2 };
+    let line = format!("refreshed {count}, proposed 1");
+    assert!(out.contains(&line), "{out}{err}");
+}
+
+#[test]
+fn a_ref_the_reads_own_note_imports_is_counted() {
+    a_ref_imported_after_its_read_is_counted(false);
+}
+
+#[test]
+fn a_ref_a_later_sync_run_holds_is_counted() {
+    a_ref_imported_after_its_read_is_counted(true);
+}
+
+/// `test_project_research.py`: the memory file and the tracker refresh, the
+/// address with no answer stays stale, and child issues are only proposed.
+#[test]
+fn a_refresh_reads_each_stale_source_and_proposes_children() {
+    let home = synced_home();
+    let connectors = [
+        "kind: jira, token: 'env:CB_T', base_url: 'https://jira.example.com', email: me@example.com",
+        "kind: github, token: 'env:CB_T', user: me",
+        "kind: gdocs, token: 'env:CB_T'",
+        "kind: slack, token: 'env:CB_T'",
+    ];
+    let list: String = connectors
+        .iter()
+        .map(|row| format!("- {{{row}}}\n"))
+        .collect();
+    home.write("work/connectors.yaml", &format!("connectors:\n{list}"));
+    memory_project(&home, "billing", "work/billing-notes.md");
+    let url = "https://unknown-host.example.com/x";
+    for (kind, reference) in [("tracker", "PROJ-7"), ("url", url)] {
+        home.ok(
+            NOW,
+            &["work", "project", "source", "billing", kind, reference],
+        );
+    }
+    // The collect takes a fixtures folder with no `..` in its name.
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/http")
+        .canonicalize()
+        .unwrap();
+    let env = [
+        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+        ("CB_T", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("1 stale;"), "{out}{err}");
+    assert!(out.contains("refreshed 2, proposed"), "{out}{err}");
+    let rows = sources(&home, "billing");
+    let bad = rows.iter().find(|row| row["kind"] == "url").unwrap();
+    assert!(bad["stale_reason"].is_string(), "{rows:?}");
+    assert!(rows.iter().all(|row| row["ref"] != "PROJ-101"), "{rows:?}");
+    let saved = home.read(LEDGER);
+    let proposed = saved.split("proposed:").nth(1).unwrap();
+    assert!(proposed.contains("ref: PROJ-101"), "{saved}");
+}
+
+fn jira(home: &Home, address: &str) {
+    home.write(
+        "work/connectors.yaml",
+        &format!(
+            "connectors:\n- kind: jira\n  base_url: {address}\n  email: you@example.com\n  token: env:SYNTH_TOKEN\n"
+        ),
+    );
+}
+
+/// The evidence collect cannot use a proxy, so the run hands over before the
+/// refresh sends a request that Python would send again.
+#[test]
+fn a_collect_that_cannot_use_the_proxy_sends_no_request_first() {
+    let (address, asked) = proxy(|_| "{}");
+    let home = with_source("tracker", "ABC-1");
+    jira(&home, "http://jira.example.invalid");
+    let env = [
+        ("http_proxy", address.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+#[test]
+fn a_memory_file_that_is_not_written_yet_stays_native() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = dir.path().canonicalize().unwrap().join("later.md");
+    let home = synced_home();
+    memory_project(&home, "billing", memory.to_str().unwrap());
+    let out = checkup(&home, &["checkup"]);
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+    assert!(!memory.exists(), "{out}");
+}
+
+/// The synchronizer writes, so a day whose clock is refused is refused before
+/// the first request.
+#[test]
+fn a_synced_source_checks_the_clock_before_any_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", "status: on track\n");
+    // Without the synced source nothing writes, and the page is asked for.
+    for (synced, refused) in [(true, true), (false, false)] {
+        let (address, asked) = proxy(|_| "nothing");
+        let home = synced_home();
+        home.write(
+            "settings.yaml",
+            "timezone: America/New_York\nrun_pages: false\n",
+        );
+        home.ok(NOW, &["work", "project", "add", "billing"]);
+        let mut sources = vec![("url", "http://pages.example.net/plan")];
+        if synced {
+            sources.push(("memory", memory.as_str()));
+        }
+        for (kind, reference) in sources {
+            home.ok(
+                NOW,
+                &["work", "project", "source", "billing", kind, reference],
+            );
+        }
+        let env = [("http_proxy", address.as_str())];
+        // The clocks change on this day.
+        let (code, out, err) = home.run_with("2026-11-01T09:00:00", &env, &["checkup"]);
+        assert_eq!(code == 64, refused, "{synced} exit {code}: {out}{err}");
+        assert_eq!(
+            asked.lock().unwrap().is_empty(),
+            refused,
+            "{synced}: {out}{err}"
+        );
+    }
+}
+
+#[test]
+fn a_redirect_to_another_host_does_not_take_the_token() {
+    let (address, asked) = proxy(|_| {
+        "HTTP/1.1 302 Found\r\nLocation: http://localhost:9/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    });
+    let home = with_source("repo", "acme/billing");
+    github(&home, &address);
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(asked.lock().unwrap().len(), 1, "{out}{err}");
+    let reason = sources(&home, "billing")[0]["stale_reason"].to_string();
+    assert!(reason.contains("carries a token"), "{reason}");
+}
+
+#[test]
+fn a_host_in_no_proxy_is_read_directly() {
+    let (address, asked) = proxy(|_| "Decision: read directly\n");
+    let page = format!("{address}/plan");
+    let home = with_source("url", &page);
+    // Nothing listens on this proxy: only a direct read can succeed.
+    let env = [
+        ("http_proxy", "http://127.0.0.1:9"),
+        ("no_proxy", "127.0.0.1"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(asked.lock().unwrap()[0], "GET /plan HTTP/1.1");
+}
+
 /// A hand-over after the refresh would make Python send the requests again,
 /// so every refusal comes before the first one.
 #[test]
@@ -499,4 +983,40 @@ fn a_notes_path_or_proposal_list_that_cannot_be_saved_sends_no_request() {
         assert_eq!(code, 64, "{new}: {out}{err}");
         assert_eq!(count.load(Ordering::SeqCst), 0, "{new}");
     }
+}
+
+/// A home with one stale link and a plugin that allows one host.
+fn one_host(allowed: &str, link: &str) -> Home {
+    let ledger = format!(
+        "projects:\n  billing:\n    sources:\n    - {{kind: url, ref: '{link}', checked_at: null, status: ''}}\n"
+    );
+    let home = Home::new(&[SETTINGS, (LEDGER, &ledger)]);
+    plugin(
+        &home,
+        &format!("policy:\n  agent_may_read_business: true\n  allowed_hosts: ['{allowed}']\n"),
+    );
+    home
+}
+
+/// `_` in an `allowed_hosts` entry is that character only.
+#[test]
+fn a_look_alike_host_is_not_the_allowed_one() {
+    let home = one_host("a_b.example.org", "https://a~b.example.org/x");
+    let saved = home.read(LEDGER);
+    let out = checkup(&home, &["checkup"]);
+    assert!(
+        out.contains("pass  project sources fresh (0 stale)"),
+        "{out}"
+    );
+    assert_eq!(home.read(LEDGER), saved, "nothing is read or marked");
+}
+
+/// The native host check cannot judge this pair, so Python does.
+#[test]
+fn an_allowed_entry_the_host_check_cannot_read_hands_over() {
+    let home = one_host("a~b.example.org", "https://a~b.example.org/x");
+    let saved = home.read(LEDGER);
+    let (code, out, err) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(home.read(LEDGER), saved);
 }

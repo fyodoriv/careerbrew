@@ -20,6 +20,7 @@
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::Path;
@@ -314,24 +315,24 @@ fn live_stop(ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let root = &ctx.root;
     // Python's `_state` raises on a file it cannot read; read it first.
     let state = read_json(root, "work/live/state.json")?;
-    if !matches!(state, Canon::Map(_)) {
-        return None;
+    if !matches!(state, Canon::Map(_)) && super::rust13::truthy(&state) {
+        return blame("live worker record cannot be read");
     }
-    // The count is printed as Python prints it: an int only.
-    if get(&state, "cycles").is_some() && int(get(&state, "cycles")).is_none() {
-        return None;
-    }
-    let result = careerbrew_live::live::stop(root).ok()?;
-    let canon = careerbrew_setup::value::to_canon(&result);
-    let cycles = int(get(&canon, "cycles"))?;
-    let was_running = matches!(get(&canon, "was_running"), Some(Canon::Bool(true)));
-    let line = if was_running {
+    // Python prints `str(cycles)` only for a running feed. Read it before
+    // the write.
+    let running = get(&state, "running").is_some_and(super::rust13::truthy);
+    let line = if running {
+        let cycles = match get(&state, "cycles") {
+            Some(value) => super::rust05::py_str(value)?,
+            None => "0".to_owned(),
+        };
         format!(
             "live feed stopped after {cycles} cycle(s); cursors kept, so the next start continues\n"
         )
     } else {
         "the live feed was not running\n".to_owned()
     };
+    careerbrew_live::live::stop(root).ok()?;
     Some(written(ctx, "work.live", started, line))
 }
 
@@ -1020,6 +1021,12 @@ fn input_file(name: &str) -> Option<std::path::PathBuf> {
     if name == "-" {
         return None;
     }
+    if crate::events::expand_user(name, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(name) {
+            return None;
+        }
+        return blame("names another user's home directory");
+    }
     let path = std::path::PathBuf::from(crate::events::expand_user(
         name,
         std::env::var("HOME").ok(),
@@ -1060,7 +1067,9 @@ fn source_yaml(config: &Canon) -> Option<String> {
             };
             let normalized = careerbrew_setup::value::to_canon(value);
             let field = match (key, get(row, key)) {
-                ("pull", Some(original)) => original.clone(),
+                ("pull", Some(original @ Canon::Map(_))) => original.clone(),
+                // Python saves an empty `pull` of any type as `{}`.
+                ("pull", Some(_)) => normalized,
                 ("required", Some(Canon::Bool(_)))
                 | ("max_age_minutes", Some(Canon::Int(_)))
                 | (_, None) => normalized,
@@ -1505,8 +1514,6 @@ const KIND: &str = "a field of the wrong type";
 const LINE: &str = "content that cannot be read";
 const FORM: &str = "a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset";
 const YEAR: &str = "a time before 2000 or after 2099";
-/// The app copies an inbox file's own time, so an old file is no damage.
-const OLD_FILE: &str = "the time of an old inbox file";
 
 type Check = Result<(), &'static str>;
 
@@ -1634,8 +1641,9 @@ fn state_record(state: &Canon) -> Check {
         map_of(rows, |receipt| {
             kind(matches!(receipt, Canon::Map(_)))?;
             optional(receipt, "identity", text_value)?;
+            // The app copies an inbox file's own time, so any year is good.
             optional(receipt, "acquired_at", |at| match stamp(at) {
-                Err(YEAR) => Err(OLD_FILE),
+                Err(YEAR) => Ok(()),
                 checked => checked,
             })
         })
@@ -1660,6 +1668,100 @@ fn cycle_rows(root: &Path) -> Check {
             optional(row, "stored", flag)
         })
     })
+}
+
+/// A `pull` that the source identity can hold as Python writes it: plain
+/// values, whole numbers of any size and finite decimal numbers.
+fn encodable(value: &Canon) -> bool {
+    match value {
+        Canon::Int(_) => true,
+        Canon::Float(number) => number.is_finite(),
+        Canon::List(items) => items.iter().all(encodable),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| matches!(key, Canon::Str(_)) && encodable(value)),
+        _ => plain(value),
+    }
+}
+
+/// Python's source identity is `json.dumps` of the source, which stops on a
+/// date.
+fn holds_date(value: &Canon) -> bool {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => true,
+        Canon::List(items) => items.iter().any(holds_date),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .any(|(key, value)| holds_date(key) || holds_date(value)),
+        _ => false,
+    }
+}
+
+/// `json.dumps(sort_keys=True)` stops on a mapping with keys of kinds it
+/// cannot compare, such as a text and a number.
+fn mixed_keys(value: &Canon) -> bool {
+    let kind = |key: &Canon| match key {
+        Canon::Str(_) => 0,
+        Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) => 1,
+        _ => 2,
+    };
+    match value {
+        Canon::List(items) => items.iter().any(mixed_keys),
+        Canon::Map(pairs) => {
+            pairs
+                .windows(2)
+                .any(|two| kind(&two[0].0) != kind(&two[1].0))
+                || pairs.iter().any(|(_, value)| mixed_keys(value))
+        }
+        _ => false,
+    }
+}
+
+/// The live sources as the status reads them. None hands over; an error is the
+/// sentence where Python stops too.
+fn status_sources(config: &Canon) -> Option<Result<(), String>> {
+    let mut checked = config.clone();
+    careerbrew_live::live::keep_non_finite_pulls(&mut checked);
+    let value = careerbrew_setup::value::from_canon(&checked);
+    if let Err(error) = careerbrew_live::live::read_sources(&value, "work/live-sources.yaml") {
+        // Python stops with this sentence; other faults stay with Python.
+        return error
+            .message
+            .contains(": pull is a mapping")
+            .then_some(Err(error.message));
+    }
+    // The other fields are checked without the pulls, which may hold numbers.
+    let mut rest = config.clone();
+    if let Canon::Map(pairs) = &mut rest {
+        for (_, sources) in pairs
+            .iter_mut()
+            .filter(|(key, _)| matches!(key, Canon::Str(name) if name == "sources"))
+        {
+            let Canon::List(sources) = sources else {
+                continue;
+            };
+            for source in sources {
+                let Canon::Map(fields) = source else {
+                    continue;
+                };
+                let is_pull = |key: &Canon| matches!(key, Canon::Str(name) if name == "pull");
+                if let Some((_, pull)) = fields.iter().find(|(key, _)| is_pull(key)) {
+                    if holds_date(pull) {
+                        return Some(Err("a pull in work/live-sources.yaml holds a date (fix: write the date in quotes)".into()));
+                    }
+                    if mixed_keys(pull) {
+                        return Some(Err("a pull in work/live-sources.yaml mixes kinds of key (fix: write every key as text)".into()));
+                    }
+                    if !encodable(pull) {
+                        return None;
+                    }
+                }
+                fields.retain(|(key, _)| !is_pull(key));
+            }
+        }
+    }
+    source_yaml(&rest)?;
+    Some(Ok(()))
 }
 
 fn damaged(rel: &str, fault: &str) -> String {
@@ -1707,7 +1809,9 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
     }
     if !no_live_sources(root) {
         let config = read_yaml(root, "work/live-sources.yaml")?;
-        source_yaml(&config)?;
+        if let Err(sentence) = status_sources(&config)? {
+            return Some(Err(sentence));
+        }
         if !inboxes_resolve(root)? {
             return Some(Err(
                 "an inbox in work/live-sources.yaml cannot be resolved (fix: write its full path)"
@@ -1724,9 +1828,6 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
         ("work/live/state.json", state_record(&state)),
         ("work/live/cycles.jsonl", cycle_rows(root)),
     ];
-    if checks.iter().any(|(_, check)| *check == Err(OLD_FILE)) {
-        return None;
-    }
     Some(
         checks
             .into_iter()
@@ -1734,16 +1835,21 @@ fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
     )
 }
 
-/// The source identity is a digest that holds the resolved inbox. None hands
-/// over `~name`, which only Python expands; false is a loop of links.
+/// The source identity is a digest that holds the resolved inbox. False is a
+/// loop of links or an unknown `~name`, where Python stops.
 fn inboxes_resolve(root: &Path) -> Option<bool> {
     for source in careerbrew_live::live::sources(root).ok()? {
         if source["adapter"] != "file" {
             continue;
         }
         let inbox = source["inbox"].as_str().unwrap_or_default();
-        let path = crate::events::expand_user(inbox, std::env::var("HOME").ok())?;
-        if careerbrew_live::resolve(std::path::Path::new(&path)).is_none() {
+        // Only `~` needs a home.
+        let home = std::env::var_os("HOME")
+            .or_else(|| (!inbox.starts_with('~')).then(Default::default))?;
+        let Ok(path) = careerbrew_vault::keyfile::expand_user(inbox, Path::new(&home)) else {
+            return Some(false);
+        };
+        if careerbrew_live::resolve(&path).is_none() {
             return Some(false);
         }
     }

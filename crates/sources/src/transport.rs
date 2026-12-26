@@ -70,6 +70,18 @@ impl Transport {
         self.json(url, headers, allowed, false)
     }
 
+    /// `get_json`, with the answer's text too: the value loses the key order.
+    pub fn get_json_text(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<(Value, String)> {
+        let body = self.body(url, headers, allowed, false)?;
+        let value = serde_json::from_slice(&body)?;
+        Ok((value, String::from_utf8_lossy(&body).into_owned()))
+    }
+
     /// GET through the configured HTTPS proxy, with every redirect refused.
     pub fn get_json_no_redirect(
         &self,
@@ -89,6 +101,25 @@ impl Transport {
     ) -> Result<Value> {
         match self {
             Self::Recorded(root) => http::get_json(root, url, allowed),
+            Self::Network { .. } => Ok(serde_json::from_slice(
+                &self.body(url, headers, allowed, review)?,
+            )?),
+        }
+    }
+
+    fn body(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        review: bool,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => {
+                // `get_json` checks a recorded error status first.
+                http::get_json(root, url, allowed)?;
+                http::get_bytes(root, url, allowed)
+            }
             Self::Network { deadline } => {
                 let mut all = vec![("Accept", "application/json".to_owned())];
                 for (name, value) in headers {
@@ -98,12 +129,12 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) = request(
-                    url, &all, None, *deadline, allowed, None, review, false, false, false,
+                    url, &all, None, *deadline, allowed, None, review, false, own_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
-                Ok(serde_json::from_slice(&body)?)
+                Ok(body)
             }
         }
     }
@@ -122,7 +153,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -148,7 +179,7 @@ impl Transport {
                     None,
                     false,
                     true,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -167,7 +198,7 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, true, false,
+                    url, &headers, None, *deadline, allowed, None, false, false, page_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -175,6 +206,51 @@ impl Transport {
                 Ok(body)
             }
         }
+    }
+
+    /// GET as `urllib` does: its proxy rule, plain HTTP included. For an
+    /// address the user configured or saved, which Python reads this way.
+    pub fn get_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let (code, reason, body) = request(
+                    url, headers, None, *deadline, allowed, None, false, true, page_proxy, false,
+                )?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
+    /// `get_json` as `urllib` reads it (see `get_as_urllib`).
+    pub fn get_json_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        if let Self::Recorded(root) = self {
+            return http::get_json(root, url, allowed);
+        }
+        let mut all = vec![("Accept", "application/json".to_owned())];
+        all.extend(headers.iter().cloned());
+        Ok(serde_json::from_slice(
+            &self.get_as_urllib(url, &all, allowed)?,
+        )?)
+    }
+
+    /// True when `urllib`'s proxy for this address is one this client cannot
+    /// use. A command checks this before it sends a token.
+    pub fn urllib_refuses(&self, scheme: &str, authority: &str) -> bool {
+        matches!(self, Self::Network { .. }) && urllib_proxy(scheme, authority).is_err()
     }
 
     /// Public link reads pin validated addresses and cannot use a proxy to
@@ -218,7 +294,7 @@ impl Transport {
                     Some(page),
                     false,
                     false,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -239,6 +315,14 @@ impl Transport {
     /// this https `host:port`. `NO_PROXY` and the system exceptions apply.
     pub fn urllib_cannot_reach(&self, authority: &str) -> bool {
         matches!(self, Self::Network { .. }) && urllib_proxy("https", authority).is_err()
+    }
+
+    /// Why `get_page` and `post_stream_as_urllib` cannot use the proxy for
+    /// this https `host:port`; None when they can.
+    pub fn page_proxy_problem(&self, authority: &str) -> Option<ProxyProblem> {
+        matches!(self, Self::Network { .. })
+            .then(|| tunnel_for(authority).err())
+            .flatten()
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -270,7 +354,7 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
-        self.post(url, headers, text, allowed, false)
+        self.post(url, headers, text, allowed, own_proxy)
     }
 
     /// A live POST whose reply is an event stream that may close without its
@@ -281,6 +365,28 @@ impl Transport {
         headers: &[(&str, String)],
         text: &str,
         allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        self.stream(url, headers, text, allowed, own_proxy)
+    }
+
+    /// `post_stream` through the proxy `urllib` takes, as `page_proxy` reads it.
+    pub fn post_stream_as_urllib(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        self.stream(url, headers, text, allowed, page_proxy)
+    }
+
+    fn stream(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+        rule: ProxyRule,
     ) -> Result<Vec<u8>> {
         let Self::Network { deadline } = self else {
             return Err(SourceError::missing());
@@ -296,7 +402,7 @@ impl Transport {
             None,
             false,
             false,
-            false,
+            rule,
             true,
         )?;
         if !(200..300).contains(&code) {
@@ -314,7 +420,7 @@ impl Transport {
         body: &Value,
         allowed: Option<&[String]>,
     ) -> Result<Value> {
-        let data = self.post(url, headers, &body.to_string(), allowed, true)?;
+        let data = self.post(url, headers, &body.to_string(), allowed, urllib_proxy)?;
         Ok(serde_json::from_slice(&data)?)
     }
 
@@ -324,7 +430,7 @@ impl Transport {
         headers: &[(&str, String)],
         text: &str,
         allowed: Option<&[String]>,
-        urllib: bool,
+        rule: ProxyRule,
     ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::posted(root, url, allowed),
@@ -343,7 +449,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    urllib,
+                    rule,
                     false,
                 )?;
                 if !(200..300).contains(&code) {
@@ -390,7 +496,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    false,
+                    own_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
@@ -557,6 +663,67 @@ fn excepted(exceptions: &[(Option<(u128, u64)>, regex::Regex)], authority: &str)
         })
 }
 
+/// The server and port that the system settings give a `kind` request, as
+/// printed. None when they turn no proxy on for it, or except the target.
+#[allow(clippy::type_complexity)]
+fn system_entry<'a>(
+    settings: &'a str,
+    kind: &str,
+    target: Option<&str>,
+) -> std::result::Result<Option<(Option<&'a str>, Option<&'a str>)>, ()> {
+    let field = |key: String| {
+        settings.lines().find_map(|line| {
+            let (name, value) = line.trim().split_once(" : ")?;
+            (name == key).then_some(value)
+        })
+    };
+    // `urllib` reads no automatic configuration file, so it goes direct.
+    if field(format!("{kind}Enable")) != Some("1") {
+        return Ok(None);
+    }
+    // Every entry is read before any host is checked, so an unusable one
+    // shows before the first write.
+    let exceptions = settings
+        .split_once("ExceptionsList : <array> {")
+        .and_then(|(_, array)| array.split_once('}'))
+        .map_or("", |(array, _)| array)
+        .lines()
+        .filter_map(|line| line.trim().split_once(" : "))
+        .filter(|(_, entry)| !entry.is_empty())
+        .map(|(_, entry)| Ok((address_range(entry), pattern(entry)?)))
+        .collect::<std::result::Result<Vec<_>, ()>>()?;
+    let simple = field("ExcludeSimpleHostnames".to_owned()) == Some("1");
+    if target.is_some_and(|authority| {
+        let host = authority.split(':').next().unwrap_or(authority);
+        excepted(&exceptions, authority) || (simple && !host.contains('.'))
+    }) {
+        return Ok(None);
+    }
+    Ok(Some((
+        field(format!("{kind}Proxy")),
+        field(format!("{kind}Port")),
+    )))
+}
+
+/// The system settings as `urllib` reads them for an https page: `_scproxy`
+/// gives `http://server`, with the port when the settings have one.
+fn system_tunnel(
+    settings: &str,
+    authority: &str,
+) -> std::result::Result<Option<String>, ProxyProblem> {
+    let found = system_entry(settings, "HTTPS", Some(authority));
+    let Some((Some(server), port)) = found.map_err(|()| ProxyProblem::Unknown)? else {
+        return Ok(None);
+    };
+    let port = port.map_or_else(String::new, |port| format!(":{port}"));
+    tunnel_address(&format!("http://{server}{port}"))
+        .map(Some)
+        .map_err(|problem| match problem {
+            ProxyProblem::Stops(_) => ProxyProblem::Stops("the system proxy settings".to_owned()),
+            other => other,
+        })
+}
+
 /// The one proxy rule of this transport, as `urllib` picks a proxy. The
 /// environment decides when it names any proxy setting, else the macOS system
 /// settings do. `target` is the request's authority; None checks only that the
@@ -602,39 +769,12 @@ fn proxy_rule(
         }
     } else {
         let settings = system()?;
-        let field = |key: String| {
-            settings.lines().find_map(|line| {
-                let (name, value) = line.trim().split_once(" : ")?;
-                (name == key).then_some(value)
-            })
-        };
         let kind = if scheme == "https" { "HTTPS" } else { "HTTP" };
-        // `urllib` reads no automatic configuration file, so it goes direct.
-        if field(format!("{kind}Enable")) != Some("1") {
+        let Some((server, port)) = system_entry(&settings, kind, target)? else {
             return Ok(None);
-        }
-        // Every entry is read before any host is checked, so an unusable one
-        // shows before the first write.
-        let exceptions = settings
-            .split_once("ExceptionsList : <array> {")
-            .and_then(|(_, array)| array.split_once('}'))
-            .map_or("", |(array, _)| array)
-            .lines()
-            .filter_map(|line| line.trim().split_once(" : "))
-            .filter(|(_, entry)| !entry.is_empty())
-            .map(|(_, entry)| Ok((address_range(entry), pattern(entry)?)))
-            .collect::<std::result::Result<Vec<_>, ()>>()?;
-        let simple = field("ExcludeSimpleHostnames".to_owned()) == Some("1");
-        if target.is_some_and(|authority| {
-            let host = authority.split(':').next().unwrap_or(authority);
-            excepted(&exceptions, authority) || (simple && !host.contains('.'))
-        }) {
-            return Ok(None);
-        }
-        let server = field(format!("{kind}Proxy")).ok_or(())?;
-        let port = field(format!("{kind}Port"))
-            .and_then(|value| value.parse::<u16>().ok())
-            .ok_or(())?;
+        };
+        let server = server.ok_or(())?;
+        let port = port.and_then(|value| value.parse::<u16>().ok()).ok_or(())?;
         format!("http://{server}:{port}")
     };
     // A bare `host:port` is an HTTP proxy, as `urllib` reads it.
@@ -743,6 +883,264 @@ fn all_proxy_only(scheme: &str, env: &dyn Fn(&str) -> Option<String>) -> bool {
             .is_some_and(|value| !value.is_empty())
     };
     set("all_proxy".to_owned()) && !set(format!("{scheme}_proxy"))
+}
+
+/// The proxy rule of one request: (scheme, authority).
+type ProxyRule = fn(&str, &str) -> std::result::Result<Option<ureq::Proxy>, ()>;
+
+fn own_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    proxy_for(scheme, Some(authority))
+}
+
+/// `urllib` as it reads a page: an https request goes by `tunnel_rule`.
+fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
+    if scheme != "https" {
+        return urllib_proxy(scheme, authority);
+    }
+    tunnel_for(authority)
+        .map_err(|_| ())?
+        .map(|address| ureq::Proxy::new(address).map_err(|_| ()))
+        .transpose()
+}
+
+/// `tunnel_rule` over this process and this machine.
+fn tunnel_for(authority: &str) -> std::result::Result<Option<String>, ProxyProblem> {
+    let env = proxy_variables(std::env::vars_os())?;
+    tunnel_rule(&env, &system_settings, authority)
+}
+
+/// The `*_proxy` variables. Only the two that an https page reads must be
+/// UTF-8: another one counts as set, whatever its bytes are.
+fn proxy_variables(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+) -> std::result::Result<Vec<(String, String)>, ProxyProblem> {
+    let mut env = Vec::new();
+    for (name, value) in vars {
+        let Ok(name) = name.into_string() else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !lower.ends_with("_proxy") {
+            continue;
+        }
+        let value = if matches!(lower.as_str(), "https_proxy" | "no_proxy") {
+            value.into_string().map_err(|_| ProxyProblem::Unknown)?
+        } else {
+            value.to_string_lossy().into_owned()
+        };
+        env.push((name, value));
+    }
+    Ok(env)
+}
+
+/// Why a proxy setting cannot be used for a page.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProxyProblem {
+    /// `urllib` stops the whole command on this setting.
+    Stops(String),
+    /// `urllib` raises a `ValueError` for each request, so no page answers.
+    NoRequest,
+    /// A form this client does not read as `urllib` does.
+    Unknown,
+}
+
+/// The proxy `urllib` uses for an https address, from the `*_proxy`
+/// variables or, with none, the system settings. `urllib` sends CONNECT to
+/// the proxy's host whatever its scheme says, so `socks5://host:port` is
+/// read as that address too, and a real SOCKS server then answers no page,
+/// as in Python.
+fn tunnel_rule(
+    env: &[(String, String)],
+    system: &dyn Fn() -> std::result::Result<String, ()>,
+    authority: &str,
+) -> std::result::Result<Option<String>, ProxyProblem> {
+    // `getproxies_environment`: any case, then the lower-case names win, and
+    // an empty lower-case name removes the setting.
+    let mut set = std::collections::BTreeMap::new();
+    for (name, value) in env.iter().filter(|(_, value)| !value.is_empty()) {
+        let lower = name.to_ascii_lowercase();
+        if let Some(scheme) = lower.strip_suffix("_proxy") {
+            set.insert(scheme.to_owned(), (name, value));
+        }
+    }
+    for (name, value) in env {
+        if let Some(scheme) = name.strip_suffix("_proxy") {
+            let scheme = scheme.to_ascii_lowercase();
+            if value.is_empty() {
+                set.remove(&scheme);
+            } else {
+                set.insert(scheme, (name, value));
+            }
+        }
+    }
+    if set.is_empty() {
+        // `urllib` asks macOS itself, not `scutil`: with no answer from the
+        // tool there is no proxy to take.
+        return system_tunnel(&system().unwrap_or_default(), authority);
+    }
+    let no_proxy = |name: &str| {
+        (name == "no_proxy")
+            .then(|| set.get("no").map(|(_, value)| (*value).clone()))
+            .flatten()
+    };
+    let Some((name, value)) = set.get("https") else {
+        return Ok(None);
+    };
+    let address = tunnel_address(value);
+    // `urllib` parses the value before it looks at `NO_PROXY`, and reads the
+    // port only after.
+    if address == Err(ProxyProblem::NoRequest) {
+        return Err(ProxyProblem::NoRequest);
+    }
+    if bypassed(&no_proxy, authority) {
+        return Ok(None);
+    }
+    address.map(Some).map_err(|problem| match problem {
+        ProxyProblem::Stops(_) => ProxyProblem::Stops((*name).clone()),
+        other => other,
+    })
+}
+
+/// `urllib`'s `_parse_proxy` and `http.client`'s host and port, written as
+/// an HTTP proxy address.
+fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
+    let authority = match value.split_once(':') {
+        Some((scheme, rest))
+            if !scheme.is_empty() && !scheme.contains('/') && rest.starts_with('/') =>
+        {
+            // "proxy URL with no authority".
+            let rest = rest.strip_prefix("//").ok_or(ProxyProblem::NoRequest)?;
+            let from = rest.find('@').unwrap_or(0);
+            let end = rest[from..].find('/').map_or(rest.len(), |at| from + at);
+            &rest[..end]
+        }
+        _ => value,
+    };
+    let (credentials, host) = match authority.rsplit_once('@') {
+        Some((credentials, host)) => (Some(credentials), host),
+        None => (None, authority),
+    };
+    let host = unquoted(host);
+    let bracket = host.rfind(']').unwrap_or(0);
+    let (server, port) = match host.rfind(':') {
+        Some(at) if at >= bracket => (&host[..at], &host[at + 1..]),
+        _ => (host.as_str(), ""),
+    };
+    let port = if port.is_empty() {
+        443
+    } else {
+        python_int(port).parse::<u16>().map_err(|_| {
+            // `int` also reads signs, spaces and `_`; any other character
+            // is `http.client.InvalidURL`, which no caller catches.
+            if port.chars().all(|c| c.is_numeric() || " +-_".contains(c)) {
+                ProxyProblem::Unknown
+            } else {
+                ProxyProblem::Stops(String::new())
+            }
+        })?
+    };
+    // `http.client` takes the brackets off, and `getaddrinfo` reads what is
+    // left: an IPv6 address with or without them, and its zone.
+    let inner = server
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'));
+    let name = inner.unwrap_or(server);
+    let (address, zone) = match name.split_once('%') {
+        Some((address, zone)) => (address, Some(zone)),
+        None => (name, None),
+    };
+    // `ureq` splits a proxy address at its first colon, so an IPv6 address
+    // travels under a name that `resolve` turns back.
+    let server = if let Ok(ip) = address.parse::<std::net::Ipv6Addr>() {
+        let zone = zone.map_or_else(String::new, |zone| {
+            let bytes = zone.bytes().map(|b| format!("{b:02x}"));
+            format!("z{}", bytes.collect::<String>())
+        });
+        format!("{:032x}{zone}{IPV6_NAME}", u128::from(ip))
+    } else if name.is_empty() && cfg!(target_os = "macos") {
+        // macOS resolves an empty host to this machine.
+        "localhost".to_owned()
+    } else if name.is_empty() || name.contains([':', '[', '/']) {
+        return Err(ProxyProblem::Unknown);
+    } else {
+        name.to_owned()
+    };
+    // `urllib` sends credentials only with a user and a password.
+    let login = match credentials.and_then(|text| text.split_once(':')) {
+        Some((user, password)) if !user.is_empty() && !password.is_empty() => {
+            format!("{}:{}@", unquoted(user), unquoted(password))
+        }
+        _ => String::new(),
+    };
+    Ok(format!("http://{login}{server}:{port}"))
+}
+
+/// The digits `int` reads in `text`: spaces around them, a plus sign and one
+/// `_` between two digits are allowed. Anything else comes back unchanged.
+fn python_int(text: &str) -> String {
+    let trimmed = text.trim();
+    let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
+    let groups = digits.split('_').collect::<Vec<_>>();
+    let whole = groups
+        .iter()
+        .all(|group| !group.is_empty() && group.bytes().all(|b| b.is_ascii_digit()));
+    if whole {
+        groups.concat()
+    } else {
+        text.to_owned()
+    }
+}
+
+const IPV6_NAME: &str = ".ipv6.invalid";
+
+/// The addresses of a `host:port` that `ureq` is about to dial.
+fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    if let Some((name, port)) = netloc.split_once(IPV6_NAME) {
+        let bad = || std::io::Error::other("an address this client did not write");
+        let (hex, zone) = name.split_once('z').unwrap_or((name, ""));
+        let ip = std::net::Ipv6Addr::from(u128::from_str_radix(hex, 16).map_err(|_| bad())?);
+        let port: u16 = port
+            .strip_prefix(':')
+            .and_then(|p| p.parse().ok())
+            .ok_or_else(bad)?;
+        if zone.is_empty() {
+            return Ok(vec![(ip, port).into()]);
+        }
+        let zone = (0..zone.len())
+            .step_by(2)
+            .map(|at| {
+                zone.get(at..at + 2)
+                    .and_then(|b| u8::from_str_radix(b, 16).ok())
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(bad)?;
+        let host = format!("{ip}%{}", String::from_utf8_lossy(&zone));
+        return Ok((host.as_str(), port).to_socket_addrs()?.collect());
+    }
+    Ok(netloc.to_socket_addrs()?.collect())
+}
+
+/// `urllib.parse.unquote`: bytes that are not UTF-8 become U+FFFD.
+fn unquoted(text: &str) -> String {
+    let mut parts = text.split('%');
+    let mut out = parts.next().unwrap_or("").as_bytes().to_vec();
+    for part in parts {
+        match part
+            .get(..2)
+            .filter(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            Some(hex) => {
+                out.extend(u8::from_str_radix(hex, 16));
+                out.extend_from_slice(&part.as_bytes()[2..]);
+            }
+            None => {
+                out.push(b'%');
+                out.extend_from_slice(part.as_bytes());
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// What names a proxy for this host: a variable's name (never its value), or
@@ -862,6 +1260,12 @@ fn run(
     ))
 }
 
+/// A local tool's stdout, whatever its exit status. The limit also covers a
+/// child of the tool that keeps the pipe open after the tool ends.
+pub fn tool_output(command: Command, limit: Duration) -> Option<String> {
+    Some(run(command, None, limit).ok()?.1)
+}
+
 /// Read a local tool's output under the caller's deadline.
 pub fn read_tool(command: Command, limit: Duration) -> Option<String> {
     match run(command, None, limit).ok()? {
@@ -952,7 +1356,7 @@ fn request(
     public: Option<PublicPage>,
     no_redirect: bool,
     plain_http: bool,
-    urllib: bool,
+    rule: ProxyRule,
     keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
@@ -968,12 +1372,7 @@ fn request(
         let proxy = if public.is_some() {
             None
         } else {
-            let rule = if urllib {
-                urllib_proxy(&parsed.scheme, &authority)
-            } else {
-                proxy_for(&parsed.scheme, Some(&authority))
-            };
-            rule.map_err(|()| {
+            rule(&parsed.scheme, &authority).map_err(|()| {
                 SourceError::connector("the configured proxy needs the Python transport")
             })?
         };
@@ -1001,6 +1400,8 @@ fn request(
         if let Some(page) = public {
             let addresses = (page.resolve)(&parsed)?;
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
+        } else {
+            builder = builder.resolver(resolve);
         }
         if no_redirect && parsed.scheme != "https" {
             return Err(SourceError::connector("a review recheck needs HTTPS"));
@@ -1124,10 +1525,6 @@ fn user() -> Result<String> {
 /// A secret tool's answer, empty when it has none. A tool that cannot start
 /// (`OSError`) or does not answer in time (`TimeoutError`) is not a missing
 /// secret.
-fn tool(name: &str, args: &[&str]) -> Result<String> {
-    tool_within(name, args, SECRET_TOOL_LIMIT)
-}
-
 fn tool_within(name: &str, args: &[&str], limit: Duration) -> Result<String> {
     let mut command = Command::new(name);
     command.args(args);
@@ -1148,11 +1545,17 @@ fn tool_within(name: &str, args: &[&str], limit: Duration) -> Result<String> {
 /// `secrets.resolve`: an `env:`, `keychain:` or `op://` reference. The value
 /// reaches a request header only, never an error or a report.
 pub fn secret(reference: &str) -> Result<String> {
+    secret_within(reference, SECRET_TOOL_LIMIT)
+}
+
+/// `secret`, whose tool also ends within `left`.
+pub fn secret_within(reference: &str, left: Duration) -> Result<String> {
+    let limit = left.min(SECRET_TOOL_LIMIT);
     let kind = careerbrew_vault::secrets::backend_of(reference)?;
     check_backend(kind)?;
     let value = match kind {
         "env" => std::env::var(&reference[4..]).unwrap_or_default(),
-        "keychain" => tool(
+        "keychain" => tool_within(
             "security",
             &[
                 "find-generic-password",
@@ -1162,8 +1565,9 @@ pub fn secret(reference: &str) -> Result<String> {
                 &user()?,
                 "-w",
             ],
+            limit,
         )?,
-        _ => tool("op", &["read", reference])?,
+        _ => tool_within("op", &["read", reference], limit)?,
     };
     if value.is_empty() {
         return Err(SourceError::new(
@@ -1290,9 +1694,38 @@ pub fn outlook_device_poll(
     flow: OutlookDevice,
     allowed: Option<&[String]>,
 ) -> Result<OutlookTokens> {
+    let url = outlook_form_url(tenant, "token");
+    poll_token(transport, &url, client, flow, allowed)
+}
+
+/// Python's `OSError`: what `urllib` raises for the network and for a status.
+fn is_os_error(class: &str) -> bool {
+    matches!(
+        class,
+        "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError"
+    )
+}
+
+/// A refresh that got no answer: the sign-in may still be fine.
+fn sign_in_unreachable(error: SourceError) -> SourceError {
+    if !is_os_error(error.class) {
+        return error;
+    }
+    SourceError::connector(format!(
+        "outlook: could not reach Microsoft sign-in ({}) (fix: check the network, then try again)",
+        error.class
+    ))
+}
+
+fn poll_token(
+    transport: &Transport,
+    url: &str,
+    client: &str,
+    flow: OutlookDevice,
+    allowed: Option<&[String]>,
+) -> Result<OutlookTokens> {
     let deadline = Instant::now() + flow.expires;
     let mut interval = flow.interval;
-    let url = outlook_form_url(tenant, "token");
     let fields = [
         ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
         ("client_id", client),
@@ -1302,7 +1735,7 @@ pub fn outlook_device_poll(
         let remaining = deadline.saturating_duration_since(Instant::now());
         let answer = transport
             .within(remaining.min(Duration::from_secs(30)))
-            .post_form(&url, &fields, allowed);
+            .post_form(url, &fields, allowed);
         match answer {
             Ok(answer) => match careerbrew_setup::oauth::classify_poll(&answer).as_str() {
                 "done" => {
@@ -1325,7 +1758,7 @@ pub fn outlook_device_poll(
                 "wait" => {}
                 message => return Err(SourceError::connector(message)),
             },
-            Err(error) if matches!(error.class, "URLError" | "OSError" | "TimeoutError") => {}
+            Err(error) if is_os_error(error.class) => {}
             Err(error) => return Err(error),
         }
         if Instant::now() + interval > deadline {
@@ -1388,16 +1821,18 @@ pub fn outlook_bearer(
     }
     let url = outlook_form_url(&tenant, "token");
     let refresh = secret(&reference)?;
-    let answer = transport.post_form(
-        &url,
-        &[
-            ("grant_type", "refresh_token"),
-            ("client_id", &client),
-            ("refresh_token", &refresh),
-            ("scope", SCOPES),
-        ],
-        allowed,
-    )?;
+    let answer = transport
+        .post_form(
+            &url,
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", &client),
+                ("refresh_token", &refresh),
+                ("scope", SCOPES),
+            ],
+            allowed,
+        )
+        .map_err(sign_in_unreachable)?;
     let verdict = careerbrew_setup::oauth::classify_refresh(&answer);
     if verdict == "reconnect" {
         careerbrew_setup::oauth::write_reconnect(true)?;
@@ -1648,6 +2083,17 @@ mod tests {
     }
 
     #[test]
+    fn a_proxy_page_in_place_of_a_form_answer_is_a_connector_error() {
+        let page = "<html>sign in to the proxy</html>";
+        let (base, server) = serve(vec![answer("401 Unauthorized", "", page)]);
+        let error = NET.post_form(&base, &[], None).unwrap_err();
+        assert_eq!(error.class, "ConnectorError");
+        assert!(error.message.contains("HTTP 401, not JSON"), "{error:?}");
+        assert!(!error.message.contains("sign in to the proxy"), "{error:?}");
+        server.join().unwrap();
+    }
+
+    #[test]
     fn a_spent_time_limit_stops_before_the_request() {
         let spent = NET.within(Duration::ZERO);
         assert!(spent.expired());
@@ -1664,6 +2110,117 @@ mod tests {
                 .find(|(have, _)| *have == name)
                 .map(|(_, value)| (*value).to_owned())
         }
+    }
+
+    /// Each case is what CPython's `urllib` does with the same variables.
+    #[test]
+    fn a_page_request_takes_the_proxy_address_urllib_takes() {
+        let system = || Ok(String::new());
+        let rule = |pairs: &[(&str, &str)]| {
+            let env: Vec<(String, String)> = pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect();
+            tunnel_rule(&env, &system, "api.example.com:443")
+        };
+        let to = |address: &str| Ok(Some(format!("http://{address}")));
+        for (value, address) in [
+            ("socks5://127.0.0.1:9", "127.0.0.1:9"),
+            (
+                "socks5h://proxy.example.com:1080/",
+                "proxy.example.com:1080",
+            ),
+            ("https://proxy.example.com", "proxy.example.com:443"),
+            ("proxy_host:8080", "proxy_host:8080"),
+            (
+                "http://[::1]:8080",
+                "00000000000000000000000000000001.ipv6.invalid:8080",
+            ),
+            ("http://a%40b:p%3Aq@proxy:1", "a@b:p:q@proxy:1"),
+            ("http://lonely@proxy:1", "proxy:1"),
+            (
+                "http://2001:db8::1:8080",
+                "20010db8000000000000000000000001.ipv6.invalid:8080",
+            ),
+            (
+                "http://[fe80::1%25en0]:8080",
+                "fe800000000000000000000000000001z656e30.ipv6.invalid:8080",
+            ),
+            ("[127.0.0.1]:1", "127.0.0.1:1"),
+            ("http://[localhost]:8080", "localhost:8080"),
+            // `int()` reads spaces, a sign and `_`.
+            ("http://127.0.0.1: +0_9 ", "127.0.0.1:9"),
+        ] {
+            assert_eq!(rule(&[("HTTPS_PROXY", value)]), to(address), "{value}");
+        }
+        assert_eq!(rule(&[("Https_Proxy", "p:1")]), to("p:1"));
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "p:1"), ("https_proxy", "")]),
+            Ok(None)
+        );
+        assert_eq!(rule(&[("ALL_PROXY", "socks5://p:1")]), Ok(None));
+        assert_eq!(rule(&[("ftp_proxy", "p:1")]), Ok(None));
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http://proxy:port")]),
+            Err(ProxyProblem::Stops("HTTPS_PROXY".to_owned()))
+        );
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http:/proxy")]),
+            Err(ProxyProblem::NoRequest)
+        );
+        let skip = ("NO_PROXY", "api.example.com");
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http:/proxy"), skip]),
+            Err(ProxyProblem::NoRequest)
+        );
+        assert_eq!(
+            rule(&[("HTTPS_PROXY", "http://proxy:port"), skip]),
+            Ok(None)
+        );
+        assert_eq!(
+            resolve("00000000000000000000000000000001.ipv6.invalid:8080").unwrap(),
+            ["[::1]:8080".parse().unwrap()]
+        );
+    }
+
+    #[test]
+    fn only_the_proxy_variables_a_page_reads_must_be_utf8() {
+        use std::os::unix::ffi::OsStringExt;
+        let read = |name: &str| {
+            let value = std::ffi::OsString::from_vec(vec![0xff]);
+            proxy_variables(std::iter::once((name.into(), value)))
+        };
+        assert_eq!(
+            read("FTP_PROXY"),
+            Ok(vec![("FTP_PROXY".to_owned(), "\u{fffd}".to_owned())])
+        );
+        assert_eq!(read("https_proxy"), Err(ProxyProblem::Unknown));
+        assert_eq!(read("NO_PROXY"), Err(ProxyProblem::Unknown));
+    }
+
+    /// `_scproxy` needs no port and no tool, and takes any host name.
+    #[test]
+    fn a_system_proxy_for_a_page_is_read_as_urllib_reads_it() {
+        let rule = |settings: std::result::Result<&str, ()>| {
+            let system = || settings.map(str::to_owned);
+            tunnel_rule(&[], &system, "api.example.com:443")
+        };
+        let to = |address: &str| Ok(Some(format!("http://{address}")));
+        let on = "HTTPSEnable : 1\n";
+        for (lines, address) in [
+            (
+                "HTTPSProxy : proxy_host.example.com\n",
+                "proxy_host.example.com:443",
+            ),
+            (
+                "HTTPSProxy : 2001:db8::1\nHTTPSPort : 8080\n",
+                "20010db8000000000000000000000001.ipv6.invalid:8080",
+            ),
+        ] {
+            assert_eq!(rule(Ok(&format!("{on}{lines}"))), to(address), "{lines}");
+        }
+        assert_eq!(rule(Ok("HTTPSEnable : 1\nHTTPSPort : 8080\n")), Ok(None));
+        assert_eq!(rule(Err(())), Ok(None));
     }
 
     #[test]
@@ -1885,6 +2442,45 @@ mod tests {
         let error = NET.get_json(&base, &[], Some(&allowed)).unwrap_err();
         assert!(error.message.contains("allowed_hosts"), "{error:?}");
         server.join().unwrap();
+    }
+
+    #[test]
+    fn the_sign_in_keeps_waiting_through_an_http_error() {
+        let (base, server) = serve(vec![
+            answer("503 Service Unavailable", "", ""),
+            answer("429 Too Many Requests", "", ""),
+            answer(
+                "200 OK",
+                "",
+                r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+            ),
+        ]);
+        let flow = OutlookDevice {
+            device_code: "synthetic-device-code".to_owned(),
+            user_code: "SYNTH000".to_owned(),
+            verification_uri: String::new(),
+            expires: Duration::from_secs(30),
+            interval: Duration::from_millis(10),
+        };
+        let tokens = poll_token(&NET, &base, "synthetic-client", flow, None).unwrap();
+        assert_eq!(tokens.access, "synthetic-access");
+        assert_eq!(server.join().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_refresh_with_no_answer_is_a_network_problem() {
+        for error in [
+            status_error(503, "Service Unavailable"),
+            SourceError::new("URLError", "no route"),
+            timed_out(),
+        ] {
+            let class = error.class;
+            let said = sign_in_unreachable(error).message;
+            let wanted = format!("could not reach Microsoft sign-in ({class})");
+            assert!(said.contains(&wanted), "{said}");
+        }
+        let kept = sign_in_unreachable(SourceError::connector("synthetic refusal"));
+        assert_eq!(kept.message, "synthetic refusal");
     }
 
     #[test]

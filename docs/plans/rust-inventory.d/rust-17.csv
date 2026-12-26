@@ -9,5 +9,3 @@ crates/day/src/pm_learn.rs,port,rust-17,Sent-PM receipts sent-day lock order PM 
 crates/day/src/synthetic.rs,port,rust-17,Synthetic day results handoff sent-PM and lesson workload
 crates/day/src/bin/day-component.rs,port,rust-17,Synthetic-only native day candidate entry point
 crates/day/tests/component.rs,keep-native,rust-00,rust-17 direct difflib idempotence sent-day lock and promise seam controls
-xtask/src/rust17.rs,port,rust-17,rust-17 semantic differential runner and planted write controls
-xtask/tests/rust17.rs,keep-native,rust-00,rust-17 registration evidence identity and planted write controls

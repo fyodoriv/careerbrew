@@ -3,11 +3,9 @@
 //!
 //! [`plan`] writes nothing. It first prepares every read, so a source it
 //! cannot read as Python does hands the run over before the first request,
-//! with the home as it was:
-//! - a web page that is no GitHub pull request or issue;
-//! - a memory source while project memory sync is on;
-//! - a connector over plain HTTP, a proxy or an `api` with a query;
-//! - a notes file or a connector setting the shared readers refuse.
+//! with the home as it was: an address or a proxy setting this client cannot
+//! use as `urllib` does, or a notes file or a connector setting the shared
+//! readers refuse.
 //!
 //! [`Refresh::apply`] then writes the notes, and under the locks loads the
 //! records again and puts the marks, the stamps and the proposals on them,
@@ -26,6 +24,18 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
+/// The link's host holds a `|` stand-in, and an `allowed_hosts` entry holds a
+/// character no stand-in can match.
+fn hides_a_rule(reading: &careerbrew_projects::views::Reading, checkable: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    checkable.contains('|')
+        && reading
+            .allowed_hosts
+            .iter()
+            .flatten()
+            .any(|host| !host.bytes().all(plain))
+}
+
 /// One stale source, as `projects.stale_sources` lists it.
 pub(super) struct Stale {
     /// Tenths of a day; None for a source never checked.
@@ -40,11 +50,14 @@ pub(super) struct Stale {
 #[derive(Default)]
 struct Read {
     notes: Vec<String>,
+    /// The memory synchronizer reads this source, at the time of the write.
+    synced: bool,
     /// (kind, ref, title) of each related source the read found.
     proposed: Vec<(String, String, String)>,
 }
 
 /// One writer call of `research.refresh`.
+#[derive(Clone)]
 enum Change {
     /// `projects.mark_unreadable`.
     Unread {
@@ -56,7 +69,9 @@ enum Change {
     Check {
         project: String,
         reference: String,
-        status: String,
+        status: Option<String>,
+        /// The memory synchronizer reads this source.
+        synced: bool,
     },
     /// `projects.add_proposals` for one found source.
     Propose {
@@ -74,13 +89,35 @@ pub(super) struct Refresh {
     /// The `checked_at` of each check.
     stamp: String,
     memory: Vec<(String, String, Vec<String>)>,
+    /// A synced memory file is among the reads.
+    synced: bool,
     pub(super) refreshed: usize,
     pub(super) proposed: usize,
 }
 
+/// The reads and `checkup` take printable ASCII names, kinds and refs only.
+pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
+    use super::super::rust24::printable;
+    for (name, project) in every {
+        let record = plain_map(project)?;
+        if get(record, "archived_at").is_some_and(truthy) {
+            continue;
+        }
+        let Canon::List(sources) = get(record, "sources")? else {
+            return None;
+        };
+        for source in sources {
+            let (kind, reference) = absorb::kind_ref(source)?;
+            if ![name, kind, reference].iter().all(|text| printable(text)) {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
 /// Stalest first, never checked before all; file order for ties. With
-/// `written`, the writes are out: text outside ASCII, which the notes import
-/// can add, is listed too, where before them it hands the run over.
+/// `written`, the writes are out, and a link no check reads counts as stale.
 pub(super) fn stale_sources(
     ctx: &Ctx,
     reading: &careerbrew_projects::views::Reading,
@@ -88,18 +125,10 @@ pub(super) fn stale_sources(
     every: &[(String, Canon)],
     written: bool,
 ) -> Option<Vec<Stale>> {
-    use super::super::rust24::printable;
     let mut stale = Vec::new();
     for (name, project) in every {
         let record = plain_map(project)?;
-        if !written && !printable(name) {
-            return None;
-        }
-        let limit = match get(record, "stale_after_days") {
-            None => 7,
-            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-            _ => return None,
-        };
+        let limit = careerbrew_projects::views::stale_days(get(record, "stale_after_days"))?;
         let limit = chrono::Duration::try_days(limit)?;
         if get(record, "archived_at").is_some_and(truthy) {
             continue;
@@ -110,21 +139,13 @@ pub(super) fn stale_sources(
         for source in sources {
             let fields = plain_map(source)?;
             let (kind, reference) = absorb::kind_ref(source)?;
-            if !written && (!printable(kind) || !printable(reference)) {
+            // The link checks take ASCII only; the host decides them. After
+            // the writes a link no check reads counts as stale.
+            let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
+            // Python could match such a host where its stand-in cannot.
+            if !written && reference.contains("://") && hides_a_rule(reading, &ascii) {
                 return None;
             }
-            // The link checks take ASCII only. The host, which decides them,
-            // is kept. A path is a file name, so it goes in as saved.
-            let ascii = reference
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_graphic() || !written || !reference.contains("://") {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
@@ -198,6 +219,10 @@ enum Job {
     Repo(super::super::rust24::RepoTarget),
     Item(super::super::rust24::ItemTarget),
     Network(super::super::rust24::NetworkTarget),
+    Page(super::super::rust24::PageTarget),
+    /// A memory file while project memory sync is on: the synchronizer reads
+    /// it into the project, so there are no notes to copy.
+    Synced,
 }
 
 /// `research.read` up to its first request: the job, or the reason Python
@@ -221,7 +246,7 @@ fn prepare(
     }
     let root = &vault.root;
     if kind == "memory" && careerbrew_memory::memory_sync::enabled(root).ok()? {
-        return None;
+        return Some(Ok(Job::Synced));
     }
     if let Some(changed) = careerbrew_memory::research::file_change(root, kind, reference, since) {
         if !changed {
@@ -237,10 +262,10 @@ fn prepare(
         "tracker" | "chat" | "doc" => {
             Some(rust24::network_target(vault, kind, reference)?.map(Job::Network))
         }
-        "url" => {
-            absorb::refs::github_item(reference)??;
-            Some(rust24::github_item_target(vault, reference)?.map(Job::Item))
-        }
+        "url" => match absorb::refs::github_item(reference)? {
+            Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
+            None => Some(rust24::page_target(reference)?.map(Job::Page)),
+        },
         _ => Some(Err(format!("no reader for {kind}"))),
     }
 }
@@ -253,6 +278,11 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
     };
     match job {
         Job::Done(found) => Ok(notes(found)),
+        Job::Synced => Ok(Read {
+            synced: true,
+            ..Read::default()
+        }),
+        Job::Page(target) => target.send().map(|text| notes(absorb::key_lines(&text))),
         Job::Repo(target) => match target.send() {
             Ok(pulls) => {
                 let updated = |pull: &serde_json::Value| {
@@ -287,6 +317,7 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
                     .into_iter()
                     .map(|(key, title)| ("tracker".to_owned(), key, title))
                     .collect(),
+                synced: false,
             }),
             None => Err(format!("{kind} could not be read (KeyError)")),
         },
@@ -312,6 +343,8 @@ fn savable(
         if !matches!(get(record, "proposed"), None | Some(Canon::List(_))) {
             return None;
         }
+        // The synchronizer writes, with or without a notes path.
+        writes |= matches!(job, Job::Synced);
         let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
         if !path.is_empty() {
             absorb::usable_notes(ctx, &path, None)?;
@@ -414,6 +447,10 @@ pub(super) fn plan(
     let today = stamp.get(..10)?.to_owned();
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
+    if read_allowed {
+        plain_text(&every)?;
+    }
+    let mut checked_sync = false;
     for stale in stale_sources(ctx, reading, now, &every, false)? {
         let checked = checked_at(&every, &stale)?;
         if checked.get(..10) == Some(today.as_str()) {
@@ -425,10 +462,18 @@ pub(super) fn plan(
         } else {
             Err(READING_OFF.to_owned())
         };
+        if matches!(job, Ok(Job::Synced)) && !checked_sync {
+            // The refresh does not repair old source refs (#2327).
+            if super::super::rust24::sync_ready(ctx, false)?.repair {
+                return None;
+            }
+            checked_sync = true;
+        }
         jobs.push((stale, since, job));
     }
     savable(ctx, &every, &jobs)?;
     let mut memory = Vec::new();
+    let mut synced = false;
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let mut done = Vec::new();
@@ -437,6 +482,9 @@ pub(super) fn plan(
         let since = since.as_deref();
         let source = (stale.project.clone(), stale.reference.clone());
         if done.contains(&source) {
+            continue;
+        }
+        if matches!(job, Ok(Job::Synced)) && stamped_by_a_note(&ctx.root, &every, &stale, &memory) {
             continue;
         }
         let got = match job {
@@ -456,6 +504,14 @@ pub(super) fn plan(
         };
         let projects = careerbrew_setup::value::from_canon(&whole(every.clone()));
         let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
+        // Asked before this source's own note is added: Python knows what
+        // it knew before the read.
+        // What the write of an earlier note added from this file's edit.
+        let imported = note_reached(&ctx.root, &every, &stale.project, &memory)
+            .then(|| memory_of(&every, &stale.project))
+            .flatten()
+            .and_then(|file| careerbrew_memory::memory_sync::preview_of(&ctx.root, file).ok())
+            .unwrap_or_default();
         let record = record_mut(&mut every, &stale.project)?;
         let own_memory = get(record, "memory").is_some_and(truthy);
         let known = match get(record, "sources")? {
@@ -474,15 +530,19 @@ pub(super) fn plan(
             }
             memory.push((path, header, got.notes.clone()));
         }
+        synced |= got.synced;
         changes.push(Change::Check {
             project: stale.project.clone(),
             reference: stale.reference.clone(),
-            status: format!("refreshed: {} note(s)", got.notes.len()),
+            // A synced file's status comes from its own `status:` line.
+            status: (!got.synced).then(|| format!("refreshed: {} note(s)", got.notes.len())),
+            synced: got.synced,
         });
         for item in got.proposed {
             let is_known = known
                 .iter()
-                .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())));
+                .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())))
+                || imports_hold(&imported, &stale.project, &item.0, &item.1);
             if !is_known {
                 proposed += 1;
                 found.push(Change::Propose {
@@ -497,7 +557,7 @@ pub(super) fn plan(
     }
     changes.extend(found);
     change_all(&mut every, &changes, &stamp)?;
-    if !memory.is_empty() {
+    if !memory.is_empty() || synced {
         super::super::rust16::pin_clock(&ctx.root)?;
     }
     Some(Refresh {
@@ -505,9 +565,152 @@ pub(super) fn plan(
         changes,
         stamp,
         memory,
+        synced,
         refreshed,
         proposed,
     })
+}
+
+/// The `memory` field of a project.
+fn memory_of<'a>(every: &'a Records, project: &str) -> Option<&'a str> {
+    let (_, record) = every.iter().find(|(name, _)| name == project)?;
+    match get(plain_map(record)?, "memory")? {
+        Canon::Str(memory) => Some(memory),
+        _ => None,
+    }
+}
+
+/// A note found earlier in this refresh goes into the memory file of
+/// `project`: that write first imports an unread edit of the file.
+fn note_reached(
+    root: &std::path::Path,
+    every: &Records,
+    project: &str,
+    notes: &[(String, String, Vec<String>)],
+) -> bool {
+    let file = |path: &str| {
+        let path = crate::events::expand_user(path, std::env::var("HOME").ok())?;
+        root.join(path).canonicalize().ok()
+    };
+    let Some(target) = memory_of(every, project).and_then(file) else {
+        return false;
+    };
+    notes
+        .iter()
+        .any(|(path, _, _)| file(path).as_ref() == Some(&target))
+}
+
+/// Whether the imported projects track this source.
+fn imports_hold(imports: &serde_json::Value, project: &str, kind: &str, reference: &str) -> bool {
+    imports[project]["sources"]
+        .as_array()
+        .is_some_and(|sources| {
+            sources
+                .iter()
+                .any(|source| source["kind"] == kind && source["ref"] == reference)
+        })
+}
+
+/// A note reads the unread edit of this memory file before the source is
+/// reached, and stamps it, so Python skips the source.
+fn stamped_by_a_note(
+    root: &std::path::Path,
+    every: &Records,
+    stale: &Stale,
+    notes: &[(String, String, Vec<String>)],
+) -> bool {
+    memory_of(every, &stale.project) == Some(stale.reference.as_str())
+        && note_reached(root, every, &stale.project, notes)
+        && careerbrew_memory::memory_sync::unread_edit(root, &stale.reference).unwrap_or(false)
+}
+
+/// The `checked_at` of the memory source saved as `reference`.
+fn memory_stamp<'a>(every: &'a Records, project: &str, reference: &str) -> Option<&'a Canon> {
+    let record = plain_map(&every.iter().find(|(n, _)| n == project)?.1)?;
+    let Canon::List(sources) = get(record, "sources")? else {
+        return None;
+    };
+    let source = sources
+        .iter()
+        .find(|s| absorb::kind_ref(s) == Some(("memory", reference)))?;
+    get(plain_map(source)?, "checked_at")
+}
+
+fn tracks(every: &Records, project: &str, kind: &str, reference: &str) -> bool {
+    let sources = every
+        .iter()
+        .find(|(n, _)| n == project)
+        .and_then(|(_, record)| get(plain_map(record)?, "sources"));
+    matches!(sources, Some(Canon::List(list)) if list.iter().any(|s| absorb::kind_ref(s) == Some((kind, reference))))
+}
+
+/// The changes of the plan once the first synced read has run, and the
+/// refreshed and proposed counts. Python reads that file first, so a later
+/// memory source it stamped is skipped, and a source it added is not
+/// proposed. A failed read marks each synced source and keeps the rest.
+fn after_sync(
+    changes: &[Change],
+    before: &Records,
+    after: Result<&Records, String>,
+    mut refreshed: usize,
+    mut proposed: usize,
+) -> (Vec<Change>, usize, usize) {
+    let mut kept = Vec::new();
+    let mut synced = false;
+    // The sources whose read came after the sync.
+    let mut later = Vec::new();
+    for change in changes {
+        match change {
+            Change::Check {
+                project,
+                reference,
+                synced: true,
+                ..
+            } => {
+                match &after {
+                    Err(reason) => {
+                        refreshed -= 1;
+                        kept.push(Change::Unread {
+                            project: project.clone(),
+                            reference: reference.clone(),
+                            reason: reason.clone(),
+                        });
+                        continue;
+                    }
+                    Ok(after)
+                        if synced
+                            && memory_stamp(after, project, reference)
+                                != memory_stamp(before, project, reference) =>
+                    {
+                        refreshed -= 1;
+                        continue;
+                    }
+                    Ok(_) => (),
+                }
+                synced = true;
+                later.push((project.clone(), reference.clone()));
+            }
+            Change::Check {
+                project, reference, ..
+            } if synced => later.push((project.clone(), reference.clone())),
+            Change::Propose {
+                project,
+                found,
+                parent,
+            } => {
+                let tracked = after
+                    .as_ref()
+                    .is_ok_and(|after| tracks(after, project, &found.0, &found.1));
+                if tracked && later.iter().any(|(p, r)| p == project && r == parent) {
+                    proposed -= 1;
+                    continue;
+                }
+            }
+            _ => (),
+        }
+        kept.push(change.clone());
+    }
+    (kept, refreshed, proposed)
 }
 
 /// Make each change on `every`; how many sources each check stamped. A
@@ -535,11 +738,14 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                 project,
                 reference,
                 status,
+                ..
             } => {
                 let hits = stamp_sources(every, project, reference, |source| {
                     put(source, "checked_at", Canon::Str(stamp.to_owned()));
                     pop(source, "stale_reason");
-                    put(source, "status", Canon::Str(status.clone()));
+                    if let Some(status) = status {
+                        put(source, "status", Canon::Str(status.clone()));
+                    }
                 })?;
                 if hits > 0 {
                     checks.push(hits);
@@ -593,17 +799,35 @@ fn whole(every: Records) -> Canon {
 }
 
 impl Refresh {
-    /// The saved records, or None when they could not be saved. The memory
-    /// lock comes first, as in the memory synchronizer.
-    pub(super) fn apply(&self, ctx: &Ctx) -> Option<Records> {
+    /// The saved records with the refreshed and proposed counts, or None when
+    /// they could not be saved. The memory lock comes first, as in the memory
+    /// synchronizer.
+    pub(super) fn apply(&self, ctx: &Ctx) -> Option<(Records, usize, usize)> {
         use careerbrew_memory::memory_sync::{append_locked, with_lock};
         let vault = super::super::rust24::vault_context()?;
         let store = vault.store();
         let failed = || careerbrew_memory::error("OSError", "could not save the source states");
         let load = || load_projects(&store, &ctx.root).ok_or_else(failed);
+        // Python reads a synced memory file before it stamps the source. The
+        // synchronizer takes its own locks, so it runs before these.
+        let before = load().ok()?;
+        let order = whole(before.clone());
+        let (mut refreshed, mut proposed) = (self.refreshed, self.proposed);
+        let mut changes = self.changes.clone();
+        if self.synced {
+            let after = match careerbrew_memory::memory_sync::sync_in(&ctx.root) {
+                Ok(read) => {
+                    super::super::rust24::emit_memory_in(ctx, &read);
+                    Ok(load().ok()?)
+                }
+                Err(error) => Err(format!("memory could not be read ({})", error.class)),
+            };
+            let after = after.as_ref().map_err(String::clone);
+            (changes, refreshed, proposed) =
+                after_sync(&changes, &before, after, refreshed, proposed);
+        }
         let write = || {
             careerbrew_projects::projects::with_lock(&ctx.root, || {
-                let order = whole(load()?);
                 // Each append first imports what the notes file holds, which
                 // writes the records.
                 for (path, header, notes) in &self.memory {
@@ -624,8 +848,7 @@ impl Refresh {
                     })
                     .collect::<Result<Records, _>>()?;
                 absorb::normalize_for_add(&mut every, true).ok_or_else(failed)?;
-                let checks =
-                    change_all(&mut every, &self.changes, &self.stamp).ok_or_else(failed)?;
+                let checks = change_all(&mut every, &changes, &self.stamp).ok_or_else(failed)?;
                 let after = save_yaml(&every).ok_or_else(failed)?;
                 if after != before {
                     store
@@ -655,7 +878,7 @@ impl Refresh {
         for hits in &checks {
             event("check", *hits);
         }
-        event("refresh", self.refreshed);
-        Some(every)
+        event("refresh", refreshed);
+        Some((every, refreshed, proposed))
     }
 }

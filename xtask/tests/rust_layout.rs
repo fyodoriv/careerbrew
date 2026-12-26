@@ -743,6 +743,116 @@ fn a_careerbrew_file_it_did_not_write_is_kept() {
     assert!(stdout(&done).contains("kept"));
 }
 
+// #2245: the launcher's two modes, and one row for each start and switch.
+#[test]
+fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().canonicalize().unwrap();
+    let app = home.join("app");
+    let program = app.join("target/release/careerbrew-native");
+    let launcher = home.join("bin/careerbrew");
+    let tools = home.join("tools");
+    fs::create_dir_all(app.join("private")).unwrap();
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::create_dir(&tools).unwrap();
+    let script = |path: &Path, body: &str| {
+        fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    script(&tools.join("uv"), "echo python");
+    let path = format!("{}:/usr/bin:/bin", tools.display());
+    let switch = |flags: &[&str]| {
+        Command::new("bash")
+            .arg(root().join("scripts/install-launcher.sh"))
+            .args(flags)
+            .arg(&app)
+            .env_clear()
+            .env("PATH", &path)
+            .env("HOME", &home)
+            .env("CAREERBREW_BIN_DIR", home.join("bin"))
+            .output()
+            .unwrap()
+    };
+    let start = |word: &str| {
+        let done = Command::new(&launcher)
+            .arg(word)
+            .env_clear()
+            .env("PATH", &path)
+            .env("HOME", &home)
+            .output()
+            .unwrap();
+        passed(&done);
+        stdout(&done)
+    };
+    let rows = || -> Vec<String> {
+        fs::read_to_string(app.join("private/logs/events.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| line.split(", \"ts\"").next().unwrap().to_owned())
+            .collect()
+    };
+    let row = |event: &str, way: &str| format!("{{\"event\": \"{event}\", \"status\": \"{way}\"");
+
+    // No program: the switch is refused and nothing is written.
+    assert_eq!(switch(&["--native"]).status.code(), Some(1));
+    assert!(!launcher.exists());
+    assert_eq!(switch(&["--nope"]).status.code(), Some(2));
+    // A flag after the checkout would be ignored, so it is refused.
+    let checkout = app.to_str().unwrap();
+    assert_eq!(switch(&[checkout]).status.code(), Some(2));
+
+    script(
+        &program,
+        r#"echo "native $1 $CAREERBREW_NATIVE_REPO ${COLUMNS:-none} ${PATH%%:*}""#,
+    );
+    passed(&switch(&["--native"]));
+    let release = program.parent().unwrap().display();
+    let app_path = app.display();
+    assert_eq!(
+        start("log"),
+        format!("native log {app_path} none {release}\n")
+    );
+    assert_eq!(
+        start("--help"),
+        format!("native --help {app_path} 80 {release}\n")
+    );
+    // A rerun with no flag, as the daily refresh does it, keeps the mode.
+    passed(&switch(&[]));
+    start("log");
+    // The kill switch, in any case; `~/` names the home folder.
+    fs::create_dir_all(home.join("data/logs")).unwrap();
+    let done = Command::new(&launcher)
+        .arg("log")
+        .env_clear()
+        .env("PATH", &path)
+        .env("HOME", &home)
+        .env("CAREERBREW_NATIVE", " OFF ")
+        .env("CAREERBREW_HOME", "~/data")
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&done), "python\n");
+    let elsewhere = fs::read_to_string(home.join("data/logs/events.jsonl")).unwrap();
+    assert!(elsewhere.starts_with(&row("cli.start", "python")));
+    // A build that moved the program aside leaves Python answering.
+    fs::remove_file(&program).unwrap();
+    passed(&switch(&[]));
+    assert_eq!(start("log"), "python\n");
+    passed(&switch(&["--python"]));
+    assert_eq!(start("log"), "python\n");
+    assert_eq!(
+        rows(),
+        [
+            row("cli.launcher", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "native"),
+            row("cli.start", "python"),
+            row("cli.launcher", "python"),
+            row("cli.start", "python"),
+        ]
+    );
+}
+
 #[test]
 fn setup_installs_the_launcher() {
     assert!(text(&root(), "scripts/setup.sh").contains("scripts/install-launcher.sh"));

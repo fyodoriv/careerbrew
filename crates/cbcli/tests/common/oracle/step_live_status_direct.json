@@ -1,5 +1,821 @@
 {
   "cases": {
+    "a_big_whole_number_in_a_pull_keeps_the_identity#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "big identity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 156 0acf26e87594330a",
+          "work/live/state.json 209 66f656fb6235c103",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "b0420868a2690c3166e5bafaabded3ae0f0bef1e7ed9df689d42b45b0f2bfd8f"
+    },
+    "a_big_whole_number_in_a_pull_keeps_the_identity#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "big identity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 156 0acf26e87594330a",
+          "work/live/state.json 209 66f656fb6235c103",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [],\n    \"healthy\": 1,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:14:01+00:00\",\n    \"reason\": \"current\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": \"2026-11-20T08:59:00+00:00\",\n        \"age_seconds\": 60.0,\n        \"checked_at\": \"2026-11-20T08:59:30+00:00\",\n        \"health\": \"healthy\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"healthy\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "f64030c5feb21636490b79c44f9b56fe839aed032edf444e13e1a0005213317e"
+    },
+    "a_named_account_home_is_shown_like_python#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "~nobody",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 96 fa20348fb34ea151",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live start\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "fbf84f9d8982d1fdc03fc6c89b02235eaa4f9c08861d7d90af3d18f46990f75d"
+    },
+    "a_named_account_home_is_shown_like_python#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "~nobody",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 96 fa20348fb34ea151",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"adapters-stopped\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": \"2026-11-20T08:59:00+00:00\",\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"stopped\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "9db7690215e175ff19e3a3599bd1d32abc735dbff518cb4730a3ba34f3d70bf3"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "7",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 97 567eee9b6d068f99",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "49c16cf9752336d7be452ff8a54401d0b68d89a2deb188702088d67289f29dd5"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "7",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 97 567eee9b6d068f99",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "48beec7b32c860f9aa442a71ffe01559f492845e1c7fb4254eba52299f2d33a3"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#10": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": ".nan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 100 83cbd7702719e247",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "5cec76bacabf243ee4ba528ace8bacca23dadc6a53ccaee119a779909a46741a"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#11": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": ".nan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 100 83cbd7702719e247",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "98d8a509a3fb617baa026f8eb86190ee77611ba32cdb4c150c70cbf2749e91e1"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#12": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": ".inf",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 100 3a209eabd5c6f2bd",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "b57965c3679f3433b913a60de3ee3038482f0f1ac17e68dd68c93e747629c004"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#13": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": ".inf",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 100 3a209eabd5c6f2bd",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "bd37b812163c64480ce4aa7b764a70369b9111b7588e1d817aa4be7dd06fde8c"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#14": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "-.inf",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 101 7ed92f76d66708a4",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "12111c9575a64dc56b48730efc82027cffc588abd8dcb549623f950d1621e971"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#15": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "-.inf",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 101 7ed92f76d66708a4",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "1653dd0568c209a444ec7415997e1081895d52eb7a9da9e44fddb158bd69903b"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#2": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "[a]",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 99 7d89c2f99addc443",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "cd35602fbe552d141c39d3bd9cd7a4f6e016734d6764012d5bc778c75b259620"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#3": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "[a]",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 99 7d89c2f99addc443",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "1492515e746dbde002a8d407091a735b8e70245749a59e38bf456155320ed5a7"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#4": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "words",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 101 475a1379fab35ba5",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "42496a04d4dbcb09d93dad8a239b3a212d2f0000fd7dd050c8b95ab41dafec15"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#5": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "words",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 101 475a1379fab35ba5",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "2cddabfa430442e9611e6cbd35a6cec04809828ab55a6b5b0b226883b75c958a"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#6": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "1.5",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 99 760210ae4e3d74e8",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "f3221846a3406cf19f634c953ae2fb327c03669073c9dfaff25b9f139cb47885"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#7": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "1.5",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 99 760210ae4e3d74e8",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "58fdd68bc8168aa121fd466fc8b52bc27c8aa61a2f5a3bc58c689118f2e3a886"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#8": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "2026-11-20",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 106 2ce5e3ee66b5b5ce",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "4e04c7c4bc47eba9134ce27e82cec36ada7fa13ef5f6580cfb732cf412b00883"
+    },
+    "a_pull_that_is_not_a_mapping_is_refused_like_python#9": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "2026-11-20",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 106 2ce5e3ee66b5b5ce",
+          "work/live/state.json 150 6017c510268d7ac0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "error: work/live-sources.yaml source 1 (chat): pull is a mapping such as {hosts: [...], channels: [...]}\n"
+      },
+      "served": true,
+      "start": "975df9a15efdff2e4acc487faaa676a6acfc7dce6b85a17799bb6cf8c35815d9"
+    },
+    "a_pull_with_decimal_numbers_keeps_its_identity#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "float identity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 160 42cb0180320dbfb7",
+          "work/live/state.json 209 cbde5ce4c24b99d3",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "7b32f581f77465cf427f205b90b72a84c7d8c1f30cc0c2f6d3a68d1150901c56"
+    },
+    "a_pull_with_decimal_numbers_keeps_its_identity#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "float identity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 160 42cb0180320dbfb7",
+          "work/live/state.json 209 cbde5ce4c24b99d3",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [],\n    \"healthy\": 1,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:14:01+00:00\",\n    \"reason\": \"current\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": \"2026-11-20T08:59:00+00:00\",\n        \"age_seconds\": 60.0,\n        \"checked_at\": \"2026-11-20T08:59:30+00:00\",\n        \"health\": \"healthy\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"healthy\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "02a19fa9d992488198ffbf691ff4d41cc41866279c21ab7322853ab1d946a497"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "1970-01-01T00:00:00+00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 21e3d0849709b443",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live start\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "c8fa5e4a29740bd568961188ea9651cf86d706ee58d5103282b6006e03850669"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#1": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "1970-01-01T00:00:00+00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 21e3d0849709b443",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"adapters-stopped\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [\n      {\n        \"acquired_at\": \"1970-01-01T00:00:00+00:00\",\n        \"age_seconds\": 1795165200.0,\n        \"checked_at\": null,\n        \"health\": \"stale\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"stopped\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "6e7bc7f2bb424b24d5d4e0f84afaef249f7758117b12087024974a01d2e36049"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#2": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "1999-12-31T23:59:00+00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 9128afd5ac8a7ed0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live start\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "6aa0e9e37f92b1a1e7810ee888f2673aadb84f4a3f2bee2a3ca69fc29dc9d408"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#3": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "1999-12-31T23:59:00+00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 9128afd5ac8a7ed0",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"adapters-stopped\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [\n      {\n        \"acquired_at\": \"1999-12-31T23:59:00+00:00\",\n        \"age_seconds\": 848480460.0,\n        \"checked_at\": null,\n        \"health\": \"stale\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"stopped\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "b13719fb48f226af7a9cb3fee3429dbc1ea751a300b163dc3674d3bd3dd642ff"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#4": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "2100-01-01T00:00:00+00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 388874ce0d39079f",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live start\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "1e54791235094d0e870483e375a866526564171c97b4e3dc46007d1c805e258b"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#5": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "2100-01-01T00:00:00+00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 388874ce0d39079f",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"adapters-stopped\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [\n      {\n        \"acquired_at\": \"2100-01-01T00:00:00+00:00\",\n        \"age_seconds\": null,\n        \"checked_at\": null,\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"stopped\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "7859fcaa380dbedaf1bf3c24a818fbf36c37d79a30cc91db1dbafdd5e377540f"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#6": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "0001-01-01T00:00:00+01:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 e569b86e25226cfc",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live start\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "7b9da0b33a61993ad7860b5ae7478d4542a6ea3418213a1ff8c962096da6e49a"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#7": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "0001-01-01T00:00:00+01:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 e569b86e25226cfc",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"adapters-stopped\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": null,\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"stopped\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "a2b6c419f3b8a69c8e94dd386d5ca02f57b96e29633a222c466287fb4ff1b7c2"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#8": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "9999-12-31T23:59:59-01:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 cff127a129a9e6ed",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live start\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "5e6e5ef1b0a0aae0ac7052ce481c01f17ad326f9d977e4e4f012cb4914f17a79"
+    },
+    "an_inbox_file_time_of_any_year_is_shown_like_python#9": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "9999-12-31T23:59:59-01:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 87 bc3caf003409f13d",
+          "work/live/state.json 149 cff127a129a9e6ed",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [],\n  \"cycles\": 0,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live start\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"adapters-stopped\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": false,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": null,\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"stopped\",\n    \"version\": 1\n  },\n  \"last\": {},\n  \"running\": false,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": false,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"\"\n    }\n  ],\n  \"started_at\": \"\"\n}\n"
+      },
+      "served": true,
+      "start": "6c90078282c5a4f1b8e3fb4b24dc74dadb65b2afc405d441c9c004e0d1d403a2"
+    },
     "any_usable_age_limit_is_shown_like_python#0": {
       "args": [
         "work",
@@ -539,6 +1355,218 @@
       },
       "served": true,
       "start": "14b8d9df1343248a5bb3a02d285acefe29b23c0455797f330ce6c276482ffb3d"
+    },
+    "every_inbox_and_pull_is_shown_like_python#20": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0}",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 145 12cfbb4b7c9a9794",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: running; 4 cycle(s); last 4 failed at 2026-11-20T08:59:30+00:00\nsource health: unknown; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live cycle\n  not_stored: chat\n  chat       chat     required  file; since c-7; last cycle stored  (user)\nnext 1. pull chat again é — now\nnext 2. second\n"
+      },
+      "served": true,
+      "start": "29ba192c103c181d0b846595965c6eb42d2b98e86590c7c1484d28c76563b98b"
+    },
+    "every_inbox_and_pull_is_shown_like_python#21": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "{limit: 1.5, big: 1.0e+22, neg: -0.0, whole: 2.0}",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 145 12cfbb4b7c9a9794",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [\n    \"pull chat again \\u00e9 \\u2014 now\",\n    \"second\"\n  ],\n  \"cycles\": 4,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live cycle\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"required-gap\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": \"2026-11-20T08:59:30+00:00\",\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"unknown\",\n    \"version\": 1\n  },\n  \"last\": {\n    \"at\": \"2026-11-20T08:59:30+00:00\",\n    \"counts\": {\n      \"ask\": 1,\n      \"noise\": 0\n    },\n    \"n\": 4,\n    \"not_stored\": [\n      \"chat\"\n    ],\n    \"status\": \"failed\"\n  },\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": true,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"c-7\"\n    }\n  ],\n  \"started_at\": \"2026-11-20T08:00:00Z\"\n}\n"
+      },
+      "served": true,
+      "start": "0716cf62e0880d07fddc6a5d4dbd6da5b02f01085357a442f757b8fa8dfbf83e"
+    },
+    "every_inbox_and_pull_is_shown_like_python#22": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "[]",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 98 53f98f19e0d8f34e",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: running; 4 cycle(s); last 4 failed at 2026-11-20T08:59:30+00:00\nsource health: unknown; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live cycle\n  not_stored: chat\n  chat       chat     required  file; since c-7; last cycle stored  (user)\nnext 1. pull chat again é — now\nnext 2. second\n"
+      },
+      "served": true,
+      "start": "40638e7ff02b9a9f37a11eaf7f142c7b2aedbab100a22fb64e9c9b4c59151bd3"
+    },
+    "every_inbox_and_pull_is_shown_like_python#23": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "[]",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 98 53f98f19e0d8f34e",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [\n    \"pull chat again \\u00e9 \\u2014 now\",\n    \"second\"\n  ],\n  \"cycles\": 4,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live cycle\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"required-gap\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": \"2026-11-20T08:59:30+00:00\",\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"unknown\",\n    \"version\": 1\n  },\n  \"last\": {\n    \"at\": \"2026-11-20T08:59:30+00:00\",\n    \"counts\": {\n      \"ask\": 1,\n      \"noise\": 0\n    },\n    \"n\": 4,\n    \"not_stored\": [\n      \"chat\"\n    ],\n    \"status\": \"failed\"\n  },\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": true,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"c-7\"\n    }\n  ],\n  \"started_at\": \"2026-11-20T08:00:00Z\"\n}\n"
+      },
+      "served": true,
+      "start": "80cd280fef9ef407b0993aaf3733ed3d982ffbd76d62a087ac3423cf10e2e819"
+    },
+    "every_inbox_and_pull_is_shown_like_python#24": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "0",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 97 5682549b6d0972c2",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: running; 4 cycle(s); last 4 failed at 2026-11-20T08:59:30+00:00\nsource health: unknown; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live cycle\n  not_stored: chat\n  chat       chat     required  file; since c-7; last cycle stored  (user)\nnext 1. pull chat again é — now\nnext 2. second\n"
+      },
+      "served": true,
+      "start": "5428587e400ec22a77d232f2ff5da9fbe47cf0dc458334a7c53ca08225e7342d"
+    },
+    "every_inbox_and_pull_is_shown_like_python#25": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "0",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 97 5682549b6d0972c2",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [\n    \"pull chat again \\u00e9 \\u2014 now\",\n    \"second\"\n  ],\n  \"cycles\": 4,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live cycle\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"required-gap\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": \"2026-11-20T08:59:30+00:00\",\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"unknown\",\n    \"version\": 1\n  },\n  \"last\": {\n    \"at\": \"2026-11-20T08:59:30+00:00\",\n    \"counts\": {\n      \"ask\": 1,\n      \"noise\": 0\n    },\n    \"n\": 4,\n    \"not_stored\": [\n      \"chat\"\n    ],\n    \"status\": \"failed\"\n  },\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": true,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"c-7\"\n    }\n  ],\n  \"started_at\": \"2026-11-20T08:00:00Z\"\n}\n"
+      },
+      "served": true,
+      "start": "f927707bce374886dbdde71861795afe4a7fce7e8d7f2cbdaaf7e772663cb03a"
+    },
+    "every_inbox_and_pull_is_shown_like_python#26": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "''",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 98 76397319f4222d30",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: running; 4 cycle(s); last 4 failed at 2026-11-20T08:59:30+00:00\nsource health: unknown; 0 of 1 required source(s); adapter coverage\n  fix: careerbrew work live cycle\n  not_stored: chat\n  chat       chat     required  file; since c-7; last cycle stored  (user)\nnext 1. pull chat again é — now\nnext 2. second\n"
+      },
+      "served": true,
+      "start": "c7735fc08e49c87eceac2c6d329bbb1605342b2967be65d93a7bfdebe9a69968"
+    },
+    "every_inbox_and_pull_is_shown_like_python#27": {
+      "args": [
+        "work",
+        "live",
+        "status",
+        "--json"
+      ],
+      "label": "''",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 291 6534dedef89f3a79",
+          "work/live-sources.yaml 98 76397319f4222d30",
+          "work/live/cycles.jsonl 591 e3b59b8122a507fb",
+          "work/live/state.json 439 4f6e6cac95081b4d",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "{\n  \"actions\": [\n    \"pull chat again \\u00e9 \\u2014 now\",\n    \"second\"\n  ],\n  \"cycles\": 4,\n  \"health\": {\n    \"as_of\": \"2026-11-20T09:00:00+00:00\",\n    \"commands\": [\n      \"careerbrew work live cycle\"\n    ],\n    \"healthy\": 0,\n    \"mode\": \"adapter\",\n    \"next_expiry\": \"2026-11-20T09:30:01+00:00\",\n    \"reason\": \"required-gap\",\n    \"required\": 1,\n    \"row_review\": {\n      \"age_seconds\": 1800.0,\n      \"checked_at\": \"2026-11-20T08:30:00+00:00\",\n      \"max_age_minutes\": 60,\n      \"status\": \"current\"\n    },\n    \"running\": true,\n    \"sources\": [\n      {\n        \"acquired_at\": null,\n        \"age_seconds\": null,\n        \"checked_at\": \"2026-11-20T08:59:30+00:00\",\n        \"health\": \"unknown\",\n        \"max_age_minutes\": 15,\n        \"name\": \"chat\",\n        \"required\": true\n      }\n    ],\n    \"status\": \"unknown\",\n    \"version\": 1\n  },\n  \"last\": {\n    \"at\": \"2026-11-20T08:59:30+00:00\",\n    \"counts\": {\n      \"ask\": 1,\n      \"noise\": 0\n    },\n    \"n\": 4,\n    \"not_stored\": [\n      \"chat\"\n    ],\n    \"status\": \"failed\"\n  },\n  \"running\": true,\n  \"sources\": [\n    {\n      \"adapter\": \"file\",\n      \"kind\": \"chat\",\n      \"last_stored\": true,\n      \"name\": \"chat\",\n      \"origin\": \"user\",\n      \"required\": true,\n      \"since\": \"c-7\"\n    }\n  ],\n  \"started_at\": \"2026-11-20T08:00:00Z\"\n}\n"
+      },
+      "served": true,
+      "start": "00063b98d2b5cb83f9c9ac94665627c775624916b8482cabdcc4591dfd32d4aa"
     },
     "every_inbox_and_pull_is_shown_like_python#3": {
       "args": [
@@ -1092,7 +2120,23 @@
       },
       "served": true,
       "start": "015858ec8a7805f77d4cba3e6eb49ba41251398ad6bfe86ef01250a30126f32c"
+    },
+    "status-stops/date": {
+      "answer": true,
+      "start": "dc3d9c44fc50f30b9365a7b0edff3c854ce214c12ccd065a2ebb17855300059f"
+    },
+    "status-stops/date-time-key": {
+      "answer": true,
+      "start": "4f1f0d859f66f0ebcf30321ae559fcdf2f54a27dfa60325e9b33401f745bdfdb"
+    },
+    "status-stops/mixed-keys": {
+      "answer": true,
+      "start": "02bbf76b085cdd9243cf07047cfe661564045c6a38f9a22e56549f49164e9c3e"
+    },
+    "status-stops/unknown-account": {
+      "answer": true,
+      "start": "d32708345bd91e54158bb395c7a41f6c5fd085f62a9a6310a1e0a36132c1744c"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

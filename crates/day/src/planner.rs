@@ -508,30 +508,83 @@ fn due_shape(text: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
-/// Refuses a saved `impact` that the JSON rows lose: a float with no finite
-/// value becomes `null` there, and a timestamp keeps its `T`, where Python
-/// prints `inf`, `nan` or a space. A home with no readable task file passes.
-pub fn impacts_convert(root: &Path, store: &Store) -> Option<()> {
+/// The text Python prints for each saved `impact` that is a list or a
+/// mapping, by task id: the JSON rows lose the order and the key types of a
+/// mapping. None refuses a value this port cannot print: a float with no
+/// finite value or a timestamp. A home with no readable task file has none.
+pub fn impact_texts(root: &Path, store: &Store) -> Option<BTreeMap<String, String>> {
     let saved = store
         .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
         .ok()?;
+    let mut texts = BTreeMap::new();
     let Canon::Map(fields) = &saved else {
-        return Some(());
+        return Some(texts);
     };
     let Some(Canon::List(rows)) = field(fields, "tasks") else {
-        return Some(());
+        return Some(texts);
     };
-    let lost = |row: &Canon| {
-        let Canon::Map(row) = row else {
-            return false;
-        };
+    for row in rows {
+        let Canon::Map(row) = row else { continue };
         match field(row, "impact") {
-            Some(Canon::Float(value)) => !value.is_finite(),
-            Some(Canon::DateTime(_)) => true,
-            _ => false,
+            Some(Canon::Float(value)) if !value.is_finite() => return None,
+            Some(Canon::DateTime(_)) => return None,
+            Some(value @ (Canon::List(_) | Canon::Map(_))) => {
+                let text = py_repr(value)?;
+                if let Some(Canon::Str(id)) = field(row, "id") {
+                    texts.insert(id.clone(), text);
+                }
+            }
+            _ => {}
         }
+    }
+    Some(texts)
+}
+
+/// `repr(value)` of a value YAML gave. None for a type not listed here.
+fn py_repr(value: &Canon) -> Option<String> {
+    use careerbrew_career::py;
+    let join = |parts: Option<Vec<String>>| parts.map(|parts| parts.join(", "));
+    Some(match value {
+        Canon::Null => "None".into(),
+        Canon::Bool(true) => "True".into(),
+        Canon::Bool(false) => "False".into(),
+        Canon::Int(n) => n.to_string(),
+        Canon::Float(f) => py::float_repr(*f),
+        Canon::Str(text) => py::repr(text),
+        Canon::List(items) => format!("[{}]", join(items.iter().map(py_repr).collect())?),
+        // Python joins equal keys, so such a mapping prints otherwise.
+        Canon::Map(pairs) if joins_keys(pairs) => return None,
+        Canon::Map(pairs) => format!(
+            "{{{}}}",
+            join(
+                pairs
+                    .iter()
+                    .map(|(k, v)| Some(format!("{}: {}", py_repr(k)?, py_repr(v)?)))
+                    .collect()
+            )?
+        ),
+        _ => return None,
+    })
+}
+
+/// Whether a Python dict holds fewer entries than `pairs`: two keys are
+/// equal (`True`, `1` and `1.0` are one key), or a key is NaN, which Python
+/// may keep once or twice.
+fn joins_keys(pairs: &[(Canon, Canon)]) -> bool {
+    let number = |key: &Canon| match key {
+        Canon::Bool(on) => Some(f64::from(u8::from(*on))),
+        Canon::Int(n) => n.to_string().parse::<f64>().ok(),
+        Canon::Float(f) => Some(*f),
+        _ => None,
     };
-    (!rows.iter().any(lost)).then_some(())
+    pairs.iter().enumerate().any(|(i, (key, _))| {
+        let value = number(key);
+        value.is_some_and(f64::is_nan)
+            || pairs[..i].iter().any(|(other, _)| match value {
+                Some(value) => number(other) == Some(value),
+                None => other == key,
+            })
+    })
 }
 
 /// `priorities.load()` checked for this port; None refuses.
@@ -544,7 +597,19 @@ pub fn load(root: &Path) -> Option<Vec<Task>> {
 fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
     match value {
         None => Some(("3".to_string(), 3.0)),
-        Some(Value::Number(n)) => n.as_i64().map(|n| (n.to_string(), n as f64)),
+        Some(Value::Number(n)) => match n.as_i64() {
+            Some(n) => Some((n.to_string(), n as f64)),
+            // Python prints a number this large with an exponent, and an
+            // integer this large in full.
+            None => n
+                .as_f64()
+                .filter(|f| f.is_finite() && f.abs() < 1e15)
+                .map(|f| (careerbrew_career::py::float_repr(f), f)),
+        },
+        Some(Value::Bool(true)) => Some(("True".to_string(), 1.0)),
+        Some(Value::Bool(false)) => Some(("False".to_string(), 0.0)),
+        // `float` refuses these; `impact_texts` gives the printed text.
+        Some(Value::Array(_) | Value::Object(_)) => Some((String::new(), 3.0)),
         Some(Value::Null) => Some(("None".to_string(), 3.0)),
         // `float` also reads underscores and the digits of other scripts.
         Some(Value::String(text))
@@ -557,7 +622,7 @@ fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
             let number = number.unwrap_or(3.0);
             (number.abs() < 1e15).then(|| (text.clone(), number))
         }
-        Some(_) => None,
+        Some(Value::String(_)) => None,
     }
 }
 
@@ -660,7 +725,7 @@ impl Planner {
         let gp: BTreeMap<String, f64> = match careerbrew_career::promo::assess(ladder, level, at) {
             Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
                 .into_iter()
-                .map(|gap| (gap.id, gap.priority))
+                .map(|gap| (gap.tag_key(), gap.priority))
                 .collect(),
             // Web plans still schedule work when the saved ladder or level is gone.
             Err(error) if inputs.promotion.is_some() && error.class == "LadderError" => {
@@ -1467,5 +1532,99 @@ mod calibration_tests {
         let got: Vec<f64> = (0..4).map(|task| planner.cal(task)).collect();
         assert_eq!(got, [2.0, 1.0, 1.5, 1.5]);
         assert!((planner.global_cal().value - 1.5).abs() < f64::EPSILON);
+    }
+}
+
+#[cfg(test)]
+mod week_tests {
+    use super::{at, tasks_from_rows, Inputs, Planner, Ranked, Week};
+    use chrono::NaiveDate;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn day(day: u32) -> i64 {
+        let date = NaiveDate::from_ymd_opt(2026, 10, day).unwrap();
+        (date - NaiveDate::default()).num_days()
+    }
+
+    /// Tasks `t001`, `t002`, …, ranked in the order given.
+    fn planner(hours: &[f64], inputs: Inputs) -> Planner {
+        let rows: Vec<_> = hours
+            .iter()
+            .enumerate()
+            .map(|(i, h)| json!({"id": format!("t{:03}", i + 1), "title": "a", "estimate_h": h}))
+            .collect();
+        Planner {
+            tasks: tasks_from_rows(&rows).unwrap(),
+            ranked: (0..hours.len())
+                .map(|task| Ranked {
+                    task,
+                    score: 0.0,
+                    promo_bonus: 0.0,
+                    project: None,
+                })
+                .collect(),
+            gp: BTreeMap::new(),
+            inputs,
+        }
+    }
+
+    fn placed(week: &Week) -> Vec<&str> {
+        let items = week.days.iter().flat_map(|day| &day.items);
+        items.map(|item| item.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_week_places_each_task_once_and_only_on_workdays() {
+        // Friday 2026-10-23 to Monday.
+        let week = planner(&[6.0, 2.0, 1.0], Inputs::default()).plan_week(day(23), 0, 4);
+        let workdays: Vec<bool> = week.days.iter().map(|day| day.workday).collect();
+        assert_eq!(workdays, [true, false, false, true]);
+        assert!(week.days[1].items.is_empty() && week.days[2].items.is_empty());
+        let mut ids = placed(&week);
+        ids.sort_unstable();
+        assert_eq!(ids, ["t001", "t002", "t003"]);
+    }
+
+    #[test]
+    fn a_task_longer_than_a_days_focus_is_too_big_not_out_of_room() {
+        let week = planner(&[12.0], Inputs::default()).plan_week(day(19), 0, 14);
+        assert!(week.unplaced.is_empty(), "{:?}", week.unplaced);
+        assert_eq!(week.too_big, [("t001".to_owned(), 720)]);
+        assert_eq!(week.day_focus, 408);
+    }
+
+    #[test]
+    fn full_days_leave_tasks_waiting_apart_from_the_too_big_one() {
+        let week = planner(&[6.0, 6.0, 6.0, 6.0, 12.0], Inputs::default()).plan_week(day(19), 0, 2);
+        assert_eq!(week.unplaced, ["t003", "t004"]);
+        assert_eq!(week.too_big, [("t005".to_owned(), 720)]);
+    }
+
+    #[test]
+    fn the_first_day_of_a_week_is_todays_plan_with_yesterdays_tasks_first() {
+        let inputs = Inputs {
+            carry: ["t003".to_owned()].into(),
+            ..Inputs::default()
+        };
+        let planner = planner(&[2.0, 1.0, 1.5], inputs);
+        let now = at(day(19), 14, 0);
+        let week = planner.plan_week(day(19), now, 3);
+        let first = &week.days[0];
+        assert_eq!((first.free, first.items[0].id.as_str()), (210, "t003"));
+        assert!(first.items[0].carry_over);
+        assert!(first.items.iter().skip(1).all(|item| !item.carry_over));
+        let today: Vec<(String, i64)> = planner
+            .build(day(19), now)
+            .schedule
+            .iter()
+            .map(|&(ri, start, _)| (planner.tasks[ri].id.clone(), start))
+            .collect();
+        let shown: Vec<(String, i64)> = first
+            .items
+            .iter()
+            .map(|item| (item.id.clone(), item.start))
+            .collect();
+        assert_eq!(shown, today);
     }
 }

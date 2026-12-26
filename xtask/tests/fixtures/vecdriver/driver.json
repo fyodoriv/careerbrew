@@ -1,7 +1,0 @@
-{
-  "revision": "7e9be41b3942082a019d9fbef33e2a15538b1c45",
-  "start": "e7c2f61defc3bff2fd4fcf536a721ff8e3555b673173d90f4e20a03b1b029840",
-  "unicode-version": "15.0.0\n",
-  "fold": "{\"set\": \"fold\", \"results\": [{\"id\": \"ascii\", \"output\": {\"ok\": \"canary-alpha\"}}, {\"id\": \"sharp-s\", \"output\": {\"ok\": \"strasse ss\"}}, {\"id\": \"dotted-i\", \"output\": {\"ok\": \"i\\u0307stanbul-canary\"}}]}\n",
-  "split": "{\"set\": \"split\", \"results\": [{\"id\": \"spaces\", \"output\": {\"ok\": [\"one\", \"two\", \"three\"]}}, {\"id\": \"nbsp\", \"output\": {\"ok\": [\"one\", \"two\", \"three\"]}}]}\n"
-}

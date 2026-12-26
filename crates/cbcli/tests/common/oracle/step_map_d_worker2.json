@@ -1,0 +1,278 @@
+{
+  "cases": {
+    "a_saved_impact_answers_the_question_about_shipped_work#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "impact-asked",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-12-07.jsonl 127 dcec4d948a06c1c8",
+          "day/inbox.json 1408 a29ce4df2b8e18de",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/tasks.yaml 214 35052daf178caf7c"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-e7e2dda6      impact  (answer)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "a097bd1f8d6a4ce4f5cbd9d27f6830766d4abae378dc188e7551adef27008678"
+    },
+    "a_saved_impact_answers_the_question_about_shipped_work#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "impact-answered",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-12-07.jsonl 127 dcec4d948a06c1c8",
+          "day/inbox.json 1043 d423a46ea2213207",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/tasks.yaml 214 28fd6b2cc04b8ae9"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "843a01d8fa3351278751cb3675ba500ff8b293ea9f0d743f3bfbd1ba5cf7ff3a"
+    },
+    "a_saved_question_limit_fills_by_feedback_weight#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "questions-negative",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-12-07.jsonl 124 f039b53a8895ed83",
+          "day/inbox.json 1227 6f8498db19cd20f3",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 9c4c538d9a37a9a5"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "89279a67ef06a2fcabfe39371f1a705a281520468a4963b249f129189f6cb87f"
+    },
+    "a_saved_question_limit_fills_by_feedback_weight#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "questions-zero",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-12-07.jsonl 124 f039b53a8895ed83",
+          "day/inbox.json 1227 6f8498db19cd20f3",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 96274c534dd26cfd"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "3a7099e8f6a74eba7bd61cfa6d0b3b58c6e16511be456b2d18460c07a5e94bd8"
+    },
+    "a_saved_question_limit_fills_by_feedback_weight#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "questions-one",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-12-07.jsonl 124 f039b53a8895ed83",
+          "day/inbox.json 1584 998756d66f85aacd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 9623e2534dcf8308"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-d7b16258      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "b1a907c169a2be6ce6bb9934a01528ee00d90abe867a0809acd465d708f33ca8"
+    },
+    "clean": {
+      "answer": {
+        "coverage_weeks": [
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "excluded": [
+          "Proseware"
+        ],
+        "measure_commands": [
+          "careerbrew jobs metric hours-week",
+          "careerbrew jobs week --json"
+        ],
+        "plan_problems": [],
+        "problems": [],
+        "ranked": [
+          "Contoso",
+          "Fabrikam"
+        ]
+      },
+      "start": "fbfebeb3b73e6314bc8376b66399a26a9fa0a7802c2e09c7670b2c2de09b135e"
+    },
+    "measures": {
+      "answer": {
+        "coverage_weeks": [
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "excluded": [
+          "Proseware"
+        ],
+        "measure_commands": [
+          "careerbrew jobs metric hours-week",
+          "careerbrew jobs week --json",
+          "outside-command",
+          "careerbrew jobs metric not-a-metric",
+          "careerbrew jobs metric hours-week; outside-command",
+          "careerbrew jobs not-a-command",
+          "careerbrew jobs",
+          "careerbrew jobs metric --help",
+          "careerbrew 'unclosed",
+          "careerbrewx jobs metric hours-week",
+          "careerbrew jobs metric mock-score",
+          "careerbrew jobs metric design-docs --json",
+          "careerbrew jobs metric drill-score --json"
+        ],
+        "plan_problems": [
+          "measures[2]: the pivot has no number",
+          "measures[2]: the command is not a careerbrew command",
+          "measures[3]: careerbrew does not know this command or one of its arguments",
+          "measures[4]: careerbrew does not know this command or one of its arguments",
+          "measures[5]: careerbrew does not know this command or one of its arguments",
+          "measures[6]: careerbrew does not know this command or one of its arguments",
+          "measures[7]: careerbrew does not know this command or one of its arguments",
+          "measures[8]: the command is not a careerbrew command",
+          "measures[9]: the command is not a careerbrew command",
+          "measures[10]: careerbrew does not know this command or one of its arguments",
+          "measures[11]: careerbrew does not know this command or one of its arguments"
+        ],
+        "problems": [],
+        "ranked": [
+          "Contoso",
+          "Fabrikam"
+        ]
+      },
+      "start": "ebaae79baa28bedaa78298c19dfc5f54bce4bcf810c6a2112955130346b7aefc"
+    },
+    "proof": {
+      "answer": {
+        "coverage_weeks": [
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "excluded": [
+          "Proseware"
+        ],
+        "measure_commands": [
+          "careerbrew jobs metric hours-week",
+          "careerbrew jobs week --json"
+        ],
+        "plan_problems": [],
+        "problems": [
+          "companies[0]: canada_url is missing or not an https link",
+          "companies[1]: canada_url is missing or not an https link",
+          "companies[4]: canada_url is missing or not an https link"
+        ],
+        "ranked": [
+          "Contoso",
+          "Fabrikam",
+          "Northwind"
+        ]
+      },
+      "start": "509d743d6f2422506e1b6e03455d854016a0a47dfef8dc682b79b13a49edebed"
+    },
+    "weeks": {
+      "answer": {
+        "coverage_weeks": [
+          [
+            1
+          ],
+          [],
+          [
+            2
+          ]
+        ],
+        "excluded": [
+          "Proseware"
+        ],
+        "measure_commands": [
+          "careerbrew jobs metric hours-week",
+          "careerbrew jobs week --json"
+        ],
+        "plan_problems": [
+          "loop_coverage.system_design: entry 1 is not a whole week number",
+          "loop_coverage.behavioral: entry 0 is not a whole week number",
+          "loop_coverage.behavioral: entry 1 is not a whole week number",
+          "loop_coverage.deep_dive: entry 0 is not a whole week number",
+          "loop_coverage.deep_dive: entry 1 is not a whole week number"
+        ],
+        "problems": [],
+        "ranked": [
+          "Contoso",
+          "Fabrikam"
+        ]
+      },
+      "start": "9798d9c644823acd0e843f08906ae43955b44d3a18e69ce9098292653aab7a3b"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

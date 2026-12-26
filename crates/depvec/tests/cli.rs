@@ -1,6 +1,5 @@
 //! The `careerbrew-depvec` binary: it answers a known set and refuses an
-//! unknown one. Its presence also makes `cargo test --all` build the binary
-//! that `xtask/tests/depvec.rs` runs.
+//! unknown one.
 use std::process::Command;
 
 const DEPVEC: &str = env!("CARGO_BIN_EXE_careerbrew-depvec");

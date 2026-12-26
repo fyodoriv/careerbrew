@@ -70,6 +70,17 @@ pub fn load(root: &Path) -> Result<Value> {
         .unwrap_or_else(|| json!({})))
 }
 
+/// `load` for a writer. As Python's `or {}`, a false value such as `[]`, `0`
+/// or `''` holds no project.
+pub(crate) fn load_for_write(root: &Path) -> Result<Value> {
+    let every = load(root)?;
+    Ok(if crate::truthy(Some(&every)) {
+        every
+    } else {
+        json!({})
+    })
+}
+
 /// The value every writer of `work/projects.yaml` saves: the order of the
 /// saved file, with new projects (`added`, in order) at the end.
 pub fn file_value(root: &Path, every: &Value, added: &[String]) -> Result<Canon> {
@@ -479,7 +490,10 @@ pub fn notes_path(every: &Value, name: &str) -> String {
 }
 
 fn host(reference: &str) -> String {
+    // `urlsplit` drops outer control characters, tabs and line breaks.
     reference
+        .trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\r', '\n'], "")
         .split_once("://")
         .map(|(_, rest)| {
             rest.split(['/', '?', '#'])
@@ -545,9 +559,7 @@ fn source_view(source: &Value, limit: i64, archived: bool) -> Value {
 pub fn show(root: &Path, name: &str) -> Result<Value> {
     let every = load(root)?;
     let project = get(&every, name)?;
-    let limit = field(project, "stale_after_days")
-        .and_then(Value::as_i64)
-        .unwrap_or(7);
+    let limit = stale_limit(project);
     let sources = project["sources"]
         .as_array()
         .into_iter()
@@ -646,23 +658,63 @@ pub fn tree(root: &Path) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `int(project.get("stale_after_days", 7))`.
+fn stale_limit(project: &Value) -> i64 {
+    match field(project, "stale_after_days") {
+        Some(Value::String(days)) => crate::views::int_text(days),
+        other => other.and_then(Value::as_i64),
+    }
+    .unwrap_or(7)
+}
+
 pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
-    for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
+    for name in file_order(root)? {
+        let project = &every[&name];
         if archived(project) {
             continue;
         }
-        let limit = field(project, "stale_after_days")
-            .and_then(Value::as_i64)
-            .unwrap_or(7);
+        let limit = stale_limit(project);
         for source in project["sources"].as_array().into_iter().flatten() {
             if stale(source, limit) {
-                out.push(json!({"project": name, "kind": text(field(source, "kind")), "ref": text(field(source, "ref"))}));
+                // Python sorts on the age in tenths of a day.
+                let age = age_days(source).map(|days| (days * 10.0).round_ties_even() / 10.0);
+                out.push((age, json!({"project": name, "kind": text(field(source, "kind")), "ref": text(field(source, "ref"))})));
             }
         }
     }
-    Ok(out)
+    // Never checked first, then the oldest; a tie keeps the file order.
+    out.sort_by(|(a, _), (b, _)| {
+        b.unwrap_or(f64::INFINITY)
+            .total_cmp(&a.unwrap_or(f64::INFINITY))
+    });
+    Ok(out.into_iter().map(|(_, row)| row).collect())
+}
+
+/// The project names in the file's own order (`load` sorts them).
+fn file_order(root: &Path) -> Result<Vec<String>> {
+    let file =
+        crate::context()?
+            .store()
+            .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)?;
+    let Canon::Map(top) = file else {
+        return Ok(Vec::new());
+    };
+    let projects = top
+        .into_iter()
+        .find_map(|(key, value)| matches!(&key, Canon::Str(k) if k == "projects").then_some(value));
+    let Some(Canon::Map(projects)) = projects else {
+        return Ok(Vec::new());
+    };
+    Ok(projects
+        .iter()
+        .filter_map(|(name, _)| {
+            careerbrew_setup::value::from_canon(name)
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect())
 }
 
 /// `projects.task_projects`: a task belongs to the first project that links
@@ -1128,7 +1180,7 @@ pub fn add_promise(
                 "a promise needs one line of text: what you promised",
             ));
         }
-        let mut every = load(root)?;
+        let mut every = load_for_write(root)?;
         if every.get(name).is_some() {
             return Err(ProjectError::project(format!(
                 "project {name} already exists"

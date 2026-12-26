@@ -2,7 +2,14 @@
 //! each title and why as live Python does, on synthetic homes. One test:
 //! `strict` sets the clock for the whole test binary.
 mod common;
-use common::{assert_refused_tty, assert_same_tty, prepare_setup, strict, with_env, Home, Setup};
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
+use common::{native_tty_refusal, strict, with_env, Home, Setup};
+
+use oracle::prepare_setup;
+use terminal::assert_same_tty;
 
 const FOCUS: &[&str] = &["work", "focus"];
 
@@ -120,7 +127,7 @@ fn same(id: &'static str, files: &'static [(&'static str, &'static str)]) {
 
 /// A home whose calendar holds one event from `start` to `end` (UTC).
 fn meeting(id: &'static str, start: &str, end: &str) {
-    let home = home(id, &[PLAIN, SETTINGS, ONE, CALENDARS]);
+    let mut home = home(id, &[PLAIN, SETTINGS, ONE, CALENDARS]);
     let ics = format!(
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\n\
          DTSTART:{start}\r\nDTEND:{end}\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -130,6 +137,7 @@ fn meeting(id: &'static str, start: &str, end: &str) {
     for dir in [home.home.clone(), snap.join("home")] {
         std::fs::write(dir.join("work.ics"), &ics).unwrap();
     }
+    home.oracle_inputs.push(snap.join("home/work.ics"));
     assert_same_tty(&home, FOCUS, id);
 }
 
@@ -163,14 +171,14 @@ fn the_terminal_form_matches_python() {
         "tty-focus-untitled",
         &[PLAIN, SETTINGS, TASKS, LEARN, UNTITLED],
     );
-    assert_refused_tty(&untitled, FOCUS, "a kept block with no title");
+    native_tty_refusal(&untitled, FOCUS, "a kept block with no title");
     // Python cannot print a title where stdout is not UTF-8.
     let mut latin = home("tty-focus-latin", &[PLAIN, SETTINGS, TASKS]);
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
-    assert_refused_tty(&latin, FOCUS, "latin-1");
+    native_tty_refusal(&latin, FOCUS, "latin-1");
     let mut knowledge = home("tty-focus-knowledge", &[PLAIN, SETTINGS, TASKS]);
     with_env(&mut knowledge, "CAREERBREW_EXTRA_KNOWLEDGE", "/synthetic");
-    assert_refused_tty(&knowledge, FOCUS, "extra knowledge");
+    native_tty_refusal(&knowledge, FOCUS, "extra knowledge");
     // A plugin's policy decides what a terminal shows.
     let plugin = prepare_setup(&Setup {
         id: "tty-focus-plugin",
@@ -179,6 +187,7 @@ fn the_terminal_form_matches_python() {
     });
     assert_same_tty(&plugin, FOCUS, "a plugin on the owner's terminal");
 
-    strict("2026-11-30T18:00:00");
-    same("tty-focus-after-hours", &[PLAIN, SETTINGS, TASKS]);
+    let mut after = home("tty-focus-after-hours", &[PLAIN, SETTINGS, TASKS]);
+    with_env(&mut after, "CAREERBREW_NOW", "2026-11-30T18:00:00");
+    assert_same_tty(&after, FOCUS, "tty-focus-after-hours");
 }

@@ -1,7 +1,5 @@
 //! The `careerbrew-purevec` binary: `--all` lists the registered sets, an
-//! unknown set is refused, and a missing vectors file is a usage error. Its
-//! presence also makes `cargo test --all` build the binary that
-//! `xtask/tests/purevec.rs` runs.
+//! unknown set is refused, and a missing vectors file is a usage error.
 use std::process::Command;
 
 const PUREVEC: &str = env!("CARGO_BIN_EXE_careerbrew-purevec");

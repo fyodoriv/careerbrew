@@ -34,6 +34,15 @@ const HEAVY: [&str; 8] = [
 ];
 /// The jobs that one `part=native-cli` dispatch starts without `suites`.
 const NATIVE_CLI: [&str; 3] = ["native-cli-1", "native-cli-2", "native-cli-replay"];
+/// The full damaged-file suite: the schedule of `main` and `part=broken-inputs` only.
+const BROKEN_INPUTS: [&str; 6] = [
+    "broken-inputs-1",
+    "broken-inputs-2",
+    "broken-inputs-3",
+    "broken-inputs-4",
+    "broken-inputs-5",
+    "broken-inputs-6",
+];
 const OSES: [&str; 2] = ["linux", "macos"];
 
 // ---------- reading workflows ----------
@@ -137,7 +146,7 @@ fn set(items: &[&str]) -> BTreeSet<String> {
 /// the nightly one.
 fn part_jobs(os: &str) -> (&'static str, &'static [&'static str]) {
     if os == "linux" {
-        (CI, &["linux", "linux-rust"])
+        (CI, &["linux", "broken-inputs", "linux-rust"])
     } else {
         (NIGHTLY, &["macos"])
     }
@@ -327,9 +336,7 @@ fn every_macos_workflow_stays_inside_its_share_of_the_slots() {
             seen.insert(name);
         }
     }
-    for name in [NIGHTLY, "noise-floor.yml", "migration-measure.yml"] {
-        assert!(seen.contains(name), "{seen:?}");
-    }
+    assert!(seen.contains(NIGHTLY), "{seen:?}");
 }
 
 #[test]
@@ -483,12 +490,12 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     // The CLI test shares use one key; the replay part reads it and saves nothing.
     assert_eq!(
         text(&cache["with"]["key"]),
-        "${{ inputs.rust_group == 'cli-replay' && 'rust-test-cli-nextest-' || \
+        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs') && 'rust-test-cli-nextest-' || \
          format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
         text(&cache["with"]["save-if"]),
-        "${{ inputs.rust_group != 'cli-replay' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+        "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     );
 }
 
@@ -545,7 +552,17 @@ fn only_workspace_test_parts_skip_the_release_build() {
     };
     assert_eq!(
         skipping("linux"),
-        set(&["native", "native-cli-1", "native-cli-2"])
+        set(&[
+            "native",
+            "native-cli-1",
+            "native-cli-2",
+            "broken-inputs-1",
+            "broken-inputs-2",
+            "broken-inputs-3",
+            "broken-inputs-4",
+            "broken-inputs-5",
+            "broken-inputs-6",
+        ])
     );
     assert_eq!(skipping("macos"), set(&["native-2"]));
     let flag = "${{ matrix.part.skip_release == true }}";
@@ -670,6 +687,7 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
     let mut rust = set(&["native", "xtask"]);
     rust.extend(set(&NATIVE_CLI));
     assert_eq!(names("linux-rust"), rust);
+    assert_eq!(names("broken-inputs"), set(&BROKEN_INPUTS));
 }
 
 #[test]
@@ -1063,7 +1081,9 @@ fn run_of(
     let ci = workflow(CI);
     let jobs = &ci["jobs"];
     let pull = draft.map_or(json!({}), |d| json!({"draft": d}));
-    let readiness = if event == "pull_request" {
+    let event_context = json!({"github": {"event_name": event, "event": {"pull_request": pull}}});
+    let ready = truthy(&expr(text(&jobs["readiness"]["if"]), &event_context));
+    let readiness = if ready {
         json!({"result": "success", "outputs": {"docs_only": "false", "web_only": "false"}})
     } else {
         json!({"result": "skipped"})
@@ -1078,12 +1098,15 @@ fn run_of(
     });
     let holds = |node: &Yaml, context: &Value| truthy(&expr(text(node), context));
     let mut started = BTreeSet::new();
+    if ready {
+        started.insert("readiness".to_owned());
+    }
     for name in ["quick", "restic", "record-steps", "proof"] {
         if holds(&jobs[name]["if"], &context) {
             started.insert(name.to_owned());
         }
     }
-    for name in ["linux", "linux-rust"] {
+    for name in ["linux", "broken-inputs", "linux-rust"] {
         if !holds(&jobs[name]["if"], &context) {
             continue;
         }
@@ -1149,10 +1172,41 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
 fn ready_for_review_starts_the_whole_gate() {
     assert!(words(&workflow(CI)["on"]["pull_request"]["types"])
         .contains(&"ready_for_review".to_owned()));
+    let (mut jobs, check) = whole_gate();
+    jobs.insert("readiness".to_owned());
     assert_eq!(
         run_of("pull_request", Some(false), None, None),
-        whole_gate()
+        (jobs, check)
     );
+}
+
+#[test]
+fn the_full_damaged_file_suite_runs_on_the_schedule_and_by_hand_only() {
+    let mut nightly = set(&HEAVY);
+    nightly.extend(set(&BROKEN_INPUTS));
+    assert_eq!(
+        run_of("schedule", None, None, None),
+        (nightly, Some("local-gate".into()))
+    );
+    for (event, draft, part) in [
+        ("pull_request", Some(false), None),
+        ("push", None, None),
+        ("workflow_dispatch", None, Some("all")),
+    ] {
+        let (mut jobs, check) = whole_gate();
+        if event == "pull_request" {
+            jobs.insert("readiness".to_owned());
+        }
+        assert_eq!(run_of(event, draft, part, None), (jobs, check), "{event}");
+    }
+}
+
+#[test]
+fn readiness_still_runs_for_main_and_by_hand() {
+    let on = triggers(&workflow("public-readiness.yml"));
+    for event in ["push", "workflow_dispatch", "workflow_call"] {
+        assert!(on.contains(event), "{event}");
+    }
 }
 
 #[test]
@@ -1163,6 +1217,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         "e2e",
         "native",
         "native-cli",
+        "broken-inputs",
         "xtask",
         "restic",
         "transport-repeat",
@@ -1173,6 +1228,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         let expected = match *part {
             "e2e" => set(&["e2e-1", "e2e-2"]),
             "native-cli" => set(&NATIVE_CLI),
+            "broken-inputs" => set(&BROKEN_INPUTS),
             // The repeats are no gate part: the dispatch starts none of them.
             "transport-repeat" => BTreeSet::new(),
             other => set(&[other]),
@@ -1403,6 +1459,12 @@ fn the_cli_test_shares_name_every_share_once() {
         .map(|p| text(&p["shard"]).to_owned())
         .collect();
     assert_eq!(shares, ["1/2", "2/2"]);
+    let damaged: Vec<String> = parts("linux")
+        .iter()
+        .filter(|p| p["rust_group"].as_str() == Some("broken-inputs"))
+        .map(|p| text(&p["shard"]).to_owned())
+        .collect();
+    assert_eq!(damaged, ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]);
     // Each job must get its own share. A fixed value would leave half of the tests unrun.
     let flow = workflow("gate-part.yml");
     let gate = named_step(
@@ -1412,7 +1474,7 @@ fn the_cli_test_shares_name_every_share_once() {
     );
     assert_eq!(
         text(&gate["env"]["NATIVE_SHARD"]),
-        "${{ inputs.rust_group == 'cli-nextest' && inputs.shard || '' }}"
+        "${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}"
     );
 }
 
@@ -1484,11 +1546,7 @@ fn a_short_run_tests_only_the_named_programs() {
 
 #[test]
 fn a_whole_run_keeps_every_part_and_the_required_name() {
-    for (event, part) in [
-        ("workflow_dispatch", Some("all")),
-        ("schedule", None),
-        ("push", None),
-    ] {
+    for (event, part) in [("workflow_dispatch", Some("all")), ("push", None)] {
         assert_eq!(run_of(event, None, part, None), whole_gate(), "{event}");
     }
 }
@@ -1710,7 +1768,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             .into_iter()
             .filter(|p| part_steps(p).contains(&"rust-test"))
             .collect();
-        assert_eq!(rust.len(), if os == "linux" { 4 } else { 2 });
+        assert_eq!(rust.len(), if os == "linux" { 10 } else { 2 });
         for part in rust {
             let status = gate_command(&repo)
                 .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
@@ -1729,7 +1787,13 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2",
                 "test --doc -p careerbrew-cli",
-                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
+                "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
             ]
         } else {
             vec![

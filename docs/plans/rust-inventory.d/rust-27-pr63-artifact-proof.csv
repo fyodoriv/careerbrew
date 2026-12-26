@@ -8,4 +8,3 @@ evals/fixtures/artifact-proof/project-visible-v21-checks.mjs,port,rust-27,Fixed 
 evals/fixtures/artifact-proof/project-visible-v2.mjs,port,rust-27,Owner-side static HTML reader projection and registered self-tests; maintenance tooling not a UI exception or production backend
 evals/fixtures/artifact-proof/prepare.mjs,port,rust-27,Static UI fixture preparation only; port owner-side filesystem setup and generated source-write shell tool with the fixture harness; no server or agent orchestration
 evals/fixtures/artifact-proof/site/dashboard.js,keep-ui,,Retain browser-page UI behavior; no backend implementation; fixture setup and external source-write tooling remain assigned to rust-27
-xtask/tests/wait4_accounting.rs,keep-native,rust-00,Fixed sole-reap lifecycle and synthetic checked-unit controls; no resource admission

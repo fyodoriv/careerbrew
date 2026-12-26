@@ -167,6 +167,6 @@ test("a stopped server names the command that starts it", async ({ page }) => {
   await page.route("**/api/tasks", (route) => (route.request().method() === "POST" ? route.abort("connectionrefused") : route.fallback()));
   await page.getByLabel("New task").fill("offline task");
   await page.getByRole("button", { name: "Add task" }).click();
-  await expect(page.getByRole("alert")).toContainText("careerbrew is not answering. Fix: start it with uv run careerbrew");
-  await expect(page.getByRole("alert").locator("code").first()).toHaveText("uv run careerbrew");  // a command shows as code, not backticks (US-75)
+  await expect(page.getByRole("alert")).toContainText("careerbrew is not answering. Fix: start it with careerbrew");
+  await expect(page.getByRole("alert").locator("code").first()).toHaveText("careerbrew");  // a command shows as code, not backticks (US-75)
 });

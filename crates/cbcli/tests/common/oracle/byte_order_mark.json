@@ -1,0 +1,70 @@
+{
+  "cases": {
+    "a_marked_yaml_file_is_read_whole#0": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 113 97fa6699ca69d717"
+        ],
+        "stdout": "→ Synthetic loop [interview] · 2026-12-10\nupcoming: Synthetic loop [interview] · 7 day(s) left · 30 min/day\nfocus: the interview loop\n"
+      },
+      "served": true,
+      "start": "5fe195ed4cd4bc11f35e5def9fe9599db029e3efb33775c0460fbb380cb46fe5"
+    },
+    "stops/day/watch.json": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.watch\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/watch.json 33 3d52ae75442117fc"
+        ],
+        "stdout": "error: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)\n"
+      },
+      "start": "711098e1e037ec5ac988282c8d2d04b0fa862d6bf4830e06bc835163668e103a"
+    },
+    "stops/goals.yaml": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.show\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 22 af62da474d5b728f"
+        ],
+        "stdout": "error: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n"
+      },
+      "start": "5b38ca0c722c71ad63a278ab12f8e1a4ca3e1d8ab81a4e9d5c941110e1fa4aeb"
+    },
+    "stops/work/evidence.jsonl": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.gaps\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/evidence.jsonl 51 ff5becb530e96102"
+        ],
+        "stdout": "error: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)\n"
+      },
+      "start": "1fd2e68c4a44e77683958d634b8250ae8c8b929441431cdbd43cc4af4ac11b7e"
+    },
+    "two-marks": {
+      "answer": [
+        1,
+        1
+      ],
+      "start": "484d84ee56ba5f6c3d4557be52e7bf408c6c3162219e56804c61b3ebda087c4b"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

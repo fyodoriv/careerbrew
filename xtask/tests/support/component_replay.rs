@@ -247,6 +247,67 @@ fn recorded_component_drops_only_the_added_names() {
     .is_err());
 }
 
+// The judge case hashes one real skill, and its text may change after the pin.
+// Check both hashes against the file, then use the hashes of the pinned text.
+// A pin with another skill text needs a new pair here.
+const PINNED_SKILL: [&str; 2] = [
+    "0ffac96964c0ed6a787a2968d545ce508774350195cf3fc0380e3ebf81b9222f",
+    "56b53bc33389db4acc69b1d53171553e1c0b8c032f56c79ed74c1a334e5e224d",
+];
+
+fn judged_skill(text: &str, skill: &str) -> String {
+    // A recording reads the skill of the pinned checkout.
+    if PINNED_SKILL.iter().all(|hash| text.contains(hash)) {
+        return text.to_owned();
+    }
+    let report: Value = serde_json::from_str(text).unwrap();
+    let cases = report["cases"].as_array().unwrap();
+    let row = cases.iter().find(|r| r["id"] == "judge-text").unwrap();
+    // This answer names no real skill, so it holds only the system text.
+    let system = row["result"]["answer_messages"][0]["content"]
+        .as_str()
+        .unwrap();
+    let first = Value::from(format!("{system}{skill}"));
+    let answer = format!(
+        r#"[{{"content": {first}, "role": "system"}}, {{"content": "teach me", "role": "user"}}]"#
+    );
+    let mut text = text.to_owned();
+    for (key, real, pinned) in [
+        ("real_skill_sha", skill, PINNED_SKILL[0]),
+        ("real_answer_sha", answer.as_str(), PINNED_SKILL[1]),
+    ] {
+        let field = |hash: &str| format!(r#""{key}": "{hash}""#);
+        text = checked_field(&text, &field(&super::digest(real)), &field(pinned), 1);
+    }
+    text
+}
+
+#[test]
+fn recorded_component_checks_the_judged_skill() {
+    let report = |skill: &str, answer: &str| {
+        format!(
+            r#"{{"cases": [{{"id": "judge-text", "result": {{"answer_messages": [{{"content": "system "}}], "real_answer_sha": "{answer}", "real_skill_sha": "{skill}"}}}}]}}"#
+        )
+    };
+    let skill = "a \"new\" text\n";
+    let answer = super::digest(
+        r#"[{"content": "system a \"new\" text\n", "role": "system"}, {"content": "teach me", "role": "user"}]"#,
+    );
+    let pinned = report(PINNED_SKILL[0], PINNED_SKILL[1]);
+    assert_eq!(
+        judged_skill(&report(&super::digest(skill), &answer), skill),
+        pinned
+    );
+    assert_eq!(judged_skill(&pinned, skill), pinned);
+    for wrong in [
+        report(&super::digest("old"), &answer),
+        report(&super::digest(skill), &super::digest("old")),
+        report(PINNED_SKILL[0], &answer),
+    ] {
+        assert!(std::panic::catch_unwind(|| judged_skill(&wrong, skill)).is_err());
+    }
+}
+
 pub fn report_digest(bin: Option<&str>, text: &str) -> String {
     match bin {
         Some("feed-component") => super::digest(&feed(text, &system_time())),
@@ -257,6 +318,10 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             super::digest(&without(&text, events, r#""event_names""#))
         }
         Some("teacher-component") => super::digest(&without(text, ", grow", "kind must be one of")),
+        Some("voice-component") => {
+            let file = super::root().join("skills/careerbrew-teacher/SKILL.md");
+            super::digest(&judged_skill(text, &fs::read_to_string(file).unwrap()))
+        }
         _ => super::digest(text),
     }
 }

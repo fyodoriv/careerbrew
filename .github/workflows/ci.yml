@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Space-separated test names for record-steps or a short native-cli run (e.g. step_one_reader), or story names for a short e2e run (e.g. us-62-notifications)
@@ -119,8 +119,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Not on a draft (#2310): `ready_for_review` starts it with the whole gate.
   readiness:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     uses: ./.github/workflows/public-readiness.yml
 
   # A draft's one quick job. It never satisfies the required check.
@@ -208,6 +209,58 @@ jobs:
       unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}
+      rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  # Every damaged copy of each input file, Rust against Python (#2073): about an hour of job time.
+  # So it runs once a day on `main` or by hand, never for a pull request or a push. The native-cli
+  # shares run no damaged copy.
+  broken-inputs:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.part == 'broken-inputs')
+    name: ${{ matrix.part.name }} (ubuntu-24.04)
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: broken-inputs-1
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 1/6
+            skip_release: true
+          - name: broken-inputs-2
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 2/6
+            skip_release: true
+          - name: broken-inputs-3
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 3/6
+            skip_release: true
+          - name: broken-inputs-4
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 4/6
+            skip_release: true
+          - name: broken-inputs-5
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 5/6
+            skip_release: true
+          - name: broken-inputs-6
+            steps: rust-test
+            rust_group: broken-inputs
+            shard: 6/6
+            skip_release: true
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      rust_group: ${{ matrix.part.rust_group }}
+      shard: ${{ matrix.part.shard }}
+      steps: ${{ matrix.part.steps }}
+      gitleaks_asset: linux_x64
+      cold: ${{ inputs.cold == true }}
+      skip_release: ${{ matrix.part.skip_release == true }}
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 

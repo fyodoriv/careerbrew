@@ -56,6 +56,11 @@ const MENTIONS: &[(&str, &str)] = &[
         "crates/cbcli/tests/common/oracle/step_rust28b2.json",
         "TASKS.md",
     ),
+    // Recorded `indie` answers for a made-up project without a task file.
+    (
+        "crates/cbcli/tests/common/oracle/step_rust28g.json",
+        "TASKS.md",
+    ),
     // Recorded web answer for a made-up home without a task file.
     (
         "crates/cbcli/tests/fixtures/web_indie_board.json",
@@ -104,8 +109,6 @@ const WALKS: &[&str] = &[
     "tests/e2e/us-43-data-show.sh",
     // Lists the files of its temporary repo.
     "tests/e2e/us-80-learn-project.sh",
-    // Globs one fixed path to find the esbuild binary.
-    "xtask/tests/fixtures/depvec/driver.py",
     // Walks one job-hunt data folder.
     "src/careerbrew/machine.py",
     // Reads docs of the repo given to `learn start --repo`; no story gives this one.

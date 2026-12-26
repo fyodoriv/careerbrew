@@ -2,7 +2,7 @@
 
 A plugin layers company content on top of careerbrew without putting it in this repo. Name the repo `careerbrew-<org>` and keep it private.
 
-Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`.
+Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`. The folders careerbrew never encrypts (such as `plugins/` and `out/`) are not protected.
 
 A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. The scaffold rereads the private connector file after install and keeps entries for all other kinds. Existing evidence files stay in their plugin. The native scaffold checks installed ladder IDs before writing. A conflicting or unsupported ladder declaration hands over to Python.
 
@@ -108,6 +108,9 @@ random install ID. The envelope includes the event time in epoch seconds,
 `host` and `source` set to `careerbrew`, `sourcetype`, and `index` when set.
 `error_logs: true` includes the exception class of a failed web control.
 
+Use the native CLI for `plugin add` and `plugin refresh` with a company
+sink. The legacy Python CLI refuses `splunk-hec` and `off` (#2202).
+
 On a corporate machine, list the collector by its exact host in
 `allowed_hosts`, including loopback. The sender checks policy and consent before
 each batch, and runs every check again after it resolves the token. It refuses
@@ -159,7 +162,7 @@ Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_mi
 | Part | What it holds |
 |---|---|
 | `ladders/gitlab-backend.yaml` | one public company ladder (GitLab's Dev framework for backend engineers) mapped to careerbrew's `intermediate`, `senior` and `staff` levels, with the three source pages in its header and a `changelog` line |
-| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `tests/unit/test_pro_data_sample.py` fails when they drift |
+| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `crates/cbcli/tests/pinned_outputs.rs` fails when they drift |
 
 Install it from the folder with `careerbrew plugin add knowledge/research/pro-data-sample`, or from a signed release tag as in "Install a signed Git release" above. Then `careerbrew config set ladder gitlab-backend` and `careerbrew config set target_level senior` use the ladder. The descriptions paraphrase the public pages. The evidence counts (`expect`) are careerbrew's estimates, not GitLab's.
 
@@ -413,6 +416,7 @@ A plugin's `commands/` folder is the source of truth for its slash commands, nev
 
 - `plugin add` and `careerbrew plugin refresh` declare the exact installed canonical command files in a private Agentfile under the data root and run agentbrew from that ownership scope. Agentbrew emits both host formats; no second command copy is created.
 - To change a command, edit it in the plugin's source, then run `careerbrew plugin refresh`. Agentbrew must support individual command-file sources; missing or failed sync is an error, not success.
+- If Agentbrew fails while removing the last command plugin, run `careerbrew plugin refresh` after repairing Agentbrew. Refresh saves the empty command list before retrying sync. An empty list needs no client readiness check.
 - Do not edit the installed copy: the next refresh replaces it.
 - Every load re-checks the installed manifest with the same rules as `plugin add`. An invalid one stops the command with `installed plugin <name> has an invalid manifest`: run `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <name>`.
 - Do not copy a command by hand into `.claude/commands/`, `~/.claude/commands/`, or another agent's folder. A hand copy drifts from the plugin. One in `.claude/commands/` with the same name also blocks `plugin add`, because careerbrew never overwrites a command it does not own.

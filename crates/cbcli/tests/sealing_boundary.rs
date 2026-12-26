@@ -2,6 +2,8 @@
 //! logs, replay checkouts, a missing key and the checkup warning.
 //! Synthetic data only.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_vault::{atomic::StoreError, canon::Canon, store::Store};
 use std::path::{Path, PathBuf};
@@ -297,6 +299,13 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
         careerbrew_vault::seal(key.trim(), b"ref: refs/heads/main\n").unwrap(),
     )
     .unwrap();
+    // The starting home is an input too. Sign it while the key can open it.
+    let signed = oracle::snapshot(
+        &home.root,
+        &home.key,
+        |text| text.replace(home.base.to_str().unwrap(), "<base>"),
+        |_, text| text,
+    );
     std::fs::remove_file(&home.key).unwrap();
     let before = std::fs::read(&head).unwrap();
     let repo = common::repo();
@@ -324,15 +333,24 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
             .map(common::normalize)
             .collect();
         std::fs::remove_file(log).unwrap();
+        let text = |bytes: Vec<u8>| {
+            String::from_utf8(bytes)
+                .unwrap()
+                .replace(home.base.to_str().unwrap(), "<base>")
+        };
         let mut after = Vec::new();
         common::walk(&home.root, &home.root, &mut after);
         after.sort();
         assert_eq!(after, files);
-        (out.stdout, out.stderr, events)
+        serde_json::json!([text(out.stdout), text(out.stderr), events])
     };
-    let mut python = Command::new(repo.join(".venv/bin/python"));
-    python.args(["-m", "careerbrew"]);
-    assert_eq!(observe(Command::new(BIN), false), observe(python, true));
+    let inputs = serde_json::json!(["data decrypt --yes", signed]);
+    let want = oracle::answer("missing-key", inputs, || {
+        let mut python = Command::new(repo.join(".venv/bin/python"));
+        python.args(["-m", "careerbrew"]);
+        observe(python, true)
+    });
+    assert_eq!(observe(Command::new(BIN), false), want);
 }
 
 /// A checkout with a built web app and nothing to scan, so that the only
@@ -458,20 +476,27 @@ fn a_dangling_folder_alias_leaves_the_project_and_target_unwritten() {
     assert!(!target.exists());
 }
 
-/// A relative folder belongs to Python. The checkout is the working folder,
-/// so a log made by mistake would show up in it.
+/// A relative folder is read from the current one (#2099).
 #[test]
-fn a_relative_folder_writes_nothing() {
+fn a_relative_folder_is_made_and_saved_as_typed() {
     let home = home();
     let repo = passing_checkout(&home.base);
     let (code, text) = home.run_in(&repo, &["work", "project", "add", "demo"]);
     assert_eq!(code, Some(0), "{text}");
-    let records = home.root.join("work/projects.yaml");
-    let before = std::fs::read(&records).unwrap();
     let (code, text) = home.run_in(&repo, &["work", "project", "memory", "demo", "notes/"]);
-    assert_eq!(code, Some(64), "{text}");
-    assert!(!repo.join("notes").exists());
-    assert_eq!(std::fs::read(&records).unwrap(), before);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(repo.join("notes/demo-research-log.md").is_file());
+    // Typed from inside the data root, the log is sealed.
+    let work = home.root.join("work");
+    std::fs::create_dir_all(work.join("synthetic-notes")).unwrap();
+    let done = home
+        .command_in(Command::new(BIN), &repo)
+        .current_dir(&work)
+        .args(["work", "project", "memory", "demo", "synthetic-notes/"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert!(sealed(&work.join("synthetic-notes/demo-research-log.md")));
 }
 
 /// Python makes the log under the project lock, so a lock that cannot be

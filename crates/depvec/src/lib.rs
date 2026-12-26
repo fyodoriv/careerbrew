@@ -1,11 +1,8 @@
-//! rust-01 dependency vectors: the Rust side of `migration verify --step
-//! rust-01`. Each vector set maps one vector (an op and an input) to an
-//! output with maintained crates; the Python driver
-//! (`xtask/tests/fixtures/depvec/driver.py`) does the same with careerbrew's
-//! own code, and verify compares the two per vector.
+//! rust-01 dependency vectors: each vector set maps one vector (an op and an
+//! input) to an output with maintained crates. The Python comparison left
+//! with the measure harness (#2248).
 //!
-//! To add a set: a module here, one line in `SETS`, one line in the driver's
-//! `SETS`, and a fixture `xtask/tests/fixtures/depvec/<set>.json`.
+//! To add a set: a module here and one line in `SETS`.
 pub mod calendar;
 pub mod canon;
 pub mod code_parse;

@@ -1,9 +1,15 @@
-//! Live PTY comparisons until the hosted recorder saves these answers.
+//! Terminal parity with recorded answers from the pinned Python revision.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "common/terminal_writes.rs"]
 mod terminal_writes;
-use common::{prepare_setup, strict, Home, Observed, Setup, Side};
+use common::{strict, Home, Observed, Setup, Side};
 use std::os::unix::fs::PermissionsExt;
+
+use oracle::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const EMPTY: Setup = Setup {
@@ -41,15 +47,15 @@ fn terminal_questions_and_team_match_python() {
     strict(NOW);
     let home = prepare_setup(&QUESTIONS);
     for args in [CLOSE, RECHECK, ADD] {
-        common::assert_same_tty(&home, args, args[2]);
+        terminal::assert_same_tty(&home, args, args[2]);
         let result = common::native_terminal(&home, args);
         assert_eq!(result.code, Some(0));
         assert!(result.stdout.contains("[REDACTED]"), "{args:?}");
         assert!(!result.stdout.to_lowercase().contains("quillstone"));
     }
     let empty = prepare_setup(&EMPTY);
-    common::assert_same_tty(&empty, CLOSE, "missing question");
-    common::assert_same_tty(&empty, ADD, "visible name");
+    terminal::assert_same_tty(&empty, CLOSE, "missing question");
+    terminal::assert_same_tty(&empty, ADD, "visible name");
     let existing = prepare_setup(&Setup {
         id: "tty-team-existing",
         cli: &[],
@@ -58,7 +64,7 @@ fn terminal_questions_and_team_match_python() {
             ("work/team.yaml", "team:\n- name: Quillstone Sample\n"),
         ],
     });
-    common::assert_same_tty(
+    terminal::assert_same_tty(
         &existing,
         &[
             "work",
@@ -71,8 +77,8 @@ fn terminal_questions_and_team_match_python() {
         "preserve the saved name",
     );
     let json = ["day", "question", "recheck", "--json"];
-    common::assert_same_tty(&empty, &json, "empty recheck JSON");
-    common::assert_same_tty(&home, &json, "owner JSON keeps stored key order");
+    terminal::assert_same_tty(&empty, &json, "empty recheck JSON");
+    terminal::assert_same_tty(&home, &json, "owner JSON keeps stored key order");
     assert!(common::native_terminal(&home, &json)
         .stdout
         .contains("review quillstone today?"));
@@ -99,7 +105,7 @@ fn day_results_shows_titles_with_minute_precision_timestamps() {
         ],
     });
     let args = ["day", "results", "--show"];
-    common::assert_same_tty(&home, &args, "minute precision result clocks");
+    terminal::assert_same_tty(&home, &args, "minute precision result clocks");
     let report = common::native_terminal(&home, &args);
     assert!(
         report
@@ -131,7 +137,7 @@ fn day_results_orders_the_first_occurrence_of_an_ambiguous_local_time() {
         ],
     });
     let args = ["day", "results", "--show", "--date", "2026-11-01"];
-    common::assert_same_tty(&home, &args, "repeated local hour");
+    terminal::assert_same_tty(&home, &args, "repeated local hour");
     assert!(common::native_terminal(&home, &args).stdout.contains(
         "- 01:30 [note] First occurrence\n- 01:05 [note] Second occurrence\nMore detail"
     ));
@@ -158,7 +164,7 @@ fn day_results_keep_gap_wall_time_and_windows_line_endings() {
         ],
     });
     let args = ["day", "results", "--show", "--date", "2026-03-08"];
-    common::assert_same_tty(
+    terminal::assert_same_tty(
         &home,
         &args,
         "result with a local gap and a Windows line end",
@@ -172,7 +178,7 @@ fn day_results_keep_gap_wall_time_and_windows_line_endings() {
 #[test]
 fn day_pm_sent_expands_a_home_relative_file() {
     strict(NOW);
-    let home = prepare_setup(&EMPTY);
+    let mut home = prepare_setup(&EMPTY);
     let snapshot_home = home
         .home
         .parent()
@@ -184,7 +190,8 @@ fn day_pm_sent_expands_a_home_relative_file() {
         "Tomorrow\n- Synthetic follow-up\n",
     )
     .unwrap();
-    common::assert_same(
+    home.oracle_inputs.push(snapshot_home.join("sent.txt"));
+    oracle::assert_same(
         &home,
         &["day", "pm-sent", "~/sent.txt"],
         true,
@@ -202,7 +209,7 @@ fn a_business_reading_plugin_can_show_saved_questions_and_results() {
         files: QUESTIONS.files,
     });
     let args = ["day", "question", "recheck", "--json"];
-    let (out, _) = common::compare_live(&asks, &args, true, "plugin-visible questions");
+    let (out, _) = oracle::compare_live(&asks, &args, true, "plugin-visible questions");
     assert!(out.stdout.contains("review quillstone today?"));
 
     let results = prepare_setup(&Setup {
@@ -218,7 +225,7 @@ fn a_business_reading_plugin_can_show_saved_questions_and_results() {
         ],
     });
     let args = ["day", "results", "--show"];
-    let (out, _) = common::compare_live(&results, &args, true, "plugin-visible results");
+    let (out, _) = oracle::compare_live(&results, &args, true, "plugin-visible results");
     assert!(out.stdout.contains("- 08:30 [note] Synthetic result"));
 
     let sessions = prepare_setup(&Setup {
@@ -234,7 +241,7 @@ fn a_business_reading_plugin_can_show_saved_questions_and_results() {
         ],
     });
     let args = ["work", "session", "list", "--json"];
-    let (out, _) = common::compare_live(&sessions, &args, true, "plugin-visible sessions");
+    let (out, _) = oracle::compare_live(&sessions, &args, true, "plugin-visible sessions");
     assert!(out.stdout.contains("Synthetic session"));
 }
 
@@ -254,7 +261,7 @@ fn a_day_row_can_carry_verification_and_extra_fields() {
         ],
     });
     for args in [&["day", "check", "--json"][..], &["day", "render"]] {
-        common::assert_same(&home, args, true, "saved verification and extra fields");
+        oracle::assert_same(&home, args, true, "saved verification and extra fields");
     }
 }
 
@@ -274,7 +281,7 @@ fn an_interrupted_end_reuses_the_saved_claim() {
         ],
     });
     for args in [&["day", "end"][..], &["day", "end", "--json"]] {
-        let (out, _) = common::compare_live(&home, args, true, "interrupted end");
+        let (out, _) = oracle::compare_live(&home, args, true, "interrupted end");
         assert!(out.stdout.contains("already"));
     }
 }
@@ -299,14 +306,17 @@ fn interrupted_end_json_reports_running_loops() {
         ],
     });
     let args = ["day", "end", "--json"];
-    let (out, _) = common::compare_live(&home, &args, true, "interrupt with a running loop");
+    let (out, _) = oracle::compare_live(&home, &args, true, "interrupt with a running loop");
     assert_eq!(out.code, Some(1));
     let saved: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
     assert_eq!(saved["loops"]["running"][0]["id"], "synth-monitor");
 }
 
 fn checked_pair(home: &Home, side: Side) -> Observed {
-    let mut got = common::observe_tty(home, PAIR, &side);
+    let mut got = match side {
+        Side::Native => common::native_terminal(home, PAIR),
+        _ => common::observe_tty(home, PAIR, &side),
+    };
     assert_eq!(got.code, Some(0));
     let path = home.home.join(".config/careerbrew/pair.key");
     assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
@@ -329,13 +339,12 @@ fn terminal_pair_init_matches_only_after_checking_each_generated_key() {
             format!("role: {role}\n"),
         )
         .unwrap();
-        let python = checked_pair(&home, Side::Python);
-        for side in [Side::Native, Side::Console] {
-            assert!(
-                checked_pair(&home, side) == python,
-                "{role} pairing mismatch"
-            );
-        }
+        let expected = oracle::answer(&format!("pair/{role}"), oracle::start(&home, PAIR), || {
+            let python = checked_pair(&home, Side::Python);
+            assert_eq!(checked_pair(&home, Side::Console), python);
+            oracle::result(&python)
+        });
+        assert_eq!(oracle::result(&checked_pair(&home, Side::Native)), expected);
     }
 }
 
@@ -351,7 +360,7 @@ fn absent_pick_does_not_select_an_empty_option() {
         day["questions"][0]["options"] = serde_json::json!(options);
         std::fs::write(&path, day.to_string()).unwrap();
         for args in [&["day", "question", "list"][..], RECHECK] {
-            common::assert_same_tty(&home, args, "absent pick");
+            terminal::assert_same_tty(&home, args, "absent pick");
             assert!(!common::native_terminal(&home, args)
                 .stdout
                 .contains("(pick)"));

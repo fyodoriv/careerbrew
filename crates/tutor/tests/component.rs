@@ -555,3 +555,69 @@ fn memory_values_match_py_fsrs_to_the_last_bit() {
     assert_eq!(four.difficulty, Some(7.389975788014609));
     assert_eq!(four.due, at + Duration::days(40) + Duration::seconds(600));
 }
+
+/// The synthetic Notion bundle with one JSON file edited.
+fn notion_bundle(to: &std::path::Path, file: &str, edit: impl FnOnce(&mut Value)) {
+    let from = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/notion-bundle");
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+    }
+    let path = to.join(file);
+    let mut value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    edit(&mut value);
+    std::fs::write(path, serde_json::to_vec(&value).unwrap()).unwrap();
+}
+
+#[test]
+fn a_notion_manifest_must_count_every_kind() {
+    let bundle = tempfile::tempdir().unwrap();
+    notion_bundle(bundle.path(), "manifest.json", |manifest| {
+        manifest["counts"] = json!({});
+    });
+    std::fs::remove_file(bundle.path().join("stories.json")).unwrap();
+
+    let error = notion::load(bundle.path()).unwrap_err();
+
+    assert!(error.message.contains("counts"), "{}", error.message);
+}
+
+#[test]
+fn a_notion_job_without_a_title_names_the_file_and_row() {
+    let bundle = tempfile::tempdir().unwrap();
+    notion_bundle(bundle.path(), "jobs.json", |jobs| {
+        jobs[1].as_object_mut().unwrap().remove("title");
+    });
+
+    let error = notion::load(bundle.path()).unwrap_err();
+
+    assert!(
+        error.message.contains("jobs.json row 2 lacks title"),
+        "{}",
+        error.message
+    );
+}
+
+/// An application with no date never blocks a company
+/// (`step_map_d_jobs::a_rejection_alone_from_each_source`).
+#[test]
+fn a_notion_job_with_a_broken_date_is_imported_with_no_date() {
+    let _env = lock();
+    let d = deck_home();
+    std::env::set_var("CAREERBREW_ENCRYPT", "off");
+    let bundle = tempfile::tempdir().unwrap();
+    notion_bundle(bundle.path(), "jobs.json", |jobs| {
+        jobs[2]["created"] = json!("garbage");
+    });
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+
+    notion::run(&d.root, bundle.path(), &repo, false).unwrap();
+
+    let rows = std::fs::read_to_string(d.root.join("jobs/applications.jsonl")).unwrap();
+    let job = rows
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| row["company"] == "Zzgamma")
+        .unwrap();
+    assert_eq!(job["at"], "");
+}

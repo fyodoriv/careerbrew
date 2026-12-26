@@ -8,13 +8,13 @@ import { ApiError } from "./api";
 export function explain(e: unknown): string {
   if (e instanceof ApiError) {
     const what = e.message || `request failed (${e.status})`;
-    if (e.status === 401) return `${what}. Fix: open the app again with \`uv run careerbrew open\`; the link changes on every start.`;
+    if (e.status === 401) return `${what}. Fix: open the app again with \`careerbrew open\`; the link changes on every start.`;
     if (e.status === 403) return `${what}. Fix: this action is off on this machine; see Setup for the machine role and policy.`;
     if (e.status === 404) return `${what}. Fix: it no longer exists; reload the page to see the current list.`;
     if (e.status >= 500) return `${what}. Fix: careerbrew hit an error; check the terminal that runs \`careerbrew serve\`, run \`scripts/doctor.sh\`, then try again.`;
     return `${what}. Fix: check what you entered, then try again.`;
   }
-  if (e instanceof TypeError) return "careerbrew is not answering. Fix: start it with `uv run careerbrew`, then try again.";
+  if (e instanceof TypeError) return "careerbrew is not answering. Fix: start it with `careerbrew`, then try again.";
   return `${e instanceof Error ? e.message : String(e)}. Fix: reload the page and try again.`;
 }
 

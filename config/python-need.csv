@@ -1484,7 +1484,7 @@ day.dismiss-all,seeded,native,handled
 day.end,seeded,native,handled
 day.handoff,seeded,native,handled
 day.history,seeded,native,handled
-day.inbox,seeded,python,exit-64
+day.inbox,seeded,native,handled
 day.log,seeded,native,handled
 day.loop,seeded,native,handled
 day.next,seeded,native,handled
@@ -1660,7 +1660,7 @@ work.feed.retriage,seeded,native,handled
 work.feed.rules,seeded,native,handled
 work.feed.show,seeded,native,handled
 work.feed.transcript,seeded,native,handled
-work.focus,seeded,python,exit-64
+work.focus,seeded,native,handled
 work.gaps,seeded,native,handled
 work.growth,seeded,native,handled
 work.impact,seeded,native,handled

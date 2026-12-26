@@ -255,6 +255,23 @@ build the observer or start Docker. Fetch the lockfile dependencies with
 observer protocol remains
 a separate capability check. It does not qualify CPU/RSS measurements.
 
+### Start with no Python (#2245)
+
+`~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+To start the built native program instead:
+
+1. Build it: `scripts/build-native.sh`.
+2. Switch: `scripts/install-launcher.sh --native`.
+3. The way back, in one command: `scripts/install-launcher.sh --python`.
+
+A run with no flag, as the daily refresh does it, keeps the mode.
+While the program is missing (a build replaces it, or failed), the native launcher starts Python.
+An input that still needs Python ends with `native: unsupported`: switch back and report it.
+`careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
+The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.
+The default stays `--python` until the [handover ledger](config/handover-ledger.csv) has 0 `port` rows.
+A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
+
 ### Native launcher staging (#303)
 
 - **Hypothesis**: An explicit candidate executable can preserve checkout discovery and argument forwarding while leaving foreign files and linked worktrees alone. The metric is agreement with the current scripts.

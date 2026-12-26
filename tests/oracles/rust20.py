@@ -150,6 +150,7 @@ def _public_card(question: str = "What is a heap?", **updates: Any) -> dict[str,
 
 
 def _depvec_fsrs(_base: Path) -> dict[str, Any]:
+    # driver.py left the tree (#2248): this runs only from the pinned commit.
     fixture = json.loads((ROOT / "xtask" / "tests" / "fixtures" / "depvec" / "fsrs.json").read_text())
     spec = importlib.util.spec_from_file_location("rust20_depvec_driver", ROOT / "xtask" / "tests" / "fixtures" / "depvec" / "driver.py")
     assert spec and spec.loader

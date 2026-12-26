@@ -66,6 +66,7 @@ S22 crates/sources/src/transport.rs ip:169.254.7.7 an invented value in a unit t
 S22 crates/sources/src/transport.rs ip:172.16.1.1 an invented value in a unit test
 S22 crates/sources/src/transport.rs ip:172.16.1.2 an invented value in a unit test
 S22 crates/sources/src/transport.rs ip:192.168.0.10 an invented value in a unit test
+S22 crates/sources/src/transport.rs ip6:fe80::1 an invented value in a unit test
 S22 docs/plans/2026-11-04-rust-activation-manifest.tsv host:calendar.local a function name of this project in a list of symbols, not a host name
 S22 xtask/tests/activation_manifest.rs host:calendar.local a function name of this project in a list of symbols, not a host name
 S22 knowledge/job-market.yaml uuid:39cab400-c976-41d9-9002-880ac6985b64 a public job posting id in its link

@@ -11,5 +11,3 @@ crates/projects/src/cli.rs,port,rust-09,Component adapters for the four assigned
 crates/projects/src/synthetic.rs,port,rust-09,Synthetic project priority promise lock and CLI workload
 crates/projects/src/bin/projects-component.rs,port,rust-09,Synthetic-only native project candidate entry point
 crates/projects/tests/component.rs,keep-native,rust-00,rust-09 native finite identity promise and priority controls
-xtask/src/rust09.rs,keep-native,rust-00,Custom rust-09 semantic privacy and write verification runner
-xtask/tests/rust09.rs,keep-native,rust-00,rust-09 registration evidence identity and planted write controls

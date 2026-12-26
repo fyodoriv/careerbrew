@@ -3,7 +3,10 @@
 //! cases the handler must refuse and one negative control.
 mod common;
 use careerbrew_vault::{canon::Canon, store::Store, synthetic::key_for_data};
-use common::{assert_same, observe, observe_current, prepare_setup, strict, Home, Setup, Side};
+use common::{
+    assert_same, assert_stopped_unwritten, observe, observe_current, prepare_setup, strict, Home,
+    Setup, Side,
+};
 use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -1565,12 +1568,6 @@ const LADDER: (&str, &str) = (
     "id: synthetic-ladder\nname: Synthetic ladder é\norigin: elsewhere\nsince: 2026-01-02\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft ✓\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n    descriptions: {two: Builds synthetic widgets}\n",
 );
 
-/// A user ladder `promo.validate_ladder` rejects (no expectation for `two`).
-const BAD_LADDER: (&str, &str) = (
-    "ladders/bad.yaml",
-    "id: bad-ladder\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {}\n    expect: {one: 1}\n",
-);
-
 /// A stale snapshot: every ladder and company counts as added.
 const STALE: (&str, &str) = (
     "changes/snapshot.json",
@@ -1728,56 +1725,63 @@ fn changes_fetch_sends_its_pages_through_the_proxy_like_python() {
     use std::sync::Arc;
 
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "changes-pages-proxy",
-        cli: BASELINE,
-        files: &[
-            PLAIN,
-            (
-                "jobs/strategy.json",
-                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
-            ),
-        ],
-    });
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let proxy = format!("http://{}", listener.local_addr().unwrap());
-    common::with_env(&mut home, "https_proxy", &proxy);
-    let tunnels = Arc::new(AtomicUsize::new(0));
-    let seen = Arc::clone(&tunnels);
-    // The thread ends with the test process.
-    std::thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_err() {
-                continue;
-            }
-            if line.starts_with("CONNECT stripe.com:443 ") {
-                seen.fetch_add(1, Ordering::SeqCst);
-            }
-            while !line.trim().is_empty() {
-                line.clear();
-                if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                    break;
+    // `urllib` sends CONNECT to the proxy's host whatever its scheme says, so
+    // a SOCKS scheme asks the same stand-in (#2274).
+    for (id, scheme) in [
+        ("changes-pages-proxy", "http"),
+        ("changes-pages-proxy-socks", "socks5"),
+    ] {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: BASELINE,
+            files: &[
+                PLAIN,
+                (
+                    "jobs/strategy.json",
+                    r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+                ),
+            ],
+        });
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let proxy = format!("{scheme}://{}", listener.local_addr().unwrap());
+        common::with_env(&mut home, "https_proxy", &proxy);
+        let tunnels = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&tunnels);
+        // The thread ends with the test process.
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
                 }
+                if line.starts_with("CONNECT stripe.com:443 ") {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }
+                while !line.trim().is_empty() {
+                    line.clear();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(
+                    b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
             }
-            let _ = stream.write_all(
-                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-        }
-    });
-    let native = observe(&home, &["changes", "--fetch"], &Side::Native);
-    assert_eq!(native.code, Some(0), "{native:?}");
-    assert!(
-        tunnels.load(Ordering::SeqCst) > 0,
-        "no tunnel was asked for"
-    );
-    assert_same(
-        &home,
-        &["changes", "--fetch"],
-        true,
-        "changes proxied pages",
-    );
+        });
+        let native = observe(&home, &["changes", "--fetch"], &Side::Native);
+        assert_eq!(native.code, Some(0), "{native:?}");
+        assert!(
+            tunnels.load(Ordering::SeqCst) > 0,
+            "no tunnel was asked for"
+        );
+        assert_same(
+            &home,
+            &["changes", "--fetch"],
+            true,
+            "changes proxied pages",
+        );
+    }
 }
 
 /// The demo plugin, a Stripe pipeline and recorded pages (#1835).
@@ -1845,29 +1849,29 @@ fn changes_keeps_the_plugin_host_limit_like_python() {
     assert!(!home.data.join("research/pages").exists());
 }
 
-/// The job strategy reads plugin files, so a page change that would rebuild
-/// it stays with Python, before any fetch.
+/// A page change in a plugin home rebuilds the job strategy as Python does
+/// (#2274): neither reads a company file of the plugin.
 #[test]
-fn changes_hands_a_strategy_rebuild_with_a_plugin_to_python() {
+fn changes_rebuilds_the_strategy_in_a_plugin_home_like_python() {
     strict(NOW);
     let home = plugin_pages_home("changes-plugin-report", true);
-    assert_same(&home, &["changes", "--fetch"], true, "plugin first pages");
     let first = observe(&home, &["changes", "--fetch"], &Side::Native);
     assert_eq!(first.code, Some(0), "{first:?}");
     move_page(&home);
-    let mut before = Vec::new();
-    common::walk(&home.data, &home.data, &mut before);
-    before.sort();
-    // The second run keeps the home of the first one.
-    let seen = observe_current(&home, &["changes", "--fetch"], &Side::Native);
-    assert_eq!(seen.code, Some(64), "{seen:?}");
-    assert_eq!(seen.files, before);
+    let saved = home._dir.path().join("snap/data/changes");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::copy(
+        home.data.join("changes/snapshot.json"),
+        saved.join("snapshot.json"),
+    )
+    .unwrap();
+    assert_same(&home, &["changes", "--fetch"], true, "plugin strategy");
 }
 
-/// A name with `/` cannot name the promotion document: the run hands over
-/// before any write.
+/// A `/` in a ladder name is a folder of the document: `paths.sub` makes it
+/// (src/careerbrew/paths.py:35), and so does the binary (#2274).
 #[test]
-fn changes_ladder_replan_hands_over_a_name_with_a_slash() {
+fn changes_ladder_replan_writes_a_name_with_a_slash_like_python() {
     strict(NOW);
     let mut home = ladder_home(&[
         PLAIN,
@@ -1878,13 +1882,281 @@ fn changes_ladder_replan_hands_over_a_name_with_a_slash() {
         ("settings.yaml", "ladder: a/b\ntarget_level: one\n"),
     ]);
     common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_same(&home, &["changes"], true, "a slash in a ladder name");
+}
+
+/// Python multiplies by the weight (src/careerbrew/work/promo.py:120), so a
+/// text one stops it; one sentence names the ladder file first.
+#[test]
+fn changes_ladder_replan_names_a_field_python_stops_on() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/heavy.yaml",
+            "id: heavy\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: heavy\n    signals: {tags: [quality]}\n    expect: {one: 1}\n",
+        ),
+        ("settings.yaml", "ladder: heavy\ntarget_level: one\n"),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_stopped_unwritten(&home, &["changes"], "a weight in text");
+    let said = said(&home, &["changes"]);
+    assert!(said.contains("ladders/heavy.yaml"), "{said}");
+    assert_python_fails(&home, &["changes"]);
+}
+
+const FORMS_EVIDENCE: (&str, &str) = (
+    "work/evidence.jsonl",
+    "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\",\"quality\"]}\n",
+);
+
+/// A native stop stands only where Python fails too.
+fn assert_python_fails(home: &Home, args: &[&str]) {
+    let python = observe(home, args, &Side::Python);
+    assert_ne!(python.code, Some(0), "Python serves it: {python:?}");
+}
+
+/// The standard error of a native run, which `Observed` leaves out.
+fn said(home: &Home, args: &[&str]) -> String {
+    let path = home._dir.path().join("said");
+    let file = std::fs::File::create(&path).unwrap();
+    common::restore(home);
+    common::observe_configured(home, args, &Side::Native, |command| {
+        command.stderr(file);
+    });
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// Ladder fields in other forms that Python accepts are read the same way.
+#[test]
+fn changes_ladder_replan_reads_other_field_forms_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/forms.yaml",
+            "id: forms\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: métier\n    name: Craft\n    weight: true\n    signals: {tags: quality, keywords: ab}\n    expect: {one: ' 2 '}\n    effort: '1.5'\n    how_to_close:\n    descriptions: {one: 7}\n    examples: {one: {looks_like: [1, true], doesnt_look_like: ''}}\n",
+        ),
+        ("settings.yaml", "ladder: forms\ntarget_level: one\n"),
+        FORMS_EVIDENCE,
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_same(&home, &["changes"], true, "other ladder forms");
+}
+
+/// A number is an id too: Python sorts numbers as numbers, 2 before 10.
+#[test]
+fn changes_ladder_replan_sorts_number_ids_as_python_does() {
+    strict(NOW);
+    let home = one_competency(
+        "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - {id: 10, name: Craft, weight: 1, signals: {}, expect: {one: 1}}\n  - {id: 2, name: Mentoring, weight: 1, signals: {}, expect: {one: 1}}\n  - {id: delivery, name: Delivery, weight: 3, signals: {}, expect: {one: 1}}\n",
+    );
+    assert_same(&home, &["changes"], true, "number ids");
+}
+
+const ONE_HEAD: &str = "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n";
+const ONE_ROW: &str = "  - {id: craft, name: Craft, weight: 1, signals: {}, expect: {one: 1}}\n";
+
+/// Python keys the gap of `id: 10` by the number, so the text tag `'10'` of a
+/// task earns no bonus, and the saved plan must say so.
+#[test]
+fn changes_replan_gives_a_text_tag_no_bonus_for_a_number_id() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/generic-swe.yaml",
+            "id: generic-swe\nname: Synthetic ladder\nlevels: [senior]\ncompetencies:\n  - {id: 10, name: Craft, weight: 3, signals: {}, expect: {senior: 1}}\n  - {id: delivery, name: Delivery, weight: 1, signals: {}, expect: {senior: 1}}\n",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n  - {id: t1, title: Synthetic first task, status: open, competencies: ['10']}\n  - {id: t2, title: Synthetic second task, status: open, competencies: [delivery]}\n",
+        ),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "text tag beside a number id");
+    assert_same(&home, &["day", "plan"], true, "text tag beside a number id");
+    // `work plan` hands a ladder with a number id to Python (#2274).
+    let served = assert_same(&home, &["work", "plan"], false, "number id work plan");
+    assert!(!served, "work plan served a ladder with a number id");
+}
+
+/// `validate_ladder` refuses each of these, and `cli.main` prints its line.
+#[test]
+fn changes_names_a_ladder_field_as_python_does() {
+    strict(NOW);
+    let fields = [
+        "id: craft",
+        "name: Craft",
+        "weight: 1",
+        "signals: {}",
+        "expect: {one: 1}",
+    ];
+    let row = |fields: &[&str]| format!("{ONE_HEAD}  - {{{}}}\n", fields.join(", "));
+    let mut cases = Vec::new();
+    for lacking in 0..fields.len() {
+        let mut kept = fields.to_vec();
+        kept.remove(lacking);
+        cases.push(row(&kept));
+    }
+    cases.push(row(&["id: 7", "name: Craft"]));
+    let mut level = fields;
+    level[4] = "expect: {two: 1}";
+    cases.push(row(&level));
+    let mut described = fields.to_vec();
+    described.push("descriptions: words");
+    cases.push(row(&described));
+    cases.push("id: one\ncompetencies: [1]\n".to_owned());
+    for ladder in cases {
+        let home = one_competency(Box::leak(format!("{ONE_HEAD}{ONE_ROW}").into_boxed_str()));
+        // After the setup, which Python cannot run on a ladder it refuses.
+        std::fs::write(home._dir.path().join("snap/data/ladders/one.yaml"), &ladder).unwrap();
+        assert_same(&home, &["changes"], true, &ladder);
+    }
+}
+
+/// Python stops on each of these after it read the ladder.
+#[test]
+fn changes_ladder_replan_stops_on_a_field_python_stops_on() {
+    strict(NOW);
+    let text_weight = ONE_ROW.replace("weight: 1", "weight: '2'");
+    let number_id = ONE_ROW.replace("id: craft", "id: 7");
+    for (word, rows) in [
+        ("weight", text_weight),
+        ("number id", format!("{ONE_ROW}{number_id}")),
+    ] {
+        let ladder = format!("{ONE_HEAD}{rows}");
+        let home = one_competency(Box::leak(ladder.clone().into_boxed_str()));
+        assert_stopped_unwritten(&home, &["changes"], &ladder);
+        let said = said(&home, &["changes"]);
+        assert!(said.contains(word), "{ladder}: {said}");
+        assert_python_fails(&home, &["changes"]);
+    }
+}
+
+/// Python writes a replan through a linked output, and so does the binary.
+#[cfg(unix)]
+#[test]
+fn changes_replan_writes_through_linked_outputs_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    let snap = home._dir.path().join("snap");
+    let data = snap.join("data");
+    std::fs::create_dir_all(snap.join("kept-out")).unwrap();
+    std::fs::write(snap.join("kept-metrics"), "").unwrap();
+    std::os::unix::fs::symlink("../kept-out", data.join("out")).unwrap();
+    std::os::unix::fs::symlink("../kept-metrics", data.join("metrics.jsonl")).unwrap();
+    assert_same(&home, &["changes"], true, "linked outputs");
+}
+
+/// Python stops on a broken `out` link (src/careerbrew/paths.py:35).
+#[cfg(unix)]
+#[test]
+fn changes_replan_stops_on_a_broken_output_link() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
     let data = home._dir.path().join("snap/data");
-    let mut before = Vec::new();
-    common::walk(&data, &data, &mut before);
-    before.sort();
-    let native = observe(&home, &["changes"], &Side::Native);
-    assert_eq!(native.code, Some(64), "{native:?}");
-    assert_eq!(native.files, before);
+    std::os::unix::fs::symlink("../gone/out", data.join("out")).unwrap();
+    assert_stopped_unwritten(&home, &["changes"], "a broken output link");
+    assert_python_fails(&home, &["changes"]);
+}
+
+/// Python stops on a proxy port that is not a number (`InvalidURL` out of
+/// src/careerbrew/connectors.py:131, caught by no caller), so the run stops
+/// before its first request and names the setting.
+#[test]
+fn changes_fetch_stops_on_a_proxy_address_nothing_can_use() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-bad-proxy",
+        cli: BASELINE,
+        files: &[
+            PLAIN,
+            (
+                "jobs/strategy.json",
+                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+            ),
+        ],
+    });
+    common::with_env(&mut home, "https_proxy", "http://proxy.example.com:port");
+    assert_stopped_unwritten(&home, &["changes", "--fetch"], "a bad proxy");
+    let said = said(&home, &["changes", "--fetch"]);
+    assert!(said.contains("https_proxy"), "{said}");
+    assert_python_fails(&home, &["changes", "--fetch"]);
+}
+
+/// `urllib` never reads the port of a proxy for a bypassed host
+/// (src/careerbrew/connectors.py:131), so only a redirect could reach the bad
+/// value: the run hands over.
+#[test]
+fn changes_fetch_keeps_a_bad_proxy_that_every_page_bypasses() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "changes-bypassed-proxy",
+        cli: BASELINE,
+        files: &[
+            PLAIN,
+            (
+                "jobs/strategy.json",
+                r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+            ),
+        ],
+    });
+    common::with_env(&mut home, "https_proxy", "http://proxy.example.com:port");
+    // Every domain of a source, and not the made-up `.invalid` one.
+    common::with_env(&mut home, "no_proxy", "com,io,org,dev,net,ai,co");
+    common::assert_refused_unwritten(&home, &["changes", "--fetch"], "a bypassed bad proxy");
+}
+
+/// A ladder with one competency, for the current home.
+fn one_competency(ladder: &'static str) -> common::Home {
+    let files = vec![
+        PLAIN,
+        ("ladders/one.yaml", ladder),
+        ("settings.yaml", "ladder: one\ntarget_level: one\n"),
+    ];
+    let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    home
+}
+
+/// Python computes with `.nan` and `.inf` (src/careerbrew/work/promo.py:107)
+/// and writes the document, so the run is not refused.
+#[test]
+fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
+    strict(NOW);
+    for weight in [".nan", ".inf"] {
+        let ladder = format!(
+            "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: {weight}\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n"
+        );
+        let home = one_competency(Box::leak(ladder.into_boxed_str()));
+        common::assert_refused_unwritten(&home, &["changes"], weight);
+    }
+}
+
+/// Python prints a mapping or a float with its own `str`
+/// (src/careerbrew/work/promo.py:188, :198), so it keeps these.
+#[test]
+fn changes_ladder_replan_keeps_text_only_python_prints() {
+    strict(NOW);
+    for field in [
+        "examples: {one: {looks_like: [{Reviews: \"the user's need\"}]}}",
+        "how_to_close: {b: 1, a: 2}",
+        "how_to_close: 1.0e+16",
+        "how_to_close: 2026-01-01 10:00:00",
+        "descriptions: {one: 2026-01-01 10:00:00}",
+        "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
+        "examples: {one: {looks_like: 2026-01-01}}",
+    ] {
+        let ladder = format!(
+            "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n"
+        );
+        let home = one_competency(Box::leak(ladder.into_boxed_str()));
+        common::assert_refused_unwritten(&home, &["changes"], field);
+    }
 }
 
 /// Every input a fetch run needs is read before the first request, so a
@@ -2028,22 +2300,13 @@ fn changes_refuses_what_python_must_run() {
         files: &[PLAIN],
     });
     assert_same(&fetch, &["changes", "--fetch"], true, "changes --fetch");
-    let cases: &[Case] = &[
-        (
-            "changes-bad-ladder",
-            &[],
-            &[PLAIN, BAD_LADDER],
-            &["changes"],
-            "changes invalid ladder",
-        ),
-        (
-            "changes-terms",
-            &[],
-            &[PLAIN, ODD_PROFILE],
-            &["changes"],
-            "changes redaction",
-        ),
-    ];
+    let cases: &[Case] = &[(
+        "changes-terms",
+        &[],
+        &[PLAIN, ODD_PROFILE],
+        &["changes"],
+        "changes redaction",
+    )];
     for (id, cli, files, args, label) in cases {
         refuses(&Setup { id, cli, files }, args, label);
     }

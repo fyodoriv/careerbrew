@@ -5,6 +5,7 @@ use crate::{
     write_json_if_changed, write_text, Result,
 };
 use careerbrew_projects::{project_priority, projects};
+use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Duration, FixedOffset, SecondsFormat, TimeZone};
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -89,9 +90,9 @@ fn read(root: &Path, path: &Path) -> Result<Option<String>> {
     if inside(root, path) {
         return read_text(path);
     }
-    Ok(Some(
-        String::from_utf8_lossy(&std::fs::read(path)?).into_owned(),
-    ))
+    // Python's `read_text` turns CRLF and a lone CR into LF.
+    let text = String::from_utf8_lossy(&std::fs::read(path)?).replace("\r\n", "\n");
+    Ok(Some(text.replace('\r', "\n")))
 }
 
 fn append_file(root: &Path, path: &Path, before: &str, section: &str) -> Result<()> {
@@ -471,6 +472,42 @@ fn apply(every: &mut Value, name: &str, memory: &str, found: Parsed, stamp: &str
     }
 }
 
+/// Put what one notes file holds on the projects that use it.
+fn import(
+    every: &mut Value,
+    users: &[(String, String)],
+    content: &str,
+    own: &BTreeSet<String>,
+    stamp: &str,
+) -> Result<Counts> {
+    let mut total = Counts::default();
+    for (name, memory) in users {
+        if every.get(name).is_none() {
+            continue;
+        }
+        let tracked = every[name]["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|source| text(field(source, "kind")) == "tracker")
+            .map(|source| {
+                text(field(source, "ref"))
+                    .to_uppercase()
+                    .split('-')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect::<BTreeSet<_>>();
+        let got = apply(every, name, memory, parse(content, &tracked, own)?, stamp);
+        total.sources += got.sources;
+        total.proposed += got.proposed;
+        total.links += got.links;
+        total.status += got.status;
+    }
+    Ok(total)
+}
+
 fn parse_into(
     root: &Path,
     key: &str,
@@ -483,40 +520,14 @@ fn parse_into(
         .cloned()
         .unwrap_or_else(|| json!({}));
     let own = own(&rec, content);
-    let stamp = careerbrew_projects::now().to_rfc3339_opts(SecondsFormat::Secs, false);
+    // Python reads a pinned time with no offset in the settings zone.
+    let stamp = local_now(root)?
+        .with_timezone(&chrono::Utc)
+        .to_rfc3339_opts(SecondsFormat::Secs, false);
     let mut total = Counts::default();
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
-        for (name, memory) in users {
-            if every.get(name).is_none() {
-                continue;
-            }
-            let tracked = every[name]["sources"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|source| text(field(source, "kind")) == "tracker")
-                .map(|source| {
-                    text(field(source, "ref"))
-                        .to_uppercase()
-                        .split('-')
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-                .collect::<BTreeSet<_>>();
-            let got = apply(
-                &mut every,
-                name,
-                memory,
-                parse(content, &tracked, &own)?,
-                &stamp,
-            );
-            total.sources += got.sources;
-            total.proposed += got.proposed;
-            total.links += got.links;
-            total.status += got.status;
-        }
+        total = import(&mut every, users, content, &own, &stamp)?;
         projects::save(root, &every)
     })?;
     let mut rec = rec;
@@ -552,6 +563,28 @@ fn catch_up(root: &Path, key: &str, text: Option<&str>, state: &mut Value) -> Re
     Ok(())
 }
 
+/// Python's `_state`: an empty or false record reads as none, and `files` is
+/// there. Any other value that is no map fails, as Python's `setdefault` does.
+fn read_state(root: &Path) -> Result<Value> {
+    let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+    let empty = match &state {
+        Value::Null => true,
+        Value::Bool(value) => !value,
+        Value::Number(value) => value.as_f64() == Some(0.0),
+        Value::String(value) => value.is_empty(),
+        Value::Array(value) => value.is_empty(),
+        Value::Object(_) => false,
+    };
+    if empty {
+        state = json!({});
+    }
+    let Some(fields) = state.as_object_mut() else {
+        return Err(error("AttributeError", "the notes record is not a map"));
+    };
+    fields.entry("files").or_insert_with(|| json!({}));
+    Ok(state)
+}
+
 /// True when `sync_out` would first parse an edit of the notes file
 /// `memory` that careerbrew has not read yet (`catch_up`): the file exists
 /// and its digest differs from the one recorded for it.
@@ -562,12 +595,66 @@ pub fn unread_edit(root: &Path, memory: &str) -> Result<bool> {
     let Some(text) = read(root, &path(root, memory))? else {
         return Ok(false);
     };
-    let state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+    let state = read_state(root)?;
     let recorded = state["files"]
         .get(key(root, memory))
         .and_then(|rec| rec.get("hash"))
         .and_then(Value::as_str);
     Ok(recorded != Some(digest(&text).as_str()))
+}
+
+/// Import one file's unread edit into `every`.
+fn preview_one(
+    root: &Path,
+    state: &Value,
+    key: &str,
+    path: &Path,
+    users: &[(String, String)],
+    every: &mut Value,
+) -> Result<()> {
+    let Ok(Some(content)) = read(root, path) else {
+        return Ok(());
+    };
+    let rec = state["files"]
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
+        let own = own(&rec, &content);
+        import(every, users, &content, &own, "")?;
+    }
+    Ok(())
+}
+
+/// [`preview_in`] for the one memory file `memory`, so a damaged file of
+/// another project changes nothing here.
+pub fn preview_of(root: &Path, memory: &str) -> Result<Value> {
+    let mut every = projects::load(root)?;
+    if !enabled(root)? {
+        return Ok(every);
+    }
+    let state = read_state(root)?;
+    let wanted = key(root, memory);
+    if let Some((path, users)) = files(root)?.get(&wanted) {
+        preview_one(root, &state, &wanted, path, users, &mut every)?;
+    }
+    Ok(every)
+}
+
+/// The projects as [`sync_in`] would save them. It writes nothing. A damaged
+/// record imports nothing, as there.
+pub fn preview_in(root: &Path) -> Result<Value> {
+    let mut every = projects::load(root)?;
+    if !enabled(root)? {
+        return Ok(every);
+    }
+    let Ok(state) = read_state(root) else {
+        return Ok(every);
+    };
+    for (key, (path, users)) in files(root)? {
+        preview_one(root, &state, &key, &path, &users, &mut every)?;
+    }
+    Ok(every)
 }
 
 pub fn sync_in(root: &Path) -> Result<Value> {
@@ -576,10 +663,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
         return Ok(out);
     }
     with_lock(root, || {
-        let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
-        if state.get("files").is_none() {
-            state["files"] = json!({});
-        }
+        let mut state = read_state(root)?;
         let before = state.clone();
         for (key, (path, users)) in files(root)? {
             let text = match read(root, &path) {
@@ -649,7 +733,8 @@ pub fn local_naive(
 /// Python's `_when`: `datetime.fromisoformat` of the stripped text, a naive
 /// time in the settings zone. A date alone and a time without seconds count.
 fn parse_when(root: &Path, value: &str) -> Option<DateTime<FixedOffset>> {
-    let (naive, offset) = careerbrew_vault::clock::parse(value.trim()).ok()?;
+    let value = careerbrew_policy::text::strip(value).replace('Z', "+00:00");
+    let (naive, offset) = careerbrew_vault::clock::parse(&value).ok()?;
     let zone = local_zone(root);
     match offset {
         Some(offset) => offset
@@ -688,8 +773,46 @@ pub fn aliases(id: &str) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
+/// Python's string form of a JSON value, with repr for nested strings.
+fn evidence_text(value: &Canon, nested: bool) -> String {
+    match value {
+        Canon::Null => "None".into(),
+        Canon::Bool(true) => "True".into(),
+        Canon::Bool(false) => "False".into(),
+        Canon::Int(value) => value.to_string(),
+        Canon::Float(value) if *value == f64::INFINITY => "inf".into(),
+        Canon::Float(value) if *value == f64::NEG_INFINITY => "-inf".into(),
+        Canon::Float(value) => {
+            careerbrew_vault::json_yaml::python_json_float(*value).to_lowercase()
+        }
+        Canon::Str(value) if nested => careerbrew_policy::approvals::py_repr(value),
+        Canon::Str(value) | Canon::Date(value) | Canon::DateTime(value) => value.clone(),
+        Canon::List(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|item| evidence_text(item, true))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Canon::Map(fields) => format!(
+            "{{{}}}",
+            fields
+                .iter()
+                .map(|(key, val)| format!(
+                    "{}: {}",
+                    evidence_text(key, true),
+                    evidence_text(val, true)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
 fn candidates(root: &Path) -> Result<Vec<Value>> {
     let cut = local_now(root)? - Duration::days(NOTE_DAYS);
+    let wall_clock = careerbrew_vault::clock::pinned().is_none_or(|(_, offset)| offset.is_none());
     let feed = read_jsonl(root, "work/feed/events.jsonl")?;
     let mut skip = feed
         .iter()
@@ -706,11 +829,46 @@ fn candidates(root: &Path) -> Result<Vec<Value>> {
             out.push(json!({"id": text(field(row, "id")), "source": if text(field(row, "source")).is_empty() { "feed".into() } else { text(field(row, "source")) }, "title": text(field(row, "title")), "at": text(field(row, "at")), "url": text(field(row, "url")), "channel": text(field(row, "channel")), "team": row.get("team").cloned().unwrap_or_else(|| json!([]))}));
         }
     }
-    for row in read_jsonl(root, "work/evidence.jsonl")? {
-        let id = text(field(&row, "id"));
-        if !skip.contains(&id) && field(&row, "personal") != Some(&Value::Bool(true)) {
+    let context = crate::context()?;
+    for row in context
+        .store()
+        .read_jsonl(&root.join("work/evidence.jsonl"), true)?
+    {
+        let Canon::Map(pairs) = row else {
+            continue;
+        };
+        let raw = |key| {
+            pairs.iter().find_map(|(name, value)| match name {
+                Canon::Str(name) if name == key => Some(value),
+                _ => None,
+            })
+        };
+        let truth = |value: &Canon| match value {
+            Canon::Null => false,
+            Canon::Bool(value) => *value,
+            Canon::Int(value) => value != &0.into(),
+            Canon::Float(value) => *value != 0.0,
+            Canon::Str(value) | Canon::Date(value) | Canon::DateTime(value) => !value.is_empty(),
+            Canon::List(items) => !items.is_empty(),
+            Canon::Map(items) => !items.is_empty(),
+        };
+        let item_text = |key| {
+            raw(key)
+                .filter(|value| truth(value))
+                .map_or_else(String::new, |value| evidence_text(value, false))
+        };
+        let id = item_text("id");
+        if !skip.contains(&id) && !raw("personal").is_some_and(truth) {
             skip.insert(id.clone());
-            out.push(json!({"id": id, "source": if text(field(&row, "kind")).is_empty() { "evidence".into() } else { text(field(&row, "kind")) }, "title": text(field(&row, "title")), "at": text(field(&row, "at")), "url": text(field(&row, "url")), "repo": text(field(&row, "repo"))}));
+            let source = item_text("kind");
+            out.push(json!({
+                "id": id,
+                "source": if source.is_empty() { "evidence".into() } else { source },
+                "title": item_text("title"),
+                "at": item_text("at"),
+                "url": item_text("url"),
+                "repo": item_text("repo"),
+            }));
         }
     }
     for item in &mut out {
@@ -719,7 +877,15 @@ fn candidates(root: &Path) -> Result<Vec<Value>> {
             .map(|value| json!(value.to_rfc3339()))
             .unwrap_or(Value::Null);
     }
-    out.retain(|item| parse_when(root, &text(field(item, "when"))).is_some_and(|when| when >= cut));
+    out.retain(|item| {
+        parse_when(root, &text(field(item, "when"))).is_some_and(|when| {
+            if wall_clock {
+                when.naive_local() >= cut.naive_local()
+            } else {
+                when >= cut
+            }
+        })
+    });
     out.sort_by_key(|item| {
         (
             parse_when(root, &text(field(item, "when"))),
@@ -1010,7 +1176,7 @@ pub fn sync_out_with(
     let header = format!("{} work tools", local_now(root)?.date_naive());
     let mut written = BTreeSet::new();
     with_lock(root, || {
-        let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+        let mut state = read_state(root)?;
         for (key, work) in plan {
             let mut rec = state["files"]
                 .get(&key)
@@ -1150,7 +1316,7 @@ fn forget_with(
     let want = ids.iter().map(|id| digest(id)).collect::<BTreeSet<_>>();
     let mut removed = 0usize;
     with_lock(root, || {
-        let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+        let mut state = read_state(root)?;
         if state.get("files").is_none() {
             state["files"] = json!({});
         }
@@ -1246,7 +1412,7 @@ pub fn append_locked<T>(
     let path = path(root, memory);
     let key = key(root, memory);
     let section = section(header, notes);
-    let mut state = read_json(root, "work/memory-sync.json", json!({"files": {}}))?;
+    let mut state = read_state(root)?;
     let before = read(root, &path)?;
     if enabled(root)? {
         catch_up(root, &key, before.as_deref(), &mut state)?;

@@ -151,6 +151,448 @@ fn a_named_refusal_prints_its_row_alone() {
     }
 }
 
+/// A named refusal that needs its own home: files under it (a path that ends
+/// with `/` is a folder), the arguments, and a part of the row. `{home}` in
+/// an argument is the home's path.
+type Case = (
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+    &'static str,
+);
+const CASES: &[Case] = &[
+    (
+        &[],
+        &["interview", "Ac\u{1}me"],
+        "company name holds a control character",
+    ),
+    (
+        &[],
+        &["prep", "check", "Ac\u{1}me"],
+        "company name holds a control character",
+    ),
+    (
+        &[("answers.json", "[]")],
+        &["prep", "check", "Acme", "--answers", "{home}/answers.json"],
+        "answers file is not a JSON object",
+    ),
+    (
+        &[],
+        &["prep", "check", "stale"],
+        "company name stale is reserved",
+    ),
+    (
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
+            ),
+            // Windows line breaks are read as Python reads them; this separator is not.
+            ("memory.md", "a\u{2028}b\n"),
+        ],
+        &["work", "project", "sync"],
+        "unusual line breaks",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"title\":1}\n",
+        )],
+        &["work", "project", "sync"],
+        "printed field that is not text",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"20260105\"}\n",
+        )],
+        &["work", "project", "sync"],
+        "compact or week-form time",
+    ),
+    (
+        &[(
+            "careerbrew-plugin.yaml",
+            "name: team-plugin\nversion: '1'\n",
+        )],
+        &["plugin", "add", "{home}"],
+        "data folder lies inside the plugin folder",
+    ),
+    (
+        &[(
+            "data/source/careerbrew-plugin.yaml",
+            "name: team-plugin\nversion: '1'\n",
+        )],
+        &["plugin", "add", "{home}/data/source"],
+        "plugin folder and the data folder overlap",
+    ),
+    (
+        &[("ops/package.json", "{}"), ("ops/.career-ops-data/", "")],
+        &["ops", "mode", "de"],
+        "marker in the career-ops checkout is a link",
+    ),
+    (
+        &[("data/settings.yaml", "timezone: Nowhere/Town\n")],
+        &["ops", "status"],
+        "timezone setting is not a known zone",
+    ),
+    (
+        &[],
+        &[
+            "plugin",
+            "new",
+            "Acme",
+            "--dir",
+            "{home}/data/plugin",
+            "--no-prompt",
+        ],
+        "plugin folder is inside the data folder",
+    ),
+    (
+        &[],
+        &["work", "session", "handoff", "s", " "],
+        "handoff is empty or too long",
+    ),
+    (
+        &[],
+        &[
+            "work", "session", "handoff", "s", "done", "--link", "ftp://x",
+        ],
+        "handoff is empty or too long",
+    ),
+    (
+        &[],
+        &[
+            "day",
+            "question",
+            "stamp",
+            "q",
+            "--evidence",
+            "https://[nope]/",
+        ],
+        "malformed bracketed host",
+    ),
+    (
+        &[],
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "did a thing",
+            "--url",
+            "https://[::1]/x",
+        ],
+        "uses a bracketed IPv6 address",
+    ),
+    (
+        &[],
+        &["privacy", "scan", "--file", "{long}"],
+        "draft file cannot be opened",
+    ),
+    (
+        &[],
+        &["work", "live", "start", "--sources", "~nobody-x/sources.yaml"],
+        "names another user's home directory",
+    ),
+    (
+        &[],
+        &["work", "feed", "research", "a", "~nobody-x/research.json"],
+        "names another user's home directory",
+    ),
+    (
+        &[],
+        &["day", "pm-sent", "~nobody-x/sent.txt"],
+        "uses another account’s home shorthand",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "20261120"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n{\"id\":\"a\",\"at\":\"2026-01-05T11:00\"}\n",
+        ), ("research.json", "[{}]")],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: high\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: high\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    tasks: 5\n",
+            ),
+            ("data/work/tasks.yaml", "tasks:\n- id: t\n  title: t\n"),
+        ],
+        &["work", "project", "next", "alpha", "t"],
+        "has a non-list tasks field",
+    ),
+    (
+        &[("data/work/live/state.json", "[1]")],
+        &["work", "live", "stop"],
+        "live worker record cannot be read",
+    ),
+    (
+        &[
+            ("data/work/feed/events.jsonl", "{\"at\":\"2026-01-05T10:00\"}\n"),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+];
+
+/// Refused inputs near a named cause that have another cause, with the part
+/// that must not print.
+const OTHER_CAUSES: &[Case] = &[
+    (
+        &[("data/settings.yaml", "- a\n")],
+        &["ops", "status"],
+        "timezone setting is not a known zone",
+    ),
+    (
+        &[],
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "did a thing",
+            "--url",
+            "https://example.com/r?to=http://[x]",
+        ],
+        "uses a bracketed IPv6 address",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-02-30T10:00\"}\n",
+        )],
+        &["work", "project", "sync"],
+        "compact or week-form time",
+    ),
+    (
+        &[
+            (
+                "data/work/feed/events.jsonl",
+                "{\"id\":5,\"at\":\"2026-01-05T10:00\"}\n",
+            ),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[
+            (
+                "data/work/feed/events.jsonl",
+                "{\"id\":null,\"at\":\"2026-01-05T10:00\"}\n",
+            ),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "nextWeek"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "last-Week"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "2026-W47-12"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "2026W4712"],
+        "result date uses a compact or ISO week form",
+    ),
+];
+
+/// Good inputs near a named cause, with the part that must not print.
+const GOOD: &[Case] = &[
+    (
+        &[],
+        &["day", "results", "--date", "2026-01-05"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["work", "task", "t", "--hours", "1"],
+        "hours are outside 0.05 to 200",
+    ),
+    (
+        &[],
+        &["work", "task", "t", "--hours", "1", "--due", "2026-12-01"],
+        "due date is not a real date",
+    ),
+    (
+        &[("data/work/live/state.json", "{\"cycles\": 2}")],
+        &["work", "live", "stop"],
+        "live worker record cannot be read",
+    ),
+    (
+        &[
+            (
+                "data/work/feed/events.jsonl",
+                "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n",
+            ),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "zz", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: 3\n  urgency: 3\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    tasks: []\n",
+            ),
+            ("data/work/tasks.yaml", "tasks:\n- id: t\n  title: t\n"),
+        ],
+        &["work", "project", "next", "alpha", "t"],
+        "has a non-list tasks field",
+    ),
+    (
+        &[("draft.txt", "synthetic\n")],
+        &["privacy", "scan", "--file", "{home}/draft.txt"],
+        "draft file cannot be opened",
+    ),
+];
+
+/// The exit code and stderr of one case on its own home.
+fn run_case(files: &[(&str, &str)], args: &[&str]) -> (Option<i32>, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let data = home.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    for (name, body) in files {
+        let path = home.join(name);
+        if name.ends_with('/') {
+            std::fs::create_dir_all(path).unwrap();
+            continue;
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+    let at = home.to_str().unwrap();
+    // A file name longer than any file system takes.
+    let long = "x".repeat(300);
+    let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(
+            args.iter()
+                .map(|arg| arg.replace("{home}", at).replace("{long}", &long)),
+        )
+        .current_dir(&home)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &home)
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
+        .env("CAREERBREW_CAREER_OPS_DIR", home.join("ops"))
+        .env("CAREERBREW_LLM", "off")
+        .env("CAREERBREW_NOTIFY", "off")
+        .env("DO_NOT_TRACK", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn a_named_refusal_on_its_own_home_prints_its_row_alone() {
+    let mut wrong = Vec::new();
+    for (files, args, part) in CASES {
+        let (code, stderr) = run_case(files, args);
+        let lines: Vec<&str> = stderr.lines().collect();
+        let named = code == Some(64)
+            && lines.len() == 3
+            && lines[1].starts_with("refused: - ")
+            && lines[1].contains(part);
+        if !named {
+            wrong.push(format!("{args:?} {code:?}: {stderr}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn another_cause_does_not_print_as_the_named_one() {
+    for (files, args, part) in OTHER_CAUSES {
+        let (code, stderr) = run_case(files, args);
+        assert_eq!(code, Some(64), "{args:?}: {stderr}");
+        let alone = stderr.lines().count() == 3 && stderr.contains(part);
+        assert!(!alone, "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn a_good_input_does_not_print_a_named_cause() {
+    for (files, args, part) in GOOD {
+        let (_, stderr) = run_case(files, args);
+        assert!(!stderr.contains(part), "{args:?}: {stderr}");
+    }
+}
+
+/// Python expands `~<own name>`, so it is not another user's home.
+#[test]
+fn the_own_account_shorthand_is_not_another_users_home() {
+    let (own, _) = careerbrew_vault::keyfile::current_user().unwrap();
+    let file = format!("~{own}/synthetic-missing.json");
+    for (args, part) in [
+        (
+            &["work", "live", "start", "--sources", &file][..],
+            "names another user's home directory",
+        ),
+        (
+            &["work", "feed", "research", "a", &file],
+            "names another user's home directory",
+        ),
+        (
+            &["day", "pm-sent", &file],
+            "uses another account’s home shorthand",
+        ),
+    ] {
+        let (code, stderr) = run_case(&[], args);
+        let alone = stderr.lines().count() == 3 && stderr.contains(part);
+        assert!(!alone, "{code:?} {args:?}: {stderr}");
+    }
+}
+
 /// A part that names no row, or two, would print every cause of the command.
 #[test]
 fn each_blamed_part_names_one_ledger_row() {
@@ -175,11 +617,12 @@ fn each_blamed_part_names_one_ledger_row() {
         .collect();
     let parts: Vec<&str> = text
         .split("blame(\"")
+        .chain(text.split("blame::<()>(\"").skip(1))
         .skip(1)
         .filter_map(|rest| rest.split_once('"').map(|(part, _)| part))
         .collect();
     // Each site needs its run above: a row of another command would not print.
-    assert_eq!(parts.len(), NAMED.len(), "{parts:?}");
+    assert_eq!(parts.len(), NAMED.len() + CASES.len(), "{parts:?}");
     for part in parts {
         let found = rows.iter().filter(|row| row.contains(part)).count();
         assert_eq!(found, 1, "{part}");

@@ -1,0 +1,2 @@
+crates/cbcli/src/bin/careerbrew-sponsors-count.rs,keep-native,rust-00,Native measure command of a GitHub Sponsors bet
+crates/cbcli/tests/sponsors_count.rs,keep-native,rust-00,The native sponsors count with a recorded reply

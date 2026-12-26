@@ -48,6 +48,56 @@
       },
       "start": "130ac6a03cd5b3dd8f24eceb72ba7c9917f44976df02f40e45e15a5ae351ea52"
     },
+    "a_feed_add_names_the_plugin_that_is_not_installed#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in.jsonl",
+        "--plugin",
+        "acme"
+      ],
+      "label": "unknown feed plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.jsonl 51 ec24f187af82937c"
+        ],
+        "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": true,
+      "start": "6954b83710c18c306888057dcf5f632c693170dc32444081889b3e05ca326d9a"
+    },
+    "a_feed_add_names_the_plugin_that_is_not_installed#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in.jsonl",
+        "--plugin",
+        "acme",
+        "--source",
+        "slack"
+      ],
+      "label": "unknown feed plugin with a source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.jsonl 51 ec24f187af82937c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 145"
+        ],
+        "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": false,
+      "start": "16204fd3196f074c54b91dbb9fd88c1a44360200d371b5bd29ef08671b5969f8"
+    },
     "a_group_decision_with_null_signal_resets_matches_python#0": {
       "args": [
         "day",
@@ -1267,60 +1317,39 @@
       "served": true,
       "start": "a06ef67f6873c9e340f497e8ee8b8f4e5377531f65e7b498c2d4e5e8a2b10894"
     },
-    "day_inbox_hands_over_summaries_and_marked_rows#0": {
+    "day_inbox_expires_on_a_review_with_no_time#0": {
       "args": [
         "day",
         "inbox"
       ],
-      "label": "inbox-null-summary",
+      "label": "inbox-review-no-time",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
           "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 991 74080a2f52d4c348",
+          "day/inbox.json 1190 85633d613f95aca6",
           "day/inbox.lock 0 cbf29ce484222325",
-          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 59 1f42d46b1c45d04e",
-          "work/sources.yaml 91 cab75c1cf7de6146"
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "work/feed/events.jsonl 110 19dcd3d6dfd73647"
         ],
-        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": false,
-      "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
+      "served": true,
+      "start": "e98532c86b71a68920a55aa5b825c346b821c15d8de308bee9e49f2a33588917"
     },
-    "day_inbox_hands_over_summaries_and_marked_rows#1": {
+    "day_inbox_ignores_connectors_that_give_no_links#0": {
       "args": [
         "day",
         "inbox"
       ],
-      "label": "inbox-note-impact",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
-          "day/inbox.json 2017 575f7745b0a8bb52",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/evidence.jsonl 115 26bc90992acf0759"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
-      },
-      "served": false,
-      "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
-    },
-    "day_inbox_hands_over_summaries_and_marked_rows#2": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-marked",
+      "label": "day.inbox slack connector",
       "python": {
         "code": 0,
         "events": [
@@ -1331,35 +1360,13 @@
           ".plaintext 0 cbf29ce484222325",
           "day/inbox.json 589 e753bbb17a9bffc1",
           "day/inbox.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 104 9d846f8262b6eb59"
+          "settings.yaml 70 b9bf15585289ec56",
+          "work/connectors.yaml 55 a5f69986d8a8352d"
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
-      "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
-    },
-    "day_inbox_hands_over_summaries_and_marked_rows#3": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "inbox-ask-mark",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 589 e753bbb17a9bffc1",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 111 5e38cdd2572e87bd"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": false,
-      "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
+      "served": true,
+      "start": "13444b56a489c058f3750786e0b7f4b5ea5d3a02b86b6457e9165e8f9b3f5eb3"
     },
     "day_inbox_in_a_used_home_matches_python#0": {
       "args": [
@@ -1612,6 +1619,53 @@
       "served": true,
       "start": "8d38d522a6875565f415e99aad09bbd407c5bdc9eb4e52fd5bfe263d049a73e5"
     },
+    "day_inbox_keeps_brought_back_items_and_drops_old_marks#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1034 8ff72cb760974c62",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 126 2886a73797adb62d",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "2d62532e7eb499d2c6a65aa72bce70d60f87cb0cb55f16eb628125f6a98c69bc"
+    },
+    "day_inbox_keeps_brought_back_items_and_drops_old_marks#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-mark-gone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1014 4798b9d16343101b",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0ad63e27bbc41e30e78899e06b7fde5ac9a91fc9faaf40ce43be48c294f4d733"
+    },
     "day_inbox_matches_python#0": {
       "args": [
         "day",
@@ -1791,6 +1845,303 @@
       },
       "served": true,
       "start": "2a58eb7f8e27bf9ae907bc65ae2601cd5cb4356145992fc9bbf6e26074d2f0e2"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-bad-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 124 7191b503cb794a97"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "faaf238e2e11e15ec5ecf65e86c7fea659346fe263246c242df3c9647aec6522"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-number-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 119 e4edf07e5b1884b7"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "3b03f6ca99c9668db26d0017924d95877f1d1d488646cdab73a354466a6e66d1"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-local-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 139 c324c9ff01934204"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "f3abb0db7c5cd144966029d86dfd94f4414c6c1dedfb3daa29aacee8f6ba6c02"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-old-local-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 0;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 139 4ab379f77e19c002"
+        ],
+        "stdout": "proposal plugin-94ff305d      plugin  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0aa3307179952aa637b70c2083ede4a1ecc5bc8d795d23c7c26a2b26792f0b10"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-null-summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 991 74080a2f52d4c348",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 59 1f42d46b1c45d04e",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "4eebbaea661902c221064188990627eb1d7c07587373ad23e4c33766833662b7"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-odd-summaries",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 3072 73a1c49614c58585",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 301 1118a5eab20b103b",
+          "work/sources.yaml 91 cab75c1cf7de6146"
+        ],
+        "stdout": "group    grp-7aac86277a       new-task  (6 alike: day accept-all or dismiss-all grp-7aac86277a --yes --count 6)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "cd6b1d2da0964d175eb191ee3c79742217e279a3083e50ad0709bfb492141730"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-note-odd-impacts",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 235 02d55b1e23d6c370",
+          "day/inbox.json 930 9d33782058c7dbe5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 369 c9f19607e6d9408d"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-ec772d83      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "79ecd8f2593d0d9776ebb9a54d1f8001adf2355509e9d4b61a859aa4e94a1696"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-odd-marks",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 9;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 4327 be4d1afad9c1de25",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 82 17e04a8ef8d97247",
+          "work/feed/events.jsonl 2879 bc7a0a01cef312be"
+        ],
+        "stdout": "proposal feed-task-9ccfe78a   feed-task  (accept or dismiss)\nproposal feed-task-45770e78   feed-task  (accept or dismiss)\nproposal feed-task-0c6bf9d6   feed-task  (accept or dismiss)\nproposal feed-task-89d6947a   feed-task  (accept or dismiss)\nproposal feed-task-a60d516c   feed-task  (accept or dismiss)\nproposal feed-rule-ac51dd0f   feed-rule  (accept or dismiss)\nproposal feed-rule-3c2bf7ee   feed-rule  (accept or dismiss)\nproposal feed-rule-f5f182ba   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "fe6d89b6918dd4eacc2682c8b5cd13dfc1e7a223c978ba84c998f1a56c331e1c"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-marks-make-rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1746 6eab275bde346daa",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 666 fa1a927228f2fc7a"
+        ],
+        "stdout": "proposal feed-rule-6d8b69ef   feed-rule  (accept or dismiss)\nproposal feed-rule-3cbc3d71   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "5cbeb5e2d525d0a7e1f95baf3c244d657ff762d46ab5dafaa5b2ca31756ba0af"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-note-impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 475 ad6c61fafb5c299c",
+          "day/inbox.json 2017 575f7745b0a8bb52",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 115 26bc90992acf0759"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-2dc7abfa      impact  (answer)\nquestion impact-07aacff6      impact  (answer)\nquestion impact-ec772d83      impact  (answer)\nquestion impact-7cb981b3      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "b024ac1e41dc2b8d53ac6d2342bd5b04905ddd7ef583da0f3917ba2247665836"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#6": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-marked",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 104 9d846f8262b6eb59"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "4d244632937ac97e6895666e9051599fb808e840e0193882f899fcb2d018779b"
+    },
+    "day_inbox_reads_summaries_impacts_and_marks#7": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-ask-mark",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 111 5e38cdd2572e87bd"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
     },
     "day_inbox_refuses_what_it_cannot_repeat#0": {
       "args": [
@@ -2157,7 +2508,7 @@
         ],
         "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
       },
-      "served": false,
+      "served": true,
       "start": "48e1f99555a59c4fa07efd8ebd46ceeb6cbbc61a870e1f01dc4d40945acad854"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#5": {
@@ -3354,6 +3705,48 @@
       "served": true,
       "start": "b440494ccea6b0c16fb3b073d30eb05061af0bebe19064c0019d01524526b947"
     },
+    "keep-days-large": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 61 67231ba20344cd16",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "07edb758f9b94860bbf6d18e7abf456764526c6925b5572a492251c140b87dc4"
+    },
+    "keep-days-text": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 62 41ff1d71a4c1877f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "35762395295945a2aeadc287b9fb951236fb2e17d64282b23bc91e7e112821e3"
+    },
     "latest_check_for_the_same_pull_request_wins#1": {
       "args": [
         "day",
@@ -3379,6 +3772,69 @@
       },
       "served": true,
       "start": "e52f106f4888af0aff4ddc89c7a94f9136aafcc0e7ae0a720d5032fd0720e670"
+    },
+    "line-cut-emoji": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "3957cd1f028958715b266555f1b7a212613e135370757237527ff9715b116f7a"
+    },
+    "line-nan": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "cd5039a06b8874a93f91e5ab91485e739de66962b06ae2f9eb41b8d721589700"
+    },
+    "line-unmapped-block-type": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "cdf9b12e3d74af74cb49ce92b6e865ffa1ec9b580c93b391d08346b177471898"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
@@ -3915,6 +4371,66 @@
       },
       "start": "5816da89c34101fb081f66930bd6841527c08725723d45f4bef350cb70950c88"
     },
+    "memory-never-read": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/memory-sync.json 3 dc72d61a20e83324"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "ad54fcb8390b6a31de96699f05e2c0454215c60645f564b67f7526c433511105"
+    },
+    "reply-large-number": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 1;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 1 skipped (no id, time, or title)\nreplies: chat=2, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "782ed3ed61fd8c475acedbbb64e63f59c06a5fd2793d379f6c2050295d8c35b2"
+    },
+    "roster-never-read": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 2;new\": 0;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/team.yaml 6 17ff0b88090c5c02"
+        ],
+        "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=0, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "8172d0476bad08c6afb486e5b4c9f5e070c68a3e5327c1a44e261ab86e13fe17"
+    },
     "route302_feed_review#0": {
       "args": [
         "work",
@@ -4082,6 +4598,128 @@
       },
       "served": true,
       "start": "5da4671b37b867cae14183b615cea16671617752a009c57e87c7299824e9b889"
+    },
+    "sensible-lines": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "d242deb64c7f649b5df0de80e1c1effc1d47824c999b104074567a5eeb7be030"
+    },
+    "sensible-no-map": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 22 2db4bb46851ecfb1"
+        ],
+        "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "start": "b1371ae13bf2ca5f9d1b0a3d4672303f3fb6783b8a878e7f224decb46afaaf07"
+    },
+    "sensible-schema": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "40c476d390eae53e93a07fcae07feadfa64ea2b84e7ecea460cb361696998dee"
+    },
+    "sensible-team": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 73 1a9eaee63ea563c7"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "84ad8300e1ed75e06a0c8b363a0464c70d4889f5bce49901a6218063c294674d"
+    },
+    "sensible-team-null": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 11 827830ef8f8098c7"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "2b21b180ce626b3907606e7086dbd1d0b28b253d9a794a965f2e12b24030f295"
+    },
+    "sensible-title": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 431 89e924c8ef87c58a",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 162 13aa83841cb01990"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "45b5e686cf421b1a19a68c55a6439c3ad153e703acae932a843bae3197445ea7"
     },
     "setup/a_different_home_gives_a_different_observation#0": {
       "answer": {
@@ -4344,7 +4982,7 @@
       },
       "start": "74a0bb277c9bd76822231bb5f7fefb557368afaaf21485fc4ce3fd671b341e35"
     },
-    "setup/feed_transcript_hands_over_damaged_files#0": {
+    "setup/feed_transcript_hands_over_a_wrong_typed_event_field#0": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -4374,7 +5012,37 @@
       },
       "start": "a6c9f9dfbe0aae6f230f21a3f2d7570fd83aa8cefd46add19f63aa42b1973cd5"
     },
-    "setup/feed_transcript_hands_over_damaged_replies#0": {
+    "setup/feed_transcript_leaves_what_python_reads_to_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "ff2ebe020ce62f97f2e92fb339c570df7c80c0ebc3dc561100d984621405cead"
+    },
+    "setup/feed_transcript_names_a_damaged_reply#0": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -4403,6 +5071,36 @@
         }
       },
       "start": "86f02496a8c7562c6fd022ac634c9835b74d6f6400ef3fe2cedcc8ff88317b81"
+    },
+    "setup/feed_transcript_names_what_is_wrong#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "a6c9f9dfbe0aae6f230f21a3f2d7570fd83aa8cefd46add19f63aa42b1973cd5"
     },
     "setup/feed_transcript_reads_good_files_as_python_does#0": {
       "answer": {
@@ -4433,6 +5131,36 @@
         }
       },
       "start": "0d5acf419632ae47f7bad144ccadc0dfc3c7a570b924f2c550722f2f95adad8d"
+    },
+    "setup/feed_transcript_serves_what_python_skips_or_takes#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "10feec7fa50eaa940ca9acb42fd968bdcbf1f1ccc349d856a4b9e9396faec4ad"
     },
     "setup/feed_visibility_and_plugin_terms_match_python#0": {
       "answer": {
@@ -5293,6 +6021,44 @@
       },
       "start": "d9e377e1ff176e14bf592d04250266cc855f8f2e6704343ecff4ee6354c7c475"
     },
+    "since-cuts-all": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 2;new\": 0;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/feed-cycle.json 3 dc72d61a20e83324"
+        ],
+        "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=0, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "9dd8d5e4eca1acfc11fc1f5118e86ac4f45198acc0e5fa7c4b5b1ba855e866fc"
+    },
+    "sources-map": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 44 c0486385caf68797",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 6c24bd2fdf36a89d",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "b16af3c3b1ef18f47e9193bd805229e80b96bfffbee41e9828902a36a6e40155"
+    },
     "task_proposals_survive_refresh_and_only_strong_evidence_expires_them#1": {
       "args": [
         "day",
@@ -5342,6 +6108,28 @@
       },
       "served": true,
       "start": "2d012f2a23723295d23fd1414c289033c1eee335fc6c3e3c0c41435414cdfda0"
+    },
+    "team-map": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 15 58b79f0950d99a34"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "3cfcd2ee68374f4bf5e12972e75a6374addf4109ff8691d8ce6b33b1f5619dee"
     },
     "team_add_matches_python#0": {
       "args": [
@@ -6392,6 +7180,50 @@
       "served": true,
       "start": "d711ef646fd36422f327420819c19457849ad57db88e4d2d6b52b10fae668e5f"
     },
+    "teammate-bool": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 21 db4f9c142c76b8cc"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "57843865234ce9da1b6316ef08ba4bed2810ec11133c9061da9eeed529d72780"
+    },
+    "teammate-decimal": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 20 8cdd1d3158c48ba4"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "b166b99fcabb0cdd787b452401b84325b5c7cd32fb4b2863659f2621498a6124"
+    },
     "terminal/adding_a_teammate_uses_the_business_grant#2": {
       "answer": {
         "inputs": [
@@ -7358,6 +8190,759 @@
       "served": true,
       "start": "2cdeffea0bc1fee0474bc6ce5a1a83092ea80d49513e7a254ddc6d79a25084ee"
     },
+    "work_task_reads_every_link_as_python_does#0": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "https://example.test/café"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 251 a62d63495674a6c0"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "1ca962e2119c8de85ff4b91cb9d6b51aa486d4a1b617a6bca792981919af1d97"
+    },
+    "work_task_reads_every_link_as_python_does#1": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "Spéc=https://example.test/a"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 250 a5a7cebbe243bb4f"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "bfb227f54f282dda5b59c9f545d93eefd7cc4bc9b916235426e019ab77b94163"
+    },
+    "work_task_reads_every_link_as_python_does#10": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "v=http://[v1.name]"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 240 477f224b6d6d9fc4"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "37a25afb02bfc6ac0144141c17bd2db4b8c462e76f4687612dfb58b699de1972"
+    },
+    "work_task_reads_every_link_as_python_does#11": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[::1]x"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 238 0a2e2ff129daf2dd"
+        ],
+        "stdout": "warning: --link 'http://[::1]x' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "97600deec2d9b9c3f577a6b226f33d3c14973fc885bd9c92739bd72a845df8f0"
+    },
+    "work_task_reads_every_link_as_python_does#12": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://x[::1]"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 238 fceb0f9e364fbea7"
+        ],
+        "stdout": "warning: --link 'http://x[::1]' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "68564341ca7e327aba1e16c3c0f980f0f14ee50e06cf63b4bd808f4416ff9494"
+    },
+    "work_task_reads_every_link_as_python_does#13": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[127.0.0.1]"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 243 861fb12ca70e4f9d"
+        ],
+        "stdout": "warning: --link 'http://[127.0.0.1]' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "dcbd546b60baf963bed419217a3519a4cd2035b0d42131af3cd38d5fe2dde768"
+    },
+    "work_task_reads_every_link_as_python_does#14": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[nothex]"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 240 40b61ad1fcf565dc"
+        ],
+        "stdout": "warning: --link 'http://[nothex]' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "3d5437452b77c3891f5ad52a6ca4ffe0c9312ef30a2ad7b83e3736f89bb5f9f3"
+    },
+    "work_task_reads_every_link_as_python_does#15": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[::1"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 236 93808544b5d82f16"
+        ],
+        "stdout": "warning: --link 'http://[::1' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "a40a3156e196a7fd34fac67a17df2a3acebf7939b58681b37642cf8caed96508"
+    },
+    "work_task_reads_every_link_as_python_does#16": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://::1]"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 236 d7d079d8d58b7a04"
+        ],
+        "stdout": "warning: --link 'http://::1]' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "8074423a4fc25fa4ed1b24fcc43aafd095486508d67e197ca10bc8373fcb8cd6"
+    },
+    "work_task_reads_every_link_as_python_does#17": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[::]@example.test"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 249 bca397661ce30f36"
+        ],
+        "stdout": "warning: --link 'http://[::]@example.test' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "fcb30eb12fc75e964162ac250b70643bc711a31d322c3a9fa4fca195d5fc212f"
+    },
+    "work_task_reads_every_link_as_python_does#18": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[bad]@example.test"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 250 89fc9b5cf52137c1"
+        ],
+        "stdout": "warning: --link 'http://[bad]@example.test' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "0c0e90e07af27569ee92ec089255d3e21df218af11d08da49e422c40fdc0802e"
+    },
+    "work_task_reads_every_link_as_python_does#19": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://a＃b.test"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 242 d36ecfeec20dd255"
+        ],
+        "stdout": "warning: --link 'http://a＃b.test' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "5ef4fb2423702884364a7fa82bfc0085b4eb01e205d3f636fcc81332ac21cb1a"
+    },
+    "work_task_reads_every_link_as_python_does#2": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "日本"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 231 07a3fc17eb432fe2"
+        ],
+        "stdout": "warning: --link '日本' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "e8d79809713d4dddf1c69ff783a11cf1032fd702f37a139be315d9794e5a199c"
+    },
+    "work_task_reads_every_link_as_python_does#20": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://a℀b.test"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 242 ac743181c595ed37"
+        ],
+        "stdout": "warning: --link 'http://a℀b.test' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "09806d810402fd51b9c84517ee62e9f05d3e01e713156fc2e481d22951a33522"
+    },
+    "work_task_reads_every_link_as_python_does#21": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://user@:80"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 240 29b415c220c1d481"
+        ],
+        "stdout": "warning: --link 'http://user@:80' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "3f25e6ab5df10d61d3a2a40af0aa8f28ed86a90c62e3ec8930bcddc26b998966"
+    },
+    "work_task_reads_every_link_as_python_does#22": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "café synthetic"
+      ],
+      "label": "work.task link, long or redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 240 6d5bd6c1f596ef39"
+        ],
+        "stdout": "warning: --link 'café [REDACTED]' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "9a713325cbacb13886c89bf69ccbd27d4e7725849d675db9762cf07feb88730a"
+    },
+    "work_task_reads_every_link_as_python_does#23": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "label": "work.task link, long or redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 825 249eb40d26e19962"
+        ],
+        "stdout": "warning: --link 'ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "de3ee402e9554a4c26c4b173c28eb5ffc076ad18a32a71c040362d2ac943c89a"
+    },
+    "work_task_reads_every_link_as_python_does#24": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "https://example.test/😀﻿"
+      ],
+      "label": "work.task link, long or redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 264 20d0e69a90b51368"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "7a6af03bda7fd468279c9c19d1a44b983bff08e4c2b09ff9fd8bd047bacb33b9"
+    },
+    "work_task_reads_every_link_as_python_does#3": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "https://exämple.test"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 246 a5a8a7c9c52fcdef"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "9009e9d6fa869a17cc221dcc268b6bb89d151a6bfb67846439600cc6387f9831"
+    },
+    "work_task_reads_every_link_as_python_does#4": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "a\tb\nc"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 230 806480644efe24ba"
+        ],
+        "stdout": "warning: --link 'a\\tb\\nc' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "b4c701d929eb969312c50d8d6c8733e86a2d43ae0d6ba65eb8b7d879f9d79ab8"
+    },
+    "work_task_reads_every_link_as_python_does#5": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "\u0001https://example.test/control"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 259 96fd61aaca587110"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "62c15db365b1c941e8a279981edd1158ab58d4c839df13e3112389dda374caad"
+    },
+    "work_task_reads_every_link_as_python_does#6": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "https://example.test/\u001b"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 254 982d9adf027f1390"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "6349b6166ddebeec715e01c1028ecaaf9d4199d9f2d1bf091fa377e7b6b9f3a0"
+    },
+    "work_task_reads_every_link_as_python_does#7": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "doc= https://example.test/b　c\u001cd"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 252 d24c4b9e956c58c1"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "94937e6d80204f72c3fee2b44628ce6fedeb0423a69ff4befa60037e5594016c"
+    },
+    "work_task_reads_every_link_as_python_does#8": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "https://[::1]/a"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 240 948a09246aadac0c"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "1fafedd6d890945da5e791bd192c1d4564fbe0355372b37337570f70d5e5d882"
+    },
+    "work_task_reads_every_link_as_python_does#9": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "http://[2001:db8::1%eth0]:8080"
+      ],
+      "label": "work.task link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 255 4f6230fe63761946"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "0fcbe63631ef21049f50fba626cce46b1f2a709d3af4db4276a23195e0e2466c"
+    },
     "work_task_refuses_what_it_cannot_repeat#0": {
       "args": [
         "work",
@@ -7466,7 +9051,7 @@
         ],
         "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false,
+      "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
     "work_task_refuses_what_it_cannot_repeat#4": {

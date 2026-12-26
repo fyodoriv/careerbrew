@@ -43,30 +43,25 @@ agent-skill,skills/careerbrew-work-plan/SKILL.md,"skills/careerbrew-work-plan/SK
 embedded,hooks/block-local-tests.sh,"# `python -c` code that names pytest counts as `pytest`. Quoted words that",rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
+embedded,hooks/block-local-tests.sh,"perl -MJSON::PP -0777 -e '",rust-27
 embedded,hooks/block-local-tests.sh,"push @extra, unq($1); ""sh -c Q""/gse;",rust-27
-embedded,hooks/block-local-tests.sh,"python3 -c 'import json,sys",rust-27
 embedded,hooks/block-local-tests.test.sh,"""bash -c 'uv run pytest'"" ""sh -c \""scripts/check.sh fast\"""" ""eval pytest"" ""eval 'cargo test'"" \",rust-27
 embedded,hooks/block-local-tests.test.sh,"# Launchers: xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, uvx, bash -c, eval.",rust-27
 embedded,hooks/block-local-tests.test.sh,"# Review findings: text piped or fed into a shell, and nested bash -c.",rust-27
 embedded,hooks/block-local-tests.test.sh,"$'cat <<EOT | bash\nscripts/check.sh fast\nEOT' ""bash -c 'bash -c \""pytest\""'""; do",rust-27
 embedded,hooks/block-local-tests.test.sh,"'python -c ""import pytest; pytest.main()""'; do",rust-27
 embedded,hooks/block-local-tests.test.sh,"for c in ""echo pytest | bash"" ""printf 'pytest' | sh"" 'bash <<< ""pytest""' $'bash <<EOT\npytest\nEOT' \",rust-27
-embedded,hooks/block-local-tests.test.sh,"input=$(python3 -c 'import json,sys; print(json.dumps({""hook_event_name"":""PreToolUse"",""tool_name"":""Bash"",""tool_input"":{""command"":sys.argv[1]},""cwd"":sys.argv[2]}))' ""$2"" ""${3:-$CHECKOUT}"")",rust-27
-embedded,hooks/block-local-tests.test.sh,"msg=$(python3 -c 'import json; print(json.dumps({""tool_input"":{""command"":""pytest""}}))' \",rust-27
 embedded,scripts/batch-gate.sh,"(cd ""$wt"" && ${solo_heavy[@]+""${solo_heavy[@]}""} bash -c 'scripts/check.sh fast && for s in ""$@""; do [ ! -f ""$s"" ] || bash ""$s"" || exit 1; done' solo ${stories[$i]}); } >> ""$log"" 2>&1; then",rust-27
-embedded,scripts/batch-gate.sh,"info=""$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[""state""]); print(str(d[""isDraft""]).lower()); print(d[""baseRefName""]); print(d[""headRefOid""]); print(""/"".join(d[""url""].split(""/"")[2:5]))' ""$logdir/pr-$n.json"")"" \",rust-27
-embedded,scripts/batch-gate.sh,"state=""$(gh pr view ""$n"" -R ""$slug"" --json state 2>> ""$logdir/merge-$n.log"" | python3 -c 'import json,sys; print(json.load(sys.stdin)[""state""])' 2>/dev/null)"" && [ -n ""$state"" ] && break",rust-27
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
-embedded,scripts/doctor.sh,"if summary=""$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ ""$?"" -eq 1 ]; } | python3 -c '",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import careerbrew, fsrs, cryptography, yaml"" 2>/dev/null && ok ""python deps import"" || fail ""python deps missing"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"va=""$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)""",rust-27
 embedded,scripts/e2e.sh,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true",rust-27
 embedded,scripts/replay-source-guard.sh,"""$python"" -I - ""$vectors"" > ""$tools/template"" <<'PY'",rust-27
 embedded,scripts/setup-oracle.sh,"env -i HOME=""$scratch/home"" PATH=/usr/bin:/bin ""$scratch/.venv/bin/python"" -I - ""$pin"" >""$scratch/answers"" <<'PY'",rust-27
-embedded,scripts/step-oracle.sh,"without_python control bash -c '""$1"" || :; exit 0' _ ""$scratch/python3.12"" 2>""$scratch/control.err"" || control=$?",rust-27
+embedded,scripts/step-oracle.sh,"without_live_cli control bash -c '""$1"" || :; exit 0' _ ""$scratch/$executable"" 2>""$scratch/control.err"" || control=$?",rust-27
 embedded,skills/careerbrew-work-day/SKILL.md,"8. `questions`: a step never asks the user itself. It returns each question as a record and goes on: `careerbrew day question add <step> ""<the ask>"" --option <a> --option <b> --pick <your pick> --recheck <check>`. The recheck is a command that exits 0 while the item is still open (the draft still exists, the PR is still open), or a link you check yourself. A command must fail once the item is done, and only then: `sh -c 's=$(gh pr view 12 --json state -q .state) || exit 0; case ""$s"" in MERGED|CLOSED) exit 1 ;; esac'`. Not `gh pr view 12` (it exits 0 after a merge too), and not `grep -qx OPEN` (a gh that is offline or signed out would close the item). Tell every step's subagent this rule. After the last step, run `careerbrew day question recheck --json`: it runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one with `careerbrew day question close <id>`. For an HTTPS item you verified open, run `careerbrew day question stamp <id> --evidence <https-link>`. Before presenting each ask, run `careerbrew day question check-text ""<ask>""`. A nonzero exit blocks the ask. Refresh live evidence after 15 minutes. Use `day question list --all --json` to inspect closed records. Then present the verified items in one batched ask: what each item is, its age, what each option does, and your pick. Close each item the user answers. Open records carry over to the next morning.",rust-27
 embedded,skills/careerbrew-work-day/shell-traps.md,"| GNU sed first on PATH | `sed -i ''` fails (""can't read ''"") | edit files with the Edit tool or Python, or `perl -pi -e 's/a/b/' file` (works with both seds) |",rust-27
 embedded,skills/careerbrew-work-day/shell-traps.md,"| zsh does not split words | `for f in $F` loops once, over the whole string | loop over an array (`for f in ""${files[@]}""`), use `${=F}` in zsh, or run the line with `bash -c` |",rust-27
@@ -85,12 +80,6 @@ embedded,src/careerbrew/workday/start.py,"sed_rc, sed_path = runner([""sh"", ""-
 embedded,src/careerbrew/workday/steps.py,"head = (head[head.index(""-c"") + 1 :] or [""""])[0].split()  # the first word of `sh -c '...'`",rust-15
 embedded,src/careerbrew/workday/steps.py,"if head and Path(head[0]).name in (""sh"", ""bash"", ""zsh"") and ""-c"" in head[1:]:",rust-15
 embedded,src/careerbrew/workday/watch.py,"argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`",rust-16
-embedded,tests/e2e/lib.sh,"""$ROOT/.venv/bin/python"" -c 'import sys",rust-27
-embedded,tests/e2e/lib.sh,"CAREERBREW_E2E_PORT=""$(""$ROOT/.venv/bin/python"" -c 'import socket; s = socket.socket(); s.bind((""127.0.0.1"", 0)); print(s.getsockname()[1])')""",rust-27
-embedded,tests/e2e/lib.sh,"cb config set serve_port ""$(""$ROOT/.venv/bin/python"" -c 'import socket; s = socket.socket(); s.bind((""127.0.0.1"", 0)); print(s.getsockname()[1])')"" >/dev/null",rust-27
-embedded,tests/e2e/lib.sh,"data_cat() { ""$ROOT/.venv/bin/python"" -c 'import sys; from pathlib import Path; from careerbrew import store; sys.stdout.write(store.read_text(Path(sys.argv[1])) or """")' ""$CAREERBREW_HOME/$1""; }",rust-27
-embedded,tests/e2e/lib.sh,"data_write() { ""$ROOT/.venv/bin/python"" -c 'import sys; from pathlib import Path; from careerbrew import store; store.write_text(Path(sys.argv[1]), sys.stdin.read())' ""$CAREERBREW_HOME/$1""; }",rust-27
-embedded,tests/e2e/lib.sh,"pid=""$(data_cat day/web.json 2>/dev/null | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin).get(""pid"", """"))' 2>/dev/null || true)""",rust-27
 embedded,tests/e2e/lib.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
 embedded,tests/e2e/lib.sh,"""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-04-strategy.sh,"dups=""$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)[""tiers""]; c=[r[""company""] for v in t.values() for r in v]; print(len(c)-len(set(c)))')""",rust-27
@@ -193,8 +182,8 @@ pyproject-script,pyproject.toml,"careerbrew",rust-26
 pyproject-script,pyproject.toml,"careerbrew-sponsors-count",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
-workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
+workflow-run,.github/workflows/career-ops-drift.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/ci.yml,"run: scripts/step-oracle.sh hosted",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
@@ -231,14 +220,6 @@ workflow-run,.github/workflows/gate-part.yml,"run: exit 1",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: scripts/transport-repeat.sh",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: |",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: cargo build -p careerbrew-xtask",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: uv sync --locked",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: |",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readiness.sh --released",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27

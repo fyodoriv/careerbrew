@@ -88,6 +88,11 @@ fn configured(store: &Store, root: &Path) -> Option<Vec<Fields>> {
     }
 }
 
+/// True when `calendars.yaml` lists a calendar. None for an unreadable shape.
+pub fn any_configured(store: &Store, root: &Path) -> Option<bool> {
+    Some(!configured(store, root)?.is_empty())
+}
+
 fn ics_path(path: &str, home: &Path) -> Option<PathBuf> {
     let path = match path.strip_prefix("~/") {
         Some(rest) => home.join(rest),
@@ -253,6 +258,63 @@ fn plain_ics(text: &str) -> bool {
         .replace("\n ", "")
         .replace("\n\t", "");
     calendar::upper_names(&unfolded).starts_with("BEGIN:VCALENDAR")
+}
+
+/// `calendar.events_for(day)` with every fact of each event, for calendars
+/// that are local `.ics` files: the events by start, and the note of each
+/// missing file. None for any other calendar or a shape Python alone reads.
+pub fn local_events(
+    store: &Store,
+    root: &Path,
+    home: &Path,
+    zone: &str,
+    day: chrono::NaiveDate,
+) -> Option<(Vec<calendar::Event>, Vec<String>)> {
+    let rows = configured(store, root)?;
+    if rows.is_empty() {
+        return Some((Vec::new(), Vec::new()));
+    }
+    let zone = calendar::zone(zone).ok()?;
+    let mut events = Vec::new();
+    let mut notes = Vec::new();
+    for row in rows {
+        if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
+            return None;
+        }
+        // Python walks a text `me` letter by letter.
+        let me = match field(&row, "me") {
+            None | Some(Canon::Null) => Vec::new(),
+            Some(Canon::List(rows)) => rows
+                .iter()
+                .map(|row| match row {
+                    // Python's `strip` also takes the separators U+001C to U+001F.
+                    Canon::Str(address) => Some(
+                        address
+                            .trim_matches(|c: char| {
+                                c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+                            })
+                            .to_lowercase(),
+                    ),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .filter(|address| !address.is_empty())
+                .collect(),
+            Some(_) => return None,
+        };
+        match std::fs::read_to_string(ics_path(path(&row)?, home)?) {
+            Ok(text) if plain_ics(&text) => {
+                events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                notes.push(MISSING.to_string());
+            }
+            _ => return None,
+        }
+    }
+    events.sort_by_key(|event| event.start);
+    Some((events, notes))
 }
 
 fn wall(at: chrono::NaiveDateTime) -> i64 {

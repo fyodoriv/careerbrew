@@ -975,6 +975,45 @@ fn day_inbox_in_a_used_home_matches_python() {
     assert_same(&ranked, &["day", "inbox"], true, "day.inbox long term");
 }
 
+/// The browser-test home (#2165): a Slack connector and three settings that
+/// the inbox never reads. A Jira or GitHub connector adds links, so those
+/// stay with Python.
+#[test]
+fn day_inbox_ignores_connectors_that_give_no_links() {
+    strict(NOW);
+    let slack = prepare_setup(&Setup {
+        id: "inbox-slack-connector",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: slack, token: 'env:CB_SYNTHETIC'}\n",
+            ),
+            (
+                "settings.yaml",
+                "notify_events: true\nnotify_min_priority: 3\nstt_command: synthetic-stt\n",
+            ),
+        ],
+    });
+    assert_same(&slack, &["day", "inbox"], true, "day.inbox slack connector");
+    for (id, text) in [
+        ("inbox-jira-connector", "connectors:\n- {kind: jira}\n"),
+        ("inbox-github-connector", "connectors:\n- {kind: github}\n"),
+        ("inbox-gh-connector", "connectors:\n- {kind: gh}\n"),
+        ("inbox-kindless-connector", "connectors:\n- {token: x}\n"),
+    ] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ("work/connectors.yaml", text)]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+    }
+}
+
 const LONG_TERM: &[(&str, &str)] = &[
     PLAIN,
     (
@@ -1388,15 +1427,57 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
-/// Each shape hands over: a null summary, a note impact that is not text on
-/// a day with results, and a marked feed event.
+/// Feed rows with marks and places of other types.
+const ODD_MARKS: &str = concat!(
+    r#"{"id": "e0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 0", "title": "Please check item 0", "triage": "act", "ask_mark": false, "agent_analysis": {"needs_user": true, "summary": "Please check item 0", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 1", "title": "Please check item 1", "triage": "act", "ask_mark": 0, "agent_analysis": {"needs_user": true, "summary": "Please check item 1", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 2", "title": "Please check item 2", "triage": "act", "ask_mark": "", "agent_analysis": {"needs_user": true, "summary": "Please check item 2", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e3", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 3", "title": "Please check item 3", "triage": "act", "ask_mark": [], "agent_analysis": {"needs_user": true, "summary": "Please check item 3", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e4", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 4", "title": "Please check item 4", "triage": "act", "ask_mark": {}, "agent_analysis": {"needs_user": true, "summary": "Please check item 4", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e5", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 5", "title": "Please check item 5", "triage": "act", "ask_mark": "done", "agent_analysis": {"needs_user": true, "summary": "Please check item 5", "project": ""}}"#,
+    "\n",
+    r#"{"id": "c0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "c1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "c2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": 0, "from": "Sample Other", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": 0, "from": "Sample Other", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Other"}"#,
+    "\n",
+    r#"{"id": "o0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "o1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "o2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "p0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+    r#"{"id": "p1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+    r#"{"id": "p2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+);
+const ODD_NOTICES: &str =
+    r#"{"items": [{"id": "n1", "key": "feed:d2", "status": "dismissed", "refs": ["d2"]}]}"#;
+
+/// Native answers as Python: a summary or a note impact of any type, and
+/// marked feed events, three of one place making a feed rule proposal.
 #[test]
-fn day_inbox_hands_over_summaries_and_marked_rows() {
+fn day_inbox_reads_summaries_impacts_and_marks() {
     strict(NOW);
     const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
     const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
     const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
         (
             "inbox-null-summary",
             vec![
@@ -1405,6 +1486,43 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
                 (
                     ANSWER,
                     r#"{"issues": [{"key": "ABC-7", "fields": {"summary": null}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-odd-summaries",
+            vec![
+                PLAIN,
+                HOME_SOURCE,
+                (
+                    ANSWER,
+                    r#"{"issues": [{"key": "ABC-1", "fields": {"summary": 5}}, {"key": "ABC-2", "fields": {"summary": false}}, {"key": "ABC-3", "fields": {"summary": ["a", 1.5, null]}}, {"key": "ABC-4", "fields": {}}, {"key": "ABC-5", "fields": null}, {"key": "ABC-6", "fields": {"summary": {"b": true, "a": [null, 1.5]}}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-note-odd-impacts",
+            vec![
+                PLAIN,
+                ("day/2026-11-20.jsonl", "{\"kind\": \"pr\", \"id\": \"r1\", \"title\": \"Synthetic None\"}\n{\"kind\": \"pr\", \"id\": \"r2\", \"title\": \"Other [True, 2.5]\"}\n{\"kind\": \"pr\", \"id\": \"r3\", \"title\": \"Third {'b': 1, 'a': False}\"}\n{\"kind\": \"pr\", \"id\": \"r4\", \"title\": \"Unanswered control\"}\n"),
+                ("work/evidence.jsonl", "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": null, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:2\", \"kind\": \"note\", \"title\": \"Other\", \"impact\": [true, 2.5], \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:3\", \"kind\": \"note\", \"title\": \"Third\", \"impact\": {\"b\": 1, \"a\": false}, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n"),
+            ],
+        ),
+        (
+            "inbox-odd-marks",
+            vec![
+                PLAIN,
+                ("work/feed/events.jsonl", ODD_MARKS),
+                ("day/notifications.json", ODD_NOTICES),
+            ],
+        ),
+        (
+            "inbox-marks-make-rules",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"a1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"a2\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"a3\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"b1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n{\"id\": \"b2\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n{\"id\": \"b3\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n",
                 ),
             ],
         ),
@@ -1454,7 +1572,7 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
             "CAREERBREW_HTTP_FIXTURES",
             fixtures.to_str().unwrap(),
         );
-        assert_same(&home, &["day", "inbox"], false, id);
+        assert_same(&home, &["day", "inbox"], true, id);
     }
 }
 
@@ -1614,6 +1732,61 @@ fn work_task_matches_python() {
         true,
         "work.task user",
     );
+}
+
+/// `parse_link` and `is_web` (src/careerbrew/work/priorities.py:73-95) over
+/// text outside ASCII, control characters and hosts in brackets (#2274).
+#[test]
+fn work_task_reads_every_link_as_python_does() {
+    strict(NOW);
+    let links = [
+        "https://example.test/caf\u{e9}",
+        "Sp\u{e9}c=https://example.test/a",
+        "\u{65e5}\u{672c}",
+        "https://ex\u{e4}mple.test",
+        "a\tb\nc",
+        "\u{1}https://example.test/control",
+        "https://example.test/\u{7f}\u{1b}",
+        "doc=\u{a0}https://example.test/b\u{3000}c\u{1c}d",
+        "https://[::1]/a",
+        "http://[2001:db8::1%eth0]:8080",
+        "v=http://[v1.name]",
+        "http://[::1]x",
+        "http://x[::1]",
+        "http://[127.0.0.1]",
+        "http://[nothex]",
+        "http://[::1",
+        "http://::1]",
+        "http://[::]@example.test",
+        "http://[bad]@example.test",
+        "http://a\u{ff03}b.test",
+        "http://a\u{2100}b.test",
+        "http://user@:80",
+    ];
+    for (number, link) in links.iter().enumerate() {
+        let id = Box::leak(format!("task-link-{number}").into_boxed_str());
+        let home = plain(id, &[]);
+        let args = ["work", "task", "A link", "--why", "x", "--link", link];
+        assert_same(&home, &args, true, "work.task link");
+    }
+    // The warning is redacted, a long link is cut, and the saved YAML keeps
+    // an emoji and U+FEFF as Python writes them.
+    let long = "\u{e9}".repeat(301);
+    let more = [
+        "caf\u{e9} synthetic",
+        long.as_str(),
+        "https://example.test/\u{1f600}\u{feff}",
+    ];
+    for (number, link) in more.iter().enumerate() {
+        let id = Box::leak(format!("task-link-more-{number}").into_boxed_str());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+        });
+        let args = ["work", "task", "A link", "--why", "x", "--link", link];
+        assert_same(&home, &args, true, "work.task link, long or redacted");
+    }
 }
 
 #[test]
@@ -2942,24 +3115,34 @@ fn transcript_home(id: &'static str) -> (Home, String) {
     (home, session)
 }
 
-/// Each file the command reads or locks, in a shape Python stops on or
-/// reads another way (#2086). Nothing is stored before the hand-over.
+const BACKUP: &str = "(fix: correct it, or restore it from a good backup)";
+
+/// Each saved file the command reads, in a shape it cannot serve, gets one
+/// sentence (#2275). Python stops on `team: 5` (`team.load`, work/team.py),
+/// on a `feed_tool_sources` entry with no `=` (`tool_map`,
+/// work/transcript.py) and on the listed transcript lines (`_normalized`,
+/// `_blocks`); it reads `NaN` and a lone surrogate, which this app does not.
+/// A lock or a file it cannot open is still Python's.
 #[test]
-fn feed_transcript_hands_over_damaged_files() {
+fn feed_transcript_names_what_is_wrong() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-damaged");
     let args = ["work", "feed", "transcript", session.as_str()];
-    let team = home.data.join("work/team.yaml");
-    for (label, text) in [
-        ("team number", "team: 5\n"),
-        ("team true", "team: true\n"),
-        ("name number", "team: [{name: 5}]\n"),
-        ("broken YAML", "team: [\n"),
+    let put = |file: &str, text: &str| {
+        let path = home.data.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let want = "error: settings.yaml key feed_tool_sources is not a list of glob=source texts";
+    for text in [
+        "feed_tool_sources: null\n",
+        "feed_tool_sources: a=b\n",
+        "feed_tool_sources: [chat]\n",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
-            std::fs::create_dir_all(team.parent().unwrap()).unwrap();
-            std::fs::write(&team, text).unwrap();
-        });
+        assert_one_sentence(&home, &args, want, || put("settings.yaml", text));
+    }
+    for text in ["team: 5\n", "team: [\n", "- one\n"] {
+        assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
     }
     let lock = home.data.join("work/feed/.lock");
     assert_hands_over_damaged(&home, &args, "lock folder", || {
@@ -2975,33 +3158,21 @@ fn feed_transcript_hands_over_damaged_files() {
     assert_hands_over_damaged(&home, &args, "transcript not readable", || {
         std::fs::set_permissions(file, closed.clone()).unwrap();
     });
-    for (label, line) in [
-        ("line separator", "{\"note\":\"a\u{2028}b\"}\n"),
-        ("type is a list", "{\"type\":[1]}\n"),
-        ("NaN", "{\"n\":NaN}\n"),
-        (
-            "invocation is a text",
-            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
-        ),
+    for line in [
+        "{\"type\":[1]}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
+        let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
+        assert_one_sentence(&home, &args, &want, || {
             std::fs::write(file, format!("{CALL}{line}")).unwrap();
         });
-    }
-    // Python stops on a file that is no mapping: it is named (#1995).
-    for (label, text) in [("file number", "5\n"), ("file list", "- one\n")] {
-        std::fs::create_dir_all(team.parent().unwrap()).unwrap();
-        std::fs::write(&team, text).unwrap();
-        let got = observe_current(&home, &args, &Side::Native);
-        assert_eq!(got.code, Some(1), "{label}");
-        assert!(got.stdout.is_empty(), "{label}");
     }
 }
 
 /// A reply, and the saved-output file it names, are read by the same rule
-/// as a transcript line.
+/// as a transcript line: the sentence names the line of the reply.
 #[test]
-fn feed_transcript_hands_over_damaged_replies() {
+fn feed_transcript_names_a_damaged_reply() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-replies");
     let args = ["work", "feed", "transcript", session.as_str()];
@@ -3014,23 +3185,17 @@ fn feed_transcript_hands_over_damaged_replies() {
         ]}});
         format!("{call}\n{row}\n")
     };
-    for (label, content) in [
-        ("type is a list", "[{\"type\":[1]}]"),
-        (
-            "a time past a float",
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
-        ),
-        (
-            "a time past time_t",
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
-        ),
-        ("NaN on one of two lines", "{\"n\":1}\n{\"n\":NaN}"),
-        ("a lone surrogate", "{\"id\":\"\\ud800\"}"),
+    for content in [
+        "[{\"type\":[1]}]",
+        "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
+        "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
+        "{\"n\":1}\n{\"n\":NaN}",
+        "{\"id\":\"\\ud800\"}",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
+        assert_hands_over_damaged(&home, &args, content, || {
             std::fs::write(file, reply(content)).unwrap();
         });
-        assert_hands_over_damaged(&home, &args, &format!("saved: {label}"), || {
+        assert_hands_over_damaged(&home, &args, content, || {
             std::fs::write(&saved, content).unwrap();
             let pointer = format!("Full output saved to: {}", saved.display());
             std::fs::write(file, reply(&pointer)).unwrap();
@@ -3058,8 +3223,166 @@ fn feed_transcript_hands_over_damaged_replies() {
         );
         assert_eq!(run(&Side::Native), want, "{content}");
     }
-    assert_hands_over_damaged(&home, &args, "a lone surrogate on a line", || {
-        std::fs::write(file, format!("{CALL}{{\"note\":\"\\ud800\"}}\n")).unwrap();
+}
+
+/// Forms a person or another tool can sensibly leave, served as Python does
+/// (#2275): `splitlines` pieces that are no JSON are skipped (`_read`, `_parse`,
+/// work/transcript.py), a roster value is `str(value or "")` (`team.load`,
+/// work/team.py), extra keys are never read, and an empty
+/// `feed_tool_sources` text maps no tool (`tool_map`).
+#[test]
+fn feed_transcript_serves_what_python_skips_or_takes() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-sensible");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let team = home.data.join("work/team.yaml");
+    let settings = home.data.join("settings.yaml");
+    let lines = "\nnot json\n[1]\n{\"note\":\"a\u{2028}b\"}\n{\"note\":\"a\"}\u{c}x\n";
+    let title = CALL.replace("Synthetic", "Syn\\\\u2028thetic");
+    let roster = "extra: 1\nteam:\n- {name: 5, chat: null, extra: x}\n- {name: José}\n- words\n";
+    for (key, session_text, team_text, sources) in [
+        ("sensible-lines", format!("{CALL}{lines}"), None, None),
+        ("sensible-title", title, None, None),
+        ("sensible-team", CALL.to_owned(), Some(roster), None),
+        (
+            "sensible-team-null",
+            CALL.to_owned(),
+            Some("team: null\n"),
+            None,
+        ),
+        (
+            "sensible-no-map",
+            CALL.to_owned(),
+            None,
+            Some("feed_tool_sources: ''\n"),
+        ),
+        ("sensible-schema", format!("{CALL}{SCHEMA}\n"), None, None),
+    ] {
+        let run = |side: &Side| {
+            restore(&home);
+            std::fs::write(file, &session_text).unwrap();
+            if let Some(text) = team_text {
+                std::fs::create_dir_all(team.parent().unwrap()).unwrap();
+                std::fs::write(&team, text).unwrap();
+            }
+            if let Some(text) = sources {
+                std::fs::write(&settings, text).unwrap();
+            }
+            oracle::result(&observe_current(&home, &args, side))
+        };
+        let want = oracle::answer(
+            key,
+            serde_json::json!([NOW, session_text, team_text, sources]),
+            || run(&Side::Python),
+        );
+        assert_eq!(run(&Side::Native), want, "{key}");
+    }
+}
+
+/// Python reads this input, so native writes nothing and hands it over: the
+/// person sees the recorded Python answer.
+fn left_to_python(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    said: &str,
+    change: &dyn Fn(),
+) {
+    let want = oracle::answer(key, input, || {
+        restore(home);
+        change();
+        oracle::result(&observe_current(home, args, &Side::Python))
+    });
+    assert!(
+        want["stdout"].as_str().unwrap().contains(said),
+        "{key}: {want}"
+    );
+    assert_hands_over_damaged(home, args, key, change);
+}
+
+/// A tool input with a JSON schema, and names and numbers Python never reads.
+const SCHEMA: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Write","input":{"type":["string","null"],"properties":{"type":{"type":"string"},"id":{},"name":{},"text":{}},"id":1e20,"name":1e400}}]}}"#;
+
+/// Each of these forms Python reads, so none gets a sentence (#2275).
+#[test]
+fn feed_transcript_leaves_what_python_reads_to_python() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-odd");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let put = |name: &str, text: &str| {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let block = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"none","content":[{"type":["a"]}]}]}}"#;
+    let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
+    for (key, line) in [
+        ("line-nan", r#"{"n":NaN}"#),
+        ("line-cut-emoji", r#"{"note":"\ud83d"}"#),
+        ("line-unmapped-block-type", block),
+        ("reply-large-number", big),
+    ] {
+        let text = format!("{CALL}{line}\n");
+        let input = serde_json::json!([NOW, text]);
+        left_to_python(&home, &args, key, input, "stored ", &|| {
+            std::fs::write(file, &text).unwrap();
+        });
+    }
+    let map = "feed_tool_sources: ['mcp__chat__*=chat']\n";
+    let days = |value: &str| format!("{map}feed_keep_days: {value}\n");
+    for (key, name, text) in [
+        ("team-map", "work/team.yaml", "team: {sam: 1}\n".to_owned()),
+        (
+            "teammate-decimal",
+            "work/team.yaml",
+            "team:\n- {name: 1.5}\n".to_owned(),
+        ),
+        (
+            "teammate-bool",
+            "work/team.yaml",
+            "team:\n- {name: true}\n".to_owned(),
+        ),
+        ("keep-days-text", "settings.yaml", days("'30'")),
+        ("keep-days-large", "settings.yaml", days("400")),
+        (
+            "sources-map",
+            "settings.yaml",
+            "feed_tool_sources: {'mcp__chat__*=chat': 1}\n".to_owned(),
+        ),
+    ] {
+        let input = serde_json::json!([NOW, name, text]);
+        left_to_python(&home, &args, key, input, "stored ", &|| {
+            std::fs::write(file, CALL).unwrap();
+            put(name, &text);
+        });
+    }
+    // Python stops on this one, and says it.
+    assert_hands_over_damaged(&home, &args, "original with a number time", || {
+        std::fs::write(file, CALL).unwrap();
+        put("work/feed/originals.jsonl", "{\"id\":\"x\",\"at\":5}\n");
+    });
+    // Nothing to store: Python never reads the roster.
+    let call = CALL.lines().next().unwrap();
+    let input = serde_json::json!([NOW, "roster never read"]);
+    left_to_python(&home, &args, "roster-never-read", input, "stored ", &|| {
+        std::fs::write(file, format!("{call}\n")).unwrap();
+        put("work/team.yaml", "- one\n");
+    });
+    // Memory sync is off: Python never reads its saved state.
+    let input = serde_json::json!([NOW, "memory state never read"]);
+    left_to_python(&home, &args, "memory-never-read", input, "stored ", &|| {
+        std::fs::write(file, CALL).unwrap();
+        put("work/memory-sync.json", "[1]");
+    });
+    // `--since` cuts each reply: Python never reads the saved cycle.
+    let late = [&args[..], &["--since", "2030-01-01T00:00:00Z"]].concat();
+    let input = serde_json::json!([NOW, "since cuts each reply"]);
+    left_to_python(&home, &late, "since-cuts-all", input, "stored ", &|| {
+        std::fs::write(file, CALL).unwrap();
+        put("work/feed/feed-cycle.json", "[1]");
     });
 }
 
@@ -3074,4 +3397,333 @@ fn feed_transcript_reads_good_files_as_python_does() {
         true,
         "work.feed.transcript good",
     );
+}
+
+/// Python saves another value than this crate for these types (`str()` of a
+/// bool is `True`, `None or []` is a list), so Python saves the event (#2140).
+#[test]
+fn feed_transcript_hands_over_a_wrong_typed_event_field() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-damaged");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let line = |id: &str, extra: &str| {
+        let event =
+            format!(r#"{{"at":"2026-11-20T08:00:00Z","id":"e2","title":"Synthetic",{extra}}}"#);
+        // A later key replaces an earlier one.
+        let content = serde_json::to_string(&format!("[{event}]")).unwrap();
+        format!(
+            "{}\n{}\n",
+            format_args!(
+                r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":{id},"name":"mcp__chat__search"}}]}}}}"#
+            ),
+            format_args!(
+                r#"{{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{{"content":[{{"type":"tool_result","tool_use_id":{id},"content":{content}}}]}}}}"#
+            ),
+        )
+    };
+    let fields = [
+        r#""id":true"#,
+        r#""id":1.5"#,
+        r#""title":false"#,
+        r#""title":["a"]"#,
+        r#""at":true"#,
+        r#""at":-1.5"#,
+        r#""at":"inf""#,
+        r#""at":"1e300""#,
+        r#""kind":true"#,
+        r#""actor_id":["a"]"#,
+        r#""url":{}"#,
+        r#""thread":false"#,
+        r#""channel":1.0"#,
+        r#""from":true"#,
+        r#""status":[]"#,
+        r#""importance":{}"#,
+        r#""to_me":"no""#,
+        r#""personal":1"#,
+        r#""tags":null"#,
+        r#""tags":0"#,
+        r#""project":true"#,
+        r#""project":{"name":5}"#,
+    ];
+    let path = std::path::PathBuf::from(&session);
+    for field in fields {
+        assert_hands_over_damaged(&home, &args, field, || {
+            std::fs::write(&path, line(r#""t2""#, field)).unwrap();
+        });
+    }
+    for id in [r#""""#, "0", "false"] {
+        assert_hands_over_damaged(&home, &args, id, || {
+            std::fs::write(&path, line(id, r#""kind":"event""#)).unwrap();
+        });
+    }
+}
+
+/// A plugin suggestion whose `what` is a number hands over before the Jira
+/// request, so Python does not ask Jira a second time (#2208).
+#[test]
+fn day_inbox_checks_suggestions_before_jira() {
+    strict(NOW);
+    let jira = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    jira.set_nonblocking(true).unwrap();
+    let source: &'static str = Box::leak(
+        format!(
+            "sources:\n- {{kind: jira, base_url: 'http://127.0.0.1:{}', token: 'env:SYNTH_JIRA'}}\n",
+            jira.local_addr().unwrap().port()
+        )
+        .into_boxed_str(),
+    );
+    const NUMBER: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": 5, \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\"}\n";
+    let files = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        PLUGIN_MANIFEST,
+        ("day/suggestions.jsonl", NUMBER),
+        ("work/sources.yaml", source),
+    ];
+    let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-numeric-what",
+        cli: &[],
+        files,
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    assert_refused_unwritten(&home, &["day", "inbox"], "inbox-numeric-what");
+    let asked = jira.accept();
+    assert!(
+        matches!(&asked, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "Jira was asked: {asked:?}"
+    );
+}
+
+/// A review of yours with no time counts as after the ask, as in Python.
+#[test]
+fn day_inbox_expires_on_a_review_with_no_time() {
+    strict(NOW);
+    const ASK: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": \"Review sample/demo#7\", \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\", \"at\": \"2026-11-19T09:00:00+00:00\"}\n";
+    const REVIEW: &str = "{\"id\": \"e1\", \"thread\": \"one\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\"}\n";
+    let home = prepare_setup(&Setup {
+        id: "inbox-review-no-time",
+        cli: &[],
+        files: &[
+            PLAIN,
+            PLUGIN_LOCK,
+            PLUGIN_MANIFEST,
+            ("day/suggestions.jsonl", ASK),
+            ("work/feed/events.jsonl", REVIEW),
+        ],
+    });
+    assert_same(&home, &["day", "inbox"], true, "inbox-review-no-time");
+}
+
+/// Times that are not text with a zone are read as Python reads them: bad
+/// text and a number count as after the ask, and a time with no zone is local.
+#[test]
+fn day_inbox_reads_other_signal_times_as_python_does() {
+    strict(NOW);
+    const ASK: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": \"Review sample/demo#7\", \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\", \"at\": \"2026-11-19T09:00:00+00:00\"}\n";
+    const ZONE: (&str, &str) = ("settings.yaml", "timezone: America/Toronto\n");
+    for (id, at) in [
+        ("inbox-review-bad-time", r#""soon""#),
+        ("inbox-review-number-time", "5"),
+        ("inbox-review-local-time", r#""2099-01-01T00:00:00""#),
+        ("inbox-review-old-local-time", r#""2000-01-01T00:00:00""#),
+    ] {
+        let review = format!("{{\"id\": \"e1\", \"thread\": \"one\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\", \"at\": {at}}}\n");
+        let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            ZONE,
+            PLUGIN_LOCK,
+            PLUGIN_MANIFEST,
+            ("day/suggestions.jsonl", ASK),
+            ("work/feed/events.jsonl", Box::leak(review.into_boxed_str())),
+        ]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
+/// An item the owner brought back stays open although it is done elsewhere,
+/// and a "maybe done" mark goes away when no signal supports it.
+#[test]
+fn day_inbox_keeps_brought_back_items_and_drops_old_marks() {
+    strict(NOW);
+    const KEPT: &str = r#"{"items": [{"id": "agent-task-24ae61cd", "type": "proposal", "kind": "agent-task", "status": "open", "created_at": "2026-11-18T09:00:00+00:00", "keep": true, "text": "Plan t1: Merge sample/demo#7 (added by agent: sample)", "why": "an agent added it: sample", "data": {"source": "agent", "task": "t1", "title": "Merge sample/demo#7", "why": "sample"}}]}"#;
+    const MARKED: &str = r#"{"items": [{"id": "agent-task-24ae61cd", "type": "proposal", "kind": "agent-task", "status": "open", "created_at": "2026-11-18T09:00:00+00:00", "maybe_done": {"what": "synthetic", "url": "", "at": "2026-11-19T09:00:00+00:00"}, "text": "Plan t1: Merge sample/demo#7 (added by agent: sample)", "why": "an agent added it: sample", "data": {"source": "agent", "task": "t1", "title": "Merge sample/demo#7", "why": "sample"}}]}"#;
+    for (id, files) in [
+        (
+            "inbox-kept",
+            vec![
+                PLAIN,
+                ("work/tasks.yaml", AGENT_ASK),
+                ("work/evidence.jsonl", MERGED),
+                ("day/inbox.json", KEPT),
+            ],
+        ),
+        (
+            "inbox-mark-gone",
+            vec![
+                PLAIN,
+                ("work/tasks.yaml", AGENT_ASK),
+                ("day/inbox.json", MARKED),
+            ],
+        ),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
+/// An unknown plugin is refused by name.
+#[test]
+fn a_feed_add_names_the_plugin_that_is_not_installed() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "unknown-plugin",
+        cli: &[],
+        files: &[(
+            "in.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"t\"}\n",
+        )],
+    });
+    let file = h.data.join("in.jsonl");
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+        ],
+        true,
+        "unknown feed plugin",
+    );
+    // With a source, Python records the failure first, so it keeps the case.
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+            "--source",
+            "slack",
+        ],
+        false,
+        "unknown feed plugin with a source",
+    );
+}
+
+/// A fake Jira that answers every request with `body` and counts them.
+fn counting_jira(body: &'static str) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 1024];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&chunk[..n]),
+                }
+            }
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (port, asked)
+}
+
+/// #2340: nothing hands over once Jira was asked, so it is asked once. An
+/// answer Python cannot read either stops the command natively, and a saved
+/// inbox this port cannot merge hands over before the request.
+#[test]
+fn day_inbox_asks_jira_once() {
+    strict(NOW);
+    const GROUPED: &str = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    // The saved item of ticket ABC-1, in a group this port cannot merge.
+    const TICKET: &str = r#"{"items": [{"id": "new-task-396cfbfc", "type": "proposal", "kind": "new-task", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    let cases: [(&'static str, &'static str, Option<&'static str>, i32, usize); 6] = [
+        (
+            "inbox-once-good",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        ("inbox-once-issues", r#"{"issues": 5}"#, None, 2, 1),
+        (
+            "inbox-once-key",
+            r#"{"issues": [{"fields": {}}]}"#,
+            None,
+            2,
+            1,
+        ),
+        (
+            "inbox-once-summary",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": ["x"]}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        (
+            "inbox-once-grouped",
+            r#"{"issues": []}"#,
+            Some(GROUPED),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+        (
+            "inbox-once-ticket",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            Some(TICKET),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+    ];
+    for (id, body, inbox, code, requests) in cases {
+        let (port, asked) = counting_jira(body);
+        let source: &'static str = Box::leak(
+            format!(
+                "sources:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n"
+            )
+            .into_boxed_str(),
+        );
+        let mut files = vec![PLAIN, ("work/sources.yaml", source)];
+        files.extend(inbox.map(|text| ("day/inbox.json", text)));
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(code), "{id}: {}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            requests,
+            "{id}"
+        );
+    }
 }

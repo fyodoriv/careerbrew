@@ -1044,42 +1044,52 @@ pub(crate) mod work {
         Some(Live::Session((*s).clone()))
     }
 
-    /// `sessions.resource(value)` for a value it accepts; None for an error
-    /// (its text has a `repr`) or a form this module does not read.
-    fn resource(raw: &str) -> Option<String> {
-        if !plain(raw) {
-            return None;
-        }
-        let value = strip(raw);
-        if value.len() > 200 {
-            return None;
-        }
+    /// `sessions.resource(value)`: the resource, or the `SessionError` text.
+    fn resource(raw: &str) -> Result<String, String> {
+        use careerbrew_policy::text::is_space;
+        let value = raw.trim_matches(is_space);
+        let short = value.chars().count() <= 200;
         if let Some(rest) = value.strip_prefix("pr:") {
-            if raw != value {
-                return None;
-            }
-            let (owner, rest) = rest.split_once('/')?;
-            let (repo, number) = rest.split_once('#')?;
-            let part = |s: &str| {
-                !s.is_empty()
-                    && !matches!(s, "." | "..")
-                    && s.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-            };
-            let number_ok = number.bytes().all(|b| b.is_ascii_digit())
-                && number.bytes().next().is_some_and(|b| b != b'0');
-            if !part(owner) || !part(repo) || !number_ok {
-                return None;
-            }
-            return Some(format!(
+            return pull_resource(rest)
+                .filter(|_| raw == value && short)
+                .ok_or_else(|| {
+                    "a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes"
+                        .into()
+                });
+        }
+        let named = value.split_once(':').is_some_and(|(kind, name)| {
+            USE_KINDS.contains(&kind) && !name.is_empty() && !name.contains(is_space)
+        });
+        if named && short {
+            return Ok(value.to_owned());
+        }
+        let shown: String = value.chars().take(40).collect();
+        Err(format!(
+            "claim {}: name it like a step's `uses:` entry, <kind>:<name> with kind {} (a thread's reply draft is slack-draft:<channel>/<ts>)",
+            careerbrew_policy::approvals::py_repr(&shown),
+            USE_KINDS.join(", ")
+        ))
+    }
+
+    /// `owner/repo#number` after `pr:`, with owner and repo in lower case.
+    fn pull_resource(rest: &str) -> Option<String> {
+        let (owner, rest) = rest.split_once('/')?;
+        let (repo, number) = rest.split_once('#')?;
+        let part = |s: &str| {
+            !s.is_empty()
+                && !matches!(s, "." | "..")
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+        };
+        let number_ok = number.bytes().all(|b| b.is_ascii_digit())
+            && number.bytes().next().is_some_and(|b| b != b'0');
+        (part(owner) && part(repo) && number_ok).then(|| {
+            format!(
                 "pr:{}/{}#{number}",
                 owner.to_ascii_lowercase(),
                 repo.to_ascii_lowercase()
-            ));
-        }
-        let (kind, name) = value.split_once(':')?;
-        (USE_KINDS.contains(&kind) && !name.is_empty() && !name.contains(' '))
-            .then(|| value.to_owned())
+            )
+        })
     }
 
     /// `sessions.check_id(ident)` for an id it accepts.
@@ -1151,10 +1161,16 @@ pub(crate) mod work {
                 served(format!("error: {message} (breaks US-107)\n"), 2)
             }
         };
+        // `sessions.take` reads the resource first and writes nothing on a
+        // bad one. `draft replace` builds its own, so it keeps to Python.
+        let res = match resource(resource_arg) {
+            Ok(res) => res,
+            Err(_) if for_draft => return None,
+            Err(message) => return session_error(&message),
+        };
         if !plain(session) {
             return None;
         }
-        let res = resource(resource_arg)?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1173,11 +1189,7 @@ pub(crate) mod work {
         let Some((_, st)) = load_sessions(&store, &path) else {
             return damaged_sessions(&store, &path);
         };
-        let known = list(&st, "sessions").iter().any(|s| {
-            matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
-                && [text(s, "id"), text(s, "project")].contains(&Some(session)))
-        });
-        if !known {
+        if !names_open_session(&st, session) {
             let message = super::super::rust15::no_session(session)?;
             if for_draft {
                 return session_error(&message);
@@ -1282,7 +1294,12 @@ pub(crate) mod work {
 
     pub(super) fn claim_release(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let (raw_res, raw_session) = (args.text("resource")?, args.text("session")?);
-        let res = resource(raw_res)?;
+        let res = match resource(raw_res) {
+            Ok(res) => res,
+            Err(message) => {
+                return served(format!("error: {message} (breaks US-107)\n"), 2);
+            }
+        };
         let ident = check_id(raw_session)?;
         let vault = vault()?;
         let store = vault.store();
@@ -1343,6 +1360,12 @@ pub(crate) mod work {
     /// `urlsplit(url)` has an http(s) scheme and a host; None when Python's
     /// `urlsplit` could raise (brackets: an IPv6 host).
     fn url_ok(url: &str) -> Option<bool> {
+        let ipv6_host = url.split_once("://").is_some_and(|(before, after)| {
+            after.starts_with('[') && !before.contains(['/', '?', '#'])
+        });
+        if ipv6_host {
+            return crate::handover::blame("uses a bracketed IPv6 address");
+        }
         if url.contains('[') || url.contains(']') {
             return None;
         }
@@ -1412,6 +1435,34 @@ pub(crate) mod work {
         served(format!("error: {message} (breaks US-91)\n"), 2)
     }
 
+    /// `sessions._must` for `agent event --session`, which Python runs before
+    /// it reads any other argument: the refusal for a name that no open
+    /// session holds. None: a session holds it, or the store needs the checks
+    /// below.
+    fn no_such_session(target: &str, ctx: &Ctx) -> Option<Outcome> {
+        let path = ctx.root.join(SESSIONS);
+        if !record_state::usable(&ctx.root, &path) {
+            return None;
+        }
+        let vault = vault()?;
+        let (_, st) = load_sessions(&vault.store(), &path)?;
+        if names_open_session(&st, target) {
+            return None;
+        }
+        let shown: String = target.chars().take(64).collect();
+        let message =
+            super::super::rust15::no_session_text(&careerbrew_policy::approvals::py_repr(&shown));
+        served(format!("error: {message} (breaks US-107)\n"), 2)
+    }
+
+    /// An open session has this id or this project (`sessions.find`).
+    fn names_open_session(st: &Pairs, target: &str) -> bool {
+        list(st, "sessions").iter().any(|s| {
+            matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
+                && [text(s, "id"), text(s, "project")].contains(&Some(target)))
+        })
+    }
+
     pub(super) fn agent_event(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let (agent, title, status) = (
             args.text("agent")?,
@@ -1425,6 +1476,11 @@ pub(crate) mod work {
             given("run"),
             given("session"),
         );
+        if !session.is_empty() && ["running", "done", "failed"].contains(&status) {
+            if let Some(refused) = no_such_session(session, ctx) {
+                return Some(refused);
+            }
+        }
         if ![agent, status, project, url, run, session]
             .iter()
             .all(|text| plain(text))
@@ -1958,7 +2014,7 @@ pub(crate) mod work {
             store.read_bytes(&path, false).ok()?;
         }
         if session.is_empty() {
-            let res = resource(&uses)?;
+            let res = resource(&uses).ok()?;
             let b = base(&store, ctx)?;
             let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
             let now = b.clock.at.timestamp();

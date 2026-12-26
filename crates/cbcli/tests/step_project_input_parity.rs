@@ -1,6 +1,13 @@
 //! Synthetic CLI parity for stale PM records and authorized local source reads.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
+
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
+use terminal::{assert_same_tty, observe_tty};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -110,7 +117,15 @@ fn the_owner_can_add_a_task_without_an_inbox_proposal() {
             .unwrap();
         },
     );
+    let name = home.data.file_name().unwrap().to_str().unwrap();
+    home.oracle_inputs.push(
+        home._dir
+            .path()
+            .join("snap")
+            .join(format!(".{name}.careerbrew-test-owner")),
+    );
     with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    with_env(&mut home, "TZ", "UTC");
     let (seen, _) = compare_live(
         &home,
         &["work", "task", "Synthetic owner task", "--hours", "2"],

@@ -1,0 +1,15 @@
+xtask/src/replay.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/oracle.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/run.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust07.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust08.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust09.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust10.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust14.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust15.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust16.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust17.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust18.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/rust21.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/tests/web_answers.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/tests/policy_vectors.rs,keep-native,rust-00,Replay recorded answers without Python

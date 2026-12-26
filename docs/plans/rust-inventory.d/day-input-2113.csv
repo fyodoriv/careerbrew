@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_day_input_2113.rs,keep-native,rust-00,Pinned Python comparison for native day input validation
+crates/cbcli/tests/common/oracle/step_day_input_2113.json,keep-native,rust-00,Pinned Python answers for native day input validation

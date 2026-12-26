@@ -71,6 +71,19 @@ pub fn parse_url(url: &str) -> Result<Url> {
     })
 }
 
+/// True when `ureq` would send another path or query than `urllib`, which
+/// sends the text as it is: a dot segment, a backslash, or a character that
+/// `ureq` percent-encodes.
+pub fn rewritten(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("/.")
+        || lower.contains("%2e")
+        || url.contains(['\\', '"', '<', '>', '^', '{', '}', '`'])
+        || url
+            .split_once('?')
+            .is_some_and(|(_, query)| query.contains('\''))
+}
+
 pub fn host_allowed(host: &str, allowed: Option<&[String]>) -> bool {
     if matches!(host, "127.0.0.1" | "localhost" | "::1") {
         return true;
@@ -132,7 +145,7 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
     let parsed = parse_url(url)?;
     let raw = parsed
         .path
-        .split('?')
+        .split(['?', '#'])
         .next()
         .unwrap_or("/")
         .trim_matches('/');
@@ -152,6 +165,23 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
         key.push_str("root");
     }
     Ok(root.join(parsed.host).join(format!("{key}{extension}")))
+}
+
+/// `<key>@<part of the query>.json` beside `<key>.json`: a recorded answer for
+/// the requests whose query holds that part. The longest part wins.
+fn narrowed(path: &Path, url: &str) -> Option<PathBuf> {
+    let query = url.split_once('?')?.1;
+    let start = format!("{}@", path.file_stem()?.to_str()?);
+    std::fs::read_dir(path.parent()?)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let part = name.strip_prefix(&start)?.strip_suffix(".json")?;
+            query.contains(part).then(|| (part.len(), entry.path()))
+        })
+        .max_by_key(|(length, _)| *length)
+        .map(|(_, found)| found)
 }
 
 fn bounded_read(path: &Path) -> Result<Vec<u8>> {
@@ -178,7 +208,8 @@ pub fn get_bytes(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<V
 
 pub fn get_json(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<Value> {
     check_host(url, allowed)?;
-    let bytes = bounded_read(&fixture_path(root, url, ".json")?)?;
+    let path = fixture_path(root, url, ".json")?;
+    let bytes = bounded_read(&narrowed(&path, url).unwrap_or(path))?;
     let value: Value = serde_json::from_slice(&bytes)?;
     if let Some(status) = value.get("__status").and_then(Value::as_u64) {
         return Err(SourceError::http(status.clamp(100, 599) as u16));
@@ -211,6 +242,22 @@ pub fn secret_header_names(headers: &[String]) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_redirect_from_https_to_plain_http_is_refused() {
+        let error = super::redirect(
+            "https://api.example.com/a",
+            "http://api.example.com/a",
+            &[],
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            error.message.contains("HTTPS to plain HTTP"),
+            "{}",
+            error.message
+        );
+    }
 
     #[test]
     fn wrong_suffix_and_cross_origin_credentials_fail() {

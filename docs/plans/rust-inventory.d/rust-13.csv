@@ -8,7 +8,5 @@ crates/feed/src/cli.rs,port,rust-13,Component feed cycle transcript and team CLI
 crates/feed/src/synthetic.rs,port,rust-13,Synthetic feed transcript workload and typed integration providers
 crates/feed/src/bin/feed-component.rs,port,rust-13,Synthetic-only native feed candidate entry point
 crates/feed/tests/component.rs,keep-native,rust-00,rust-13 native raw reply and transcript controls
-xtask/src/rust13.rs,keep-native,rust-00,Custom rust-13 semantic privacy and write verification runner
-xtask/tests/rust13.rs,keep-native,rust-00,rust-13 registration evidence identity and planted write controls
 crates/cbcli/tests/feed_transcript.rs,keep-native,rust-00,Transcript tool map setting CLI text Codex rows and error texts beyond the rust-13 parity rows (#234)
 crates/cbcli/tests/step_feed_handover.rs,keep-native,rust-00,Parity cases for configured raw imports transcripts and analyzer input (#1833)

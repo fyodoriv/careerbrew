@@ -5,7 +5,10 @@ mod common;
 mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
-use common::{assert_refused_unwritten, observe, strict, with_env, Home, Setup, Side};
+use common::{
+    assert_refused_unwritten, assert_stopped_unwritten, observe, strict, with_env, Home, Setup,
+    Side,
+};
 use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -450,4 +453,14 @@ fn changes_fetched_pages_match_python() {
         folder.to_str().unwrap(),
     );
     assert_same(&later, args, true, "a changed and a removed page");
+}
+
+/// Python stops on a task list that is a number (src/careerbrew/day/planner.py),
+/// so one sentence names the file before any write (#2274).
+#[test]
+fn changes_replan_names_a_day_file_python_stops_on() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, ("work/tasks.yaml", "tasks: 5\n")]);
+    offline(&mut home);
+    assert_stopped_unwritten(&home, &["changes"], "a task list that is a number");
 }

@@ -1,6 +1,8 @@
 //! Match one invocation's completion evidence to the action requested.
 //! Only the latest CI run for each reference can close a CI task.
 use crate::text;
+use chrono::{DateTime, FixedOffset, Offset, TimeDelta, TimeZone};
+use chrono_tz::Tz;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,10 +104,34 @@ struct Signal {
     refs: Refs,
 }
 
-pub struct Signals(Vec<Signal>);
+pub struct Signals {
+    all: Vec<Signal>,
+    /// The zone of a time that has no offset.
+    zone: Tz,
+}
+
+/// Python's `_when`: an instant, or nothing for text that is not a time.
+/// A time with no offset is local; an hour that the clock skips takes the
+/// offset from before the change, as Python does.
+fn when(text: &str, zone: Tz) -> Option<DateTime<FixedOffset>> {
+    let (naive, offset) = careerbrew_vault::clock::parse(&text.replace('Z', "+00:00")).ok()?;
+    let offset = match offset {
+        Some(offset) => offset,
+        None => zone
+            .from_local_datetime(&naive)
+            .earliest()
+            .or_else(|| {
+                zone.from_local_datetime(&(naive - TimeDelta::days(1)))
+                    .earliest()
+            })?
+            .offset()
+            .fix(),
+    };
+    offset.from_local_datetime(&naive).single()
+}
 
 impl Signals {
-    pub fn load(evidence: &[Value], feed: &[Value]) -> Option<Self> {
+    pub fn load(evidence: &[Value], feed: &[Value], zone: Tz) -> Option<Self> {
         let mut all = Vec::new();
         for row in evidence {
             let url = text(row.get("url"));
@@ -234,7 +260,7 @@ impl Signals {
                 all.push(run);
             }
         }
-        Some(Self(all))
+        Some(Self { all, zone })
     }
 
     pub fn completion(&self, task: &Value, created: &str, now: &str) -> Option<Value> {
@@ -290,12 +316,15 @@ impl Signals {
     ) -> Option<Value> {
         let mut maybe: Option<&Signal> = None;
         for key in own.union(weak) {
-            for signal in self.0.iter().filter(|s| s.refs.contains(key)) {
+            for signal in self.all.iter().filter(|s| s.refs.contains(key)) {
                 if signal.verb == verb
                     && own.contains(key)
                     && (matches!(verb, "merge" | "ticket")
-                        || careerbrew_vault::clock::aware_at(&signal.at)?
-                            >= careerbrew_vault::clock::aware_at(created)?)
+                        // An ask with no readable time stays open. A signal
+                        // with none counts as after the ask.
+                        || when(created, self.zone).is_some_and(|made| {
+                            when(&signal.at, self.zone).is_none_or(|at| at >= made)
+                        }))
                 {
                     return Some(json!({"expired":{"what":signal.what,"url":signal.url,"at":now}}));
                 }
@@ -340,7 +369,7 @@ mod tests {
             ),
             ("Land sample/demo#10", "", ""),
         ] {
-            let result = Signals::load(&rows, &[])
+            let result = Signals::load(&rows, &[], Tz::UTC)
                 .unwrap()
                 .completion(&json!({"title":title,"why":why}), "created", "now")
                 .unwrap();
@@ -362,7 +391,7 @@ mod tests {
         ]);
         let feed = feed.as_array().unwrap();
         let check = |rows: &[Value], action: &str| {
-            Signals::load(&[], rows)
+            Signals::load(&[], rows, Tz::UTC)
                 .unwrap()
                 .completion(
                     &json!({"title":format!("{action} sample/demo#1")}),
@@ -374,5 +403,40 @@ mod tests {
         assert!(check(&feed[..1], "Fix CI").get("expired").is_some());
         assert!(check(&feed[..2], "Fix CI").is_null());
         assert!(check(feed, "Review").get("maybe_done").is_some());
+    }
+
+    #[test]
+    fn times_are_read_as_python_reads_them() {
+        let toronto: Tz = "America/Toronto".parse().unwrap();
+        let ask = "2026-11-20T10:00:00+00:00";
+        for (created, at, expected) in [
+            ("", json!(null), "maybe_done"),
+            ("yesterday", json!("2026-11-21T10:00:00Z"), "maybe_done"),
+            (ask, json!(null), "expired"),
+            (ask, json!("soon"), "expired"),
+            (ask, json!(5), "expired"),
+            // 05:00 and 04:59 in Toronto are 10:00 and 09:59 UTC.
+            (ask, json!("2026-11-20T05:00:00"), "expired"),
+            (ask, json!("2026-11-20T04:59:00"), "maybe_done"),
+            // The clock skips this hour: the offset before the change.
+            (
+                "2026-03-08T07:30:00Z",
+                json!("2026-03-08T02:30:00"),
+                "expired",
+            ),
+            (
+                "2026-03-08T07:31:00Z",
+                json!("2026-03-08T02:30:00"),
+                "maybe_done",
+            ),
+        ] {
+            let feed = [json!({"kind":"review","title":"sample/demo#1","actor":"me","at":at})];
+            let task = json!({"title":"Review sample/demo#1"});
+            let result = Signals::load(&[], &feed, toronto)
+                .unwrap()
+                .completion(&task, created, "now")
+                .unwrap();
+            assert!(result.get(expected).is_some(), "{created} {at}");
+        }
     }
 }

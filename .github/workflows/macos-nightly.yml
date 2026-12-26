@@ -3,10 +3,8 @@ name: macOS nightly
 # The hosted macOS coverage. CI is Linux only (issue #880): no pull request,
 # push or merge-group run waits for one of the account's few macOS runners.
 # This workflow runs the full five-part gate on macos-15 once a night and on
-# demand; its native part includes the Darwin resource-accounting tests
-# (xtask/tests/resources.rs). It is never a required check. The owner's local
-# gate on the Mac is the other macOS coverage. Read docs/ci.md before you
-# change it. The safety rules of ci.yml apply here too: no secrets, no
+# demand. It is never a required check. The owner's local gate on the Mac is
+# the other macOS coverage. Read docs/ci.md before you change it. The safety rules of ci.yml apply here too: no secrets, no
 # artifact, read-only token, pinned actions, standard runners.
 # The account's repos share 5 macOS slots (issue #1030): this run starts in
 # careerbrew's 07:xx UTC window, takes at most 2 slots, and a newer run of the

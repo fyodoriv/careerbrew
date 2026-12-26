@@ -1,0 +1,1016 @@
+{
+  "cases": {
+    "get/populated_views_answer_as_python#0": {
+      "answer": [
+        200,
+        {
+          "reports": [
+            {
+              "at": "2026-11-19T09:00:00+00:00",
+              "headline": "h",
+              "id": "day-sessions-20261119-090000",
+              "run": "day-sessions",
+              "seq": 1
+            }
+          ]
+        }
+      ],
+      "start": "378f1fd901e83b922968a70b1f17c6cd88a546768f6044e191013d9f2e903416"
+    },
+    "get/populated_views_answer_as_python#1": {
+      "answer": [
+        200,
+        {
+          "html": "<p>one</p>\n",
+          "summary": {
+            "at": "2026-11-19T09:00:00+00:00",
+            "headline": "h",
+            "id": "day-sessions-20261119-090000",
+            "run": "day-sessions",
+            "seq": 1
+          }
+        }
+      ],
+      "start": "e14dfdf9e7b060120a097b50f62b9b413dc9053e8d3c49f100ee7db64f88bca7"
+    },
+    "get/populated_views_answer_as_python#10": {
+      "answer": [
+        200,
+        {
+          "connectors": [],
+          "plugins": [],
+          "policy": {
+            "agent_may_read_business": false,
+            "allowed_connectors": null,
+            "allowed_hosts": null,
+            "allowed_routes": null,
+            "backup_targets": null,
+            "export_to_personal": null,
+            "public_metrics": true,
+            "require_encrypted_backup": false,
+            "secret_backends": null
+          },
+          "role": "personal"
+        }
+      ],
+      "start": "b417720be6d5a32e180d76b4d81e916b95f5e04cd00aa9664f893ce5a89fa787"
+    },
+    "get/populated_views_answer_as_python#11": {
+      "answer": [
+        200,
+        {
+          "done": 1,
+          "hidden": false,
+          "show": true,
+          "steps": [
+            {
+              "command": "careerbrew connect",
+              "done": false,
+              "id": "connect",
+              "title": "Connect a work tool",
+              "view": "#/setup",
+              "why": "careerbrew reads your commits, PRs, tickets, and messages from it, so the log and the suggestions fill in"
+            },
+            {
+              "command": "careerbrew day watch on",
+              "done": false,
+              "id": "watch",
+              "title": "Turn on the day watcher",
+              "view": "#/setup",
+              "why": "it keeps Today, the day log, and the suggestions fresh while you work"
+            },
+            {
+              "command": "careerbrew work task \"<title>\" --hours 1",
+              "done": false,
+              "id": "task",
+              "title": "Add your first task",
+              "view": "#/week",
+              "why": "the planner fits it into your day and Next step names it"
+            },
+            {
+              "command": "careerbrew goals set \"<title>\" --date <YYYY-MM-DD>",
+              "done": true,
+              "id": "goal",
+              "title": "Set a goal",
+              "view": "#/goals",
+              "why": "Teach me and the plan work toward it"
+            },
+            {
+              "command": "careerbrew day inbox",
+              "done": false,
+              "id": "decide",
+              "title": "Accept or dismiss one suggestion",
+              "view": "#/today",
+              "why": "a suggestion changes nothing until you decide; Today explains each one"
+            },
+            {
+              "command": "careerbrew config set pm_slack <#channel>",
+              "done": false,
+              "id": "pm",
+              "title": "Say where your PM update goes",
+              "view": "#/setup",
+              "why": "Copy update and Send use it"
+            }
+          ],
+          "total": 6
+        }
+      ],
+      "start": "10a5bc3af3a3ce8e08a35ef37fa2fae500536990e6a64099da15b6958ea7870d"
+    },
+    "get/populated_views_answer_as_python#12": {
+      "answer": [
+        200,
+        {
+          "reports": [
+            {
+              "at": "2026-11-19T09:00:00+00:00",
+              "headline": "h",
+              "id": "day-sessions-20261119-090000",
+              "run": "day-sessions",
+              "seq": 1
+            }
+          ]
+        }
+      ],
+      "start": "ef2a7dfea39c299999ff720eb3d14696dd8d5c7e9fff4be59a0a851a583d389c"
+    },
+    "get/populated_views_answer_as_python#2": {
+      "answer": [
+        200,
+        {
+          "html": "<p>one</p>\n",
+          "summary": {
+            "at": "2026-11-19T09:00:00+00:00",
+            "headline": "h",
+            "id": "day-sessions-20261119-090000",
+            "run": "day-sessions",
+            "seq": 1
+          }
+        }
+      ],
+      "start": "dd37de9d8703c12e13a56a7e6cbcd78e2105a99b723484d2f2fa95e061941ac0"
+    },
+    "get/populated_views_answer_as_python#3": {
+      "answer": [
+        200,
+        {
+          "html": "<p>one</p>\n",
+          "summary": {
+            "at": "2026-11-19T09:00:00+00:00",
+            "headline": "h",
+            "id": "day-sessions-20261119-090000",
+            "run": "day-sessions",
+            "seq": 1
+          }
+        }
+      ],
+      "start": "2b2bc196e16c14ecbeb068ffc5ab26a192f989a71fe5d5904d62fca33a29e431"
+    },
+    "get/populated_views_answer_as_python#4": {
+      "answer": [
+        404,
+        {
+          "error": "no run page no such (run scripts/checkup.sh, careerbrew, or careerbrew review to make one)"
+        }
+      ],
+      "start": "bc62f490e6a576ee3c95f2b587e6700caab4ac25e5237f94a8bbcd92401de06d"
+    },
+    "get/populated_views_answer_as_python#5": {
+      "answer": [
+        404,
+        {
+          "error": "no run page café (run scripts/checkup.sh, careerbrew, or careerbrew review to make one)"
+        }
+      ],
+      "start": "6d8cdaac3abcabef887ecdb490ca8f8c0ae3df56834021ac5d8de8d4e69bfa84"
+    },
+    "get/populated_views_answer_as_python#6": {
+      "answer": [
+        404,
+        {
+          "error": "no run page 100% (run scripts/checkup.sh, careerbrew, or careerbrew review to make one)"
+        }
+      ],
+      "start": "efecbdd1dd28a9d207952faaa38d0081c50ace51db46e2a963507e6f7067e906"
+    },
+    "get/populated_views_answer_as_python#7": {
+      "answer": [
+        200,
+        {
+          "baselines": {
+            "day_log": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 10.0
+            },
+            "day_plan": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 10.0
+            },
+            "evidence": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 20.0
+            },
+            "inbox": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 3.0
+            },
+            "job_scan": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 30.0
+            },
+            "pm_update": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 15.0
+            },
+            "promo_doc": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 120.0
+            },
+            "standup": {
+              "kind": "estimate, careerbrew default, no published source",
+              "minutes": 10.0
+            }
+          },
+          "computed": "2026-11-20",
+          "measured_baselines": 0,
+          "minutes_saved_total": 0,
+          "runs_total": 0,
+          "this_week": "2026-W47",
+          "weeks": []
+        }
+      ],
+      "start": "cba3e76df4c79a769491377387c19fc85330a4d4e421fa33b5d60692a0d4eacd"
+    },
+    "get/populated_views_answer_as_python#8": {
+      "answer": [
+        200,
+        {
+          "metrics": [
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "score_separation",
+              "pivot": 0,
+              "question": "Do your higher-scored career-ops applications reach interviews more often (highest score band minus lowest, in points)?",
+              "status": "no-data",
+              "success": 10,
+              "value": null
+            },
+            {
+              "action": "Drill daily for 2 weeks; if readiness does not rise 10 points, cut the topic list to the top 3 gaps.",
+              "higher_is_better": true,
+              "metric": "readiness",
+              "pivot": 0.3,
+              "question": "Are you interview-ready on the topics your target jobs need?",
+              "status": "PIVOT",
+              "success": 0.7,
+              "value": 0.0
+            },
+            {
+              "action": "Shorten sessions and add teach-first items for missed criteria; FSRS intervals are too long for new material.",
+              "higher_is_better": true,
+              "metric": "retention",
+              "pivot": 0.6,
+              "question": "Do you remember what you drilled (reviews not rated \"again\")?",
+              "status": "PIVOT",
+              "success": 0.8,
+              "value": 0.5
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "practice_pass_rate",
+              "pivot": 0.25,
+              "question": "Do practice interview loops reach onsite or offer?",
+              "status": "no-data",
+              "success": 0.5,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "promo_coverage",
+              "pivot": 0.4,
+              "question": "How much of the next level's bar does your evidence cover?",
+              "status": "no-data",
+              "success": 0.8,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "gap_closure",
+              "pivot": 0.0,
+              "question": "Is promotion coverage rising week over week (points per week)?",
+              "status": "no-data",
+              "success": 0.02,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": false,
+              "metric": "estimate_ratio",
+              "pivot": 2.0,
+              "question": "Do tasks take the time you planned (actual / estimate, median)?",
+              "status": "no-data",
+              "success": 1.3,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": false,
+              "metric": "evidence_freshness_days",
+              "pivot": 21,
+              "question": "How many days since the last recorded piece of evidence?",
+              "status": "no-data",
+              "success": 7,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "loops_sourced",
+              "pivot": 0.5,
+              "question": "Do your dream and target companies have a sourced interview loop before you interview?",
+              "status": "no-data",
+              "success": 1.0,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "prep_score",
+              "pivot": 0.5,
+              "question": "How prepared are you, by the prep checklist, for the companies you are interviewing with?",
+              "status": "no-data",
+              "success": 0.8,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "interview_followup",
+              "pivot": 0.5,
+              "question": "Are interview and recruiter emails followed by a logged stage within 2 days?",
+              "status": "no-data",
+              "success": 0.9,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": false,
+              "metric": "plugin_setup_minutes",
+              "pivot": 60,
+              "question": "How many minutes from `plugin new` to the first collected work evidence?",
+              "status": "no-data",
+              "success": 10,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": false,
+              "metric": "watcher_cpu_ms",
+              "pivot": 2000,
+              "question": "How much CPU does one watcher cycle cost (p95 of the last 50)?",
+              "status": "no-data",
+              "success": 500,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "suggestion_follow_rate",
+              "pivot": 0.3,
+              "question": "Do you finish the task careerbrew suggests on the same day?",
+              "status": "no-data",
+              "success": 0.6,
+              "value": null
+            },
+            {
+              "action": "",
+              "higher_is_better": true,
+              "metric": "plan_done_rate",
+              "pivot": 0.4,
+              "question": "How many of the tasks planned for your last workday got done?",
+              "status": "no-data",
+              "success": 0.7,
+              "value": null
+            }
+          ]
+        }
+      ],
+      "start": "809afffec2ced7be9a9c8f28f44b9e042b544778817e9fd81c00b432bab43f15"
+    },
+    "get/populated_views_answer_as_python#9": {
+      "answer": [
+        200,
+        {
+          "settings": [
+            {
+              "default": [],
+              "help": "drill areas in priority order: coding, system-design, behavioral (comma-separated)",
+              "key": "jobs_weakest_first",
+              "source": "default",
+              "value": []
+            },
+            {
+              "default": [],
+              "help": "last search counts in order: applied, screen, onsite, offer (comma-separated)",
+              "key": "jobs_last_funnel",
+              "source": "default",
+              "value": []
+            },
+            {
+              "default": "generic-swe",
+              "help": "promotion ladder id (a company plugin sets its own)",
+              "key": "ladder",
+              "source": "default",
+              "value": "generic-swe"
+            },
+            {
+              "default": "senior",
+              "help": "the level you are working toward, a level of the ladder",
+              "key": "target_level",
+              "source": "settings.yaml",
+              "value": "staff"
+            },
+            {
+              "default": "09:00",
+              "help": "work day start, local time",
+              "key": "work_start",
+              "source": "default",
+              "value": "09:00"
+            },
+            {
+              "default": "17:30",
+              "help": "work day end, local time",
+              "key": "work_end",
+              "source": "default",
+              "value": "17:30"
+            },
+            {
+              "default": 30,
+              "help": "the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself",
+              "key": "work_wrap_minutes",
+              "source": "default",
+              "value": 30
+            },
+            {
+              "default": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "help": "workdays, Monday=0",
+              "key": "work_days",
+              "source": "default",
+              "value": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "default": "",
+              "help": "IANA time zone; empty means the system one",
+              "key": "timezone",
+              "source": "settings.yaml",
+              "value": "Etc/UTC"
+            },
+            {
+              "default": [],
+              "help": "local restic repositories, comma-separated (empty: ~/Backups/careerbrew)",
+              "key": "backup_targets",
+              "source": "default",
+              "value": []
+            },
+            {
+              "default": false,
+              "help": "also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)",
+              "key": "backup_icloud",
+              "source": "default",
+              "value": false
+            },
+            {
+              "default": 8765,
+              "help": "port of the local web app",
+              "key": "serve_port",
+              "source": "default",
+              "value": 8765
+            },
+            {
+              "default": 300,
+              "help": "web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off",
+              "key": "web_cache_seconds",
+              "source": "default",
+              "value": 300
+            },
+            {
+              "default": 30,
+              "help": "the web app's sign-in token lasts this many days across restarts, then the next `careerbrew open` makes a new one (`careerbrew web rotate-token` does it now)",
+              "key": "web_token_max_days",
+              "source": "default",
+              "value": 30
+            },
+            {
+              "default": true,
+              "help": "each browser tab keeps the last data of every view it showed, encrypted with a key only the running app holds, so a reload shows it at once (off: memory only, a reload loads again)",
+              "key": "web_tab_cache",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": "native",
+              "help": "which program serves the web app: native, the only one (a saved `python` value is ignored)",
+              "key": "web_server",
+              "source": "default",
+              "value": "native"
+            },
+            {
+              "default": true,
+              "help": "`careerbrew` with no arguments turns the day watcher on",
+              "key": "start_watch",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": true,
+              "help": "`careerbrew` with no arguments starts the web app in the background",
+              "key": "start_web",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": 5,
+              "help": "most open questions careerbrew asks at once",
+              "key": "questions_per_day",
+              "source": "default",
+              "value": 5
+            },
+            {
+              "default": 3,
+              "help": "this many or more alike suggestions (same kind, project, and source) show as one group with Accept all, Review each, and Dismiss all",
+              "key": "inbox_group_min",
+              "source": "default",
+              "value": 3
+            },
+            {
+              "default": true,
+              "help": "hide a suggestion when data careerbrew already reads shows it done elsewhere (a PR merged, a review you gave, CI green); an unsure match only says maybe done; Bring back undoes it",
+              "key": "inbox_expire_done",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": true,
+              "help": "show the Getting started checklist on Dashboard until every step is done (false: hide it)",
+              "key": "first_run_checklist",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": true,
+              "help": "long runs (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, day render, checkup, machine ready, machine new-user, plugin new) end with an HTML page (done, blockers, next) and print only its path and one summary line (off: their step text)",
+              "key": "run_pages",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": "Daily update",
+              "help": "subject and first line of the PM report",
+              "key": "pm_report_title",
+              "source": "default",
+              "value": "Daily update"
+            },
+            {
+              "default": false,
+              "help": "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)",
+              "key": "metrics_share",
+              "source": "default",
+              "value": false
+            },
+            {
+              "default": "unset",
+              "help": "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off",
+              "key": "telemetry_consent",
+              "source": "default",
+              "value": "unset"
+            },
+            {
+              "default": "",
+              "help": "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)",
+              "key": "checkup_artifact_url",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "",
+              "help": "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)",
+              "key": "pro_data_url",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "slack",
+              "help": "how Send delivers the PM update: slack (posts it) or email (opens a draft)",
+              "key": "pm_send_via",
+              "source": "default",
+              "value": "slack"
+            },
+            {
+              "default": "",
+              "help": "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)",
+              "key": "pm_slack",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "",
+              "help": "your PM's address when pm_send_via is email: Send opens a draft to it",
+              "key": "pm_email",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": [],
+              "help": "projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it",
+              "key": "project_priority",
+              "source": "default",
+              "value": []
+            },
+            {
+              "default": 30,
+              "help": "days the work feed keeps each original event (encrypted); its analysis (triage, personal flag) stays",
+              "key": "feed_keep_days",
+              "source": "default",
+              "value": 30
+            },
+            {
+              "default": [],
+              "help": "MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)",
+              "key": "feed_tool_sources",
+              "source": "default",
+              "value": []
+            },
+            {
+              "default": 15,
+              "help": "maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it",
+              "key": "live_source_max_age_minutes",
+              "source": "default",
+              "value": 15
+            },
+            {
+              "default": false,
+              "help": "the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page",
+              "key": "live_open_links",
+              "source": "default",
+              "value": false
+            },
+            {
+              "default": 8,
+              "help": "work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue",
+              "key": "feed_ask_overdue_hours",
+              "source": "default",
+              "value": 8
+            },
+            {
+              "default": true,
+              "help": "a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes",
+              "key": "project_memory_sync",
+              "source": "default",
+              "value": true
+            },
+            {
+              "default": "",
+              "help": "local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)",
+              "key": "stt_command",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "",
+              "help": "path to a whisper.cpp model file (ggml-*.bin) used when stt_command is empty",
+              "key": "stt_model",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": false,
+              "help": "notify me about important new events: pages, direct messages, review requests, mentions, high-priority suggestions (opt-in)",
+              "key": "notify_events",
+              "source": "default",
+              "value": false
+            },
+            {
+              "default": 4,
+              "help": "notify only at or above this priority: 5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion (+1 for your rank-1 project)",
+              "key": "notify_min_priority",
+              "source": "default",
+              "value": 4
+            },
+            {
+              "default": "19:00-08:00",
+              "help": "no pop-ups between these local times, HH:MM-HH:MM (none: no quiet hours); held ones arrive together after",
+              "key": "notify_quiet_hours",
+              "source": "default",
+              "value": "19:00-08:00"
+            },
+            {
+              "default": 6,
+              "help": "most pop-ups a day; past it, new ones wait in the web app's Notifications view",
+              "key": "notify_daily_cap",
+              "source": "default",
+              "value": 6
+            },
+            {
+              "default": 10,
+              "help": "new events within this many minutes of the last pop-up arrive together in the next one",
+              "key": "notify_batch_minutes",
+              "source": "default",
+              "value": 10
+            },
+            {
+              "default": 60,
+              "help": "Snooze hides a notification for this many minutes, then it comes back",
+              "key": "notify_snooze_minutes",
+              "source": "default",
+              "value": 60
+            },
+            {
+              "default": "auto",
+              "help": "how pop-ups show: auto picks alerter (buttons), then terminal-notifier (click opens), then osascript (plain)",
+              "key": "notify_backend",
+              "source": "default",
+              "value": "auto"
+            },
+            {
+              "default": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "help": "standup weekdays, Monday=0; a Monday report counts from the last standup day of the week before",
+              "key": "standup_days",
+              "source": "default",
+              "value": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "default": "10:00",
+              "help": "standup start, HH:MM in standup_tz",
+              "key": "standup_time",
+              "source": "default",
+              "value": "10:00"
+            },
+            {
+              "default": "",
+              "help": "IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)",
+              "key": "standup_tz",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "previous-day",
+              "help": "where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)",
+              "key": "standup_window",
+              "source": "default",
+              "value": "previous-day"
+            },
+            {
+              "default": 15,
+              "help": "standup length; a report run during the standup still counts from the one before",
+              "key": "standup_minutes",
+              "source": "default",
+              "value": 15
+            },
+            {
+              "default": 60,
+              "help": "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)",
+              "key": "standup_proof_minutes",
+              "source": "default",
+              "value": 60
+            },
+            {
+              "default": 60,
+              "help": "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)",
+              "key": "agent_quiet_minutes",
+              "source": "default",
+              "value": 60
+            },
+            {
+              "default": 3,
+              "help": "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)",
+              "key": "work_session_cap",
+              "source": "default",
+              "value": 3
+            },
+            {
+              "default": "~/apps",
+              "help": "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)",
+              "key": "indie_roots",
+              "source": "default",
+              "value": "~/apps"
+            },
+            {
+              "default": "",
+              "help": "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)",
+              "key": "indie_repos",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": false,
+              "help": "prefer an owned GitHub pull request with failing checks over the next indie task",
+              "key": "indie_red_first",
+              "source": "default",
+              "value": false
+            },
+            {
+              "default": "",
+              "help": "a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)",
+              "key": "indie_agent_time_command",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "opus",
+              "help": "the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)",
+              "key": "indie_session_model",
+              "source": "default",
+              "value": "opus"
+            },
+            {
+              "default": "low",
+              "help": "the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max",
+              "key": "indie_session_effort",
+              "source": "default",
+              "value": "low"
+            },
+            {
+              "default": 50,
+              "help": "the highest share of AI engineering work, in percent, a `grow` goal's target climbs to (US-133)",
+              "key": "growth_share_max",
+              "source": "default",
+              "value": 50
+            },
+            {
+              "default": 30,
+              "help": "minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)",
+              "key": "work_claim_minutes",
+              "source": "default",
+              "value": 30
+            },
+            {
+              "default": 7,
+              "help": "days Agent activity keeps each background agent's events (`work agent event`, issue #272)",
+              "key": "agent_keep_days",
+              "source": "default",
+              "value": 7
+            },
+            {
+              "default": "",
+              "help": "the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id",
+              "key": "outlook_client_id",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": "",
+              "help": "the Microsoft tenant for Outlook sign-in (a tenant ID or domain; empty: the plugin's, else organizations)",
+              "key": "outlook_tenant",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": [],
+              "help": "your own `/work` steps before plugin steps: comma-separated names or a JSON list of names and mappings (docs/plugins.md)",
+              "key": "work_steps",
+              "source": "settings.yaml",
+              "value": [
+                {
+                  "name": "notes",
+                  "run": "true"
+                }
+              ]
+            },
+            {
+              "default": 30,
+              "help": "minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)",
+              "key": "work_step_timeout",
+              "source": "default",
+              "value": 30
+            },
+            {
+              "default": 200,
+              "help": "a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)",
+              "key": "work_slow_percent",
+              "source": "default",
+              "value": 200
+            },
+            {
+              "default": [
+                "careerbrew"
+              ],
+              "help": "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated",
+              "key": "work_checkouts",
+              "source": "default",
+              "value": [
+                "careerbrew"
+              ]
+            },
+            {
+              "default": "",
+              "help": "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)",
+              "key": "work_signin_probe",
+              "source": "default",
+              "value": ""
+            },
+            {
+              "default": [],
+              "help": "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup",
+              "key": "standup_me",
+              "source": "default",
+              "value": []
+            },
+            {
+              "default": false,
+              "help": "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)",
+              "key": "jobs_scan_daily",
+              "source": "default",
+              "value": false
+            },
+            {
+              "default": 0,
+              "help": "minutes pm_update takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_pm_update",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes standup takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_standup",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes day_log takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_day_log",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes day_plan takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_day_plan",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes evidence takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_evidence",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes promo_doc takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_promo_doc",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes job_scan takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_job_scan",
+              "source": "default",
+              "value": 0
+            },
+            {
+              "default": 0,
+              "help": "minutes inbox takes you by hand, timed once (0: use the labeled estimate)",
+              "key": "time_baseline_inbox",
+              "source": "default",
+              "value": 0
+            }
+          ]
+        }
+      ],
+      "start": "f32f18a99925bb84cbefdc3f57b80f1c1953fafc2b03bc430e52a82ffd5c1009"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

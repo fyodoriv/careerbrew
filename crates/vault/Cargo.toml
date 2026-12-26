@@ -23,11 +23,7 @@ tempfile = "=3.23.0"
 uuid = { version = "=1.29.3", features = ["v4"] }
 
 # Synthetic-only cross-engine transport for the key provider and the
-# atomic write (rust-05d, tests/unit/test_rust05d_key_interop.py).
+# atomic write (rust-05d, crates/cbcli/tests/map_vault_writers.rs).
 [[bin]]
 name = "vault-store"
 path = "src/bin/vault-store.rs"
-
-[[bin]]
-name = "careerbrew-vault"
-path = "src/main.rs"

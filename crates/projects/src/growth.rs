@@ -1072,7 +1072,7 @@ mod tests {
 
     #[test]
     fn titles_nobody_tuned_the_words_for_stay_apart() {
-        // Written without looking at the word lists; `tests/unit/test_growth.py` has the same ones.
+        // Written without looking at the word lists.
         let ordinary = [
             "Migrate the settings page to the new design system",
             "Fix flaky checkout test on Safari",
@@ -1144,7 +1144,6 @@ mod tests {
 
     #[test]
     fn a_task_due_soon_stays_above_a_boosted_one() {
-        // The same cases as `tests/unit/test_growth.py`.
         let rows = [("t001", 8.22, 8.22, true), ("t002", 6.0, 8.5, false)];
         assert_eq!(capped(&rows), [8.22, 8.21]);
         // Ranked above it already without the bonus: not held back.

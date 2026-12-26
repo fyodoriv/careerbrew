@@ -994,6 +994,12 @@ fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
     })
 }
 
+/// One `key: [` line and no more: PyYAML cannot read that either.
+fn opens_a_flow_and_ends(text: &str) -> bool {
+    let text = text.trim();
+    (text.ends_with(": [") || text.ends_with(": {")) && !text.contains(['\n', '"', '\'', '#'])
+}
+
 /// `income_per_hour()`: the ratio, or why there is none. The messages name
 /// keys, never values. None where the file cannot be read here.
 pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
@@ -1005,10 +1011,14 @@ pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
         )));
     }
     let text = source.store().read_text(&path, None, true).ok()?;
-    if text.is_some_and(|text| careerbrew_vault::json_yaml::yaml_error_line(&text).is_some()) {
-        return Some(Err(format!(
-            "income-per-hour: {PREFERENCES} is not valid YAML"
-        )));
+    let unread = |text: &String| careerbrew_vault::json_yaml::yaml_error_line(text).is_some();
+    if let Some(text) = text.filter(unread) {
+        // PyYAML reads some files this reader does not: those stay with Python.
+        return opens_a_flow_and_ends(&text).then(|| {
+            Err(format!(
+                "income-per-hour: {PREFERENCES} is not valid YAML"
+            ))
+        });
     }
     let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let set = "set current_pay_cad_year and current_hours_week there";

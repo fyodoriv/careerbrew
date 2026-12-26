@@ -1,0 +1,119 @@
+{
+  "cases": {
+    "blank company name": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"interview\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: name a company, e.g. careerbrew interview Stripe\n"
+      },
+      "start": "d6f3d2503fc38b05b8316fcdf5d8b15c1e9c8ef2faa5d455d89d2d0d5013173a"
+    },
+    "blank company name with explicit display and level options": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"interview\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: name a company, e.g. careerbrew interview Stripe\n"
+      },
+      "start": "f97d3cdb9941e5b29c7670acad2f9ddb7bd688e29d100f407c90b0cbe834ff0e"
+    },
+    "restricted explicit text": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-29.lock 0 cbf29ce484222325",
+          "day/log-2026-10-30.md 316 9e4f11808a799478",
+          "day/plan-2026-10-30.json 204 73a7c2280b695580",
+          "day/pm-shown-2026-10-30.json 72 a05f93dc807f8490",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "content checks: 1 (no-action)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "start": "e078a0556d92f85db6b32292570a1deb24a2f33fc6bfa4acdeeadce590590b21"
+    },
+    "restricted saved draft": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-10-29.lock 0 cbf29ce484222325",
+          "day/log-2026-10-30.md 316 9e4f11808a799478",
+          "day/plan-2026-10-30.json 204 73a7c2280b695580",
+          "day/pm-2026-10-30.md 41 fbd85fc8578ec0ad",
+          "day/pm-shown-2026-10-30.json 72 a05f93dc807f8490",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\ncontent checks: 1 (no-action)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "start": "e1c44210719e81d9a173bd96dbc9bacc0fa45edb0081069c767ecd660c3affee"
+    },
+    "review of today's kept evidence": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-10-30.json 49 295ed0d350c5a1c8",
+          "out/reports/latest.html 5979 78ad23fc91aec3bf",
+          "out/reports/latest.json 2876 72db6f1379eaee22",
+          "out/reports/review-20261030-120000.html 5979 78ad23fc91aec3bf",
+          "out/reports/review-20261030-120000.json 2876 72db6f1379eaee22",
+          "review.jsonl 881 7d949ac732a55695",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 144 1bf9a8973eb2ca7f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261030-120000.html\nreview: ok: 15 metric(s): 1 KEEP, 0 WATCH, 0 PIVOT, 14 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "start": "8752d42fbe92d49e91dcd70cdb71de837444ee3986e1667769d2f919095a6fb1"
+    },
+    "unknown company guide": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/interview-synthetic-unseeded-company.md 14872 d6e1ed1854d9f4b0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "# Interview loop: Synthetic Unseeded Company\n\nNo sourced loop for this company yet: this is the shared default for the level, built from the steps most sourced companies use (see `careerbrew interview-patterns`). Run the careerbrew-company-research skill to add one.\n\n\nAI tools: this company has no sourced AI rule yet. Ask the recruiter. What sourced companies share:\n- The most common official rule: AI is fine for preparation and polishing a resume, but not during live interviews or assessments unless the company says so. [1,2]\n- A growing model is a separate, labeled AI round next to classic no-AI rounds. The candidate is told in advance which round allows AI. [1]\n- Where AI is allowed, companies expect disclosure and want you to explain your prompts, choices, and how you checked the output. [2]\n- Using AI to invent experience or skills is a disqualifier everywhere it is mentioned. [2,1]\n\n## 1. Recruiter screen (~15-40 min)\nA short phone or video call with a recruiter. It checks basic fit, motivation, logistics, and pay range. The recruiter also explains the next steps and who you will meet. [3,4,5,6,7]\nThey evaluate: Why you want this company and role. Fit of your skills with the job description. Logistics such as location, work permit, and notice period. Whether your pay expectations fit the role's range. Clear, concise communication about your background.\n- Tip: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role. [3,4,5,6,7]\n- Tip: Prepare a specific answer to 'Why this company?'. [3,4,5,6,7]\n- Tip: Do not give a salary number first. Deflect or ask for the role's range. [3,4,5,6,7]\n- Tip: Ask who you will meet and what technical exercises to expect. [3,4,5,6,7]\n- Tip: Be on time. GitLab waits only 5 minutes before it marks a no-show. [3,4,5,6,7]\n- Tip: Be honest about location, visa needs, and notice period. [3,4,5,6,7]\n- Avoid: Giving a specific salary number or your pay history early. [3,4,5,6,7]\n- Avoid: A chronological 'history lesson' instead of a focused pitch. [3,4,5,6,7]\n- Avoid: A generic 'why us' answer that could fit any company. [3,4,5,6,7]\n- Avoid: Not asking about the process, so you prepare for the wrong rounds. [3,4,5,6,7]\n\n## 2. Online assessment (OA) (~70-120 min)\nA timed, often unproctored coding test on a platform such as CodeSignal or HackerRank. Some include system design or work-style questions. Companies use it to filter before human interviews. [8,9]\nThey evaluate: Correct code that passes hidden test cases. Coverage of edge cases and detailed rules. Speed within a fixed time window. Work style or values fit, in some OAs (for example Amazon's Work Style Survey).\n- Tip: Read the invitation for the exact format and time limit. Companies can customize it. [8,9]\n- Tip: Scan all questions first and choose an order that fits your strengths. [8,9]\n- Tip: Submit working progress often. Partial credit counts on CodeSignal. [8,9]\n- Tip: Turn long prompts into explicit rules before coding. [8,9]\n- Tip: Run full-length timed mock sessions before the real test. [8,9]\n- Avoid: Perfecting one question while others stay blank. [8,9]\n- Avoid: Waiting until the end to submit, then losing work to a timeout. [8,9]\n- Avoid: Using outside help or AI against the test rules. [8,9]\n- Avoid: Missing specification details in data-manipulation questions. [8,9]\n\n## 3. Technical phone screen (~45-60 min)\nA live coding interview with an engineer, usually over video in a shared editor. It filters candidates before the onsite. Some companies turn off code execution in this round. [10,11,12,13]\nThey evaluate: Communication: clarifying questions and narrating your approach. Problem solving and choice of an optimal approach. Working, clean code. Testing with normal and edge cases. Time and space complexity analysis.\n- Tip: Ask 2-3 clarifying questions and work a small example before coding. [10,11,12,13]\n- Tip: Outline approaches and their trade-offs, then code after the interviewer agrees. [10,11,12,13]\n- Tip: Practice coding without running code or an IDE, because some screens do not allow it. [10,11,12,13]\n- Tip: Use a headset, test your setup, and keep both hands free to type. [10,11,12,13]\n- Tip: Trace your code with test inputs before you say you are done. [10,11,12,13]\n- Avoid: Jumping into code before explaining the plan. [10,11,12,13]\n- Avoid: Saying 'done' while obvious bugs remain. [10,11,12,13]\n- Avoid: Going silent or ignoring the interviewer's hints. [10,11,12,13]\n- Avoid: Missing details in the prompt, such as a sorted input. [10,11,12,13]\n\n## 4. Take-home assignment (~varies (GitLab suggests up to 60 minutes for its async review) min)\nA project or review task you do on your own time and then submit. Some companies follow it with a live discussion. It shows how you plan, build, test, and document real work. [14,15,16]\nThey evaluate: Meeting all stated requirements. Code quality, naming, and structure. Tests and handling of edge cases. Clear README and setup steps. Clear written communication of decisions (for example GitLab's async merge request review).\n- Tip: Read the brief carefully and ask about unclear requirements early. [14,15,16]\n- Tip: Plan first. List decisions, sketch the design, and break work into small tasks. [14,15,16]\n- Tip: Get it working first, then polish, then optimize. [14,15,16]\n- Tip: Write tests even if not required. [14,15,16]\n- Tip: Write a README with setup steps, versions, and how each requirement is met. Test the steps yourself. [14,15,16]\n- Tip: Remove debug logging and commented-out code before you submit. [14,15,16]\n- Avoid: Scope creep: adding many extra features and not finishing. [14,15,16]\n- Avoid: Learning several new technologies at once. [14,15,16]\n- Avoid: Making silent assumptions instead of asking or documenting them. [14,15,16]\n- Avoid: Coding right away without a plan. [14,15,16]\n\n## 5. Onsite coding round (~45-60 min)\nOne or more live coding rounds in the final loop, now often virtual. Formats range from algorithm problems to practical work such as debugging a codebase or integrating an API. [10,17,11,9]\nThey evaluate: Communication while solving. Problem solving and optimization. Technical competency: clean, working code. Testing and bug fixing.\n- Tip: Use the same routine every round: clarify, discuss approaches, code, then test. [10,17,11,9]\n- Tip: Draw diagrams for trees, graphs, and matrices. [10,17,11,9]\n- Tip: Split big problems into helper functions. [10,17,11,9]\n- Tip: State the time and space complexity when done. [10,17,11,9]\n- Tip: Ask your recruiter which formats to expect, such as debugging or integration rounds. [10,17,11,9]\n- Avoid: Arguing with the interviewer or interrupting hints. [10,17,11,9]\n- Avoid: Writing pseudocode or too many comments instead of working code. [10,17,11,9]\n- Avoid: Poor variable names and repeated code. [10,17,11,9]\n- Avoid: Ending without asking any questions. [10,17,11,9]\n\n## 6. System design interview (~45-60 min)\nAn open-ended discussion where you design a real-world system with several components. It is common for mid and senior roles and often affects your level. [18,19,20,13]\nThey evaluate: Problem navigation: requirements, priorities, and a working design. Solution design: core concepts, scaling, and performance. Technical excellence: current technologies and common patterns. Communication and collaboration with the interviewer.\n- Tip: Start with a short list of top functional requirements and quantified non-functional requirements. [18,19,20,13]\n- Tip: Define core entities and the API before the high-level design. [18,19,20,13]\n- Tip: Reach a complete working design first, then deep-dive on bottlenecks. [18,19,20,13]\n- Tip: Discuss trade-offs out loud and leave room for interviewer probes. [18,19,20,13]\n- Tip: Ask clarifying questions about dependencies and SLAs. [18,19,20,13]\n- Tip: Practice the drawing tool before the interview. [18,19,20,13]\n- Avoid: Adding complexity too early and never finishing a working design. [18,19,20,13]\n- Avoid: Vague requirements such as 'low latency' with no target. [18,19,20,13]\n- Avoid: Capacity estimates that never change the design. [18,19,20,13]\n- Avoid: Talking over the interviewer or getting defensive about feedback. [18,19,20,13]\n\n## 7. Behavioral interview (~45-60 min)\nQuestions about how you acted in past situations, such as conflict, failure, or leadership. Companies use past behavior to predict future behavior. It also helps set your level. [21,9,22]\nThey evaluate: Communication and collaboration. Leading and influencing others. Conflict resolution. Ownership, learning from mistakes, and growth. Fit with the company's published values or principles.\n- Tip: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth. [21,9,22]\n- Tip: Build a story bank of 3-5 rich projects. One story can answer several questions. [21,9,22]\n- Tip: Map your stories to the company's values before the loop. [21,9,22]\n- Tip: Use bullet-point outlines, not scripts, and practice out loud. [21,9,22]\n- Tip: Include metrics and data in results. [21,9,22]\n- Avoid: Memorizing word-for-word answers. [21,9,22]\n- Avoid: Under-preparing because coding gets more attention. Weak behavioral rounds do cause rejections. [21,9,22]\n- Avoid: Talking about the team's work instead of your own actions. [21,9,22]\n- Avoid: Hiding mistakes or blaming others. [21,9,22]\n\n## 8. Team matching (~varies (several conversations over days or weeks) min)\nAfter you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. At Google this step can decide whether and when you get an offer. [13,23]\nThey evaluate: Mutual fit between your skills and the team's needs. Your interest in the team's problems. Fit with the manager's working style.\n- Tip: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee. [13,23]\n- Tip: Prepare questions about team structure, day-to-day work, and the most important problem you would solve. [13,23]\n- Tip: Talk to several teams if you can, then choose deliberately. [13,23]\n- Tip: Expect this to take days to weeks and plan other offers around it. [13,23]\n- Avoid: Assuming a passed onsite means a guaranteed offer. The offer can depend on a successful match. [13,23]\n- Avoid: Going in with no questions for the manager. [13,23]\n- Avoid: Being surprised by a short decision window. Ask the recruiter how long you have to decide. [13,23]\n\n## 9. Offer and negotiation (~varies min)\nThe recruiter presents an offer and you negotiate the package. Pay usually has base salary, bonus, equity, and sometimes a signing bonus. This is often the highest-value hour of the whole search. [24,25,7,26]\nThey evaluate: Your clarity about what you want and your timeline. Credible alternatives, such as competing offers. Reasons that the recruiter can take to the decision-maker.\n- Tip: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average. [24,25,7,26]\n- Tip: Get every detail in writing, including vesting schedule and signing bonus conditions. [24,25,7,26]\n- Tip: Give a reason for each request. [24,25,7,26]\n- Tip: Compare total compensation, not only base salary. [24,25,7,26]\n- Tip: Tell other companies you have an offer and ask them to speed up. [24,25,7,26]\n- Tip: Negotiate beyond money too, such as team, start date, or learning budget. [24,25,7,26]\n- Avoid: Revealing your current pay or a number first. [24,25,7,26]\n- Avoid: Accepting on the spot under time pressure. [24,25,7,26]\n- Avoid: Sounding negative about the company while negotiating. [24,25,7,26]\n- Avoid: Bluffing about offers you do not have. [24,25,7,26]\n\n## Sources\n1. Interviewing at Datadog - AI Guidelines (updated 2026-05-13): https://careers.datadoghq.com/candidate-experience/interviewing-at-datadog-ai-guidelines/\n2. GitLab - Using AI in the interview process: https://about.gitlab.com/jobs/ai-interview-process/\n3. GitLab Candidate Handbook (Screening Call): https://handbook.gitlab.com/handbook/hiring/candidate-faq/\n4. Google Careers: Our hiring process: https://www.google.com/about/careers/applications/how-we-hire/\n5. Tech Interview Handbook: Self introduction: https://www.techinterviewhandbook.org/self-introduction/\n6. interviewing.io: Stripe interview guide (recruiter call advice): https://interviewing.io/stripe-interview-questions\n7. Patrick McKenzie: Salary Negotiation: https://www.kalzumeus.com/2012/01/23/salary-negotiation/\n8. PracHub: CodeSignal OA guide: https://prachub.com/resources/codesignal-oa-guide-scoring-question-types-and-how-companies-read-your-report\n9. Amazon: SDE II interview prep (OA format): https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep\n10. Tech Interview Handbook: Coding interview cheatsheet: https://www.techinterviewhandbook.org/coding-interview-cheatsheet/\n11. Tech Interview Handbook: Coding interview rubrics: https://www.techinterviewhandbook.org/coding-interview-rubrics/\n12. Tech Interview Handbook: Coding interview techniques: https://www.techinterviewhandbook.org/coding-interview-techniques/\n13. interviewing.io: Google interview guide: https://interviewing.io/google-interview-questions\n14. freeCodeCamp: The essential guide to take-home coding challenges: https://www.freecodecamp.org/news/the-essential-guide-to-take-home-coding-challenges-a0e746220dd7/\n15. GitLab Handbook: Technical Interviews: https://handbook.gitlab.com/handbook/hiring/interviewing/technical/\n16. Datadog: The Candidate Experience (Take-Home Project): https://careers.datadoghq.com/candidate-experience/\n17. Tech Interview Handbook: Coding interview prep: https://www.techinterviewhandbook.org/coding-interview-prep/\n18. Hello Interview: System Design in a Hurry, Delivery framework: https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery\n19. Hello Interview: System Design in a Hurry, Introduction: https://www.hellointerview.com/learn/system-design/in-a-hurry/introduction\n20. Tech Interview Handbook: System design: https://www.techinterviewhandbook.org/system-design/\n21. Tech Interview Handbook: Behavioral interview: https://www.techinterviewhandbook.org/behavioral-interview/\n22. Amazon: Interview tips from Bar Raisers: https://www.aboutamazon.com/news/workplace/amazon-job-interview-questions-tips-bar-raisers\n23. Tech Interview Handbook: Final questions to ask: https://www.techinterviewhandbook.org/final-questions/\n24. Tech Interview Handbook: Negotiation rules: https://www.techinterviewhandbook.org/negotiation-rules/\n25. Tech Interview Handbook: Understanding compensation: https://www.techinterviewhandbook.org/understanding-compensation/\n26. Harvard PON: Salary negotiation, how to ask for a higher salary: https://www.pon.harvard.edu/daily/salary-negotiations/salary-negotiation-how-to-ask-for-a-higher-salary/\n\n"
+      },
+      "start": "c79d6f66952c55967abf9d8a24d964b1c2f0b0f71c46862ae5e762cef82fd6b0"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

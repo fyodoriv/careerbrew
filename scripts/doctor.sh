@@ -12,11 +12,15 @@ need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "
 
 need git "install git"
 if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
-if node_requirement="$(python3 src/careerbrew/jobs/node_runtime.py)"; then
-  ok "$node_requirement installed"
-else
-  fail "Node missing or unsupported" "install ${node_requirement:-the required Node version} (brew install node)"
+# The pinned career-ops release's Node range, as `ops status` checks it (crates/cbcli/src/steps/rust19ops.rs).
+node_requirement="Node 22.13+ on 22.x, or 23.4+"
+node_ok=0
+if [[ "$(node --version 2>/dev/null)" =~ ^v?([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+  major=$((10#${BASH_REMATCH[1]})) minor=$((10#${BASH_REMATCH[2]}))
+  if ((major == 22 && minor >= 13 || major == 23 && minor >= 4 || major > 23)); then node_ok=1; fi
 fi
+if [ "$node_ok" = 1 ]; then ok "$node_requirement installed"
+else fail "Node missing or unsupported" "install $node_requirement (brew install node)"; fi
 [ -f web/dist/index.html ] && ok "web app built" || fail "web app not built" "cd web && npm ci && npm run build"
 if [ -d web/node_modules ]; then
   [ -f web/node_modules/remark-parse/package.json ] && [ -f web/node_modules/unified/package.json ] && ok "PM copy Markdown parser installed" || fail "PM copy Markdown parser missing" "cd web && npm ci"
@@ -34,10 +38,13 @@ if [ "${CAREERBREW_CHECK_ARTIFACT_PREFLIGHT:-0}" = 1 ]; then
 fi
 # End optional artifact source-preflight tooling.
 need gitleaks "brew install gitleaks"
+if command -v jq >/dev/null 2>&1; then ok "jq installed"; else echo "note  jq missing: scripts/batch-gate.sh needs it (fix: brew install jq)"; fi
 if command -v lsof >/dev/null 2>&1; then ok "lsof installed (careerbrew open finds a careerbrew server on its port that nothing tracks)"; else ok "lsof missing: careerbrew open cannot stop an untracked careerbrew server on its port (optional: install lsof)"; fi
 [ -f package.json ] && need node "mise use node@lts"
 [ -f pnpm-lock.yaml ] && need pnpm "corepack enable"
-[ -f pyproject.toml ] && need uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
+if [ -f pyproject.toml ] && ! command -v uv >/dev/null 2>&1; then
+  echo "note  uv missing: the Python checks are skipped (fix: curl -LsSf https://astral.sh/uv/install.sh | sh)"
+fi
 # This doctor invocation owns the readiness decision.
 rust_ready=0
 if [ -f Cargo.toml ]; then
@@ -45,36 +52,21 @@ if [ -f Cargo.toml ]; then
   if rust_readiness; then rust_ready=1; else fails=$((fails + 1)); fi
 fi
 
-# Direct native dependencies are checked without compiling or fetching.
+# Direct native dependencies are checked offline by offline-doctor. Cargo compiles it on the first run.
 if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
-  native_py=python3
-  [ -x .venv/bin/python ] && native_py=.venv/bin/python
-  if metadata="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" metadata --locked --offline --no-deps --format-version 1 2>/dev/null)" &&
-    printf '%s' "$metadata" | "$native_py" -c '
-import json, sys
-try:
-    packages = [p for p in json.load(sys.stdin)["packages"] if p["name"] == "careerbrew-xtask"]
-    deps = [d for d in packages[0]["dependencies"] if d["name"] == "serde"] if len(packages) == 1 else []
-    valid = len(deps) == 1 and deps[0]["req"] == "=1.0.229" and isinstance(deps[0]["features"], list) and "derive" in deps[0]["features"] and deps[0].get("kind") is None and deps[0].get("target") is None
-except (KeyError, TypeError, ValueError):
-    valid = False
-sys.exit(0 if valid else 1)
-' 2>/dev/null; then
-    ok "native Serde derive dependency (locked, offline)"
+  # offline-doctor repeats the toolchain line this run already printed; only its dependency lines count.
+  out="$(PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin offline-doctor 2>/dev/null)"
+  code=$?
+  lines="$(grep -E '^(ok|FAIL) ' <<< "$out" | grep -vE '^ok +Rust ')"
+  if [ "$code" -le 1 ] && [ -n "$lines" ] && { [ "$code" = 0 ] || grep -q '^FAIL ' <<< "$lines"; }; then
+    while IFS= read -r line; do
+      case "$line" in
+        FAIL*) line="${line#FAIL  }"; fail "${line%% -> fix: *}" "${line#* -> fix: }" ;;
+        *) echo "$line" ;;
+      esac
+    done <<< "$lines"
   else
-    fail "native Serde derive dependency unavailable or incompatible" 'restore xtask serde =1.0.229 with derive and Cargo.lock; cargo fetch --locked'
-  fi
-  if [ -f crates/exercises/Cargo.toml ]; then
-    if printf '%s' "$metadata" | "$native_py" -c '
-import json, sys
-packages = json.load(sys.stdin)["packages"]
-deps = [d for p in packages if p["name"] == "careerbrew-exercises" for d in p["dependencies"] if d["name"] == "hashlink"]
-sys.exit(0 if len(deps) == 1 and deps[0]["req"] == "=0.12.2" and deps[0].get("kind") is None and deps[0].get("target") is None else 1)
-' 2>/dev/null; then
-      ok "exercise LRU dependency (locked, offline)"
-    else
-      fail "exercise LRU dependency unavailable or incompatible" 'restore hashlink =0.12.2 in crates/exercises/Cargo.toml and Cargo.lock'
-    fi
+    fail "native dependency check crashed (exit $code)" "cargo fetch --locked && cargo run --locked --offline -p careerbrew-xtask --bin offline-doctor"
   fi
 fi
 
@@ -97,7 +89,7 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
-if [ -f pyproject.toml ]; then
+if [ -f pyproject.toml ] && command -v uv >/dev/null 2>&1; then
   uv run --quiet python -c "import careerbrew, fsrs, cryptography, yaml" 2>/dev/null && ok "python deps import" || fail "python deps missing" "uv sync"
   uv run --quiet python -c "import xdist" 2>/dev/null && ok "pytest-xdist installed (the gate runs unit tests in parallel)" || fail "pytest-xdist missing (the gate's unit step needs it)" "uv sync"
 fi
@@ -112,27 +104,33 @@ if [ -x .venv/bin/python ]; then
   va="$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)"
   [ "$va" = "$hw" ] && ok "venv architecture $va matches hardware" || fail "venv is ${va:-broken} on $hw hardware" "rm -rf .venv && uv venv --python cpython-3.12-macos-aarch64-none && uv sync"
 fi
-role="$(uv run --quiet careerbrew machine show 2>/dev/null | sed -nE 's/^role: *([a-z]+).*/\1/p')"  # machine.yaml is encrypted at rest
-ok "machine role: ${role:-personal (default)}"
+# The personal facts come from the built program, never from uv.
+native=target/release/careerbrew-native
+cb() { CAREERBREW_NATIVE_REPO="$PWD" "$native" "$@"; }
+role=""
+if [ -x "$native" ] && shown="$(cb machine show 2>/dev/null)"; then
+  role="$(sed -nE 's/^role: *([a-z]+).*/\1/p' <<< "$shown")"  # machine.yaml is encrypted at rest
+  ok "machine role: ${role:-personal (default)}"
+else
+  echo "note  machine role unknown: no native program answers -> fix: scripts/build-native.sh"
+fi
 if [ "$role" = personal ]; then
   if command -v pdftotext >/dev/null 2>&1; then ok "pdftotext installed"
   else echo "note  pdftotext missing for PDF intake -> fix: brew install poppler"; fi
   # Status 1 reports unmet prerequisites and still supplies the three flags.
-  if summary="$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ "$?" -eq 1 ]; } | python3 -c '
-import json, sys
-status = json.load(sys.stdin)
-flags = {key: status[key] for key in ("installed", "head_matches", "node_ok")}
-if any(type(value) is not bool for value in flags.values()):
-    sys.exit(2)
-print(" ".join(f"{key}={str(value).lower()}" for key, value in flags.items()))
-' 2>/dev/null)"; then
-    case "$summary" in
-      *false*) echo "note  career-ops $summary -> fix: check Node above and run careerbrew ops install" ;;
-      *) ok "career-ops $summary" ;;
-    esac
-  else
-    echo "note  career-ops status unavailable -> fix: run careerbrew ops status --json"
-  fi
+  status="$(cb ops status --json 2>/dev/null)"
+  code=$?
+  summary=""
+  for flag in installed head_matches node_ok; do
+    value="$(grep -oE "\"$flag\": *(true|false)" <<< "$status" | grep -oE '(true|false)$' | sed -n 1p)"
+    [ "$code" -le 1 ] && [ -n "$value" ] || { summary=""; break; }
+    summary="${summary:+$summary }$flag=$value"
+  done
+  case "$summary" in
+    "") echo "note  career-ops status unavailable -> fix: run careerbrew ops status --json" ;;
+    *false*) echo "note  career-ops $summary -> fix: check Node above and run careerbrew ops install" ;;
+    *) ok "career-ops $summary" ;;
+  esac
 fi
 key="${CAREERBREW_KEY_FILE:-$HOME/.config/careerbrew/backup.key}"
 if [ -f "$key" ]; then
@@ -141,8 +139,9 @@ else
   ok "vault key not created yet (created when the vault first needs it)"
 fi
 # Which notifier shows pop-ups (issue #74). Optional: every notification is also in the web app.
-pop="$(uv run --quiet careerbrew notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
-ok "notifications: ${pop:-unknown (run: uv run careerbrew notify status)}"
+pop=""
+[ ! -x "$native" ] || pop="$(cb notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
+ok "notifications: ${pop:-unknown (run: careerbrew notify status)}"
 if curl -s -m 2 http://localhost:11434/api/tags >/dev/null 2>&1; then ok "local model (ollama) reachable"; else ok "local model not running: LLM steps use deterministic fallbacks (optional: ollama serve)"; fi
 # A deployed /careerbrew-* command older than its source makes an agent follow old steps (task checkup-command-drift).
 # Empty homes have no deployment to inspect. Keep fresh, offline setup free of builds.

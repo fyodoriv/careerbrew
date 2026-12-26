@@ -1,0 +1,409 @@
+{
+  "cases": {
+    "plugin/tty-focus-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T10:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "e1d779fab3f0a9f754964063c8fcb5ce9bdd0e0916955ce9d6287950fe850e07"
+    },
+    "terminal/the_terminal_form_matches_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-tasks"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 1048 4d816c9957f603aa",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Work on it now (450 min free): Review the synthetic change\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nToday: Review the synthetic change (10:00–10:19)\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis week: Answer the synthetic survey\n  why: planned for Tue 2026-12-01, the first workday with room; score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis month: Migrate the synthetic queue\n  why: 7h is too big for one day: split it and book focus blocks; score 2.08 = (impact 3 + urgency 1.5 + promotion bonus 1 for ) / sqrt(7h); rank 7 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "c91a3a8b43d597ef91ac07b894a6881b1e39c891f447497b95c623aae29e3c9c"
+    },
+    "terminal/the_terminal_form_matches_python#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-ratios"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 534 779789d535dcdf2e",
+            "metrics.jsonl 175 59f77979ac2589ad",
+            "settings.yaml 93 cd7590857e17ef5f",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Work on it now (180 min free): Review the synthetic change\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nToday: Review the synthetic change (10:00–10:29)\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis week: Write a design doc for the synthetic café cache\n  why: planned for Tue 2026-12-01, the first workday with room; score 5.38 = (impact 4 + urgency 3 + promotion bonus 1.5 for ) / sqrt(2.5h); rank 3 of 7 open tasks by value per hour\nThis month: Ship the synthetic billing export\n  why: due today (2026-11-30); score 8.08 = (impact 5 + urgency 3 + 3 because it is due today + promotion bonus 3 for delivery, impact) / sqrt(3h); rank 2 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "cf3283a73625e978e96812e52b2f92707398f561cedd5e3e4e8bbf155a431d44"
+    },
+    "terminal/the_terminal_form_matches_python#10": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-meeting"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 43 4256b2a1c6aef5c8",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 69 7a7e715ed1bf5dda"
+          ],
+          "stdout": "Right now: You are in a meeting. Afterwards, log any decision with `careerbrew work note`\n  why: You are in a meeting until it ends; the best use is to capture decisions while fresh.\nToday: Ship the synthetic export (10:30–11:30)\n  why: score 9.0 = (impact 3 + urgency 3 + promotion bonus 3 for ) / sqrt(1h); rank 1 of 1 open tasks by value per hour\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "831b00a271ffe0d3b51f77bb2a8a2343a44163692c0088b767085facb57dd17d"
+    },
+    "terminal/the_terminal_form_matches_python#11": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-prepare"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 1;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 43 4256b2a1c6aef5c8",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 69 7a7e715ed1bf5dda"
+          ],
+          "stdout": "Right now: Meeting in 4 min: skim its agenda and write one question\n  why: A meeting starts soon; a 5-minute prep beats starting deep work you must drop.\nToday: Ship the synthetic export (11:00–12:00)\n  why: score 9.0 = (impact 3 + urgency 3 + promotion bonus 3 for ) / sqrt(1h); rank 1 of 1 open tasks by value per hour\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "1884dd2b6f239750b1a9387bdc550af9598aad88ed9ad648c8f51fefed19d98f"
+    },
+    "terminal/the_terminal_form_matches_python#12": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "a plugin on the owner's terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 1048 4d816c9957f603aa",
+            "plugins.lock.json 480 15a5c06f049ded60",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Work on it now (450 min free): Review the synthetic change\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nToday: Review the synthetic change (10:00–10:19)\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis week: Answer the synthetic survey\n  why: planned for Tue 2026-12-01, the first workday with room; score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis month: Migrate the synthetic queue\n  why: 7h is too big for one day: split it and book focus blocks; score 2.08 = (impact 3 + urgency 1.5 + promotion bonus 1 for ) / sqrt(7h); rank 7 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "0d3ac4fc4e9a83f175f8a214344c3aa3294568a0dfc3a27b4d8c2db049ae8bc6"
+    },
+    "terminal/the_terminal_form_matches_python#13": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-after-hours"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Work hours are over. Run `careerbrew day results` to review the day\n  why: Your work hours are over; reviewing the day keeps tomorrow's plan honest.\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: Review the synthetic change\n  why: planned for Tue 2026-12-01, the first workday with room; score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis month: Answer the synthetic survey\n  why: due in 2 days (2026-12-02); score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "7b2c7562d967b4917264fad42dd66048991256cc5b17ac5f8ac43bd990a6436b"
+    },
+    "terminal/the_terminal_form_matches_python#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-none"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 204 5ee87072a6e9b7eb",
+            "settings.yaml 64 6719b1e799f9418b"
+          ],
+          "stdout": "Right now: 450 min free and nothing fits: review a PR or clear your inbox\n  why: No planned task fits the free window; small tasks use it without breaking focus later.\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "f7b1ae98f9ef35e0b2c37621dbf207af349af7fecf2736cb67cff98deac0afa1"
+    },
+    "terminal/the_terminal_form_matches_python#3": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-huge"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 218 f1600560c213588a",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 75 40484d934457eae9"
+          ],
+          "stdout": "Right now: 450 min free and nothing fits: review a PR or clear your inbox\n  why: No planned task fits the free window; small tasks use it without breaking focus later.\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: Rebuild the synthetic platform\n  why: 40h is too big for one day: split it and book focus blocks; score 0.95 = (impact 3 + urgency 3) / sqrt(40h); rank 1 of 1 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "6b8224e86998e3d6303221809398f21c221894f16ad8ef53baffe6d79fd2f88a"
+    },
+    "terminal/the_terminal_form_matches_python#4": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-gates"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 2425 7bbaad3bfc97e1c6",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/projects.yaml 193 cb8c1f2555db6a3d",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Close this prep gate now (450 min free): Prep gate: try the tool hands-on (the app, the coding pad, the deck)\n  why: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\nToday: Prep gate: try the tool hands-on (the app, the coding pad, the deck) (10:00–10:15)\n  why: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\nThis week: Prep gate: pass the agent quiz on the format, rubric, questions, and logistics\n  why: planned for Mon 2026-11-30, the first workday with room; the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\nThis month: Answer the synthetic survey\n  why: due in 2 days (2026-12-02); score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "7e2648865126e4f9c92d7729e731322a8fbd1af0e8b85ef81e252d272cb0d02f"
+    },
+    "terminal/the_terminal_form_matches_python#5": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-study"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 1614 6a61c517deb7dd69",
+            "goals.yaml 79 a35bc896ecd48fb5",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Study now (450 min free): open Teach me for the step: Applications: prepare one chosen job\n  why: the jobs you chose\nToday: Applications: prepare one chosen job (10:00–10:20)\n  why: the jobs you chose\nThis week: Review the synthetic change\n  why: planned for Mon 2026-11-30, the first workday with room; score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis month: Answer the synthetic survey\n  why: due in 2 days (2026-12-02); score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "b3eb549de66b78e10b362428d02cc4b2c85bc328adc4447cba00b6cfa74471d9"
+    },
+    "terminal/the_terminal_form_matches_python#6": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-kept-study"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 165 d9c42a852a2398cb",
+            "goals.yaml 79 a35bc896ecd48fb5",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Study now (450 min free): open Teach me for the step: Synthetic kept cards\n  why: a synthetic kept reason\nToday: Applications: prepare one chosen job (10:00–10:20)\n  why: the jobs you chose\nThis week: Review the synthetic change\n  why: planned for Mon 2026-11-30, the first workday with room; score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis month: Answer the synthetic survey\n  why: due in 2 days (2026-12-02); score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "ae5c24518c88284c2210e5644132a157c76a403282ca892044b498866b307a89"
+    },
+    "terminal/the_terminal_form_matches_python#7": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 1048 4d816c9957f603aa",
+            "sensitive-terms.txt 20 7fa34312c88663e5",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Work on it now (450 min free): Review the synthetic change\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nToday: Review the synthetic change (10:00–10:19)\n  why: score 17.32 = (impact 3 + urgency 3 + 3 because it is overdue by 1 day + promotion bonus 1 for ) / sqrt(0.333333h); rank 1 of 7 open tasks by value per hour\nThis week: Answer the synthetic survey\n  why: planned for Tue 2026-12-01, the first workday with room; score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis month: Migrate the synthetic queue\n  why: 7h is too big for one day: split it and book focus blocks; score 2.08 = (impact 3 + urgency 1.5 + promotion bonus 1 for ) / sqrt(7h); rank 7 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "48c66f4771da51d813221262a7c340e47071ecb141e2476d10e9f3f787d087cb"
+    },
+    "terminal/the_terminal_form_matches_python#8": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-split-term"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 434 9ba954c6b097abef",
+            "sensitive-terms.txt 20 7fa34312c88663e5",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/tasks.yaml 63 99caeaeadd2d5bbd"
+          ],
+          "stdout": "Right now: Work on it now (450 min free): Ship [REDACTED]\n  why: score 9.0 = (impact 3 + urgency 3 + promotion bonus 3 for ) / sqrt(1h); rank 1 of 1 open tasks by value per hour\nToday: Ship [REDACTED] (10:00–11:00)\n  why: score 9.0 = (impact 3 + urgency 3 + promotion bonus 3 for ) / sqrt(1h); rank 1 of 1 open tasks by value per hour\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "653a4bb3ff9266507746620189be13e73f4d738933f13e8734fd67dd6452999c"
+    },
+    "terminal/the_terminal_form_matches_python#9": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "tty-focus-kept-gate"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 2425 7bbaad3bfc97e1c6",
+            "settings.yaml 64 6719b1e799f9418b",
+            "work/projects.yaml 193 cb8c1f2555db6a3d",
+            "work/tasks.yaml 674 35473c25403aab14"
+          ],
+          "stdout": "Right now: Close this prep gate now (450 min free): Prep gate: try the tool hands-on (the app, the coding pad, the deck)\n  why: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\nToday: Prep gate: try the tool hands-on (the app, the coding pad, the deck) (10:00–10:15)\n  why: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\nThis week: Prep gate: pass the agent quiz on the format, rubric, questions, and logistics\n  why: planned for Mon 2026-11-30, the first workday with room; the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\nThis month: Answer the synthetic survey\n  why: due in 2 days (2026-12-02); score 3.67 = (impact 3 + urgency 3 + 3 because it is due in 2 days) / sqrt(6h); rank 4 of 7 open tasks by value per hour\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "646c3f826142d8977cfd724e0bb9fd2672c3ecdc32546b1824f66ba09b4d1cd7"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -202,6 +202,10 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
 
+    // Settings that cannot be read hand over before the lock makes a file.
+    token::settings(&vault)?;
+    // A token age Rust cannot print as Python does is also read first.
+    let days = token::token_days_text(&vault)?;
     let day = vault.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = OpenOptions::new()
@@ -211,12 +215,6 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     // Wait for another holder, as Python's lock does.
     lock.lock().ok()?;
-    let settings = token::settings(&vault)?;
-    let days = match get(&settings, "web_token_max_days") {
-        None => token::DEFAULT_TOKEN_DAYS,
-        Some(Canon::Int(days)) => i64::try_from(days).ok()?.max(1),
-        Some(_) => return None,
-    };
     let created = token::local_now(&vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
@@ -2761,6 +2759,84 @@ fn ladder_ok(data: &Canon) -> Option<()> {
     Some(())
 }
 
+/// The `LadderError` of `promo.validate_ladder(data)`; None when it raises
+/// none, or for a form not checked here.
+fn ladder_error(data: &Canon) -> Option<String> {
+    let whole = || Some("a ladder needs id, levels, and competencies".to_owned());
+    if !matches!(data, Canon::Map(_)) {
+        return whole();
+    }
+    if ["id", "levels", "competencies"]
+        .iter()
+        .any(|key| get(data, key).is_none_or(falsy))
+    {
+        return whole();
+    }
+    let (Some(Canon::List(levels)), Some(Canon::List(comps))) =
+        (get(data, "levels"), get(data, "competencies"))
+    else {
+        return None;
+    };
+    for c in comps {
+        if !plain_map(c) {
+            return None;
+        }
+        // `c.get('id', '?')`.
+        let id = match get(c, "id") {
+            None => "?".to_owned(),
+            Some(Canon::Str(id)) => id.clone(),
+            Some(Canon::Int(id)) => id.to_string(),
+            Some(_) => return None,
+        };
+        for key in ["id", "name", "weight", "signals", "expect"] {
+            if !has(c, key) {
+                return Some(format!("competency {id} lacks `{key}`"));
+            }
+        }
+        let expect = get(c, "expect").filter(|expect| plain_map(expect))?;
+        let mut missing = Vec::new();
+        for level in levels {
+            let Canon::Str(level) = level else {
+                return None;
+            };
+            if !has(expect, level) {
+                missing.push(level.clone());
+            }
+        }
+        if !missing.is_empty() {
+            let missing = careerbrew_career::py::list_repr(&missing);
+            return Some(format!(
+                "competency {id} has no expectation for levels {missing}"
+            ));
+        }
+        for key in ["descriptions", "examples"] {
+            if get(c, key).is_some_and(|value| !matches!(value, Canon::Map(_))) {
+                return Some(format!(
+                    "competency {id}: `{key}` must map a level to its text"
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// The error of the first plugin or user ladder that Python refuses, when
+/// every ladder before it is one this command reads. `promo.ladders()` reads
+/// them all before any write.
+fn refused_ladder(files: &Files, plugins: &[Installed]) -> Option<String> {
+    let user = listed(&files.root.join("ladders"), true)?;
+    let plugged = plugin_resources(plugins, "ladders")?;
+    let found = plugged.into_iter().map(|(_, path)| path).chain(user);
+    for path in found {
+        let data = read_yaml_or_empty(files, &path)?;
+        if let Some(message) = ladder_error(&data) {
+            return Some(message);
+        }
+        ladder_ok(&data)?;
+    }
+    None
+}
+
 /// `changes._h(obj)`.
 fn input_hash(value: &Canon) -> Option<String> {
     let typed = careerbrew_purevec::hash::typed(&value.to_json()).ok()?;
@@ -2787,6 +2863,8 @@ struct Ladder {
     levels: Vec<String>,
     data: Canon,
     origin: String,
+    /// The file as a sentence names it.
+    file: String,
 }
 
 /// `{lid: _h(lad without origin)}` over `promo.ladders()` with no plugin:
@@ -2826,12 +2904,15 @@ fn ladder_hashes(files: &Files, plugins: &[Installed]) -> Option<Ladders> {
                 _ => None,
             })
             .collect::<Option<Vec<_>>>()?;
+        let file = path.strip_prefix(&files.root).unwrap_or(&path);
+        let file = file.to_string_lossy().into_owned();
         out.records.insert(
             id.clone(),
             Ladder {
                 levels,
                 data,
                 origin,
+                file,
             },
         );
     }
@@ -2860,6 +2941,19 @@ enum DayRecord {
 struct LadderPivot {
     action: String,
     replan: Option<PromotionReplan>,
+    /// A sentence that names the file or setting to fix. With it the run
+    /// stops before its first write.
+    stop: Option<String>,
+}
+
+impl LadderPivot {
+    fn stop(message: String) -> Self {
+        Self {
+            action: String::new(),
+            replan: None,
+            stop: Some(message),
+        }
+    }
 }
 
 /// Resolve the ladder error or prepare both promotion writes before saving
@@ -2904,7 +2998,10 @@ fn ladder_pivot(
     let level = pick("target_level", "senior")?;
     // Python prints these with `str` and `repr`: keep to text both write
     // the same way.
-    let printable = |text: &str| text.chars().all(|c| (' '..='~').contains(&c));
+    let printable = |text: &str| {
+        text.chars()
+            .all(|c| (' '..='~').contains(&c) || c.is_alphanumeric())
+    };
     let ids: Vec<String> = ladders.records.keys().cloned().collect();
     if !printable(ladder) || !printable(level) || !ids.iter().all(|id| printable(id)) {
         return None;
@@ -2928,6 +3025,7 @@ fn ladder_pivot(
     Some(LadderPivot {
         action: format!("ladder needs attention: {error}"),
         replan: None,
+        stop: None,
     })
 }
 
@@ -2935,84 +3033,196 @@ fn strings_only(value: &Canon) -> bool {
     matches!(value, Canon::List(items) if items.iter().all(|item| matches!(item, Canon::Str(_))))
 }
 
-/// The document and assessor accept these ladder fields with Python's types.
-fn document_ladder(record: &Ladder, level: &str) -> Option<serde_json::Value> {
+/// Python's `float` of a ladder number, or of its text.
+fn py_number(value: &serde_json::Value) -> Option<f64> {
+    use serde_json::Value;
+    match value {
+        Value::Bool(on) => Some(f64::from(u8::from(*on))),
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+    .filter(|number| number.is_finite())
+}
+
+/// False when a number anywhere in `value` is `.nan` or `.inf`.
+fn finite(value: &Canon) -> bool {
+    match value {
+        Canon::Float(number) => number.is_finite(),
+        Canon::List(items) => items.iter().all(finite),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| finite(key) && finite(value)),
+        _ => true,
+    }
+}
+
+/// True when an unquoted date or date-time is anywhere in `value`.
+fn dated(value: &Canon) -> bool {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => true,
+        Canon::List(items) => items.iter().any(dated),
+        Canon::Map(pairs) => pairs.iter().any(|(key, value)| dated(key) || dated(value)),
+        _ => false,
+    }
+}
+
+/// The ladder as the document and assessor read it: each field Python accepts
+/// in another form is written as text or a number. `Err(Some(field))` is a
+/// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
+/// `Err(None)` is one Python may read, so it keeps the home. With no evidence
+/// (`unused`) Python reads no signal.
+fn document_ladder(
+    record: &Ladder,
+    level: &str,
+    unused: bool,
+) -> std::result::Result<serde_json::Value, Option<&'static str>> {
     use careerbrew_setup::value::from_canon;
-    // Python reads these with `int` and `float`, which also take text. Only
-    // plain digits pass, which both languages read the same way.
-    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    if let Some(months) = get(&record.data, "window_months") {
-        let months = match months {
-            Canon::Int(n) => n.to_string(),
-            Canon::Str(text) if digits(text) => text.clone(),
-            _ => return None,
-        };
-        if !(0..=1200).contains(&months.parse::<i32>().ok()?) {
-            return None;
+    use serde_json::{json, Value};
+    // `str(value)`.
+    // A float, a list or a mapping prints in another way here, so Python
+    // keeps it.
+    let said = |value: &Value| match value {
+        Value::String(text) => Ok(text.clone()),
+        Value::Null => Ok("None".to_owned()),
+        Value::Bool(true) => Ok("True".to_owned()),
+        Value::Bool(false) => Ok("False".to_owned()),
+        Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
+        _ => Err(None),
+    };
+    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
+    // `int` and `float` stop on these.
+    let no_number =
+        |value: &Value| matches!(value, Value::Null | Value::Array(_) | Value::Object(_));
+    // JSON has no `.nan` or `.inf`, which Python computes with.
+    if !finite(&record.data) {
+        return Err(None);
+    }
+    // And an unquoted date prints in another form, or stops it.
+    if let Canon::Map(pairs) = &record.data {
+        let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
+        if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
+            return Err(None);
         }
     }
-    let Canon::List(comps) = get(&record.data, "competencies")? else {
-        return None;
-    };
-    let number = |value: &Canon| from_canon(value).as_f64().filter(|n| n.is_finite());
-    // `expect` and `effort` go through `float`; `weight` is used as it is.
-    let float = |value: &Canon| match value {
-        Canon::Str(text) => {
-            let (whole, part) = text.split_once('.').unwrap_or((text, "0"));
-            (digits(whole) && digits(part))
-                .then(|| text.parse::<f64>().ok())?
-                .filter(|n| n.is_finite())
-        }
-        other => number(other),
-    };
+    let mut data = from_canon(&record.data);
+    if let Some(months) = data.get_mut("window_months") {
+        // `int(value)`.
+        let whole = match &*months {
+            Value::String(text) => text.trim().parse::<i64>().ok(),
+            other => py_number(other).map(|number| number as i64),
+        };
+        let whole = whole.filter(|n| (-100_000..=100_000).contains(n));
+        let Some(whole) = whole else {
+            return Err(no_number(months).then_some("window_months"));
+        };
+        *months = json!(whole);
+    }
+    let comps = data
+        .get_mut("competencies")
+        .and_then(Value::as_array_mut)
+        .ok_or(None)?;
     for comp in comps {
-        text(comp, "id")?;
-        text(comp, "name")?;
-        number(get(comp, "weight")?)?;
-        float(get(get(comp, "expect")?, level)?)?;
-        if let Some(effort) = get(comp, "effort") {
-            if float(effort)? <= 0.0 {
-                return None;
-            }
-        }
-        if has(comp, "how_to_close") {
-            text(comp, "how_to_close")?;
-        }
-        let signals = get(comp, "signals")?;
-        if !plain_map(signals)
-            || ["tags", "keywords"]
-                .iter()
-                .filter_map(|key| get(signals, key))
-                .any(|v| !strings_only(v))
+        let comp = comp.as_object_mut().ok_or(None)?;
+        // A whole number is an id to Python too.
+        if !comp
+            .get("id")
+            .is_some_and(|id| id.is_string() || id.is_i64())
+            || !comp.get("name").is_some_and(Value::is_string)
         {
-            return None;
+            return Err(None);
         }
-        if let Some(descriptions) = get(comp, "descriptions") {
-            if !plain_map(descriptions)
-                || get(descriptions, level).is_some_and(|desc| !matches!(desc, Canon::Str(_)))
-            {
-                return None;
+        match comp.get("weight") {
+            Some(Value::Bool(on)) => {
+                let weight = u8::from(*on);
+                comp.insert("weight".into(), json!(weight));
+            }
+            Some(value @ Value::Number(_)) if py_number(value).is_some() => {}
+            Some(Value::Number(_)) | None => return Err(None),
+            Some(_) => return Err(Some("weight")),
+        }
+        let need = comp.get("expect").and_then(|expect| expect.get(level));
+        let need = need.ok_or(None)?;
+        let need = py_number(need).ok_or_else(|| no_number(need).then_some("expect"))?;
+        comp.insert("expect".into(), json!({ level: need }));
+        if let Some(effort) = comp.get("effort") {
+            let number = py_number(effort).ok_or_else(|| no_number(effort).then_some("effort"))?;
+            // Python divides by it.
+            if number == 0.0 {
+                return Err(Some("effort"));
+            }
+            comp.insert("effort".into(), json!(number));
+        }
+        if let Some(how) = comp.get("how_to_close") {
+            let how = said(how)?;
+            comp.insert("how_to_close".into(), json!(how));
+        }
+        if unused {
+            comp.insert("signals".into(), json!({}));
+        }
+        let signals = comp
+            .get_mut("signals")
+            .and_then(Value::as_object_mut)
+            .ok_or(None)?;
+        for key in ["tags", "keywords"] {
+            let Some(words) = signals.get_mut(key) else {
+                continue;
+            };
+            match words {
+                // `set(text)` and `for k in text` take each character.
+                Value::String(text) => {
+                    *words = json!(text.chars().map(String::from).collect::<Vec<_>>());
+                }
+                // A tag that is not text matches no tag.
+                Value::Array(list) if key == "tags" => {
+                    if list.iter().any(|v| v.is_array() || v.is_object()) {
+                        return Err(None);
+                    }
+                    list.retain(Value::is_string);
+                }
+                Value::Array(list) if list.iter().all(Value::is_string) => {}
+                _ => return Err(None),
             }
         }
-        if let Some(examples) = get(comp, "examples") {
-            if !plain_map(examples) {
-                return None;
+        if let Some(descriptions) = comp.get_mut("descriptions") {
+            let map = descriptions.as_object_mut().ok_or(Some("descriptions"))?;
+            match map.get(level) {
+                Some(value) if falsy(value) => {
+                    map.remove(level);
+                }
+                Some(value) => {
+                    let text = said(value)?;
+                    map.insert(level.to_owned(), json!(text));
+                }
+                None => {}
             }
-            if let Some(examples) = get(examples, level) {
-                if !plain_map(examples)
-                    || ["looks_like", "doesnt_look_like"]
-                        .iter()
-                        .filter_map(|key| get(examples, key))
-                        .any(|v| !matches!(v, Canon::Str(_)) && !strings_only(v))
-                {
-                    return None;
+        }
+        if let Some(examples) = comp.get_mut("examples") {
+            let map = examples.as_object_mut().ok_or(Some("examples"))?;
+            if map.get(level).is_some_and(falsy) {
+                map.remove(level);
+            }
+            if let Some(shown) = map.get_mut(level) {
+                let shown = shown.as_object_mut().ok_or(Some("examples"))?;
+                shown.retain(|_, value| !falsy(value));
+                for key in ["looks_like", "doesnt_look_like"] {
+                    match shown.get_mut(key) {
+                        None | Some(Value::String(_)) => {}
+                        Some(Value::Array(list)) => {
+                            for item in list {
+                                *item = json!(said(item)?);
+                            }
+                        }
+                        // Python walks the keys of a mapping.
+                        Some(Value::Object(_)) => return Err(None),
+                        Some(_) => return Err(Some("examples")),
+                    }
                 }
             }
         }
     }
-    let mut data = from_canon(&record.data);
     data["origin"] = record.origin.as_str().into();
-    Some(data)
+    Ok(data)
 }
 
 fn prepare_replan(
@@ -3025,15 +3235,18 @@ fn prepare_replan(
 ) -> Option<LadderPivot> {
     use careerbrew_career::promo;
 
-    // Both names become part of the document's file name. A name with `/`,
-    // or a very long one, stays with Python. The caller keeps to ASCII.
-    if [ladder, level]
-        .iter()
-        .any(|id| id.is_empty() || id.len() > 100 || id.contains('/'))
-    {
+    // Both names become part of the document's path. Python makes the folders
+    // a `/` names, and stops on a part over 255 bytes after it asked the model.
+    let document = format!("out/promo-{ladder}-{level}.md");
+    if document.split('/').any(|part| part == "..") {
         return None;
     }
-    let document = format!("out/promo-{ladder}-{level}.md");
+    if document.split('/').any(|part| part.len() > 255) {
+        return Some(LadderPivot::stop(format!(
+            "the ladder or level name `{ladder}` or `{level}` is too long for a file name, so rename it in {} and settings.yaml, then run `careerbrew changes` again",
+            record.file
+        )));
+    }
     let related = |rel: &str| {
         also(rel)
             // `work promo` writes a document and a chart page for each level.
@@ -3052,9 +3265,24 @@ fn prepare_replan(
                     | ".metrics.jsonl.lock"
             )
     };
+    // Python stops when `out` is a file or a broken link (paths.py:35). It
+    // may serve another odd output, so that stays with it.
+    let out = files.root.join("out");
+    let folder = out.metadata().map(|meta| meta.is_dir());
+    let blocked = match &folder {
+        Ok(is_folder) => !is_folder,
+        Err(error) => {
+            error.kind() == std::io::ErrorKind::NotFound && out.symlink_metadata().is_ok()
+        }
+    };
+    if blocked {
+        return Some(LadderPivot::stop(
+            "cannot write into out, so remove the file or broken link of that name in the data folder and run `careerbrew changes` again".to_owned(),
+        ));
+    }
     if ![
         ("out", true),
-        (&document, false),
+        (document.as_str(), false),
         ("metrics.jsonl", false),
         (".metrics.jsonl.lock", false),
         ("work/evidence.jsonl", false),
@@ -3062,12 +3290,33 @@ fn prepare_replan(
         ("logs/events.jsonl", false),
     ]
     .iter()
-    .all(|(path, directory)| ordinary_output(&files.root.join(path), *directory))
+    .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
     {
         return None;
     }
     let words = goal_words(files)?;
+    let unused = files.jsonl("work/evidence.jsonl")?.is_empty();
+    match document_ladder(record, level, unused) {
+        Ok(_) => {}
+        Err(None) => return None,
+        Err(Some(field)) => {
+            return Some(LadderPivot::stop(format!(
+                "{} writes `{field}` in a form careerbrew cannot use, so correct it and run `careerbrew changes` again",
+                record.file
+            )));
+        }
+    }
     let assessment = assessed(ctx, files, ladder, level, record, &words)?;
+    // Python cannot sort a number against a text.
+    let mixed = promo::gaps(&assessment)
+        .windows(2)
+        .any(|w| w[0].priority == w[1].priority && w[0].number.is_some() != w[1].number.is_some());
+    if mixed {
+        return Some(LadderPivot::stop(format!(
+            "{} gives a number id and a text id to competencies of equal priority, so write every id the same way and run `careerbrew changes` again",
+            record.file
+        )));
+    }
     // Everything the model call needs, checked while the run can still hand
     // over. In a plugin home, a business route to another machine without a
     // grant goes to Python, which refuses it.
@@ -3084,7 +3333,18 @@ fn prepare_replan(
     let (path, plan) = if let Some(plan) = full_plan(ctx, &related) {
         plan
     } else if super::rust16::has_planner_inputs(ctx) {
-        return None;
+        // A saved day file that Python stops on is named.
+        let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
+        let command = super::rust28c::DayCommand::Plan;
+        // None: Python reads the home, or may; it keeps it.
+        let stopped = super::rust28c::day_input_stop(ctx, &today, command)??;
+        let message = stopped.stderr.trim();
+        return Some(LadderPivot::stop(
+            message
+                .strip_prefix("error: ")
+                .unwrap_or(message)
+                .to_owned(),
+        ));
     } else {
         // The rows this pivot appends measure coverage, so they do not
         // affect the empty plan's estimate calibration.
@@ -3107,6 +3367,7 @@ fn prepare_replan(
             path,
             plan,
         }),
+        stop: None,
     })
 }
 
@@ -3129,7 +3390,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
         .filter_map(|note| note.as_str().map(str::to_owned))
         .collect();
     let path = ctx.root.join(format!("day/plan-{}.json", plan.day));
-    ordinary_output(&path, false).then_some((
+    output_ok(&path, false).then_some((
         path,
         DayRecord::Full {
             record,
@@ -3157,7 +3418,8 @@ fn replan_once(
     };
     let out = ctx.root.join("out");
     let document = out.join(format!("promo-{}-{}.md", a.ladder, a.level));
-    std::fs::create_dir_all(&out).map_err(|_| None)?;
+    // A `/` in a name is a folder, as `paths.sub` makes it.
+    std::fs::create_dir_all(document.parent().unwrap_or(&out)).map_err(|_| None)?;
     std::fs::write(document, promo::render_doc_with(a, &summary, &route)).map_err(|_| None)?;
     promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
     emit(
@@ -3218,7 +3480,7 @@ fn assessed(
         }
         evidence.push(from_canon(&item));
     }
-    let data = document_ladder(record, level)?;
+    let data = document_ladder(record, level, evidence.is_empty()).ok()?;
     let at = super::rust18::py_now(ctx)?;
     let assessment = promo::assess_inputs(ladder, level, &at, &data, &evidence, words);
     if !assessment.overall.is_finite()
@@ -3836,6 +4098,18 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
+/// An output of a replan: Python reads and writes through a link to a file
+/// or folder of the right kind (#2274).
+pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
+    match path.metadata() {
+        Ok(meta) if directory => meta.is_dir(),
+        Ok(meta) => meta.is_file(),
+        Err(error) => {
+            error.kind() == std::io::ErrorKind::NotFound && path.symlink_metadata().is_err()
+        }
+    }
+}
+
 /// Why a pivot's writes stopped.
 enum Stop {
     /// A failed write, or the class of the exception a model reply raises.
@@ -3873,6 +4147,8 @@ pub(crate) struct Prepared {
     marks: Canon,
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
+    /// The answer in place of every write.
+    stop: Option<String>,
 }
 
 type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
@@ -3949,6 +4225,9 @@ fn prepare_pivots(
     } else {
         None
     };
+    if let Some(stop) = ladder.as_ref().and_then(|pivot| pivot.stop.clone()) {
+        return Some(Prepared::stopped(stop));
+    }
     let mut stdout = String::new();
     let mut found = Vec::new();
     for Pivot {
@@ -3989,10 +4268,23 @@ fn prepare_pivots(
         marks,
         ladder,
         strategy,
+        stop: None,
     })
 }
 
 impl Prepared {
+    fn stopped(message: String) -> Self {
+        Self {
+            found: Vec::new(),
+            at: String::new(),
+            stdout: String::new(),
+            marks: Canon::Map(Vec::new()),
+            ladder: None,
+            strategy: None,
+            stop: Some(message),
+        }
+    }
+
     /// Python's writes: the snapshot, each pivot's mark, then one batch of
     /// event rows.
     fn write(
@@ -4121,6 +4413,9 @@ fn apply_pivots(
     terms: &[String],
 ) -> Option<Outcome> {
     let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
+    if let Some(stop) = &prepared.stop {
+        return Some(stopped(stop, terms));
+    }
     match prepared.write(ctx, files.vault, snapshot) {
         Ok(()) => {}
         // Python crashes on this reply: a traceback, exit 1 and `cli.error`.
@@ -4325,11 +4620,7 @@ fn ready_to_fetch(
         let mut may = pivots(prev, ladders, companies, trees, &other)?;
         may.extend(pivots(prev, ladders, companies, trees, &[])?);
         if may.iter().any(|c| c.kind == "page") {
-            let strategy = super::rust19::prepare_page_strategy(ctx, files.vault)?;
-            // The native strategy reads no plugin file.
-            if strategy.is_some() && !trees.is_empty() {
-                return None;
-            }
+            super::rust19::prepare_page_strategy(ctx, files.vault)?;
         }
         if !may.is_empty() {
             clock_ok(files)?;
@@ -4354,7 +4645,12 @@ fn ready_to_fetch(
                 )
                 .ok()?;
             }
-            prepared = Some(ladder_pivot(ctx, files, ladders, &|_| false)?);
+            let pivot = ladder_pivot(ctx, files, ladders, &|_| false)?;
+            // The answer is a stop: nothing is written or fetched.
+            if pivot.stop.is_some() {
+                return Some(Some(pivot));
+            }
+            prepared = Some(pivot);
         }
     }
     // Last: this creates the key, as Python's first sealed write does.
@@ -4364,9 +4660,37 @@ fn ready_to_fetch(
     Some(prepared)
 }
 
+/// Why no page request can use the proxy, checked before the first write.
+/// `Stops` only for a real target. A redirect can name a host that no
+/// exception list names, so a problem with a made-up host is `Unknown`.
+fn proxy_problem(
+    targets: &[(String, String)],
+) -> Option<careerbrew_sources::transport::ProxyProblem> {
+    use careerbrew_sources::transport::{ProxyProblem, Transport};
+    let hosts: Vec<&str> = targets
+        .iter()
+        .filter(|(_, url)| url.starts_with("https://"))
+        .filter_map(|(_, url)| url.split('/').nth(2))
+        .collect();
+    // With no https page Python makes no request.
+    if hosts.is_empty() {
+        return None;
+    }
+    let transport = Transport::from_env();
+    // Each `NoRequest` page is left out, as in Python.
+    let problem = |host| {
+        transport
+            .page_proxy_problem(host)
+            .filter(|problem| *problem != ProxyProblem::NoRequest)
+    };
+    hosts
+        .into_iter()
+        .find_map(problem)
+        .or_else(|| problem("unlisted.invalid:443").map(|_| ProxyProblem::Unknown))
+}
+
 /// Fetches each page as `research.page` does: the hash of each one that
-/// answered. A page that does not answer is left out, as in Python. None,
-/// before any fetch, when this client cannot use the proxy of an address.
+/// answered. A page that does not answer is left out, as in Python.
 fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, String)>> {
     use careerbrew_sources::transport::Transport;
     let mut out = Vec::new();
@@ -4374,18 +4698,6 @@ fn fetch_pages(ctx: &Ctx, targets: &[(String, String)]) -> Option<Vec<(String, S
         return Some(out);
     }
     let transport = Transport::from_env();
-    let unreachable = |url: &str| {
-        careerbrew_sources::http::parse_url(url).is_ok_and(|at| {
-            at.scheme == "https"
-                && transport.urllib_cannot_reach(url.split('/').nth(2).unwrap_or(&at.host))
-        })
-    };
-    // A redirect can name a host that no exception list names.
-    if targets.iter().any(|(_, url)| unreachable(url))
-        || transport.urllib_cannot_reach("unlisted.invalid:443")
-    {
-        return None;
-    }
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     for (id, url) in targets {
         if !url.starts_with("https://") {
@@ -4405,9 +4717,23 @@ fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     text(value, key).filter(|name| name.is_ascii())
 }
 
+/// A run that stops before its first write, with one sentence.
+fn stopped(stop: &str, terms: &[String]) -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: super::say_text(&format!("error: {stop}"), terms),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
-    let ladders = ladder_hashes(files, &plugins)?;
+    let Some(ladders) = ladder_hashes(files, &plugins) else {
+        let message = refused_ladder(files, &plugins)?;
+        let error = super::rust13::cli_error(ctx, "changes", "laddererror", &message)?;
+        return super::said(error, terms, super::Said::One);
+    };
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
     let targets = if args.flag("fetch") {
@@ -4426,6 +4752,21 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     if prev != Canon::Null && !plain_map(&prev) {
         return None;
     }
+    let say_stop = |message: &str| {
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: super::say_text(&format!("error: {message}"), terms),
+            code: 2,
+            emit_event: false,
+        })
+    };
+    match proxy_problem(&targets) {
+        None => {}
+        Some(careerbrew_sources::transport::ProxyProblem::Stops(setting)) => {
+            return say_stop(&super::unusable_proxy(&setting, "changes --fetch"));
+        }
+        Some(_) => return None,
+    }
     // Last, so every check of the saved files comes before the fetches.
     let prepared = if targets.is_empty() {
         None
@@ -4433,6 +4774,9 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         let trees: &[(String, String)] = &trees;
         ready_to_fetch(ctx, files, &prev, &ladders, &companies, trees, &targets)?
     };
+    if let Some(stop) = prepared.as_ref().and_then(|pivot| pivot.stop.as_deref()) {
+        return say_stop(stop);
+    }
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),
@@ -4537,15 +4881,12 @@ pub(crate) fn snapshot_check(
         None
     } else {
         let terms = ctx.say_terms()?;
-        Some(prepare_pivots(
-            ctx,
-            files,
-            changes,
-            &ladders,
-            None,
-            &terms,
-            &|_| true,
-        )?)
+        let pivots = prepare_pivots(ctx, files, changes, &ladders, None, &terms, &|_| true)?;
+        // A refresh writes nothing over a home that `changes` would stop on.
+        if pivots.stop.is_some() {
+            return None;
+        }
+        Some(pivots)
     };
     Some(Checked {
         old: old_text,

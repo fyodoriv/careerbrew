@@ -1188,3 +1188,94 @@ fn work_day_pages_read_the_plan_once() {
         &["unless `/work` already ran it at this start"],
     );
 }
+
+#[test]
+fn only_manual_step_recording_can_upload() {
+    let workflows = root().join(".github/workflows");
+    let uploads = fs::read_dir(&workflows)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| matches!(p.extension().and_then(|s| s.to_str()), Some("yml" | "yaml")))
+        .filter(|p| fs::read_to_string(p).unwrap().contains("upload-artifact"))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(uploads, BTreeSet::from([workflows.join("ci.yml")]));
+
+    let ci = fs::read_to_string(workflows.join("ci.yml")).unwrap();
+    assert_eq!(ci.matches("upload-artifact").count(), 1);
+    // The recorder, and the expressions of a short native-cli run and of a short e2e run: the title,
+    // the one job and the names. `gate_parts.rs` checks that no `run` line holds one.
+    assert_eq!(ci.matches("inputs.suites").count(), 15);
+    let docs = yaml_rust2::YamlLoader::load_from_str(&ci).unwrap();
+    let job = &docs[0]["jobs"]["record-steps"];
+    assert_eq!(
+        job["if"].as_str().unwrap(),
+        "github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'"
+    );
+    assert_eq!(job["permissions"].as_hash().unwrap().len(), 1);
+    assert_eq!(job["permissions"]["contents"].as_str(), Some("read"));
+    let steps = job["steps"].as_vec().unwrap();
+    let record = steps
+        .iter()
+        .find(|s| s["id"].as_str() == Some("record"))
+        .unwrap();
+    assert_eq!(
+        record["env"]["STEP_SUITES"].as_str(),
+        Some("${{ inputs.suites }}")
+    );
+    assert_eq!(
+        record["run"].as_str(),
+        Some("scripts/step-oracle.sh hosted")
+    );
+    let upload = steps.last().unwrap();
+    assert!(upload["uses"]
+        .as_str()
+        .unwrap()
+        .starts_with("actions/upload-artifact@"));
+    assert_eq!(
+        upload["if"].as_str(),
+        Some("steps.record.outputs.changed == 'true'")
+    );
+    assert_eq!(
+        upload["with"]["path"].as_str(),
+        Some("${{ runner.temp }}/step-answers/*.json")
+    );
+}
+
+fn oracle_pin(script: &str, reader: &str) -> Result<(), &'static str> {
+    let mut assignments = script
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("pin="));
+    let pin = assignments.next().ok_or("missing recorder pin")?;
+    if assignments.next().is_some()
+        || pin.len() != 40
+        || !pin.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("invalid recorder pin");
+    }
+    let mut pins = reader
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("const PIN:"));
+    if pins.next() != Some(&format!("const PIN: &str = \"{pin}\";")) || pins.next().is_some() {
+        return Err("recorder and reader pins differ");
+    }
+    Ok(())
+}
+
+#[test]
+fn oracle_pins_match_each_reader() {
+    for (name, path) in [
+        ("yaml", "crates/cbcli/tests/pyyaml_emitter.rs"),
+        ("step", "crates/cbcli/tests/common/oracle.rs"),
+        ("release", "xtask/tests/support/release_oracle.rs"),
+    ] {
+        let script = fs::read_to_string(root().join(format!("scripts/{name}-oracle.sh"))).unwrap();
+        let reader = fs::read_to_string(root().join(path)).unwrap();
+        oracle_pin(&script, &reader).unwrap_or_else(|err| panic!("{name}: {err}"));
+        let changed = format!("pin={}", "0".repeat(40));
+        assert_eq!(
+            oracle_pin(&changed, &reader),
+            Err("recorder and reader pins differ")
+        );
+    }
+}
