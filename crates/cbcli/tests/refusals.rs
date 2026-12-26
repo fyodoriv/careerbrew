@@ -317,22 +317,6 @@ const CASES: &[Case] = &[
         "rows have missing IDs or duplicate IDs",
     ),
     (
-        &[(
-            "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: ４\n",
-        )],
-        &["work", "plan"],
-        "impact or urgency needs a number",
-    ),
-    (
-        &[(
-            "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: ４\n",
-        )],
-        &["work", "plan"],
-        "impact or urgency needs a number",
-    ),
-    (
         &[
             (
                 "data/work/projects.yaml",

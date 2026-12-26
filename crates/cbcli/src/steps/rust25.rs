@@ -1399,7 +1399,7 @@ fn owner_changes(args: &Parsed, bet: &Canon) -> Option<Vec<&'static str>> {
 }
 
 /// Python's `float(text)`, for the digits, signs and words a person types.
-pub(super) fn py_float(text: &str) -> Option<f64> {
+fn py_float(text: &str) -> Option<f64> {
     let text = text.trim();
     let bytes = text.as_bytes();
     let between_digits = bytes.iter().enumerate().all(|(i, &b)| {

@@ -3115,24 +3115,34 @@ fn transcript_home(id: &'static str) -> (Home, String) {
     (home, session)
 }
 
-/// Each file the command reads or locks, in a shape Python stops on or
-/// reads another way (#2086). Nothing is stored before the hand-over.
+const BACKUP: &str = "(fix: correct it, or restore it from a good backup)";
+
+/// Each saved file the command reads, in a shape it cannot serve, gets one
+/// sentence (#2275). Python stops on `team: 5` (`team.load`, work/team.py),
+/// on a `feed_tool_sources` entry with no `=` (`tool_map`,
+/// work/transcript.py) and on the listed transcript lines (`_normalized`,
+/// `_blocks`); it reads `NaN` and a lone surrogate, which this app does not.
+/// A lock or a file it cannot open is still Python's.
 #[test]
-fn feed_transcript_hands_over_damaged_files() {
+fn feed_transcript_names_what_is_wrong() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-damaged");
     let args = ["work", "feed", "transcript", session.as_str()];
-    let team = home.data.join("work/team.yaml");
-    for (label, text) in [
-        ("team number", "team: 5\n"),
-        ("team true", "team: true\n"),
-        ("name number", "team: [{name: 5}]\n"),
-        ("broken YAML", "team: [\n"),
+    let put = |file: &str, text: &str| {
+        let path = home.data.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let want = "error: settings.yaml key feed_tool_sources is not a list of glob=source texts";
+    for text in [
+        "feed_tool_sources: null\n",
+        "feed_tool_sources: a=b\n",
+        "feed_tool_sources: [chat]\n",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
-            std::fs::create_dir_all(team.parent().unwrap()).unwrap();
-            std::fs::write(&team, text).unwrap();
-        });
+        assert_one_sentence(&home, &args, want, || put("settings.yaml", text));
+    }
+    for text in ["team: 5\n", "team: [\n", "- one\n"] {
+        assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
     }
     let lock = home.data.join("work/feed/.lock");
     assert_hands_over_damaged(&home, &args, "lock folder", || {
@@ -3148,33 +3158,21 @@ fn feed_transcript_hands_over_damaged_files() {
     assert_hands_over_damaged(&home, &args, "transcript not readable", || {
         std::fs::set_permissions(file, closed.clone()).unwrap();
     });
-    for (label, line) in [
-        ("line separator", "{\"note\":\"a\u{2028}b\"}\n"),
-        ("type is a list", "{\"type\":[1]}\n"),
-        ("NaN", "{\"n\":NaN}\n"),
-        (
-            "invocation is a text",
-            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
-        ),
+    for line in [
+        "{\"type\":[1]}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
+        let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
+        assert_one_sentence(&home, &args, &want, || {
             std::fs::write(file, format!("{CALL}{line}")).unwrap();
         });
-    }
-    // Python stops on a file that is no mapping: it is named (#1995).
-    for (label, text) in [("file number", "5\n"), ("file list", "- one\n")] {
-        std::fs::create_dir_all(team.parent().unwrap()).unwrap();
-        std::fs::write(&team, text).unwrap();
-        let got = observe_current(&home, &args, &Side::Native);
-        assert_eq!(got.code, Some(1), "{label}");
-        assert!(got.stdout.is_empty(), "{label}");
     }
 }
 
 /// A reply, and the saved-output file it names, are read by the same rule
-/// as a transcript line.
+/// as a transcript line: the sentence names the line of the reply.
 #[test]
-fn feed_transcript_hands_over_damaged_replies() {
+fn feed_transcript_names_a_damaged_reply() {
     strict(NOW);
     let (home, session) = transcript_home("transcript-replies");
     let args = ["work", "feed", "transcript", session.as_str()];
@@ -3187,23 +3185,17 @@ fn feed_transcript_hands_over_damaged_replies() {
         ]}});
         format!("{call}\n{row}\n")
     };
-    for (label, content) in [
-        ("type is a list", "[{\"type\":[1]}]"),
-        (
-            "a time past a float",
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
-        ),
-        (
-            "a time past time_t",
-            "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
-        ),
-        ("NaN on one of two lines", "{\"n\":1}\n{\"n\":NaN}"),
-        ("a lone surrogate", "{\"id\":\"\\ud800\"}"),
+    for content in [
+        "[{\"type\":[1]}]",
+        "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
+        "{\"id\":\"a\",\"title\":\"b\",\"at\":1e20}",
+        "{\"n\":1}\n{\"n\":NaN}",
+        "{\"id\":\"\\ud800\"}",
     ] {
-        assert_hands_over_damaged(&home, &args, label, || {
+        assert_hands_over_damaged(&home, &args, content, || {
             std::fs::write(file, reply(content)).unwrap();
         });
-        assert_hands_over_damaged(&home, &args, &format!("saved: {label}"), || {
+        assert_hands_over_damaged(&home, &args, content, || {
             std::fs::write(&saved, content).unwrap();
             let pointer = format!("Full output saved to: {}", saved.display());
             std::fs::write(file, reply(&pointer)).unwrap();
@@ -3231,8 +3223,166 @@ fn feed_transcript_hands_over_damaged_replies() {
         );
         assert_eq!(run(&Side::Native), want, "{content}");
     }
-    assert_hands_over_damaged(&home, &args, "a lone surrogate on a line", || {
-        std::fs::write(file, format!("{CALL}{{\"note\":\"\\ud800\"}}\n")).unwrap();
+}
+
+/// Forms a person or another tool can sensibly leave, served as Python does
+/// (#2275): `splitlines` pieces that are no JSON are skipped (`_read`, `_parse`,
+/// work/transcript.py), a roster value is `str(value or "")` (`team.load`,
+/// work/team.py), extra keys are never read, and an empty
+/// `feed_tool_sources` text maps no tool (`tool_map`).
+#[test]
+fn feed_transcript_serves_what_python_skips_or_takes() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-sensible");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let team = home.data.join("work/team.yaml");
+    let settings = home.data.join("settings.yaml");
+    let lines = "\nnot json\n[1]\n{\"note\":\"a\u{2028}b\"}\n{\"note\":\"a\"}\u{c}x\n";
+    let title = CALL.replace("Synthetic", "Syn\\\\u2028thetic");
+    let roster = "extra: 1\nteam:\n- {name: 5, chat: null, extra: x}\n- {name: José}\n- words\n";
+    for (key, session_text, team_text, sources) in [
+        ("sensible-lines", format!("{CALL}{lines}"), None, None),
+        ("sensible-title", title, None, None),
+        ("sensible-team", CALL.to_owned(), Some(roster), None),
+        (
+            "sensible-team-null",
+            CALL.to_owned(),
+            Some("team: null\n"),
+            None,
+        ),
+        (
+            "sensible-no-map",
+            CALL.to_owned(),
+            None,
+            Some("feed_tool_sources: ''\n"),
+        ),
+        ("sensible-schema", format!("{CALL}{SCHEMA}\n"), None, None),
+    ] {
+        let run = |side: &Side| {
+            restore(&home);
+            std::fs::write(file, &session_text).unwrap();
+            if let Some(text) = team_text {
+                std::fs::create_dir_all(team.parent().unwrap()).unwrap();
+                std::fs::write(&team, text).unwrap();
+            }
+            if let Some(text) = sources {
+                std::fs::write(&settings, text).unwrap();
+            }
+            oracle::result(&observe_current(&home, &args, side))
+        };
+        let want = oracle::answer(
+            key,
+            serde_json::json!([NOW, session_text, team_text, sources]),
+            || run(&Side::Python),
+        );
+        assert_eq!(run(&Side::Native), want, "{key}");
+    }
+}
+
+/// Python reads this input, so native writes nothing and hands it over: the
+/// person sees the recorded Python answer.
+fn left_to_python(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    said: &str,
+    change: &dyn Fn(),
+) {
+    let want = oracle::answer(key, input, || {
+        restore(home);
+        change();
+        oracle::result(&observe_current(home, args, &Side::Python))
+    });
+    assert!(
+        want["stdout"].as_str().unwrap().contains(said),
+        "{key}: {want}"
+    );
+    assert_hands_over_damaged(home, args, key, change);
+}
+
+/// A tool input with a JSON schema, and names and numbers Python never reads.
+const SCHEMA: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Write","input":{"type":["string","null"],"properties":{"type":{"type":"string"},"id":{},"name":{},"text":{}},"id":1e20,"name":1e400}}]}}"#;
+
+/// Each of these forms Python reads, so none gets a sentence (#2275).
+#[test]
+fn feed_transcript_leaves_what_python_reads_to_python() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-odd");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let put = |name: &str, text: &str| {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let block = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"none","content":[{"type":["a"]}]}]}}"#;
+    let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
+    for (key, line) in [
+        ("line-nan", r#"{"n":NaN}"#),
+        ("line-cut-emoji", r#"{"note":"\ud83d"}"#),
+        ("line-unmapped-block-type", block),
+        ("reply-large-number", big),
+    ] {
+        let text = format!("{CALL}{line}\n");
+        let input = serde_json::json!([NOW, text]);
+        left_to_python(&home, &args, key, input, "stored ", &|| {
+            std::fs::write(file, &text).unwrap();
+        });
+    }
+    let map = "feed_tool_sources: ['mcp__chat__*=chat']\n";
+    let days = |value: &str| format!("{map}feed_keep_days: {value}\n");
+    for (key, name, text) in [
+        ("team-map", "work/team.yaml", "team: {sam: 1}\n".to_owned()),
+        (
+            "teammate-decimal",
+            "work/team.yaml",
+            "team:\n- {name: 1.5}\n".to_owned(),
+        ),
+        (
+            "teammate-bool",
+            "work/team.yaml",
+            "team:\n- {name: true}\n".to_owned(),
+        ),
+        ("keep-days-text", "settings.yaml", days("'30'")),
+        ("keep-days-large", "settings.yaml", days("400")),
+        (
+            "sources-map",
+            "settings.yaml",
+            "feed_tool_sources: {'mcp__chat__*=chat': 1}\n".to_owned(),
+        ),
+    ] {
+        let input = serde_json::json!([NOW, name, text]);
+        left_to_python(&home, &args, key, input, "stored ", &|| {
+            std::fs::write(file, CALL).unwrap();
+            put(name, &text);
+        });
+    }
+    // Python stops on this one, and says it.
+    assert_hands_over_damaged(&home, &args, "original with a number time", || {
+        std::fs::write(file, CALL).unwrap();
+        put("work/feed/originals.jsonl", "{\"id\":\"x\",\"at\":5}\n");
+    });
+    // Nothing to store: Python never reads the roster.
+    let call = CALL.lines().next().unwrap();
+    let input = serde_json::json!([NOW, "roster never read"]);
+    left_to_python(&home, &args, "roster-never-read", input, "stored ", &|| {
+        std::fs::write(file, format!("{call}\n")).unwrap();
+        put("work/team.yaml", "- one\n");
+    });
+    // Memory sync is off: Python never reads its saved state.
+    let input = serde_json::json!([NOW, "memory state never read"]);
+    left_to_python(&home, &args, "memory-never-read", input, "stored ", &|| {
+        std::fs::write(file, CALL).unwrap();
+        put("work/memory-sync.json", "[1]");
+    });
+    // `--since` cuts each reply: Python never reads the saved cycle.
+    let late = [&args[..], &["--since", "2030-01-01T00:00:00Z"]].concat();
+    let input = serde_json::json!([NOW, "since cuts each reply"]);
+    left_to_python(&home, &late, "since-cuts-all", input, "stored ", &|| {
+        std::fs::write(file, CALL).unwrap();
+        put("work/feed/feed-cycle.json", "[1]");
     });
 }
 
@@ -3247,6 +3397,65 @@ fn feed_transcript_reads_good_files_as_python_does() {
         true,
         "work.feed.transcript good",
     );
+}
+
+/// Python saves another value than this crate for these types (`str()` of a
+/// bool is `True`, `None or []` is a list), so Python saves the event (#2140).
+#[test]
+fn feed_transcript_hands_over_a_wrong_typed_event_field() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-damaged");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let line = |id: &str, extra: &str| {
+        let event =
+            format!(r#"{{"at":"2026-11-20T08:00:00Z","id":"e2","title":"Synthetic",{extra}}}"#);
+        // A later key replaces an earlier one.
+        let content = serde_json::to_string(&format!("[{event}]")).unwrap();
+        format!(
+            "{}\n{}\n",
+            format_args!(
+                r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":{id},"name":"mcp__chat__search"}}]}}}}"#
+            ),
+            format_args!(
+                r#"{{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{{"content":[{{"type":"tool_result","tool_use_id":{id},"content":{content}}}]}}}}"#
+            ),
+        )
+    };
+    let fields = [
+        r#""id":true"#,
+        r#""id":1.5"#,
+        r#""title":false"#,
+        r#""title":["a"]"#,
+        r#""at":true"#,
+        r#""at":-1.5"#,
+        r#""at":"inf""#,
+        r#""at":"1e300""#,
+        r#""kind":true"#,
+        r#""actor_id":["a"]"#,
+        r#""url":{}"#,
+        r#""thread":false"#,
+        r#""channel":1.0"#,
+        r#""from":true"#,
+        r#""status":[]"#,
+        r#""importance":{}"#,
+        r#""to_me":"no""#,
+        r#""personal":1"#,
+        r#""tags":null"#,
+        r#""tags":0"#,
+        r#""project":true"#,
+        r#""project":{"name":5}"#,
+    ];
+    let path = std::path::PathBuf::from(&session);
+    for field in fields {
+        assert_hands_over_damaged(&home, &args, field, || {
+            std::fs::write(&path, line(r#""t2""#, field)).unwrap();
+        });
+    }
+    for id in [r#""""#, "0", "false"] {
+        assert_hands_over_damaged(&home, &args, id, || {
+            std::fs::write(&path, line(id, r#""kind":"event""#)).unwrap();
+        });
+    }
 }
 
 /// A plugin suggestion whose `what` is a number hands over before the Jira
@@ -3414,4 +3623,107 @@ fn a_feed_add_names_the_plugin_that_is_not_installed() {
         false,
         "unknown feed plugin with a source",
     );
+}
+
+/// A fake Jira that answers every request with `body` and counts them.
+fn counting_jira(body: &'static str) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 1024];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&chunk[..n]),
+                }
+            }
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (port, asked)
+}
+
+/// #2340: nothing hands over once Jira was asked, so it is asked once. An
+/// answer Python cannot read either stops the command natively, and a saved
+/// inbox this port cannot merge hands over before the request.
+#[test]
+fn day_inbox_asks_jira_once() {
+    strict(NOW);
+    const GROUPED: &str = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    // The saved item of ticket ABC-1, in a group this port cannot merge.
+    const TICKET: &str = r#"{"items": [{"id": "new-task-396cfbfc", "type": "proposal", "kind": "new-task", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    let cases: [(&'static str, &'static str, Option<&'static str>, i32, usize); 6] = [
+        (
+            "inbox-once-good",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        ("inbox-once-issues", r#"{"issues": 5}"#, None, 2, 1),
+        (
+            "inbox-once-key",
+            r#"{"issues": [{"fields": {}}]}"#,
+            None,
+            2,
+            1,
+        ),
+        (
+            "inbox-once-summary",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": ["x"]}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        (
+            "inbox-once-grouped",
+            r#"{"issues": []}"#,
+            Some(GROUPED),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+        (
+            "inbox-once-ticket",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            Some(TICKET),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+    ];
+    for (id, body, inbox, code, requests) in cases {
+        let (port, asked) = counting_jira(body);
+        let source: &'static str = Box::leak(
+            format!(
+                "sources:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n"
+            )
+            .into_boxed_str(),
+        );
+        let mut files = vec![PLAIN, ("work/sources.yaml", source)];
+        files.extend(inbox.map(|text| ("day/inbox.json", text)));
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(code), "{id}: {}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            requests,
+            "{id}"
+        );
+    }
 }

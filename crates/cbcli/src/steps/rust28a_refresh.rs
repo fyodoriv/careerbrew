@@ -24,6 +24,18 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
+/// The link's host holds a `|` stand-in, and an `allowed_hosts` entry holds a
+/// character no stand-in can match.
+fn hides_a_rule(reading: &careerbrew_projects::views::Reading, checkable: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    checkable.contains('|')
+        && reading
+            .allowed_hosts
+            .iter()
+            .flatten()
+            .any(|host| !host.bytes().all(plain))
+}
+
 /// One stale source, as `projects.stale_sources` lists it.
 pub(super) struct Stale {
     /// Tenths of a day; None for a source never checked.
@@ -130,6 +142,10 @@ pub(super) fn stale_sources(
             // The link checks take ASCII only; the host decides them. After
             // the writes a link no check reads counts as stale.
             let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
+            // Python could match such a host where its stand-in cannot.
+            if !written && reference.contains("://") && hides_a_rule(reading, &ascii) {
+                return None;
+            }
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
