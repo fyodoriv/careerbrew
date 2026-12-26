@@ -2582,7 +2582,7 @@ fn printed_alike(written: &str) -> bool {
 }
 
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
+    use super::rust09::populated::{closed_projects, memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2667,6 +2667,9 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         }
     }
     let allowed = ready_for_add(ctx)?;
+    if let Some(stopped) = allowed.then(|| closed_projects(ctx)).flatten() {
+        return Some(stopped);
+    }
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
