@@ -682,10 +682,11 @@ impl State {
 
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
     pub fn web_token(&self) -> String {
-        self.web_token_at(token::now(&self.ctx))
+        self.web_token_at(token::now(&self.ctx)).0
     }
 
-    fn web_token_at(&self, now: DateTime<FixedOffset>) -> String {
+    /// The token, and false when a new one could not be saved.
+    fn web_token_at(&self, now: DateTime<FixedOffset>) -> (String, bool) {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -698,7 +699,7 @@ impl State {
             unsafe { libc::flock(fd, libc::LOCK_EX) };
         }
         let reason = match token::stored_token(&self.ctx) {
-            Some((tok, created)) if now < token::expires(&self.ctx, created) => return tok,
+            Some((tok, created)) if now < token::expires(&self.ctx, created) => return (tok, true),
             Some(_) => "age",
             None => "first",
         };
@@ -708,16 +709,19 @@ impl State {
             (Canon::Str("token".into()), Canon::Str(tok.clone())),
             (Canon::Str("created".into()), Canon::Str(created)),
         ]);
-        let _ = self
+        let saved = self
             .ctx
             .store()
-            .write_json(&token::web_token_path(root), &record);
-        emit(
-            root,
-            "web.token",
-            vec![("status", Canon::Str(reason.into()))],
-        );
-        tok
+            .write_json(&token::web_token_path(root), &record)
+            .is_ok();
+        if saved {
+            emit(
+                root,
+                "web.token",
+                vec![("status", Canon::Str(reason.into()))],
+            );
+        }
+        (tok, saved)
     }
 
     fn open_tab(&self, req: &Request, raw_body: &[u8]) -> Result<u16, Result<ApiError, String>> {
@@ -739,7 +743,15 @@ impl State {
             .filter(|v| (1..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase()))
             .unwrap_or("today");
         let token = if self.tokens.pinned.is_empty() {
-            self.web_token()
+            // A tab with a token the server never saved could not sign in.
+            let (token, saved) = self.web_token_at(token::now(&self.ctx));
+            if !saved {
+                return Err(Ok(api_error(
+                    500,
+                    "server error: the sign-in token cannot be saved, so check the data folder",
+                )));
+            }
+            token
         } else {
             self.tokens.pinned.clone()
         };
@@ -764,6 +776,7 @@ impl State {
             _ => return send_json(404, &json::error("no such endpoint"), &[]),
         };
         let had_cookie = !self.cookie_token(req).is_empty();
+        let started = Instant::now();
         let result: SessionResult = (|| {
             if !self.host_ok(req) {
                 return Err(Ok(api_error(403, "bad host")));
@@ -806,6 +819,12 @@ impl State {
                     ],
                 );
                 send_json(200, &data, &extra)
+            }
+            // Python logs a broken token file as an API error (#840).
+            Err(Ok(e)) if e.status == 500 => {
+                self.api_error(started, "session", "oserror");
+                eprintln!("session {action} failed: OSError");
+                send_json(e.status, &json::error(e.message), &[])
             }
             Err(Ok(e)) => {
                 emit(
@@ -1077,6 +1096,18 @@ impl State {
                                 &[("X-Careerbrew-Cache".into(), status.into())],
                             ));
                         }
+                        if path.starts_with("/api/focus/") {
+                            let plan = &crate::plan_views::BLOCKS;
+                            let reports = &crate::focus_views::BLOCKS;
+                            let blocks = [&plan[..4], &reports[..3], &plan[4..], &reports[3..]]
+                                .concat()
+                                .join(", ");
+                            return Outcome::Answer(send_json(
+                                404,
+                                &json::error(format!("no such Dashboard block (one of {blocks})")),
+                                &[],
+                            ));
+                        }
                         match self.native_read(&path) {
                             Some(Ok(data)) => Some(data),
                             Some(Err((status, message))) => {
@@ -1124,19 +1155,62 @@ impl State {
 impl State {
     /// `Handler.do_POST` for a ported route, after the guard: the length
     /// check, a JSON object body, the view, the cache clear and `web.act`.
-    /// None forwards the request: a bad length or body keeps Python's own
-    /// error text, and a shape the view does not serve keeps Python's answer.
+    /// The native task routes refuse invalid lengths and bodies before a save.
+    /// Other unsupported requests keep the backend answer.
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
-        let length = content_length(req).ok()?;
-        if !(0..=post_limit(path)).contains(&length) || body.len() > length as usize {
+        let task_request = path == "/api/tasks"
+            || path
+                .strip_prefix("/api/tasks/")
+                .and_then(|tail| tail.strip_suffix("/done"))
+                .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+        let refuse_task = |message: String| {
+            task_request.then(|| {
+                self.api_act(t0, path, "refused");
+                Outcome::Answer(send_json(400, &json::error(message), &[]))
+            })
+        };
+        let length = match content_length(req) {
+            Ok(length) => length,
+            Err(error) => return refuse_task(format!("bad request: {error}")),
+        };
+        let limit = post_limit(path);
+        if !(0..=limit).contains(&length) {
+            return refuse_task(format!("Content-Length must be 0 to {limit}"));
+        }
+        if body.len() > length as usize {
             return None;
         }
         let parsed: serde_json::Value = if body.is_empty() {
             serde_json::Value::Object(Default::default())
         } else {
-            serde_json::from_slice(body).ok()?
+            let body = if task_request {
+                body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body)
+            } else {
+                body
+            };
+            match serde_json::from_slice(body) {
+                Ok(parsed) => parsed,
+                Err(_) => {
+                    return refuse_task(
+                        "The request body must contain valid JSON within the nesting limit.".into(),
+                    );
+                }
+            }
         };
+        if task_request && !parsed.is_object() {
+            return refuse_task("the request body must be a JSON object".into());
+        }
+        // The JSON parser keeps numbers such as 1e999 even when they cannot
+        // be passed to the task hours check as a finite float.
+        if task_request
+            && parsed
+                .get("hours")
+                .and_then(serde_json::Value::as_number)
+                .is_some_and(|number| number.as_f64().is_none_or(|hours| !hours.is_finite()))
+        {
+            return refuse_task("bad request: hours must be a number from 0.05 to 200".into());
+        }
         if path == crate::profession::PATH && !parsed.is_object() {
             self.api_act(t0, path, "refused");
             return Some(Outcome::Answer(send_json(
@@ -1432,6 +1506,8 @@ pub fn serve_one(state: &State, stream: TcpStream) {
     };
     let mut reader = BufReader::new(read_half);
     let mut stream = stream;
+    // Forget a row named by an earlier request on this thread.
+    crate::blame::take();
     let req = match http::read_request(&mut reader) {
         Ok(Some(req)) => req,
         Ok(None) | Err(http::ReadError::Closed) => return,
@@ -1505,6 +1581,12 @@ pub fn serve_one(state: &State, stream: TcpStream) {
 fn no_python(method: &str, path: &str, sent: bool) -> String {
     if method != "GET" && !sent {
         return WRITE_REFUSED.to_owned();
+    }
+    let named = crate::blame::take()
+        .filter(|_| method == "GET")
+        .and_then(|part| crate::refusal::named(&format!("GET {path}"), part));
+    if let Some(sentence) = named {
+        return format!("{NO_PYTHON}. {sentence}");
     }
     let causes = match method {
         "GET" => crate::refusal::sentences(&format!("GET {path}"), "webroute"),

@@ -1,7 +1,7 @@
 //! A piped command in an ordinary home cannot claim owner input (#1462).
 mod common;
 
-use common::{assert_same, observe, prepare_setup, strict, with_env, Setup, Side};
+use common::{observe, prepare_setup, strict, with_env, Setup, Side};
 use std::fs;
 
 #[test]

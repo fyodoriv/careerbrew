@@ -1,7 +1,6 @@
 src/careerbrew/jobs/profession_rules.py,port,rust-19,Rules that read a posting and the likelihood arithmetic (US-131); runtime capability
 src/careerbrew/jobs/profession.py,port,rust-19,Profession-switch report from public reads and private inputs (US-131); runtime capability
 crates/web/src/profession/career_ops_postings.mjs,port,rust-19,Raw postings through career-ops's own providers (US-131); runtime capability
-tests/unit/test_profession_rules.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_profession.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-131-profession-switch.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/fixtures/profession/career-ops/providers/_registry.mjs,port,rust-27,Synthetic career-ops provider registry for US-131

@@ -416,6 +416,7 @@ dependencies = [
 name = "careerbrew-projects"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",

@@ -1,0 +1,793 @@
+{
+  "cases": {
+    "plugin/session-page-headline": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "15fa71c2ddb4dfbfd7d7fa8150742938f7cc7fe6551dc8dba85ed3d30e4739bb"
+    },
+    "plugin/session-page-team": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "71ad522d8c1df46c8ad5b85a73ce72c78f867d5776534884bacf0b7c24a469c0"
+    },
+    "plugin/sessions-page-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "80c83458ee4b111ff3a0ae21f35089959fb2f4795987dec9ef5d69aa26ec8aae"
+    },
+    "session_url_success_is_plain_and_errors_are_redacted#0": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--save-url",
+        "https://example.com/spreadsheet"
+      ],
+      "label": "session URL with matching terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/sessions-page-2026-11-30.json 55 61cd83486eab5fb4",
+          "profile.yaml 42 2486b81aa31697e0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "sessions page: [REDACTED] link saved for 2026-11-30\n"
+      },
+      "served": true,
+      "start": "ece404ce5fca7fbc08a1e7a38b4624a30fa0eab402f4b9087f525016def1fab3"
+    },
+    "session_url_success_is_plain_and_errors_are_redacted#1": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--save-url",
+        "http://example.com/spreadsheet"
+      ],
+      "label": "session URL with matching terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/sessions-page-2026-11-30.json 55 61cd83486eab5fb4",
+          "profile.yaml 42 2486b81aa31697e0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [REDACTED] URL: must be an [REDACTED]:// link without spaces (US-115)\n"
+      },
+      "served": true,
+      "start": "1049122867e208d8f4a0bdb756815f2dec4bce9d5babf2eee33343ffdef3d053"
+    },
+    "session_url_success_is_plain_and_errors_are_redacted#2": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--show-url"
+      ],
+      "label": "session URL with matching terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/sessions-page-2026-11-30.json 55 61cd83486eab5fb4",
+          "profile.yaml 42 2486b81aa31697e0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "https://example.com/spreadsheet\n"
+      },
+      "served": true,
+      "start": "6568cd3e2034306d9c60c6cad1bc976bac933aa3695194b6ce4b4c766ac15935"
+    },
+    "sessions_page_is_served_with_a_plugin#1": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--save-url",
+        "https://example.com/PROJECTZEBRA"
+      ],
+      "label": "save a session URL with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/sessions-page-2026-11-30.json 56 f6e5cf75cf1fab25",
+          "plugins.lock.json 480 d098f4f7b0bb6fd8",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "sessions page: artifact link saved for 2026-11-30\n"
+      },
+      "served": true,
+      "start": "75894ff08dd2b8df2846a99fffe3cf86e286a11832a6970d8b1f1258fdfb5641"
+    },
+    "stdin/bad_host_documents_print_pythons_error#0": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: input: not valid JSON (US-115)\n"
+      },
+      "start": "bf22da72b8f502ef0b363525ef99fca175e78205e5944ce6ef4f246651655ea7"
+    },
+    "stdin/bad_host_documents_print_pythons_error#1": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: input: must be an object (US-115)\n"
+      },
+      "start": "2e77489124198c091f45296a754fce5a42269f32a79296dc92fadfd042e74873"
+    },
+    "stdin/bad_host_documents_print_pythons_error#10": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].running: must be true or false (US-115)\n"
+      },
+      "start": "5aede49ea7c526e1c96cd425f4218e8bbfb77255d396eca96a952fc4fca82e6a"
+    },
+    "stdin/bad_host_documents_print_pythons_error#11": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].title: must be a string (US-115)\n"
+      },
+      "start": "e3841bd6b979ce0e89391a85332b6add0c248ab303e118d00394a293a23c0022"
+    },
+    "stdin/bad_host_documents_print_pythons_error#12": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].title: must be one line (US-115)\n"
+      },
+      "start": "e8c213378ed0ade34ed77e187c5cd3145fbc36cb5b3a8ef9d2d0ddf149946a7a"
+    },
+    "stdin/bad_host_documents_print_pythons_error#13": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: merged[0].number: must be a positive whole number (US-115)\n"
+      },
+      "start": "844600ffb9c54282cf9f1e4c2f5ea1ed9c26d9c383736aa22302bfa9e97dda02"
+    },
+    "stdin/bad_host_documents_print_pythons_error#14": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: merged[0].number: must be a positive whole number (US-115)\n"
+      },
+      "start": "6b07e2917250814003504c701efdae4a9332e1b9a27e2ba1994adce241abb261"
+    },
+    "stdin/bad_host_documents_print_pythons_error#15": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: merged[0].kind: one of feat, fix, perf (US-115)\n"
+      },
+      "start": "c0fc1d6884157f7f9e0c9451a5035ac216b2636a789d3926db149259f2230327"
+    },
+    "stdin/bad_host_documents_print_pythons_error#16": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: merged[0]: missing 'number' (US-115)\n"
+      },
+      "start": "a2b0e680151f6046ec1e55513a0bb6e1f2869200d8eabdda3c58aa40a271481e"
+    },
+    "stdin/bad_host_documents_print_pythons_error#17": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: decisions[0]: empty (US-115)\n"
+      },
+      "start": "e3d121791646725ba84cf0c83dee609c98cf28597b08bcc522c24f56217db416"
+    },
+    "stdin/bad_host_documents_print_pythons_error#2": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: input: unknown key 'bad' (US-115)\n"
+      },
+      "start": "b9f02b3ec6d6854359a86c20351efa637e23153e1468a730cb580531145ca6d7"
+    },
+    "stdin/bad_host_documents_print_pythons_error#3": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: input: missing 'sessions' (US-115)\n"
+      },
+      "start": "9b37a0492859c70b6b5fde8dcaa61bb524a730b0c19b391477f7a63d2649d7fe"
+    },
+    "stdin/bad_host_documents_print_pythons_error#4": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions: must be a list (US-115)\n"
+      },
+      "start": "a6b69b0d6d4ea8d868929626506aef1ae1c1dbaf1de0dbc2dfff2a723e4c0aa9"
+    },
+    "stdin/bad_host_documents_print_pythons_error#5": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].id: use letters, digits, and . _ : - (at most 80) (US-115)\n"
+      },
+      "start": "9a2c9132570209b2f9bb5e36a47d2194704120f1a03a0d94aa1f7fd551826bff"
+    },
+    "stdin/bad_host_documents_print_pythons_error#6": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[1].id: listed twice (US-115)\n"
+      },
+      "start": "d0891111fb8a8d9834e533305ccf9119b8f3e8452e9ff3449917085f6e01780e"
+    },
+    "stdin/bad_host_documents_print_pythons_error#7": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].title: empty (US-115)\n"
+      },
+      "start": "18b74fa2a9c461f0f711334b564d2fe7e6c1fcfca83d7ca94c60431f675e88a1"
+    },
+    "stdin/bad_host_documents_print_pythons_error#8": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].ci: one of none, pending, pass, fail (US-115)\n"
+      },
+      "start": "0a2a49fa05e9f686c9352a12a1a3cb60091683016c8ca5e294df37e5fc1af85e"
+    },
+    "stdin/bad_host_documents_print_pythons_error#9": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: sessions[0].pr: must be an https:// link (US-115)\n"
+      },
+      "start": "94729903707dbe606d91312d7789b021c8e2e2663d4adea98214ac26d466d1a9"
+    },
+    "stdin/session_summary_redacts_a_plugin_term_in_the_headline#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 6266 ca01bb91224614c3",
+          "out/reports/day-sessions-20261130-090000.json 583 e263b576eb5c96c1",
+          "out/reports/latest.html 6266 ca01bb91224614c3",
+          "out/reports/latest.json 583 e263b576eb5c96c1",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 [REDACTED], 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "d6377918b83deb4c38ab09706b57ff5a660cf673474ea23bfb47a1b0f9d13fe4"
+    },
+    "stdin/sessions_page_is_served_with_a_plugin#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 6266 ca01bb91224614c3",
+          "out/reports/day-sessions-20261130-090000.json 580 bccd56fbb1ef424c",
+          "out/reports/latest.html 6266 ca01bb91224614c3",
+          "out/reports/latest.json 580 bccd56fbb1ef424c",
+          "plugins.lock.json 480 d098f4f7b0bb6fd8",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "493f5c7889f73ebd616f180de090bc49cb9ef30bb9168bf506ebab775f3b98eb"
+    },
+    "stdin/sessions_page_is_served_with_team_settings#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 6266 ca01bb91224614c3",
+          "out/reports/day-sessions-20261130-090000.json 580 bccd56fbb1ef424c",
+          "out/reports/latest.html 6266 ca01bb91224614c3",
+          "out/reports/latest.json 580 bccd56fbb1ef424c",
+          "plugins.lock.json 500 e90a9ba0415fb4da",
+          "plugins/demo-team/careerbrew-plugin.yaml 137 554059b61e879f1c",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "settings.yaml 40 0e85f7835635d08c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "57fd5b2bf24d2a76e472446ce6f84a8d4cc340c4b7c4ddd13539c79b312cf35d"
+    },
+    "stdin/the_sessions_page_matches_python#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 4628 05903aede704ba2e",
+          "out/reports/day-sessions-20261130-090000.json 580 a83bbede781a55b6",
+          "out/reports/latest.html 4628 05903aede704ba2e",
+          "out/reports/latest.json 580 a83bbede781a55b6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 0 soon, 0 working, 0 done; 0 open ask(s); 0 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "c7d74c268e5caaa7e6bc1b804f84a26e9355063758b9861fa2f309bd12d7ddcc"
+    },
+    "stdin/the_sessions_page_matches_python#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 6266 ca01bb91224614c3",
+          "out/reports/day-sessions-20261130-090000.json 580 bccd56fbb1ef424c",
+          "out/reports/latest.html 6266 ca01bb91224614c3",
+          "out/reports/latest.json 580 bccd56fbb1ef424c",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "4245bfb13d8fbe29f15f11eb6e847681e606b2cbfffd1350e0aa7514526b419e"
+    },
+    "stdin/the_sessions_page_matches_python#2": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "day-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s)\n"
+      },
+      "start": "ca07bd998d7fc32ece0aed998c0c5dad17e73ffc409ff76a569215cc946e52f8"
+    },
+    "stdin/the_sessions_page_matches_python#3": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-2026-11-30.json 243 b870472c65a7ff3d",
+          "out/reports/day-sessions-20261130-090000.html 6527 3b18415c0dd46690",
+          "out/reports/day-sessions-20261130-090000.json 580 73fc837bc19d759a",
+          "out/reports/latest.html 6527 3b18415c0dd46690",
+          "out/reports/latest.json 580 73fc837bc19d759a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 1 now, 1 soon, 2 working, 0 done; 1 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "dd75b214faecf50777c87bb2a43e54f3afec30c0041fdcc339407dedc8151602"
+    },
+    "stdin/the_sessions_page_matches_python#4": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261129-090000.json 108 5846f882676586ed",
+          "out/reports/day-sessions-20261130-090000.html 6313 d2ff42d8326d3a2e",
+          "out/reports/day-sessions-20261130-090000.json 619 852573297709d9df",
+          "out/reports/latest.html 6313 d2ff42d8326d3a2e",
+          "out/reports/latest.json 619 852573297709d9df",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged (+50% vs 2); 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "997496167b2e49597cc59192af18c397e8bb1bdfa6fd40b0013a1d90690cb1d0"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 6266 ca01bb91224614c3",
+          "out/reports/day-sessions-20261130-090000.json 586 bc0b3df71a741321",
+          "out/reports/latest.html 6266 ca01bb91224614c3",
+          "out/reports/latest.json 586 bc0b3df71a741321",
+          "sensitive-terms.txt 12 cd2538eea31cc3ea",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED]: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "22998b38e4f846ec4580949b14daba47f74e0b4e2e2a568ffe33b28a64961c57"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 5098 f118550c2c015ded",
+          "out/reports/day-sessions-20261130-090000.json 580 47397ac5e9dc9a49",
+          "out/reports/latest.html 5098 f118550c2c015ded",
+          "out/reports/latest.json 580 47397ac5e9dc9a49",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 1 soon, 0 working, 0 done; 0 open ask(s); 0 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "b547f5a40c8049569f7294acb3c8611628a314192ae5fd14a714dd74ae9b9c00"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#2": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 4628 05903aede704ba2e",
+          "out/reports/day-sessions-20261130-090000.json 580 a83bbede781a55b6",
+          "out/reports/latest.html 4628 05903aede704ba2e",
+          "out/reports/latest.json 580 a83bbede781a55b6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 0 soon, 0 working, 0 done; 0 open ask(s); 0 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "d26765bc7a1835676e4a48bf2f379633cffb8c3827b28d9e3061c0d2a2d628f8"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#3": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 5112 5b7c9ac27571c36f",
+          "out/reports/day-sessions-20261130-090000.json 580 a83bbede781a55b6",
+          "out/reports/latest.html 5112 5b7c9ac27571c36f",
+          "out/reports/latest.json 580 a83bbede781a55b6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 0 soon, 0 working, 0 done; 0 open ask(s); 0 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "1dd170ba0f1fb19aa486db8c50ce990f924da144da0892dd07de4ce7188720ab"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#4": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: messages[0]: needs sender and recipient session ids and a sent time (US-115)\n"
+      },
+      "start": "2bde3a965ff6f86a1759060e9f33d90618e349dbc7a2c742a0da15eda12a4c3f"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#5": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: messages[0]: missing 'sent' (US-115)\n"
+      },
+      "start": "baf7ffa23da77d6cf7c3c1671893532aa136d2685f33eee1115d62669b8e460f"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#6": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: messages: must be a list (US-115)\n"
+      },
+      "start": "d1db006ac75adc8f3b808fac949fa1a72583f084cea22f9f7009c446178ea64d"
+    },
+    "stdin/the_sessions_page_refuses_what_it_cannot_prove#7": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: input: not valid JSON (US-115)\n"
+      },
+      "start": "7739ee71bf6803af5eaf5c9b0ebb4950929f060a975bf4892644bb84943cb6da"
+    },
+    "stdin/the_sessions_page_takes_a_data_root_with_a_trailing_slash#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261130-090000.html 6266 ca01bb91224614c3",
+          "out/reports/day-sessions-20261130-090000.json 580 bccd56fbb1ef424c",
+          "out/reports/latest.html 6266 ca01bb91224614c3",
+          "out/reports/latest.json 580 bccd56fbb1ef424c",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261130-090000.html\nday-sessions: ok: sessions 2026-11-30: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "2e51f59bf44e8dcb265228588f84f2a991a3feb1d656de60691619cef0cdd726"
+    },
+    "stdin/the_sessions_page_takes_a_pin_without_seconds#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "blockers\": 0;command\": \"day-sessions\";done\": 0;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-sessions-20261129-100000.html 6266 0e3be6ad9ae6bcb1",
+          "out/reports/day-sessions-20261129-100000.json 580 011b017c596d4ae8",
+          "out/reports/latest.html 6266 0e3be6ad9ae6bcb1",
+          "out/reports/latest.json 580 011b017c596d4ae8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-sessions-20261129-100000.html\nday-sessions: ok: sessions 2026-11-29: 0 now, 2 soon, 2 working, 0 done; 0 open ask(s); 3 PR(s) merged; 0 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "start": "ed609854a59425fd7dab50e8143752284a5943c58930b2440280ba0242bbf994"
+    },
+    "the_artifact_link_matches_python#0": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--show-url"
+      ],
+      "label": "no link",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "sessions page: no artifact link saved for 2026-11-30\n"
+      },
+      "served": true,
+      "start": "29a4e478b66d151b35ad95fabff4935b514376413dc119fea1d695dd695f2985"
+    },
+    "the_artifact_link_matches_python#1": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--save-url",
+        "https://claude.example.com/artifact/syn-1"
+      ],
+      "label": "save",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/sessions-page-2026-11-30.json 65 f03a2707c3e0d691",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "sessions page: artifact link saved for 2026-11-30\n"
+      },
+      "served": true,
+      "start": "7c53e80525ad4c60bc41134b7c28cd9d6ec81f8e70b03ab88c546d6e1d3fa678"
+    },
+    "the_artifact_link_matches_python#2": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--save-url",
+        "http://not-https.example"
+      ],
+      "label": "save http",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: artifact URL: must be an https:// link without spaces (US-115)\n"
+      },
+      "served": true,
+      "start": "3ba2e10ae49b87d7cd82ee53fe779224536d133ba97869d0a8fed4e408da07a2"
+    },
+    "the_artifact_link_matches_python#3": {
+      "args": [
+        "day",
+        "sessions-page",
+        "--show-url"
+      ],
+      "label": "show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.sessions-page\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/sessions-page-2026-11-30.json 65 5031d0ff6d9f6ec6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "https://claude.example.com/artifact/syn-2\n"
+      },
+      "served": true,
+      "start": "e2289c74f503ac13e1180c51dddc3468f93eaa339fad97978eedf2bbd96063c5"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

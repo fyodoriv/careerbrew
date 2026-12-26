@@ -1,0 +1,142 @@
+{
+  "cases": {
+    "an_unbound_decision_needs_review_without_exposing_a_resolution#0": {
+      "args": [
+        "work",
+        "promise",
+        "outcomes",
+        "--json"
+      ],
+      "label": "unbound decision",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 158 ab449dc84342d3c1"
+        ],
+        "stdout": "{\"outcomes\": [{\"id\": \"\", \"promise\": \"p-one\", \"state\": \"decision-needs-review\", \"due\": \"\", \"prior_state\": \"done\", \"current_state\": \"open\", \"prior_due\": \"\", \"current_due\": \"\", \"resolutions\": []}]}\n"
+      },
+      "served": true,
+      "start": "f25663da6744bf5aced1d75e40abb1677fe975d231319f915fb027b061acefff"
+    },
+    "an_unbound_decision_needs_review_without_exposing_a_resolution#1": {
+      "args": [
+        "work",
+        "promise",
+        "stats",
+        "--days",
+        "30",
+        "--json"
+      ],
+      "label": "unbound decision stats",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 158 ab449dc84342d3c1"
+        ],
+        "stdout": "{\"made\": 1, \"kept_on_time\": 0, \"kept_late\": 0, \"moved\": 0, \"dropped\": 0, \"not_mentioned\": 0, \"median_days_to_keep\": null}\n"
+      },
+      "served": true,
+      "start": "5341d7918104edac85957a68564161fa2aec6049c2909e433a8e898a743f48a3"
+    },
+    "replacing_a_draft_saves_unix_line_endings#0": {
+      "args": [
+        "draft",
+        "replace",
+        "C123/1",
+        "--file",
+        "<root>/live/data/reply.txt"
+      ],
+      "label": "CRLF draft replacement",
+      "python": {
+        "code": 0,
+        "events": [
+          "chars\": 12;event\": \"draft.replace\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"draft.replace\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "drafts/.f9ab8878f35e4d5a9da73f09.lock 0 cbf29ce484222325",
+          "drafts/f9ab8878f35e4d5a9da73f09.txt 13 8aff902831b87c09",
+          "reply.txt 15 472d7d68b3bbd6b1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "draft saved and read back: 12 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C123/1`\n"
+      },
+      "served": true,
+      "start": "5de2b4037e03aa4f2c2cf82380750f32c30e35224b2fdcd6b690f9b84d6a3325"
+    },
+    "terminal/a_local_document_gets_a_checked_stamp_without_printing_its_body#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "project",
+            "absorb",
+            "alpha",
+            "<root>/live/data/work/local-notes.md"
+          ],
+          "authorized local document"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"absorb\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/local-notes.md 62 3595129d873c8ebb",
+            "work/projects.yaml 209 60a22b05de948f2e"
+          ],
+          "stdout": "absorbed doc <root>/live/data/work/local-notes.md into alpha\nnote: no memory path, so the notes were not saved (fix: careerbrew work project memory alpha <path>)\n"
+        }
+      },
+      "start": "21cfc2c723a8b370a13351fc011995dbdb2c3cbab3952ecbacb02168f75e5180"
+    },
+    "the_owner_can_add_a_task_without_an_inbox_proposal#0": {
+      "args": [
+        "work",
+        "task",
+        "Synthetic owner task",
+        "--hours",
+        "2"
+      ],
+      "label": "owner adds a task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"user\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 214 1f29a8adb5525c3c"
+        ],
+        "stdout": "added t001\n"
+      },
+      "served": true,
+      "start": "bde0a2fb6c3d62482f98aa1b36207c22813cb1fd2fa19ea640d30b7a7891dc58"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

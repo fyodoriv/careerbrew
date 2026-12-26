@@ -396,12 +396,22 @@ impl Backups<'_> {
                 _ => return Err(TransferError::new("OSError", UNREADABLE_ARCHIVE)),
             }
         }
-        let destination = expand_user(destination, &ctx.home);
+        // Python prints the folder as the person typed it.
+        let typed = destination;
+        let mut destination = expand_user(destination, &ctx.home);
         if destination
             .components()
             .any(|part| part == std::path::Component::ParentDir)
         {
             return Err(restore_destination_error());
+        }
+        // A link to a folder means that folder, as in Python. The checks below read the real one.
+        if fs::symlink_metadata(&destination).is_ok_and(|meta| meta.is_symlink()) {
+            if let Ok(real) = fs::canonicalize(&destination) {
+                if real.is_dir() {
+                    destination = real;
+                }
+            }
         }
         let replace_empty = match fs::symlink_metadata(&destination) {
             Ok(meta) if meta.is_dir() => {
@@ -504,7 +514,7 @@ impl Backups<'_> {
         }
         publish(&publication, &dest, replace_empty)?;
         self.emit("backup.restore", "files", count)?;
-        Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", destination.display()))
+        Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", typed.display()))
     }
 
     fn check_tree(&self, root: &Path, dir: &Path, corporate: bool) -> Result<usize, TransferError> {

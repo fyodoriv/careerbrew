@@ -204,17 +204,19 @@ fi
 if [ -f pyproject.toml ]; then
   step format uv run ruff format --check .
   step lint uv run ruff check .
-  if uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
+  # The probe starts uv, so a filtered run without `types` skips it.
+  if [[ -z "$steps_filter" || "$only" == *" types "* ]] && uv run --quiet pyright --version >/dev/null 2>&1; then step types uv run pyright; fi
   # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
-  # The generated action registry matches the CLI parser (rust-03); it renders help on the pinned Python, a runtime input, so it never caches.
+  # The committed action registry and route table agree with each other (rust-03). It reads no Python: the
+  # live parser comparison is a Rust test (xtask/tests/gen_registry.rs). It never caches.
   registry_checks() {
     cargo xtask gen-registry --check || return 1
     # Catch stale day-run session instructions in the checks job (#882).
     cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
   }
   step registry registry_checks
-  step public-cards env -u CAREERBREW_PUBLIC_CARDS uv run careerbrew cards public-check
+  step public-cards env -u CAREERBREW_PUBLIC_CARDS scripts/native.sh cards public-check
 fi
 if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
@@ -272,7 +274,7 @@ if [ -f Cargo.toml ]; then
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
-          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli
+          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast
         ;;
       new-user | workspace-rest)
         local filter=(new_user)

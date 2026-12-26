@@ -1139,13 +1139,15 @@ fn import_notion_check_matches_python() {
         r#"[{"id": "s1", "name": "Rust"}]"#,
     )]);
     short.push(PLAIN);
-    refuses(
-        &Setup {
-            id: "notion-short",
-            cli: &[],
-            files: Box::leak(short.into_boxed_slice()),
-        },
+    let short = prepare_setup(&Setup {
+        id: "notion-short",
+        cli: &[],
+        files: Box::leak(short.into_boxed_slice()),
+    });
+    assert_same(
+        &short,
         &["import", "notion", "--check"],
+        true,
         "import.notion check with a short file",
     );
     let mut corporate = with(&[]);

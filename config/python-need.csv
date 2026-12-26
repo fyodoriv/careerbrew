@@ -1660,7 +1660,7 @@ work.feed.retriage,seeded,native,handled
 work.feed.rules,seeded,native,handled
 work.feed.show,seeded,native,handled
 work.feed.transcript,seeded,native,handled
-work.focus,seeded,python,exit-64
+work.focus,seeded,native,handled
 work.gaps,seeded,native,handled
 work.growth,seeded,native,handled
 work.impact,seeded,native,handled

@@ -1,0 +1,1114 @@
+//! `tests/unit/test_proof_store.py` in native form (#2088 Part A): the durable
+//! store of judged proofs (US-129). The expected values are the ones the Python
+//! tests assert. Synthetic data only.
+mod port_home;
+use port_home::{Home, Ran};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+const NOW: &str = "2026-12-10T10:00:00+00:00";
+const PR: &str = "https://github.com/example/shop/pull/12";
+const CLAIM: &str = "CANARY-PROOF-CLAIM-647 led the parser rewrite";
+const SNAP: &str = "CANARY-PROOF-SNAPSHOT-647 pull 12 merged";
+const LATENCY: &str = "Cut p95 checkout latency by 30%";
+const MENTOR: &str = "Mentored two engineers through the cache migration";
+const READ: &str = "2026-12-10T09:00:00+00:00";
+
+/// A home where business text may show, so a test can read what was saved.
+struct Fx(Home);
+
+fn open() -> Fx {
+    Fx(Home::new(&[]))
+}
+
+/// `open` with a plugin that grants business text on a pipe.
+fn granted() -> Fx {
+    Fx(Home::new(&[
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"acme":{"name":"acme","origin":"plugin:acme","commands":[]}}}"#,
+        ),
+        (
+            "plugins/acme/careerbrew-plugin.yaml",
+            "name: acme\nversion: 1.0.0\npolicy:\n  agent_may_read_business: true\n",
+        ),
+    ]))
+}
+
+fn proof(change: Value) -> Value {
+    let mut base = json!({
+        "claim": CLAIM, "date": "2026-11-03", "project": "parser", "status": "merged",
+        "role": "led", "co_owners": ["Sam"],
+        "metric": {"value": "CPU fell 5%", "scope": "the fixture benchmark"},
+        "sources": [{"url": PR, "fetched_at": READ, "snapshot": SNAP}],
+    });
+    merge(&mut base, change);
+    base
+}
+
+fn two(change: Value) -> Value {
+    let source = |name: &str| json!({"url": format!("https://example.com/{name}"), "fetched_at": READ, "snapshot": "doc"});
+    let mut base = json!({
+        "claim": "explored a cache design", "window": "2026-10", "project": "cache",
+        "status": "research", "role": "executed", "sources": [source("a"), source("b")],
+    });
+    merge(&mut base, change);
+    base
+}
+
+fn merge(base: &mut Value, change: Value) {
+    for (key, value) in change.as_object().unwrap() {
+        base[key] = value.clone();
+    }
+}
+
+fn pull(number: u32) -> String {
+    PR.replace("12", &number.to_string())
+}
+
+fn one_source(url: &str) -> Value {
+    json!([{"url": url, "fetched_at": READ}])
+}
+
+impl Fx {
+    fn run(&self, args: &[&str]) -> Ran {
+        self.0.run(NOW, &[&["work", "proofs"][..], args].concat())
+    }
+    fn ok(&self, args: &[&str]) -> String {
+        self.0.ok(NOW, &[&["work", "proofs"][..], args].concat())
+    }
+    fn json(&self, args: &[&str]) -> Value {
+        serde_json::from_str(&self.ok(args)).unwrap()
+    }
+    fn file(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.0.base.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+    fn save_args(&self, items: &[Value], extra: &[&str]) -> Ran {
+        let file = self.file("save.json", &json!(items).to_string());
+        self.run(&[&["save", "--file", file.to_str().unwrap()][..], extra].concat())
+    }
+    /// The counts and ids of one save that must succeed.
+    fn save(&self, items: &[Value], extra: &[&str]) -> Value {
+        let (code, out, err) = self.save_args(items, &[extra, &["--json"]].concat());
+        assert_eq!(code, 0, "{out}{err}");
+        serde_json::from_str(&out).unwrap()
+    }
+    fn pass(&self, items: &[Value]) -> Value {
+        self.save(items, &["--verdict", "pass"])
+    }
+    fn records(&self) -> Vec<Value> {
+        let path = self.0.data.join("work/proofs/records.jsonl");
+        match std::fs::read_to_string(path) {
+            Ok(text) => text
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+    fn only(&self) -> Value {
+        let mut records = self.records();
+        assert_eq!(records.len(), 1, "{records:?}");
+        records.remove(0)
+    }
+    fn snapshot(&self, sha: &Value) -> String {
+        self.0.read(&format!(
+            "work/proofs/snapshots/{}.txt",
+            sha.as_str().unwrap()
+        ))
+    }
+    fn correct(&self, id: &str, field: &str, value: &str, reason: &str) -> Ran {
+        self.run(&[
+            "correct", id, "--field", field, "--value", value, "--reason", reason,
+        ])
+    }
+    fn retire(&self, id: &str) -> String {
+        self.ok(&["retire", id, "--reason", "superseded"])
+    }
+    fn count(&self, filters: &[&str]) -> Vec<Value> {
+        let got = self.json(&[&["list", "--json"][..], filters].concat());
+        got["proofs"].as_array().unwrap().clone()
+    }
+    fn view(&self, args: &[&str]) -> Value {
+        self.json(&[&["view"][..], args, &["--json"]].concat())
+    }
+}
+
+fn counts(got: &Value) -> (u64, u64, u64) {
+    let number = |key: &str| got[key].as_u64().unwrap();
+    (number("added"), number("merged"), number("unchanged"))
+}
+
+fn first_id(got: &Value) -> String {
+    got["ids"][0].as_str().unwrap().to_owned()
+}
+
+fn field(rows: &[Value], key: &str) -> Vec<String> {
+    rows.iter()
+        .map(|row| row[key].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The group names of a view and the claims under each.
+fn groups(view: &Value) -> Vec<(String, Vec<String>)> {
+    view["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| {
+            (
+                group["name"].as_str().unwrap().to_owned(),
+                field(group["rows"].as_array().unwrap(), "claim"),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_judge_pass_saves_one_record_with_its_fields_and_snapshot() {
+    let fx = open();
+    let got = fx.save(&[proof(json!({}))], &["--verdict", "pass", "--round", "2"]);
+    assert_eq!((counts(&got), &got["snapshots"]), ((1, 0, 0), &json!(1)));
+    let rec = fx.only();
+    for (key, value) in [
+        ("claim", json!(CLAIM)),
+        ("start", json!("2026-11-03")),
+        ("end", json!("2026-11-03")),
+        ("project", json!("parser")),
+        ("status", json!("merged")),
+        ("role", json!("led")),
+        ("co_owners", json!(["Sam"])),
+        ("metric", json!("CPU fell 5%")),
+        ("metric_scope", json!("the fixture benchmark")),
+        ("verdict", json!("pass")),
+        ("round", json!(2)),
+        ("judged_at", json!(NOW)),
+    ] {
+        assert_eq!(rec[key], value, "{key}");
+    }
+    let source = &rec["sources"][0];
+    assert_eq!(
+        (&source["url"], &source["fetched_at"]),
+        (&json!(PR), &json!(READ))
+    );
+    assert_eq!(fx.snapshot(&source["snapshot"]), SNAP);
+}
+
+#[test]
+fn a_saved_record_and_its_snapshot_are_encrypted() {
+    let fx = open();
+    std::fs::remove_file(fx.0.data.join(".plaintext")).unwrap();
+    fx.save(&[proof(json!({}))], &["--verdict", "pass"]);
+    let folder = fx.0.data.join("work/proofs");
+    let snapshots = std::fs::read_dir(folder.join("snapshots")).unwrap();
+    let mut paths = vec![folder.join("records.jsonl")];
+    paths.extend(snapshots.map(|entry| entry.unwrap().path()));
+    assert_eq!(paths.len(), 2);
+    for path in paths {
+        let raw = std::fs::read(&path).unwrap();
+        assert!(raw.starts_with(careerbrew_vault::MAGIC), "{path:?}");
+        assert!(!raw.windows(6).any(|part| part == b"CANARY"), "{path:?}");
+    }
+}
+
+#[test]
+fn the_same_source_text_is_stored_once() {
+    let fx = open();
+    let other = proof(json!({"claim": "another claim",
+        "sources": [{"url": "https://example.com/x", "fetched_at": READ, "snapshot": SNAP}]}));
+    assert_eq!(fx.pass(&[proof(json!({})), other])["snapshots"], 1);
+    let folder = fx.0.data.join("work/proofs/snapshots");
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 1);
+}
+
+#[test]
+fn a_single_source_proof_is_keyed_by_its_url_and_a_resave_merges() {
+    let fx = open();
+    fx.save(&[proof(json!({}))], &["--verdict", "unjudged"]);
+    let reworded = format!("{CLAIM} (reworded)");
+    let again = proof(json!({"claim": reworded,
+        "sources": [{"url": format!("{PR}/#discussion"), "fetched_at": "2026-12-11T09:00:00+00:00",
+            "snapshot": format!("{SNAP} v2")}]}));
+    let got = fx.save(&[again], &["--verdict", "pass", "--round", "1"]);
+    assert_eq!(counts(&got), (0, 1, 0));
+    let rec = fx.only();
+    assert_eq!(rec["key"], format!("url:{PR}"));
+    assert_eq!(rec["claim"], reworded);
+    assert_eq!(
+        (&rec["verdict"], &rec["round"]),
+        (&json!("pass"), &json!(1))
+    );
+    let history = rec["history"].as_array().unwrap();
+    let has = |kind: &str, field: Value| {
+        history
+            .iter()
+            .any(|entry| entry["kind"] == kind && entry["field"] == field)
+    };
+    assert!(has("merge", json!("claim")) && has("source", json!("refetched")));
+    assert!(has("verdict", Value::Null));
+    let old = history
+        .iter()
+        .find(|entry| entry["field"] == "refetched")
+        .unwrap();
+    assert_eq!(fx.snapshot(&old["old"]["snapshot"]), SNAP);
+}
+
+#[test]
+fn a_multi_source_proof_is_keyed_by_its_claim_and_merges_sources() {
+    let fx = open();
+    fx.pass(&[two(json!({}))]);
+    let more = two(json!({"claim": "  Explored a CACHE design!  ", "sources": [
+        {"url": "https://example.com/a", "fetched_at": READ, "snapshot": "doc"},
+        {"url": "https://example.com/c", "fetched_at": READ}]}));
+    assert_eq!(counts(&fx.pass(&[more])).1, 1);
+    let rec = fx.only();
+    assert_eq!(rec["key"], "claim:explored a cache design");
+    assert_eq!(
+        field(rec["sources"].as_array().unwrap(), "url"),
+        ["a", "b", "c"].map(|name| format!("https://example.com/{name}"))
+    );
+}
+
+#[test]
+fn an_unchanged_resave_writes_nothing() {
+    let fx = open();
+    let extra = ["--verdict", "pass", "--round", "1"];
+    fx.save(&[proof(json!({}))], &extra);
+    let path = fx.0.data.join("work/proofs/records.jsonl");
+    let before = std::fs::read(&path).unwrap();
+    assert_eq!(counts(&fx.save(&[proof(json!({}))], &extra)), (0, 0, 1));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn the_newest_verdict_wins_and_unjudged_replaces_none() {
+    let fx = open();
+    let at = |time: &str| proof(json!({"judged_at": time}));
+    let state = || (fx.only()["verdict"].clone(), fx.only()["round"].clone());
+    fx.save(
+        &[at("2026-12-09T10:00:00+00:00")],
+        &["--verdict", "pass", "--round", "2"],
+    );
+    fx.save(
+        &[at("2026-12-01T10:00:00+00:00")],
+        &["--verdict", "fail", "--round", "1"],
+    );
+    fx.save(&[proof(json!({}))], &["--verdict", "unjudged"]);
+    assert_eq!(state(), (json!("pass"), json!(2)));
+    // The same instant as the stored one: the later save wins.
+    fx.save(
+        &[at("2026-12-09T12:00:00+02:00")],
+        &["--verdict", "fail", "--round", "3"],
+    );
+    assert_eq!(state(), (json!("fail"), json!(3)));
+    let old: Vec<Value> = fx.only()["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["kind"] == "verdict")
+        .map(|entry| entry["old"]["verdict"].clone())
+        .collect();
+    assert_eq!(old, [json!("pass")]);
+}
+
+#[test]
+fn a_correction_keeps_the_old_value_and_survives_a_resave() {
+    let fx = open();
+    let id = first_id(&fx.pass(&[proof(json!({}))]));
+    let (code, out, _) = fx.correct(&id, "role", "co-led", "Sam led half");
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("role corrected") && out.contains("(1 correction(s))"),
+        "{out}"
+    );
+    let (_, out, _) = fx.correct(&id, "when", "2026-11-01..2026-11-05", "it took a week");
+    assert!(out.contains("(2 correction(s))"), "{out}");
+    // The judge saves the old role again.
+    fx.pass(&[proof(json!({}))]);
+    let rec = fx.only();
+    assert_eq!(rec["role"], "co-led");
+    assert_eq!(
+        (&rec["start"], &rec["end"]),
+        (&json!("2026-11-01"), &json!("2026-11-05"))
+    );
+    assert_eq!(
+        rec["history"][0],
+        json!({"at": NOW, "kind": "correct", "field": "role", "old": "led", "reason": "Sam led half"})
+    );
+    assert_eq!(
+        rec["history"][1]["old"],
+        json!(["2026-11-03", "2026-11-03"])
+    );
+    let (_, out, _) = fx.correct(&id, "role", "co-led", "again");
+    assert!(out.contains("nothing changed"), "{out}");
+}
+
+#[test]
+fn a_retired_proof_stays_in_the_file_and_readers_skip_it() {
+    let fx = open();
+    let id = first_id(&fx.pass(&[proof(json!({})), two(json!({}))]));
+    assert!(fx.retire(&id).contains("retired; it stays in the store"));
+    assert!(fx.retire(&id).contains("already retired; nothing changed"));
+    let records = fx.records();
+    assert_eq!(records.len(), 2);
+    assert_eq!(
+        records[0]["retired"],
+        json!({"at": NOW, "reason": "superseded"})
+    );
+    let listed = field(&fx.count(&[]), "id");
+    assert!(!listed.is_empty() && !listed.contains(&id));
+    assert!(field(&fx.count(&["--retired"]), "id").contains(&id));
+    assert_eq!(fx.view(&["promo"])["count"], 1);
+    // A save does not bring it back.
+    assert_eq!(fx.pass(&[proof(json!({}))])["retired"], 1);
+}
+
+#[test]
+fn a_list_filters_by_month_project_role_status_and_verdict() {
+    let fx = granted();
+    fx.pass(&[proof(json!({})), two(json!({}))]);
+    let raw = pull(31);
+    fx.save(
+        &[json!({"claim": "raw row", "url": raw, "status": "open",
+            "sources": [{"url": raw, "fetched_at": "2026-12-10T09:00:00Z"}]})],
+        &[],
+    );
+    assert_eq!(fx.count(&[]).len(), 3);
+    let of = |filters: &[&str], key: &str| field(&fx.count(filters), key);
+    assert_eq!(of(&["--month", "2026-10"], "project"), ["cache"]);
+    assert_eq!(of(&["--month", "2026-11"], "project"), ["parser"]);
+    assert_eq!(of(&["--project", "PARSER"], "project"), ["parser"]);
+    assert_eq!(of(&["--role", "executed"], "role"), ["executed"]);
+    assert_eq!(of(&["--status", "open"], "status"), ["open"]);
+    assert_eq!(of(&["--verdict", "unjudged"], "verdict"), ["unjudged"]);
+    fx.pass(&[two(
+        json!({"claim": "a long project", "window": "2026-09-20..2026-11-02"}),
+    )]);
+    assert_eq!(fx.count(&["--month", "2026-10"]).len(), 2);
+    assert_eq!(fx.count(&["--month", "2026-12"]).len(), 0);
+}
+
+#[test]
+fn the_use_views_show_only_judged_proofs_in_their_groups() {
+    let fx = granted();
+    fx.0.write("sensitive-terms.txt", "parser\n");
+    let at = |number: u32| one_source(&pull(number));
+    let widget = proof(json!({"claim": "shipped the widget", "status": "shipped",
+        "role": "executed", "sources": at(13)}));
+    fx.pass(&[proof(json!({})), two(json!({})), widget]);
+    fx.save(
+        &[proof(json!({"claim": "failed claim", "sources": at(14)}))],
+        &["--verdict", "fail"],
+    );
+    fx.save(
+        &[proof(json!({"claim": "raw row", "sources": at(15)}))],
+        &[],
+    );
+    let size = |view: &Value| {
+        groups(view)
+            .into_iter()
+            .map(|(name, rows)| (name, rows.len()))
+            .collect::<Vec<_>>()
+    };
+    let promo = fx.view(&["promo"]);
+    assert_eq!(size(&promo), [("led".into(), 1), ("executed".into(), 2)]);
+    assert_eq!(promo["count"], 3);
+    let monthly = fx.view(&["monthly", "--month", "2026-11"]);
+    assert_eq!(groups(&monthly).len(), 1);
+    assert_eq!(groups(&monthly)[0].1.len(), 2);
+    let linkedin = fx.view(&["linkedin"]);
+    let rows = linkedin["groups"][0]["rows"].as_array().unwrap().clone();
+    let mut statuses = field(&rows, "status");
+    statuses.sort();
+    assert_eq!(statuses, ["merged", "shipped"]);
+    for row in rows {
+        assert_eq!(row["privacy_scan"], "required");
+        assert_eq!(row["findings"], 1, "{row}");
+    }
+}
+
+#[test]
+fn a_bad_proof_refuses_the_whole_save_and_names_the_field() {
+    for (change, needle) in [
+        (json!({"claim": ""}), "needs a claim"),
+        (json!({"status": "done"}), "status is one of"),
+        (json!({"role": "owner"}), "role is one of"),
+        (json!({"date": "2026-13-01"}), "YYYY-MM-DD"),
+        (
+            json!({"window": "2026-11-05..2026-11-01", "date": null}),
+            "ends on or after",
+        ),
+        (json!({"metric": "CPU fell 5%"}), "needs its scope"),
+        (json!({"sources": [{"url": PR}]}), "needs fetched_at"),
+        (
+            json!({"sources": [{"url": "not a url", "fetched_at": "2026-12-10"}]}),
+            "url with no spaces",
+        ),
+        (json!({"role": ""}), "verdict pass needs"),
+        (json!({"round": -1}), "whole number"),
+        (json!({"verdict": "maybe"}), "verdict is one of"),
+        (
+            json!({"sources": [{"url": PR, "fetched_at": 1e20}]}),
+            "a fetch time is",
+        ),
+    ] {
+        let fx = open();
+        let (code, out, _) = fx.save_args(&[two(json!({})), proof(change)], &["--verdict", "pass"]);
+        assert_eq!(code, 2, "{needle}: {out}");
+        assert!(
+            out.starts_with("error: proof 2: ") && out.contains(needle),
+            "{out}"
+        );
+        assert!(
+            out.contains("(breaks US-129)") && !out.contains("CANARY"),
+            "{out}"
+        );
+        assert!(!fx.0.data.join("work/proofs").exists());
+    }
+}
+
+#[test]
+fn status_and_role_accept_the_spoken_forms() {
+    let fx = open();
+    fx.pass(&[
+        proof(json!({"status": "In Review", "role": "Co-Led"})),
+        two(json!({"status": "proof of concept"})),
+    ]);
+    let records = fx.records();
+    let mut statuses = field(&records, "status");
+    statuses.sort();
+    assert_eq!(statuses, ["in-review", "poc"]);
+    assert_eq!(records[0]["role"], "co-led");
+}
+
+#[test]
+fn a_refused_correction_says_why_and_changes_nothing() {
+    let fx = open();
+    let id = first_id(&fx.pass(&[proof(json!({"metric": null}))]));
+    for (field, value, reason, needle) in [
+        ("role", "led", " ", "needs a reason"),
+        ("status", "", "r", "needs a status"),
+        ("metric", "4", "r", "needs its scope"),
+        ("claim", "", "r", "1 to 2000"),
+        ("when", "soon", "r", "YYYY-MM-DD"),
+    ] {
+        let (code, out, _) = fx.correct(&id, field, value, reason);
+        assert_eq!(code, 2, "{field}: {out}");
+        assert!(out.contains(needle), "{out}");
+    }
+    // The option parser owns the field names.
+    assert_eq!(fx.correct(&id, "owner", "x", "r").0, 2);
+    let (code, out, _) = fx.run(&["retire", "p0000000000", "--reason", "r"]);
+    assert_eq!(code, 2);
+    assert!(out.contains("no proof has this id"), "{out}");
+    assert_eq!(fx.only()["history"], json!([]));
+    let with_metric =
+        json!({"claim": "with a metric", "metric": "4", "metric_scope": "errors a day"});
+    let second = fx.pass(&[proof(with_metric)]);
+    let second = second["ids"][0].as_str().unwrap();
+    let (code, out, _) = fx.correct(second, "metric-scope", "", "r");
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("correct metric to empty first"), "{out}");
+}
+
+fn cache(fx: &Fx) -> PathBuf {
+    fx.file(
+        "cache/pr-12.json",
+        &json!({"url": PR, "fetched_at": "2026-12-09T08:00:00Z", "content": SNAP}).to_string(),
+    );
+    fx.file("cache/thread.txt", "a raw chat thread");
+    fx.file("outside.txt", "outside the folder");
+    fx.0.base.join("cache")
+}
+
+#[test]
+fn an_import_reads_an_index_and_keeps_judged_entries() {
+    let fx = granted();
+    let folder = cache(&fx);
+    let index = json!({"claims": {
+        CLAIM: {"status": "merged", "role": "led", "date": "2026-11-03", "verdict": "pass",
+            "round": 2,
+            "files": ["pr-12.json", {"file": "thread.txt", "url": "https://chat.example.com/t/1"}]},
+        "a raw row": ["pr-12.json", "../outside.txt", "missing.txt"]}});
+    fx.file("cache/index.json", &index.to_string());
+    let import = ["import", folder.to_str().unwrap(), "--json"];
+    let got = fx.json(&import);
+    assert_eq!(
+        (&got["added"], &got["skipped"], &got["snapshots"]),
+        (&json!(2), &json!(2), &json!(2))
+    );
+    let records = fx.records();
+    let by = |claim: &str| records.iter().find(|rec| rec["claim"] == claim).unwrap();
+    let judged = by(CLAIM);
+    assert_eq!(
+        (&judged["verdict"], &judged["round"]),
+        (&json!("pass"), &json!(2))
+    );
+    let sources = judged["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2);
+    assert_eq!(fx.snapshot(&sources[0]["snapshot"]), SNAP);
+    assert_eq!(sources[0]["fetched_at"], "2026-12-09T08:00:00Z");
+    assert_eq!(fx.snapshot(&sources[1]["snapshot"]), "a raw chat thread");
+    assert!(!sources[1]["fetched_at"].as_str().unwrap().is_empty());
+    let raw = by("a raw row");
+    assert_eq!(
+        (&raw["verdict"], &raw["key"]),
+        (&json!("unjudged"), &json!(format!("url:{PR}")))
+    );
+    // The use views leave the unjudged row out.
+    assert_eq!(fx.view(&["promo"])["count"], 1);
+    assert_eq!(fx.json(&import)["unchanged"], 2);
+    let mut names: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["index.json", "pr-12.json", "thread.txt"]);
+}
+
+#[test]
+fn an_import_of_json_lines_never_drops_a_raw_row_for_the_default_verdict() {
+    let fx = open();
+    let folder = cache(&fx);
+    let lines = [
+        proof(json!({})).to_string(),
+        json!({"claim": "a raw row", "url": pull(31), "status": "open"}).to_string(),
+        "not json".into(),
+        json!({"status": "open"}).to_string(),
+    ];
+    fx.file("cache/judged.jsonl", &(lines.join("\n") + "\n"));
+    let got = fx.json(&[
+        "import",
+        folder.to_str().unwrap(),
+        "--verdict",
+        "pass",
+        "--round",
+        "1",
+        "--json",
+    ]);
+    assert_eq!((&got["added"], &got["skipped"]), (&json!(2), &json!(2)));
+    let records = fx.records();
+    let mut verdicts = field(&records, "verdict");
+    verdicts.sort();
+    assert_eq!(verdicts, ["pass", "unjudged"]);
+    assert!(records.iter().all(|rec| rec["round"] == 1));
+}
+
+#[test]
+fn an_import_reads_an_encrypted_cache_and_needs_an_index() {
+    let fx = open();
+    let folder = fx.0.data.join("work/evidence-cache");
+    std::fs::create_dir_all(&folder).unwrap();
+    // Sets the process environment the store reads. No other test reads it.
+    drop(fx.0.front(NOW));
+    std::fs::remove_file(fx.0.data.join(".plaintext")).unwrap();
+    let context = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let store = context.store();
+    store
+        .write_text(
+            &folder.join("index.yaml"),
+            "proofs:\n  - claim: sealed claim\n    files: [a.json]\n",
+        )
+        .unwrap();
+    let source = json!({"url": PR, "fetched_at": "2026-12-09T08:00:00Z", "raw": SNAP});
+    store
+        .write_text(&folder.join("a.json"), &source.to_string())
+        .unwrap();
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 1);
+    let empty = fx.0.base.join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    for (path, needle) in [
+        (empty, "no index file"),
+        (fx.0.base.join("nope"), "does not exist"),
+    ] {
+        let (code, out, _) = fx.run(&["import", path.to_str().unwrap()]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains(needle), "{out}");
+    }
+}
+
+#[test]
+fn a_read_creates_no_file() {
+    let fx = open();
+    assert!(fx.count(&[]).is_empty());
+    assert_eq!(fx.view(&["monthly"])["count"], 0);
+    assert!(!fx.0.data.join("work/proofs").exists());
+}
+
+#[test]
+fn the_cli_prints_counts_and_ids_unless_business_text_may_show() {
+    let fx = open();
+    let (code, out, _) = fx.save_args(&[proof(json!({}))], &["--verdict", "pass", "--round", "2"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("proofs saved: 1 added, 0 merged, 0 unchanged, 0 skipped; 1 new snapshot(s)"),
+        "{out}"
+    );
+    let id = fx.only()["id"].as_str().unwrap().to_owned();
+    let mut shown = String::new();
+    for args in [
+        &["list"][..],
+        &["list", "--json"],
+        &["view", "promo"],
+        &["view", "monthly", "--json"],
+        &["view", "linkedin"],
+        &[
+            "correct",
+            &id,
+            "--field",
+            "role",
+            "--value",
+            "co-led",
+            "--reason",
+            "CANARY-REASON",
+        ],
+        &["retire", &id, "--reason", "CANARY-REASON"],
+    ] {
+        shown += &fx.ok(args);
+    }
+    assert!(shown.contains(&id), "{shown}");
+    for private in ["CANARY", "parser", PR, "Sam"] {
+        assert!(!shown.contains(private), "{private}: {shown}");
+    }
+    assert!(
+        shown.contains("privacy scan: required (0 finding(s))"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("run careerbrew privacy scan --file"),
+        "{shown}"
+    );
+    fx.0.write(
+        "plugins.lock.json",
+        r#"{"plugins":{"acme":{"name":"acme","origin":"plugin:acme","commands":[]}}}"#,
+    );
+    fx.0.write(
+        "plugins/acme/careerbrew-plugin.yaml",
+        "name: acme\nversion: 1.0.0\npolicy:\n  agent_may_read_business: true\n",
+    );
+    let out = fx.ok(&["list", "--retired"]);
+    for text in [
+        CLAIM,
+        PR,
+        "metric: CPU fell 5% (the fixture benchmark)",
+        "with Sam",
+        "retired",
+    ] {
+        assert!(out.contains(text), "{text}: {out}");
+    }
+    assert_eq!(
+        fx.json(&["list", "--retired", "--json"])["proofs"][0]["claim"],
+        CLAIM
+    );
+}
+
+#[test]
+fn the_cli_refuses_with_exit_2_and_the_story() {
+    let fx = open();
+    let missing = fx.0.base.join("nope.json");
+    let folder = fx.0.base.join("nope");
+    let bad = fx.file("bad.json", "{not: [valid");
+    for (args, needle) in [
+        (
+            ["save", "--file", bad.to_str().unwrap()],
+            "the file is not JSON or YAML",
+        ),
+        (
+            ["save", "--file", missing.to_str().unwrap()],
+            "cannot read the proofs file",
+        ),
+        (["list", "--month", "2026-13"], "YYYY-MM"),
+        (["view", "monthly", "--month=soon"], "YYYY-MM"),
+    ] {
+        let (code, out, _) = fx.run(&args);
+        assert_eq!(code, 2, "{args:?}: {out}");
+        assert!(
+            out.contains(needle) && out.contains("(breaks US-129)"),
+            "{out}"
+        );
+    }
+    let (code, out, _) = fx.run(&["import", folder.to_str().unwrap()]);
+    assert_eq!(code, 2);
+    assert!(out.contains("does not exist"), "{out}");
+}
+
+#[test]
+fn proof_events_hold_counts_only() {
+    let fx = open();
+    let file = fx.file("save.json", &json!([proof(json!({}))]).to_string());
+    let on = |args: &[&str]| {
+        let args = [&["work", "proofs"][..], args].concat();
+        let (code, out, err) = fx.0.run_with(NOW, &[("CAREERBREW_EVENTS", "on")], &args);
+        assert_eq!(code, 0, "{out}{err}");
+    };
+    on(&[
+        "save",
+        "--file",
+        file.to_str().unwrap(),
+        "--verdict",
+        "pass",
+    ]);
+    let id = fx.only()["id"].as_str().unwrap().to_owned();
+    on(&[
+        "correct",
+        &id,
+        "--field",
+        "role",
+        "--value",
+        "co-led",
+        "--reason",
+        "CANARY-REASON",
+    ]);
+    on(&["view", "promo"]);
+    on(&["retire", &id, "--reason", "CANARY-REASON"]);
+    let log = fx.0.read("logs/events.jsonl");
+    let actions: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "work.proofs")
+        .map(|row| row["action"].clone())
+        .collect();
+    assert_eq!(actions, ["save", "correct", "view", "retire"]);
+    for private in ["CANARY", "parser", "example"] {
+        assert!(!log.contains(private), "{private}: {log}");
+    }
+}
+
+#[test]
+fn a_raw_row_on_the_same_source_adds_nothing_to_a_judged_proof() {
+    let fx = granted();
+    fx.save(&[proof(json!({}))], &["--verdict", "pass", "--round", "1"]);
+    fx.save(
+        &[proof(
+            json!({"claim": "a raw row with other text", "status": "open", "role": ""}),
+        )],
+        &[],
+    );
+    let judged = |rec: &Value| {
+        assert_eq!(
+            (&rec["claim"], &rec["status"], &rec["verdict"]),
+            (&json!(CLAIM), &json!("merged"), &json!("pass"))
+        );
+    };
+    judged(&fx.only());
+    // An older judgment of another claim is its own proof (#672).
+    fx.save(
+        &[proof(
+            json!({"claim": "an older judgment", "status": "draft",
+            "judged_at": "2026-12-01T10:00:00+00:00"}),
+        )],
+        &["--verdict", "fail", "--round", "1"],
+    );
+    let records = fx.records();
+    assert_eq!(records.len(), 2);
+    judged(&records[0]);
+    assert_eq!(
+        (&records[1]["claim"], &records[1]["verdict"]),
+        (&json!("an older judgment"), &json!("fail"))
+    );
+    let shown: Vec<String> = groups(&fx.view(&["promo"]))
+        .into_iter()
+        .flat_map(|(_, rows)| rows)
+        .collect();
+    assert_eq!(shown, [CLAIM]);
+}
+
+fn latency_and_mentoring() -> [Value; 2] {
+    [
+        proof(json!({"claim": LATENCY, "co_owners": [],
+            "metric": {"value": "30%", "scope": "p95 checkout latency, fixture shop"}})),
+        proof(json!({"claim": MENTOR, "role": "co-led", "co_owners": [], "metric": null})),
+    ]
+}
+
+#[test]
+fn two_judged_claims_citing_one_url_stay_two_records() {
+    let fx = granted();
+    let items = latency_and_mentoring();
+    let extra = ["--verdict", "pass", "--round", "1"];
+    let got = fx.save(&items, &extra);
+    assert_eq!(counts(&got), (2, 0, 0));
+    assert_ne!(got["ids"][0], got["ids"][1]);
+    let records = fx.records();
+    assert_eq!(field(&records, "claim"), [LATENCY, MENTOR]);
+    let pick = |rec: &Value| {
+        ["metric", "metric_scope", "role", "key"].map(|key| rec[key].as_str().unwrap().to_owned())
+    };
+    assert_eq!(
+        pick(&records[0])[0..3],
+        ["30%", "p95 checkout latency, fixture shop", "led"].map(str::to_owned)
+    );
+    assert_eq!(pick(&records[0])[3], format!("url:{PR}"));
+    assert_eq!(
+        pick(&records[1])[0..3],
+        ["", "", "co-led"].map(str::to_owned)
+    );
+    assert_eq!(
+        pick(&records[1])[3],
+        format!("url:{PR} claim:mentored two engineers through the cache migration")
+    );
+    assert_eq!(
+        groups(&fx.view(&["promo"])),
+        [
+            ("led".to_owned(), vec![LATENCY.to_owned()]),
+            ("co-led".to_owned(), vec![MENTOR.to_owned()])
+        ]
+    );
+    // Each claim lands on its own record, and a raw row for the URL merges into one.
+    assert_eq!(counts(&fx.save(&items, &extra)), (0, 0, 2));
+    let raw = proof(
+        json!({"claim": "raw PR title", "status": "open", "role": "",
+        "sources": [{"url": PR, "fetched_at": "2026-12-11T09:00:00+00:00",
+            "snapshot": format!("{SNAP} v2")}]}),
+    );
+    assert_eq!(counts(&fx.save(&[raw], &[])).1, 1);
+    assert_eq!(field(&fx.records(), "claim"), [LATENCY, MENTOR]);
+}
+
+#[test]
+fn a_judged_resave_of_a_corrected_claim_is_the_same_record() {
+    let fx = open();
+    let id = first_id(&fx.save(&[proof(json!({}))], &["--verdict", "pass", "--round", "1"]));
+    fx.correct(
+        &id,
+        "claim",
+        "led the parser rewrite with Sam",
+        "Sam wrote half",
+    );
+    let got = fx.save(&[proof(json!({}))], &["--verdict", "pass", "--round", "2"]);
+    assert_eq!(got["ids"], json!([id]));
+    assert_eq!(fx.only()["claim"], "led the parser rewrite with Sam");
+}
+
+#[test]
+fn a_save_that_replaces_the_claim_clears_the_fields_it_left_empty() {
+    let fx = open();
+    fx.save(
+        &[proof(
+            json!({"claim": "raw PR title", "status": "open", "role": ""}),
+        )],
+        &[],
+    );
+    let [_, mentor] = latency_and_mentoring();
+    assert_eq!(
+        counts(&fx.save(&[mentor], &["--verdict", "pass", "--round", "1"])).1,
+        1
+    );
+    let rec = fx.only();
+    assert_eq!(
+        (
+            &rec["claim"],
+            &rec["metric"],
+            &rec["metric_scope"],
+            &rec["co_owners"]
+        ),
+        (&json!(MENTOR), &json!(""), &json!(""), &json!([]))
+    );
+    // Nothing is deleted: the history keeps the old values.
+    let old = |key: &str| {
+        rec["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["kind"] == "merge" && entry["field"] == key)
+            .unwrap()["old"]
+            .clone()
+    };
+    assert_eq!(old("metric"), "CPU fell 5%");
+    assert_eq!(old("co_owners"), json!(["Sam"]));
+}
+
+#[test]
+fn a_resave_with_one_more_or_one_fewer_source_is_the_same_record() {
+    let fx = open();
+    fx.save(&[proof(json!({}))], &["--verdict", "pass", "--round", "1"]);
+    let extra = ["--verdict", "pass", "--round", "2"];
+    let mut wider = proof(json!({}));
+    wider["sources"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"url": "https://example.com/more", "fetched_at": READ}));
+    assert_eq!(counts(&fx.save(&[wider], &extra)).1, 1);
+    assert_eq!(counts(&fx.save(&[proof(json!({}))], &extra)).2, 1);
+    let rec = fx.only();
+    assert_eq!(rec["key"], format!("url:{PR}"));
+    assert_eq!(rec["sources"].as_array().unwrap().len(), 2);
+    assert_eq!(rec["round"], 2);
+    fx.pass(&[two(json!({}))]);
+    let mut narrower = two(json!({}));
+    narrower["sources"].as_array_mut().unwrap().truncate(1);
+    assert_eq!(counts(&fx.pass(&[narrower])).2, 1);
+    assert_eq!(fx.records().len(), 2);
+    // The same words about another source are another proof.
+    let other = proof(json!({"sources": one_source(&pull(99))}));
+    assert_eq!(counts(&fx.pass(&[other])).0, 1);
+}
+
+fn flaky(month: &str, project: &str, pulls: &[u32]) -> Value {
+    let sources: Vec<Value> = pulls
+        .iter()
+        .map(|number| json!({"url": pull(*number), "fetched_at": READ}))
+        .collect();
+    json!({"claim": "Fixed flaky CI tests", "window": month, "project": project,
+        "status": "merged", "role": "led", "sources": sources})
+}
+
+#[test]
+fn the_same_words_about_other_sources_are_another_proof() {
+    let fx = granted();
+    let first = flaky("2026-11", "shop", &[1, 2]);
+    let second = flaky("2026-12", "tools", &[9, 10]);
+    fx.pass(std::slice::from_ref(&first));
+    assert_eq!(counts(&fx.pass(std::slice::from_ref(&second))).0, 1);
+    let of = |month: &str| {
+        fx.count(&["--month", month])
+            .iter()
+            .map(|row| {
+                (
+                    row["project"].clone(),
+                    row["sources"].as_array().unwrap().len(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of("2026-11"), [(json!("shop"), 2)]);
+    assert_eq!(of("2026-12"), [(json!("tools"), 2)]);
+    let both = fx.pass(&[first, second.clone()]);
+    assert_eq!(counts(&both), (0, 0, 2));
+    let wider = fx.pass(&[flaky("2026-12", "tools", &[9, 10, 11])]);
+    assert_eq!((counts(&wider).0, counts(&wider).1), (0, 1));
+    assert_eq!(fx.records().len(), 2);
+    let id = fx.count(&["--month", "2026-12"])[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fx.correct(&id, "claim", "Stabilized the tools pipeline", "clearer");
+    assert_eq!(counts(&fx.pass(&[second])).0, 0);
+    assert_eq!(fx.records().len(), 2);
+}
+
+#[test]
+fn a_current_claim_wins_over_a_claim_that_was_corrected_away() {
+    for first in [&[1][..], &[1, 2]] {
+        let fx = open();
+        let old = first_id(&fx.pass(&[flaky("2026-11", "a", first)]));
+        fx.correct(&old, "claim", "Stabilized the release job", "clearer");
+        let current = first_id(&fx.pass(&[flaky("2026-11", "b", &[9])]));
+        let got = fx.pass(&[flaky("2026-11", "b", &[9, 1])]);
+        assert_eq!(got["ids"], json!([current]));
+        assert_eq!(counts(&got).0, 0);
+        let held: Vec<(Value, Value, usize)> = fx
+            .records()
+            .iter()
+            .map(|rec| {
+                (
+                    rec["id"].clone(),
+                    rec["project"].clone(),
+                    rec["sources"].as_array().unwrap().len(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            held,
+            [
+                (json!(old), json!("a"), first.len()),
+                (json!(current), json!("b"), 2)
+            ]
+        );
+    }
+}
+
+#[test]
+fn when_two_records_still_match_neither_changes() {
+    for first in [&[1][..], &[1, 2]] {
+        let fx = open();
+        fx.pass(&[flaky("2026-11", "a", first)]);
+        fx.pass(&[flaky("2026-11", "b", &[9])]);
+        let before = fx.records();
+        let both = flaky("2026-11", "c", &[9, 1]);
+        assert_eq!(counts(&fx.pass(std::slice::from_ref(&both))).0, 1);
+        assert_eq!(fx.records()[..2], before[..]);
+        assert_eq!(counts(&fx.pass(&[both])).2, 1);
+        assert_eq!(fx.records().len(), 3);
+    }
+}
+
+#[test]
+fn the_one_source_shorthand_and_a_zero_metric_are_kept() {
+    let fx = open();
+    fx.pass(&[
+        json!({"claim": "short form", "date": "2026-11-03", "status": "merged",
+        "role": "led", "url": PR, "fetched_at": READ, "snapshot": SNAP, "metric": 0,
+        "metric_scope": "errors a day"}),
+    ]);
+    let rec = fx.only();
+    assert_eq!(rec["metric"], "0");
+    assert_eq!(fx.snapshot(&rec["sources"][0]["snapshot"]), SNAP);
+}
+
+#[test]
+fn a_snapshot_that_is_not_utf8_stops_the_save_before_any_write() {
+    let fx = open();
+    let good = two(json!({})).to_string();
+    let bad = format!(
+        r#"{{"claim":"c","sources":[{{"url":"{PR}","fetched_at":"{READ}","snapshot":"\ud800"}}]}}"#
+    );
+    let file = fx.file("save.json", &format!("[{good},{bad}]"));
+    let (code, out, _) = fx.run(&["save", "--file", file.to_str().unwrap()]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("proof 2: a snapshot is UTF-8 text"), "{out}");
+    assert!(!fx.0.data.join("work/proofs").exists());
+}
+
+#[test]
+fn an_impossible_date_is_refused_or_skipped() {
+    let fx = open();
+    let file = fx.file("save.yaml", "- claim: x\n  date: 2026-02-30\n");
+    let (code, out, _) = fx.run(&["save", "--file", file.to_str().unwrap()]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("the file is not JSON or YAML"), "{out}");
+    assert!(!fx.0.data.join("work/proofs").exists());
+    for fetched in ["NaN", "Infinity"] {
+        let row = format!(r#"[{{"claim":"c","url":"{PR}","fetched_at":{fetched}}}]"#);
+        let file = fx.file("save.json", &row);
+        let (code, out, _) = fx.run(&["save", "--file", file.to_str().unwrap()]);
+        assert_eq!(code, 2, "{fetched}: {out}");
+        assert!(out.contains("a fetch time is"), "{fetched}: {out}");
+    }
+    fx.file("cache/index.yaml", "- claim: x\n  date: 2026-02-30\n");
+    fx.file(
+        "cache/rows.jsonl",
+        &(format!(r#"{{"claim":"kept","url":"{PR}","fetched_at":NaN}}"#)
+            + "\n"
+            + &json!({"claim": "kept", "url": PR}).to_string()
+            + "\n"),
+    );
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!((&got["added"], &got["skipped"]), (&json!(1), &json!(2)));
+}
+
+#[test]
+fn an_import_keeps_a_plain_text_file_under_the_entrys_own_url() {
+    let fx = open();
+    fx.file("cache/a.txt", SNAP);
+    fx.file(
+        "cache/index.json",
+        &json!([{"claim": "plain file", "url": PR, "files": ["a.txt"]},
+            {"claim": "one file", "url": pull(13), "file": "a.txt"}])
+        .to_string(),
+    );
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(
+        (&got["added"], &got["skipped"], &got["snapshots"]),
+        (&json!(2), &json!(0), &json!(1))
+    );
+    for rec in fx.records() {
+        assert_eq!(fx.snapshot(&rec["sources"][0]["snapshot"]), SNAP);
+    }
+}

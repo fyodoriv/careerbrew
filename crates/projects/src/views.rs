@@ -133,9 +133,33 @@ pub fn stale_days(value: Option<&Canon>) -> Option<i64> {
     match value {
         None => Some(7),
         Some(Canon::Int(days)) => days.to_string().parse().ok(),
-        Some(Canon::Str(days)) => days.trim().parse().ok(),
+        Some(Canon::Str(days)) => int_text(days),
         _ => None,
     }
+}
+
+/// Python's `int(text)`: outer spaces, one sign, the decimal digits of any
+/// script and single underscores between digits.
+pub fn int_text(text: &str) -> Option<i64> {
+    use careerbrew_policy::text::is_decimal;
+    // Each run of decimal digits starts at a zero and holds tens.
+    let ascii = |c: char| {
+        if !is_decimal(c) {
+            return c;
+        }
+        let before = (1..)
+            .map_while(|back| char::from_u32(c as u32 - back))
+            .take_while(|&c| is_decimal(c))
+            .count();
+        char::from(b'0' + (before % 10) as u8)
+    };
+    let text: String = text.trim().chars().map(ascii).collect();
+    let text = text.as_str();
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if digits.split('_').any(str::is_empty) {
+        return None;
+    }
+    text.replace('_', "").parse().ok()
 }
 
 /// `date.fromisoformat` for the one spelling this port reads.
@@ -164,17 +188,22 @@ fn hostname(reference: &str) -> Option<String> {
     let mut letters = scheme.bytes();
     if !letters.next()?.is_ascii_alphabetic()
         || !letters.all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b))
-        || !reference.bytes().all(|b| (0x21..0x7f).contains(&b))
+        || reference.chars().any(char::is_control)
     {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next()?;
+    // `urlsplit(..).hostname` leaves a user name out.
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
     let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
     (port.bytes().all(|b| b.is_ascii_digit())
         && host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)))
-    .then(|| host.to_ascii_lowercase())
+            .chars()
+            // `|` stands for a character outside host names (`checkable`).
+            .all(|c| c.is_alphanumeric() || "._-|".contains(c)))
+    .then(|| host.to_lowercase())
 }
 
 impl Reading {

@@ -19,8 +19,10 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     fs,
+    io::{Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 #[derive(Default)]
@@ -42,6 +44,8 @@ struct Flow {
     beside: Vec<&'static str>,
     /// Text that no native standard output, standard error or event log may hold.
     deny: Vec<&'static str>,
+    /// The local server of the flow, written as `$PORT`.
+    port: u16,
 }
 
 /// The words of one line. Quotes hold a word that has spaces.
@@ -114,12 +118,27 @@ fn hex_id(word: &str) -> bool {
 }
 
 /// Folder names become marks, and random ids become `<idN>` in order.
+/// FSRS names a card state by the wall clock in milliseconds.
+fn without_card_clock(text: &str) -> String {
+    let mut parts = text.split("\"card_id\": ");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        let shown = if rest.len() < part.len() { "<ms>" } else { "" };
+        out = out + "\"card_id\": " + shown + rest;
+    }
+    out
+}
+
 fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     let root = home._dir.path().to_str().unwrap();
     let text = text
         .replace(home.home.to_str().unwrap(), "<home>")
         .replace(root, "<root>")
-        .replace(common::repo().to_str().unwrap(), "<repo>");
+        .replace(common::repo().to_str().unwrap(), "<repo>")
+        // The made-up path that the LinkedIn scrub case types into a note.
+        .replace(concat!("/", "Users/me/x"), "<typed path>");
+    let text = without_card_clock(&text);
     let mut out = String::new();
     for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
         let end = part
@@ -215,7 +234,11 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
             || name.starts_with("plugins/")
             || name.ends_with(".lock")
             || (name.contains("/.git/") && !name.ends_with(".git/HEAD"))
-            || (page && !(flow.pages && (name.ends_with(".html") || name.ends_with(".json"))));
+            || (page
+                && !(flow.pages
+                    && [".html", ".json", ".md"]
+                        .iter()
+                        .any(|end| name.ends_with(end))));
         if skipped {
             continue;
         }
@@ -228,6 +251,8 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
         if flow.files.iter().any(|(n, t)| *n == name && *t == text) {
             continue;
         }
+        let port = format!(":{}/", flow.port);
+        let text = text.replace(&port, ":<port>/");
         let text = if page {
             body_only(&text)
         } else if started && name.starts_with("day/work-") && !flow.sealed {
@@ -314,10 +339,12 @@ fn play(flow: &Flow, side: &Side) -> Value {
     let data = home.data.to_str().unwrap().to_owned();
     let root = home.data.parent().unwrap().to_str().unwrap().to_owned();
     let repo = common::repo().display().to_string();
+    let port = flow.port.to_string();
     let fill = |text: &str| {
         text.replace("$D", &data)
             .replace("$R", &root)
             .replace("<repo>", &repo)
+            .replace("$PORT", &port)
     };
     fs::create_dir_all(&home.data).unwrap();
     let folder = home.data.clone();
@@ -1363,8 +1390,9 @@ fn weekly_numbers() {
     same(forbidden);
 }
 
-/// The two web paths of the owner: the standup view and the rules actions.
-/// One test, because the web front reads the environment of this process.
+/// The web paths of the owner: the standup view, the rules actions and a
+/// reader's report on a card (test_public_cards.py). One test, because the
+/// web front reads the environment of this process.
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     use careerbrew_web::{actions_run, http::Request, server};
@@ -1386,6 +1414,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     let failed = json!({"Order export": check("fail", &[good()], "PROJECTOKAPI reverted")});
     fs::write(root.join("proof.json"), failed.to_string()).unwrap();
+    let deck = root.join("public-cards");
+    with_env(&mut home, DECK, deck.to_str().unwrap());
     let cli = |args: &[&str]| {
         let (code, out) = native(&home, STANDUP, args);
         assert_eq!(code, Some(0), "{args:?}: {out}");
@@ -1405,6 +1435,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     std::env::set_var("CAREERBREW_NOW", STANDUP);
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("TZ", "Etc/GMT+4");
+    std::env::set_var(DECK, &deck);
     let state = server::State::new(
         careerbrew_vault::transfer::Context::from_env().unwrap(),
         8765,
@@ -1468,6 +1499,21 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     assert!(refused.contains("confirm"), "{refused}");
     let shown = act("work.project.rules", read.clone());
     assert!(shown.contains(r#"\"rules\": \"\""#), "{shown}");
+    let note = "Led the ZorblaxGateway migration";
+    cli(&[
+        "work",
+        "note",
+        note,
+        "--tags",
+        "impact",
+        "--impact",
+        "cut pages 40%",
+    ]);
+    let shown = act("work.linkedin", json!({"values": {"show": true}}));
+    assert!(
+        shown.contains("ZorblaxGateway") && shown.contains("40%"),
+        "{shown}"
+    );
     let saved = act(
         "work.project.rules-set",
         json!({"values": {"name": "sample", "text": "Owner rule"}, "confirm": true}),
@@ -1478,6 +1524,129 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         shown.contains("\"exit\": 0") && shown.contains("Owner rule"),
         "{shown}"
     );
+
+    let publish = |row: Value| {
+        let input = data.join("in.json");
+        fs::write(&input, json!({"cards": [row]}).to_string()).unwrap();
+        native(
+            &home,
+            STANDUP,
+            &["cards", "publish", input.to_str().unwrap()],
+        )
+        .0
+    };
+    let queue = || -> Value {
+        let (_, out) = native(&home, STANDUP, &["cards", "explain-queue", "--json"]);
+        serde_json::from_str(&out).unwrap()
+    };
+    let http = |method: &str, target: &str, body: String| -> (u16, Value) {
+        let request = Request {
+            method: method.into(),
+            target: target.into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:8765".into()),
+                ("X-Careerbrew-Token".into(), "synthetic".into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            http09: false,
+        };
+        let server::Outcome::Answer(answer) = state.handle(&request, body.as_bytes()) else {
+            panic!("{target} went to Python");
+        };
+        let value = serde_json::from_slice(&answer.body).unwrap();
+        (answer.status, value)
+    };
+    let report = |id: &str| {
+        let body = json!({"note": "the example is wrong"}).to_string();
+        http("POST", &format!("/api/explanations/{id}/flag"), body).0
+    };
+    let studied = || http("GET", "/api/cards", String::new()).1["queue"].clone();
+    let explained = |card: &Value| {
+        let text = card["explanation"].as_str().unwrap();
+        assert!(text.starts_with("## In plain words"), "{card}");
+    };
+    assert_eq!(publish(card(HEAP)), Some(0));
+    let id = format!("kb-{}", source_id(HEAP));
+    assert_eq!(report(&id), 200);
+    let waiting = queue();
+    assert_eq!(waiting.as_array().unwrap().len(), 1, "{waiting}");
+    assert_eq!(
+        waiting[0]["reason"],
+        "a reader reported: the example is wrong"
+    );
+    assert_eq!(waiting[0]["rewrite"], id.as_str());
+    assert_eq!(
+        publish(changed(card(HEAP), "rewrite", id.clone().into())),
+        Some(0)
+    );
+    assert_eq!(careerbrew_tutor::public::flags(&data).unwrap(), json!({}));
+    assert_eq!(queue(), json!([]));
+    assert_eq!(report("kb-nope"), 404);
+
+    // A public card alone is studyable, with its explanation.
+    let shown = studied();
+    assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
+    assert_eq!(shown[0]["id"], id.as_str());
+    explained(&shown[0]);
+
+    // The owner's own card gets the explanation and hides the public one.
+    cli(&[
+        "cards",
+        "add",
+        "what is a HEAP",
+        "my words",
+        "--tags",
+        "Computer Science",
+        "--deck",
+        "notion",
+    ]);
+    let shown = studied();
+    assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
+    assert!(shown[0]["id"].as_str().unwrap().starts_with("notion-"));
+    explained(&shown[0]);
+
+    // One library page per public card, and one per private explanation.
+    assert_eq!(publish(card("What is a stack?")), Some(0));
+    let question = "What did I ship at my last job?";
+    assert_eq!(
+        publish(changed(card(question), "private", true.into())),
+        Some(0)
+    );
+    let pages = http("GET", "/api/library", String::new()).1["pages"].clone();
+    let listed: Vec<(&str, &str)> = pages
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["title"].as_str().unwrap(), p["section"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (HEAP, "knowledge:computer science"),
+            ("What is a stack?", "knowledge:computer science"),
+            (question, "my-explanations"),
+        ]
+    );
+    let page = http("GET", &format!("/api/library/{id}"), String::new()).1;
+    let markdown = page["markdown"].as_str().unwrap();
+    assert!(markdown.starts_with("**Short answer.**"), "{page}");
+
+    // The owner's card of a personal question gets the private explanation.
+    cli(&[
+        "cards",
+        "add",
+        question,
+        "x",
+        "--tags",
+        "Behavioural",
+        "--deck",
+        "notion",
+    ]);
+    let shown = studied();
+    let own = shown.as_array().unwrap().iter().find(|card| {
+        card["question"] == question && card["id"].as_str().unwrap().starts_with("notion-")
+    });
+    explained(own.unwrap_or_else(|| panic!("{shown}")));
 }
 
 #[test]
@@ -1489,5 +1658,827 @@ fn a_project_session_is_told_to_read_the_rules() {
         "careerbrew work project rules <project>",
     ] {
         assert!(plan.contains(text), "{text}");
+    }
+}
+
+// --- test_public_cards.py ---
+
+const DECK: &str = "CAREERBREW_PUBLIC_CARDS";
+
+fn explanation() -> String {
+    let body = ["word"; 40].join(" ");
+    [
+        "## In plain words",
+        "## How it works",
+        "## Example",
+        "## Common mistakes",
+        "## In the interview",
+    ]
+    .map(|section| format!("{section}\n{body}"))
+    .join("\n\n")
+}
+
+/// The first 12 digits of the question's hash, as `public.qhash` gives them.
+fn source_id(question: &str) -> String {
+    let normal: Vec<String> = question
+        .to_lowercase()
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let text = format!("{}\0", json!(normal.join(" ")));
+    careerbrew_day::sha256_hex(&text)[..12].to_owned()
+}
+
+fn card(question: &str) -> Value {
+    json!({"source_id": source_id(question), "question": question,
+        "answer": "A tree where each parent is ordered before its children.",
+        "topic": "computer science", "tags": ["heap"], "explanation": explanation()})
+}
+
+fn changed(mut card: Value, key: &str, value: Value) -> Value {
+    card[key] = value;
+    card
+}
+
+/// A flow with a public deck of its own, outside the data folder, and one
+/// publish input per list.
+fn cards(name: &str, inputs: &[Vec<Value>], files: &[(&str, &str)], script: &str) -> Flow {
+    let mut flow = flow(name, files, script).env(DECK, "$R/public-cards");
+    flow.beside = vec!["public-cards"];
+    for (n, rows) in inputs.iter().enumerate() {
+        flow.files
+            .push((format!("in{n}.json"), json!({"cards": rows}).to_string()));
+    }
+    flow
+}
+
+const HEAP: &str = "What is a heap?";
+const PUBLISH: &str = "cards publish $D/in0.json";
+const DRY: &str = "cards publish $D/in0.json --dry-run";
+
+fn owner_card(question: &str, answer: &str, tags: &str) -> String {
+    format!("cards add '{question}' '{answer}' --tags '{tags}' --deck notion\n")
+}
+
+#[test]
+fn public_cards() {
+    let one = [vec![card(HEAP)]];
+    let script = format!("{PUBLISH}\ncards public-check\ncards next --json");
+    same(cards("cards-publish", &one, &[], &script));
+    let short = changed(
+        card(HEAP),
+        "explanation",
+        "## In plain words\ntoo short".into(),
+    );
+    let rows = [vec![card("What is a stack?"), short]];
+    same(cards("cards-below-bar", &rows, &[], PUBLISH));
+    let leaky = changed(
+        card(HEAP),
+        "explanation",
+        format!("{}\nAt {EMPLOYER} we did this.", explanation()).into(),
+    );
+    let profile = format!("name: {PERSON}\nemployer: {EMPLOYER}\n");
+    same(
+        cards(
+            "cards-personal",
+            &[vec![leaky]],
+            &[("profile.yaml", &profile)],
+            PUBLISH,
+        )
+        .deny(EMPLOYER),
+    );
+
+    let script = format!(
+        "{}{PUBLISH}\ncards next --json",
+        owner_card("what is a HEAP", "my words", "Computer Science")
+    );
+    same(cards(
+        "cards-owner",
+        &[vec![card("what is a HEAP")]],
+        &[],
+        &script,
+    ));
+    let script = format!(
+        "{}{}cards explain-queue --json",
+        owner_card("What is a trie?", "prefix tree", "Computer Science"),
+        owner_card(
+            "Tell me about a conflict",
+            &format!("my story with {PERSON}"),
+            "Behavioural"
+        )
+    );
+    same(cards("cards-queue", &[], &[], &script).deny(PERSON));
+
+    let question = "What did I ship at my last job?";
+    let skip = json!({"source_id": source_id(question), "skip": true, "reason": "personal"});
+    let private = changed(card(question), "private", true.into());
+    let script = format!(
+        "{}{PUBLISH}\ncards explain-queue --json\ncards publish $D/in1.json\ncards explain-queue --json\ncards next --json",
+        owner_card(question, "x", "Behavioural")
+    );
+    let mut sealed = cards("cards-private", &[vec![skip], vec![private]], &[], &script);
+    sealed.sealed = true;
+    same(sealed);
+
+    let old = json!({"cards": [{"id": format!("kb-{}", source_id(HEAP)), "question": HEAP, "answer": "A tree where each parent is ordered before its children.", "topic": "computer science", "tags": ["heap"], "explanation": explanation(), "match": [], "prompt": "older000"}]});
+    let files = [("$R/public-cards/computer-science.yaml", old.to_string())];
+    let owner = owner_card(HEAP, "x", "Computer Science");
+    let script = format!("{owner}cards explain-queue --json");
+    same(cards(
+        "cards-older-prompt",
+        &[],
+        &[(files[0].0, &files[0].1)],
+        &script,
+    ));
+    let grade = "cards grade notion-$ID again\n";
+    let script = format!("{PUBLISH}\ncards explain-queue --json\n{owner}{grade}{grade}{grade}cards explain-queue --json");
+    same(cards("cards-lapses", &one, &[], &script));
+    same(flow("cards-committed", &[], "cards public-check").env(DECK, "<repo>/knowledge/cards"));
+
+    let link = |extra: &str| {
+        changed(
+            card(HEAP),
+            "explanation",
+            format!("{}{extra}", explanation()).into(),
+        )
+    };
+    let inputs = [
+        vec![link("\n`proxy_pass http://localhost:8080;`")],
+        vec![link(" http://evil.test/x")],
+        vec![link(
+            "\n`<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">`",
+        )],
+    ];
+    let script = format!(
+        "{}{}cards explain-queue --json\n{DRY}\ncards publish $D/in1.json --dry-run\ncards publish $D/in2.json --dry-run",
+        owner_card("What is a trie?", "x", "CS"),
+        owner_card("what is a TRIE", "y", "CS")
+    );
+    same(cards("cards-duplicates", &inputs, &[], &script));
+    let inputs = [
+        vec![link(" At zzcorp we shipped it.")],
+        vec![link(" Zzcorporation too.")],
+    ];
+    let script = format!("{DRY}\ncards publish $D/in1.json --dry-run");
+    same(cards(
+        "cards-strict",
+        &inputs,
+        &[("sensitive-terms.txt", "Zzcorp\n")],
+        &script,
+    ));
+
+    let behavioural = |q: &str| changed(card(q), "topic", "behavioural".into());
+    let inputs = [
+        vec![behavioural("Why do you want to join Zentrovia?")],
+        vec![behavioural("Why Stripe?")],
+        vec![behavioural(
+            "How do you answer \"Why this company?\" in an interview?",
+        )],
+    ];
+    let script = format!("{PUBLISH}\ncards publish $D/in1.json\ncards publish $D/in2.json");
+    same(cards("cards-why-company", &inputs, &[], &script));
+
+    let applied = jsonl(&[
+        json!({"company": "Quillbox", "tier": "practice", "stage": "applied", "at": "2026-11-01T10:00:00+00:00"}),
+    ]);
+    let inputs = [
+        vec![card("What does Quillbox's interview loop look like?")],
+        vec![card("What is a Quillboxes-free design?")],
+    ];
+    let script = format!("{PUBLISH}\ncards publish $D/in1.json");
+    same(cards(
+        "cards-applied",
+        &inputs,
+        &[("jobs/applications.jsonl", &applied)],
+        &script,
+    ));
+
+    let planted = |id: &str, q: &str, topic: &str| {
+        json!({"cards": [{"id": id, "question": q, "answer": "Because of its products and values.", "topic": topic, "tags": [], "explanation": explanation(), "match": []}]}).to_string()
+    };
+    let zentrovia = planted("kb-planted", "Why Zentrovia?", "behavioural");
+    same(cards(
+        "cards-planted",
+        &[],
+        &[("$R/public-cards/behavioural.yaml", &zentrovia)],
+        "cards public-check",
+    ));
+    let named = planted("kb-q", "What does Quillbox ship?", "general");
+    let log = jsonl(&[json!({"company": "Quillbox", "stage": "applied"})]);
+    let files = [
+        ("$R/public-cards/general.yaml", named.as_str()),
+        ("jobs/applications.jsonl", log.as_str()),
+    ];
+    same(cards("cards-gate", &[], &files, "cards public-check"));
+
+    // The last probe shows that the check sees a `jobs` folder when there is one.
+    let script = format!("{PUBLISH}\n!exists $D/jobs\n!write jobs/.keep x\n!exists $D/jobs");
+    let mut quiet = cards("cards-no-jobs-folder", &one, &[], &script);
+    quiet.errors = true;
+    same(quiet);
+
+    let questions = [
+        "Why Kafka over RabbitMQ?",
+        "Why TCP uses a three-way handshake?",
+        "Why do you want to join Stripe's team?",
+        "Why do you want to join Google Cloud?",
+        "Why did you apply to Zentrovia?",
+        "Why are you interested in working at Zentrovia?",
+    ];
+    let inputs: Vec<Vec<Value>> = questions.iter().map(|q| vec![card(q)]).collect();
+    let script: String = (0..questions.len())
+        .map(|n| format!("cards publish $D/in{n}.json --dry-run\n"))
+        .collect();
+    same(cards("cards-technology", &inputs, &[], &script));
+
+    let log = jsonl(&[
+        json!({"company": "Linear", "stage": "applied"}),
+        json!({"company": "Quillbox, Inc.", "stage": "applied"}),
+    ]);
+    let inputs: Vec<Vec<Value>> = [
+        "What is linear search?",
+        "How does Linear plan its cycles?",
+        "What does Quillbox ship?",
+    ]
+    .iter()
+    .map(|q| vec![card(q)])
+    .collect();
+    let script: String = (0..3)
+        .map(|n| format!("cards publish $D/in{n}.json --dry-run\n"))
+        .collect();
+    same(cards(
+        "cards-spelling",
+        &inputs,
+        &[("jobs/applications.jsonl", &log)],
+        &script,
+    ));
+    let odd = "[\"not a row\"]\n{\"company\": \"Quillbox\"}\n";
+    let inputs = [vec![card("What does Quillbox ship?")]];
+    same(cards(
+        "cards-odd-log",
+        &inputs,
+        &[("jobs/applications.jsonl", odd)],
+        DRY,
+    ));
+}
+
+#[test]
+fn the_generic_why_card_is_in_the_committed_deck() {
+    let mut files = Vec::new();
+    walk_files(&repo().join("knowledge/cards"), &mut files);
+    let holds = |path: &PathBuf| {
+        fs::read_to_string(path)
+            .unwrap()
+            .contains("id: kb-182800cfcc4c\n")
+    };
+    assert!(files.iter().any(holds));
+}
+
+// --- test_outlook_connector.py ---
+
+const OUTLOOK: &str = r#"{"connectors": [{"kind": "outlook", "token": "env:CB_TEST_TOKEN"}]}"#;
+const DEVICE: &str = r#"{"connectors": [{"kind": "outlook", "auth": "device", "client_id": "test-client", "token": "keychain:careerbrew.outlook.refresh"}]}"#;
+
+fn legacy(extra: Value) -> Value {
+    let mut account = json!({"name": "work", "kind": "graph", "token": "keychain:careerbrew.graph", "me": ["self@example.com"]});
+    for (key, value) in extra.as_object().unwrap() {
+        account[key] = value.clone();
+    }
+    account
+}
+
+/// A keychain that has no `careerbrew.graph` item.
+const NO_STATIC_TOKEN: &str =
+    "case \"$*\" in *careerbrew.graph*) exit 44 ;; esac\necho synthetic-token";
+
+fn mail(name: &str, accounts: &[Value], connectors: &str, script: &str) -> Flow {
+    let accounts = json!({"accounts": accounts}).to_string();
+    let files = [
+        ("mail.yaml", accounts.as_str()),
+        ("work/connectors.yaml", connectors),
+    ];
+    flow(name, &files, script)
+        .at("2026-10-19T10:00:00+00:00")
+        .env("CB_TEST_TOKEN", "test-token-not-real")
+        .env("CB_OTHER_MAIL", "test-token-not-real")
+        .env("tool:security", "echo synthetic-token")
+}
+
+fn outlook(name: &str, script: &str) -> Flow {
+    flow(name, &[("work/connectors.yaml", OUTLOOK)], script)
+        .at("2026-10-19T10:00:00+00:00")
+        .env("CAREERBREW_HTTP_FIXTURES", "<repo>/tests/fixtures/http")
+        .env("CB_TEST_TOKEN", "test-token-not-real")
+}
+
+/// Answers every request of one flow with the given status.
+fn refusing(status: u16) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request);
+            let reply = format!("HTTP/1.1 {status} test-provider-response\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = stream.write_all(reply.as_bytes());
+        }
+    });
+    port
+}
+
+#[test]
+fn outlook_connector() {
+    same(outlook(
+        "outlook-guide",
+        "connect outlook --ref env:CB_TEST_TOKEN",
+    ));
+    same(outlook("outlook-collect", "work collect"));
+    same(outlook("outlook-meetings", "!business\nday plan\nday next"));
+    let calendar = r#"{"calendars": [{"kind": "graph", "token": "env:CB_TEST_TOKEN"}]}"#;
+    let mut doubled = outlook("outlook-not-doubled", "!business\nday plan\nday next");
+    doubled
+        .files
+        .push(("day/calendars.yaml".into(), calendar.into()));
+    same(doubled);
+    same(outlook("outlook-mail", "mail scan"));
+    same(outlook(
+        "outlook-verify",
+        "connect outlook --ref env:CB_TEST_TOKEN",
+    ));
+    let mut off = outlook(
+        "outlook-policy",
+        "plugin add $R/p\n!business\nday plan\nmail scan",
+    );
+    let manifest = "name: acme\nversion: 0.1.0\npolicy:\n  allowed_connectors: [github]\n  agent_may_read_business: true\n";
+    off.files.push((format!("$R/p/{PLUGIN}"), manifest.into()));
+    off.steps.retain(|step| step[0] != "!business");
+    same(off);
+
+    let token = r#"{"access_token":"synthetic-access","expires_in":3600}"#;
+    let inbox = r#"{"value":[{"id":"invite","subject":"Interview invite"},{"id":"own","from":{"emailAddress":{"address":"self@example.com"}}}]}"#;
+    let mut once = mail(
+        "mail-device-once",
+        &[legacy(json!({}))],
+        DEVICE,
+        "mail scan",
+    )
+    .env("CAREERBREW_HTTP_FIXTURES", "$R/fx")
+    // Only the device sign-in token exists: a read of the old account fails.
+    .env("tool:security", NO_STATIC_TOKEN);
+    once.files.extend([
+        (
+            "$R/fx/login.microsoftonline.com/organizations_oauth2_v2.0_token.json".into(),
+            token.into(),
+        ),
+        (
+            "$R/fx/graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json".into(),
+            inbox.into(),
+        ),
+    ]);
+    same(once);
+    // The control: the old account alone reads the missing token.
+    same(
+        mail(
+            "mail-static-token-missing",
+            &[legacy(json!({}))],
+            r#"{"connectors": []}"#,
+            "mail scan",
+        )
+        .env("CAREERBREW_HTTP_FIXTURES", "<repo>/tests/fixtures/http")
+        .env("tool:security", NO_STATIC_TOKEN),
+    );
+    for (name, other) in [
+        ("other-token", json!({"token": "env:CB_OTHER_MAIL"})),
+        (
+            "other-api",
+            json!({"api": "https://graph.example.com/v1.0"}),
+        ),
+        ("other-auth", json!({"auth": "device"})),
+    ] {
+        let name = format!("mail-{name}");
+        same(
+            mail(&name, &[legacy(other)], DEVICE, "mail scan")
+                .env("CAREERBREW_HTTP_FIXTURES", "<repo>/tests/fixtures/http"),
+        );
+    }
+    let mut scoped = mail(
+        "mail-scope",
+        &[legacy(json!({"machine": "personal"}))],
+        DEVICE,
+        "mail scan",
+    );
+    scoped
+        .files
+        .push(("machine.yaml".into(), "role: corporate\n".into()));
+    same(scoped);
+    for (name, auth, status) in [
+        ("static-401", None, 401),
+        ("static-403", None, 403),
+        ("device-401", Some("device"), 401),
+    ] {
+        let account = legacy(
+            json!({"auth": auth, "api": "http://127.0.0.1:$PORT/v1.0", "token": "env:CB_TEST_TOKEN"}),
+        );
+        let mut refused = mail(
+            &format!("mail-{name}"),
+            &[account],
+            r#"{"connectors": []}"#,
+            "mail scan",
+        )
+        .deny("test-provider-response");
+        if auth.is_some() {
+            refused = refused.env("CAREERBREW_HTTP_FIXTURES", "");
+        }
+        refused.port = refusing(status);
+        same(refused);
+    }
+}
+
+// --- test_linkedin.py ---
+
+const NOTES: &str = "work linkedin --show";
+
+/// Notes of one kind, one per title, so the flow sends the titles of the test.
+fn titled(titles: &[&str]) -> String {
+    let rows: Vec<Value> = titles
+        .iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let mut row = note(&format!("n{i}"), title, &format!("{}-06-01", 2019 + i));
+            row["tags"] = json!(["impact"]);
+            row
+        })
+        .collect();
+    jsonl(&rows)
+}
+
+fn linkedin(name: &str, titles: &[&str], script: &str) -> Flow {
+    let rows = titled(titles);
+    flow(name, &[("work/evidence.jsonl", &rows)], script).pages()
+}
+
+#[test]
+fn linkedin_block() {
+    let profile = format!("name: {PERSON}\nemployer: {EMPLOYER}\n");
+    let row = |id: &str, kind: &str, title: &str, at: &str, tag: &str| json!({"id": id, "kind": kind, "title": title, "at": at, "tags": [tag], "origin": "user"});
+    let mut commit = row(
+        "git:payments-core:1",
+        "commit",
+        "perf: cut p99 latency 40% in payments-core",
+        "2026-09-01",
+        "impact",
+    );
+    commit["repo"] = "payments-core".into();
+    let mut jira = row(
+        "jira:PROJ-102",
+        "jira",
+        "PROJ-102: Migrate billing to new queue",
+        "2026-09-15",
+        "impact",
+    );
+    jira["url"] = "https://jira.example.com/browse/PROJ-102".into();
+    let title = format!("Led the {EMPLOYER} incident review");
+    let mut review = row("note:1", "note", &title, "2026-09-20", "ownership");
+    review["impact"] = "MTTR down from 3 hours to 40 minutes".into();
+    let slack = row(
+        "slack:1",
+        "slack",
+        "Recognition in #eng-wins",
+        "2026-09-21",
+        "collaboration",
+    );
+    let mut chore = row(
+        "git:x:2",
+        "commit",
+        "chore: bump deps",
+        "2026-09-22",
+        "impact",
+    );
+    chore["tags"] = json!([]);
+    let seed = jsonl(&[commit, jira, review, slack, chore]);
+    let files = [
+        ("profile.yaml", profile.as_str()),
+        ("work/evidence.jsonl", seed.as_str()),
+    ];
+    let mut block = flow(
+        "linkedin-block",
+        &files,
+        "work linkedin --role 'Senior Software Engineer'",
+    )
+    .pages();
+    for text in [EMPLOYER, PERSON, "PROJ-102", "payments-core", "#eng-wins"] {
+        block = block.deny(text);
+    }
+    same(block);
+    let shown = "work linkedin --show\n!business\nwork linkedin --show";
+    same(flow("linkedin-show", &files, shown).pages().deny(EMPLOYER));
+
+    let forbid = "name: acme\nversion: 0.1.0\npolicy:\n  public_metrics: false\n";
+    let figures = [
+        "Grew checkout revenue to 1.2 million dollars a quarter.",
+        "Scaled the queue to 50000 requests per second.",
+        "Onboarded 300 enterprise customers.",
+        "Cut build time from 40 to 12 minutes",
+        "Scaled checkout to 50000 orders per hour: revenue up 25%",
+        "Mentored four engineers to promotion",
+        "Hired a dozen engineers, cutting hiring time by half",
+        "Led one of the largest migrations",
+        "Built one-click deploys",
+    ];
+    let script = "plugin add $R/p\nwork linkedin\nwork linkedin --max 10";
+    for (name, rows) in [
+        ("linkedin-no-metrics", seed.clone()),
+        ("linkedin-figures", titled(&figures)),
+    ] {
+        let files = [
+            ("profile.yaml", profile.as_str()),
+            ("work/evidence.jsonl", rows.as_str()),
+        ];
+        let mut quiet = flow(name, &files, script).pages();
+        quiet.files.push((format!("$R/p/{PLUGIN}"), forbid.into()));
+        same(quiet);
+    }
+
+    let long: Vec<String> = (0..10)
+        .map(|i| {
+            format!(
+                "Delivered result number {i} {}",
+                "for the platform team ".repeat(20)
+            )
+        })
+        .collect();
+    let long: Vec<&str> = long.iter().map(String::as_str).collect();
+    same(linkedin("linkedin-limit", &long, "work linkedin --max 10"));
+
+    let mail = concat!(
+        "fix: email bob@corp.example.com; acme/infra#12 (#123) svc.corp.example.com ~/work/svc and /",
+        "Users/me/x projectzebrav2"
+    );
+    let script = format!("work note '{mail}' --tags impact --impact 'cut pages 50%; see oncall.corp.example.com'\nwork linkedin --show");
+    let files = [
+        ("profile.yaml", profile.as_str()),
+        ("work/evidence.jsonl", seed.as_str()),
+        ("sensitive-terms.txt", "PROJECTZEBRA\n"),
+    ];
+    same(flow("linkedin-scrub", &files, &script).pages());
+    same(linkedin(
+        "linkedin-slashes",
+        &["Built CI/CD for read/write paths"],
+        NOTES,
+    ));
+    same(linkedin(
+        "linkedin-gutted",
+        &[
+            concat!(
+                "see https://a.example.com/x/y/z and 10.0.",
+                "0.1 and go/dash and @bob"
+            ),
+            "Cut build time 30% for the mobile team",
+        ],
+        NOTES,
+    ));
+    let suspect = "work note 'Led the ZorblaxGateway migration' --tags impact --impact 'cut pages 40%'\nwork linkedin --show\n!business\nwork linkedin --show";
+    same(flow("linkedin-suspect", &[], suspect).pages());
+    let words = [
+        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
+    ];
+    let shipped: Vec<String> = words
+        .iter()
+        .map(|word| format!("Shipped the {word} rollout"))
+        .collect();
+    let shipped: Vec<&str> = shipped.iter().map(String::as_str).collect();
+    same(linkedin(
+        "linkedin-ties",
+        &shipped,
+        "work linkedin --max 6\nwork linkedin --pack",
+    ));
+    // Two flows: each run writes the block over the one before.
+    let mut role = linkedin(
+        "linkedin-role",
+        &["Cut build time 30%"],
+        "work linkedin --role 'Lead Engineer, Zorblax Payments'",
+    );
+    role.files
+        .push(("sensitive-terms.txt".into(), "Zorblax\n".into()));
+    same(role);
+    let mut quiet = linkedin(
+        "linkedin-role-quiet",
+        &["Cut build time 30%"],
+        "plugin add $R/p\nwork linkedin --role 'Lead Engineer, 3rd Platform'",
+    );
+    quiet.files.push((format!("$R/p/{PLUGIN}"), forbid.into()));
+    same(quiet);
+}
+
+// --- test_day_sessions_page.py ---
+
+const WATCHED: &str = "zq-daypage-canary-7";
+
+fn host(sessions: Value) -> String {
+    json!({"sessions": sessions, "decisions": [format!("keep the {WATCHED} plan")],
+        "merged": [{"repo": "alpha", "number": 2, "url": "https://github.com/example/alpha/pull/2", "kind": "feat"}]})
+    .to_string()
+}
+
+fn usual_host() -> String {
+    host(json!([
+        {"id": "h-run", "title": "alpha", "cwd": "/w/alpha", "branch": "feat/a", "pr": "https://github.com/example/alpha/pull/3", "ci": "pending", "running": true, "last": format!("building {WATCHED}"), "waits": "CI", "deadline": "14:00"},
+        {"id": "h-idle", "title": "beta"},
+    ]))
+}
+
+fn day_page(home: &Home, args: &[&str], input: &str) -> (Option<i32>, String) {
+    let mut cmd = Command::new(BIN);
+    cmd.args(["day", "sessions-page"]).args(args);
+    base(&mut cmd, home);
+    cmd.env("CAREERBREW_NOW", ASK);
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let got = child.wait_with_output().unwrap();
+    (got.status.code(), String::from_utf8(got.stdout).unwrap())
+}
+
+fn latest(home: &Home, ext: &str) -> String {
+    fs::read_to_string(home.data.join(format!("out/reports/latest.{ext}"))).unwrap()
+}
+
+#[test]
+fn the_host_document_is_checked_strictly() {
+    let home = made_up_home();
+    let one = |session: Value| json!({"sessions": [session]}).to_string();
+    let with = |key: &str, value: Value| {
+        let mut row = json!({"id": "a", "title": "t"});
+        row[key] = value;
+        one(row)
+    };
+    let merged = |number: Value, kind: &str| {
+        json!({"sessions": [], "merged": [{"repo": "r", "number": number, "url": "https://x.example/2", "kind": kind}]}).to_string()
+    };
+    let many: Vec<Value> = (0..201)
+        .map(|n| json!({"id": format!("s{n}"), "title": "t"}))
+        .collect();
+    let cases = [
+        ("not json".to_owned(), "not valid JSON"),
+        ("[]".into(), "input: must be an object"),
+        (json!({"merged": []}).to_string(), "missing 'sessions'"),
+        (
+            json!({"sessions": [], "extra": 1}).to_string(),
+            "unknown key",
+        ),
+        (with("color", "red".into()), "sessions[0]: unknown key"),
+        (one(json!({"id": "a"})), "missing 'title'"),
+        (
+            with("title", 3.into()),
+            "sessions[0].title: must be a string",
+        ),
+        (
+            with("running", "yes".into()),
+            "running: must be true or false",
+        ),
+        (with("title", "x".repeat(121).into()), "longer than 120"),
+        (with("title", "two\nlines".into()), "one line"),
+        (with("id", "a b".into()), "sessions[0].id"),
+        (
+            json!({"sessions": [{"id": "a", "title": "t"}, {"id": "a", "title": "u"}]}).to_string(),
+            "listed twice",
+        ),
+        (with("ci", "green".into()), "sessions[0].ci"),
+        (with("pr", "javascript:alert(1)".into()), "https:// link"),
+        (merged("2".into(), "feat"), "positive whole number"),
+        (merged(2.into(), "docs"), "merged[0].kind"),
+        (
+            json!({"sessions": [], "decisions": [5]}).to_string(),
+            "decisions[0]: must be a string",
+        ),
+        (json!({"sessions": many}).to_string(), "more than 200"),
+    ];
+    for (input, says) in cases {
+        let (code, out) = day_page(&home, &[], &input);
+        assert!(
+            code == Some(2) && out.contains(says),
+            "{says}: {code:?} {out}"
+        );
+    }
+    let (_, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    assert!(!out.contains(WATCHED), "{out}");
+}
+
+#[test]
+fn the_session_page_escapes_cells_and_keeps_text_out_of_the_summary() {
+    let home = made_up_home();
+    let title = format!("<script>{WATCHED}</script>");
+    let day = json!({"day": "2026-10-28", "handled": {}, "rows": [], "questions": [{"id": "q2", "step": "session:x", "text": format!("<img src=x> {WATCHED}"), "options": [], "pick": "", "createdAt": ASK, "recheck": "", "source": "agent"}]});
+    fs::create_dir_all(home.data.join("day")).unwrap();
+    fs::write(home.data.join("day/work-2026-10-28.json"), day.to_string()).unwrap();
+    let input = host(
+        json!([{"id": "x", "title": title, "pr": "https://github.com/example/a/pull/9", "running": true}]),
+    );
+    let (code, out) = day_page(&home, &[], &input);
+    assert!(code == Some(0) && !out.contains(WATCHED), "{code:?} {out}");
+    assert!(
+        out.contains("page: ") && out.contains("day-sessions: ok"),
+        "{out}"
+    );
+    let page = latest(&home, "html");
+    assert!(!page.contains("<script>") && !page.contains("<img"));
+    assert!(page.contains("&lt;script&gt;") && page.contains("&lt;img"));
+    assert!(page
+        .contains(r#"href="https://github.com/example/a/pull/9" target="_blank" rel="noopener""#));
+    let (code, summary) = native(&home, ASK, &["report", "latest", "--json"]);
+    assert!(code == Some(0) && !summary.contains(WATCHED), "{summary}");
+    let summary: Value = serde_json::from_str(&summary).unwrap();
+    assert_eq!(summary["done"], json!([]));
+    let (code, out) = day_page(
+        &home,
+        &[],
+        &json!({"sessions": [], "bad": WATCHED}).to_string(),
+    );
+    assert!(code == Some(2) && out.contains("unknown key"), "{out}");
+}
+
+#[test]
+fn a_host_only_session_is_working_when_running_else_soon() {
+    let home = made_up_home();
+    assert_eq!(day_page(&home, &[], &usual_host()).0, Some(0));
+    let report: Value = serde_json::from_str(&latest(&home, "json")).unwrap();
+    assert_eq!(report["counts"]["soon"], 1);
+    assert_eq!(report["counts"]["working"], 1);
+    // The session that waits (beta) is above the one that runs.
+    let page = latest(&home, "html");
+    assert!(page.find("beta").unwrap() < page.find("feat/a").unwrap());
+}
+
+#[test]
+fn merged_change_is_shown_only_with_a_before_number() {
+    let home = made_up_home();
+    let counts =
+        || serde_json::from_str::<Value>(&latest(&home, "json")).unwrap()["counts"].clone();
+    assert_eq!(day_page(&home, &[], &usual_host()).0, Some(0));
+    assert!(counts().get("merged_change_pct").is_none(), "{}", counts());
+    let before = json!({"at": "2026-10-27T09:00:00+00:00", "counts": {"prs_merged": 2}, "run": "day-sessions", "seq": 4});
+    let name = "out/reports/day-sessions-20261027-090000.json";
+    fs::write(home.data.join(name), before.to_string()).unwrap();
+    assert_eq!(day_page(&home, &[], &usual_host()).0, Some(0));
+    assert_eq!(counts()["merged_change_pct"], -50);
+}
+
+#[test]
+fn the_days_artifact_link_is_saved_and_read_back() {
+    let home = made_up_home();
+    let link = "https://claude.ai/artifact/example-1";
+    assert_eq!(day_page(&home, &["--show-url"], "").0, Some(1));
+    assert_eq!(day_page(&home, &["--save-url", link], "").0, Some(0));
+    let (code, out) = day_page(&home, &["--show-url"], "");
+    assert_eq!((code, out.trim()), (Some(0), link));
+    let bad = "http://not-https.example";
+    assert_eq!(day_page(&home, &["--save-url", bad], "").0, Some(2));
+}
+
+// --- test_issue_423_metrics_output.py ---
+
+#[test]
+fn weekly_numbers_never_land_in_protected_data() {
+    for sealed in [false, true] {
+        let mut home = made_up_home();
+        if sealed {
+            fs::remove_file(home.data.join(".plaintext")).unwrap();
+        }
+        let shared = ["config", "set", "metrics_share", "true"];
+        assert_eq!(native(&home, ASK, &shared).0, Some(0));
+        let protected = home.data.join("work");
+        fs::create_dir_all(&protected).unwrap();
+        let original = protected.join("existing.json");
+        fs::write(&original, "synthetic original").unwrap();
+        let link = home.home.join("linked-work");
+        std::os::unix::fs::symlink(&protected, &link).unwrap();
+        let external = home.home.join("external");
+        fs::create_dir(&external).unwrap();
+        std::os::unix::fs::symlink(&original, external.join("weekly-2026-W44.json")).unwrap();
+        for dir in [protected.join("metrics"), link.join("metrics"), external] {
+            with_env(&mut home, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
+            let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
+            assert!(
+                code == Some(1)
+                    && out.starts_with("error: The weekly metrics")
+                    && out.contains("outside the data folder"),
+                "{sealed} {dir:?}: {code:?} {out}"
+            );
+            assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+            // Nothing new in the protected folder, a temporary file included.
+            assert_eq!(fs::read_dir(&protected).unwrap().count(), 1);
+            // The collection writes the machine id, so it did not run.
+            assert!(!home.data.join("metrics-share.json").exists());
+        }
     }
 }

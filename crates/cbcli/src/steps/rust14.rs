@@ -20,6 +20,7 @@
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::Path;
@@ -314,24 +315,24 @@ fn live_stop(ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let root = &ctx.root;
     // Python's `_state` raises on a file it cannot read; read it first.
     let state = read_json(root, "work/live/state.json")?;
-    if !matches!(state, Canon::Map(_)) {
-        return None;
+    if !matches!(state, Canon::Map(_)) && super::rust13::truthy(&state) {
+        return blame("live worker record cannot be read");
     }
-    // The count is printed as Python prints it: an int only.
-    if get(&state, "cycles").is_some() && int(get(&state, "cycles")).is_none() {
-        return None;
-    }
-    let result = careerbrew_live::live::stop(root).ok()?;
-    let canon = careerbrew_setup::value::to_canon(&result);
-    let cycles = int(get(&canon, "cycles"))?;
-    let was_running = matches!(get(&canon, "was_running"), Some(Canon::Bool(true)));
-    let line = if was_running {
+    // Python prints `str(cycles)` only for a running feed. Read it before
+    // the write.
+    let running = get(&state, "running").is_some_and(super::rust13::truthy);
+    let line = if running {
+        let cycles = match get(&state, "cycles") {
+            Some(value) => super::rust05::py_str(value)?,
+            None => "0".to_owned(),
+        };
         format!(
             "live feed stopped after {cycles} cycle(s); cursors kept, so the next start continues\n"
         )
     } else {
         "the live feed was not running\n".to_owned()
     };
+    careerbrew_live::live::stop(root).ok()?;
     Some(written(ctx, "work.live", started, line))
 }
 
@@ -1020,6 +1021,12 @@ fn input_file(name: &str) -> Option<std::path::PathBuf> {
     if name == "-" {
         return None;
     }
+    if crate::events::expand_user(name, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(name) {
+            return None;
+        }
+        return blame("names another user's home directory");
+    }
     let path = std::path::PathBuf::from(crate::events::expand_user(
         name,
         std::env::var("HOME").ok(),
@@ -1665,18 +1672,6 @@ fn cycle_rows(root: &Path) -> Check {
 
 /// A `pull` that the source identity can hold as Python writes it: plain
 /// values, whole numbers of any size and finite decimal numbers.
-fn encodable(value: &Canon) -> bool {
-    match value {
-        Canon::Int(_) => true,
-        Canon::Float(number) => number.is_finite(),
-        Canon::List(items) => items.iter().all(encodable),
-        Canon::Map(pairs) => pairs
-            .iter()
-            .all(|(key, value)| matches!(key, Canon::Str(_)) && encodable(value)),
-        _ => plain(value),
-    }
-}
-
 /// Python's source identity is `json.dumps` of the source, which stops on a
 /// date.
 fn holds_date(value: &Canon) -> bool {
@@ -1745,9 +1740,8 @@ fn status_sources(config: &Canon) -> Option<Result<(), String>> {
                     if mixed_keys(pull) {
                         return Some(Err("a pull in work/live-sources.yaml mixes kinds of key (fix: write every key as text)".into()));
                     }
-                    if !encodable(pull) {
-                        return None;
-                    }
+                    // `read_sources` let only a mapping or an empty value by.
+                    careerbrew_live::live::python_json(pull)?;
                 }
                 fields.retain(|(key, _)| !is_pull(key));
             }
@@ -1883,6 +1877,14 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let tools = unread_tools(root)?;
     if tools || !no_live_sources(root) {
+        // Python writes each pull into the source identity, with no saved
+        // direct cycle too: a date stops it there.
+        if !no_live_sources(root) {
+            let config = read_yaml(root, "work/live-sources.yaml")?;
+            if let Some(Err(sentence)) = status_sources(&config) {
+                return Some(cli_error(ctx, "work.live", "liveerror", &sentence));
+            }
+        }
         let state = read_json(root, "work/live/state.json")?;
         // The JSON holds the time of the read.
         if args.flag("json") || !plain(&state) || get(&state, "last").is_some() {
@@ -1893,7 +1895,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
         } else {
-            source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+            status_sources(&read_yaml(root, "work/live-sources.yaml")?)?.ok()?;
             if !matches!(state, Canon::Map(_))
                 || !absent(root, "work/feed/direct-cycle.json")
                 || !absent(root, "work/standup.json")
