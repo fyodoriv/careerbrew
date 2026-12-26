@@ -121,7 +121,12 @@ fn recheck(
     let Canon::Str(reference) = super::get(cfg, "token")? else {
         return None;
     };
-    let token = match careerbrew_sources::transport::secret(reference) {
+    let secret = match left {
+        // The token tool gets only the time that is left (#2321).
+        Some(left) => careerbrew_sources::transport::secret_within(reference, left),
+        None => careerbrew_sources::transport::secret(reference),
+    };
+    let token = match secret {
         Ok(token) => token,
         Err(error) => {
             if error.class == "MissingSecretError" {
