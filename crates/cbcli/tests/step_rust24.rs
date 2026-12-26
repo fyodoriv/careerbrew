@@ -6066,3 +6066,67 @@ fn ctrl_c_ends_a_session_as_python_does() {
         assert_eq!(got, want, "{args:?}");
     }
 }
+
+/// #2268: Python reads an empty-like live state as empty and prints a digit
+/// text count as it is.
+#[test]
+fn work_live_stop_reads_odd_states_as_python_does() {
+    strict(NOW);
+    for (id, state) in [
+        ("rust24-live-stop-list", "[]"),
+        ("rust24-live-stop-null", "null"),
+        (
+            "rust24-live-stop-text-count",
+            "{\"cycles\": \"3\", \"running\": true}",
+        ),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        });
+        let snap = h.home.parent().unwrap().with_file_name("snap");
+        for root in [h.data.clone(), snap.join("data")] {
+            std::fs::create_dir_all(root.join("work/live")).unwrap();
+            std::fs::write(root.join("work/live/state.json"), state).unwrap();
+        }
+        let python = observe(&h, &["work", "live", "stop"], &Side::Python);
+        let native = observe(&h, &["work", "live", "stop"], &Side::Native);
+        assert_eq!(
+            (native.code, &native.stdout),
+            (python.code, &python.stdout),
+            "{id}"
+        );
+        assert_eq!(native.code, Some(0), "{id}");
+    }
+}
+
+/// #2268: a token age that is not a number is the default, as in Python. The
+/// new token is random, so only the printed answer is compared.
+#[test]
+fn web_rotate_token_reads_the_token_age_as_python_does() {
+    strict(NOW);
+    for (id, settings) in [
+        ("rust24-token-days-text", "web_token_max_days: '45'\n"),
+        ("rust24-token-days-word", "web_token_max_days: soon\n"),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let snap = h.home.parent().unwrap().with_file_name("snap");
+        for root in [h.data.clone(), snap.join("data")] {
+            std::fs::write(root.join("settings.yaml"), settings).unwrap();
+        }
+        let args = ["web", "rotate-token", "--yes"];
+        let python = observe(&h, &args, &Side::Python);
+        let native = observe(&h, &args, &Side::Native);
+        assert_eq!(
+            (native.code, &native.stdout),
+            (python.code, &python.stdout),
+            "{id}"
+        );
+        assert_eq!(native.code, Some(0), "{id}");
+    }
+}

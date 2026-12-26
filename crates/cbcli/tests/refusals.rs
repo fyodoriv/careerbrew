@@ -308,11 +308,6 @@ const CASES: &[Case] = &[
         "result date uses a compact or ISO week form",
     ),
     (
-        &[("data/settings.yaml", "web_token_max_days: soon\n")],
-        &["web", "rotate-token", "--yes"],
-        "web_token_max_days setting is not a whole number",
-    ),
-    (
         &[(
             "data/work/feed/events.jsonl",
             "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n{\"id\":\"a\",\"at\":\"2026-01-05T11:00\"}\n",
@@ -348,7 +343,7 @@ const CASES: &[Case] = &[
         "has a non-list tasks field",
     ),
     (
-        &[("data/work/live/state.json", "[]")],
+        &[("data/work/live/state.json", "[1]")],
         &["work", "live", "stop"],
         "live worker record cannot be read",
     ),
@@ -491,11 +486,6 @@ const GOOD: &[Case] = &[
         ],
         &["work", "project", "next", "alpha", "t"],
         "has a non-list tasks field",
-    ),
-    (
-        &[("data/settings.yaml", "web_token_max_days: 30\n")],
-        &["web", "rotate-token", "--yes"],
-        "web_token_max_days setting is not a whole number",
     ),
     (
         &[("draft.txt", "synthetic\n")],
