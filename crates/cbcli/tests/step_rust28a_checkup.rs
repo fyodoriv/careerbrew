@@ -617,7 +617,7 @@ fn checkup_hands_over_odd_names_under_another_io_encoding() {
             ],
         );
         with_env(&mut h, "PYTHONIOENCODING", value);
-        assert_refused(&h, &["checkup", "--offline"], "io encoding");
+        assert_refused_unwritten(&h, &["checkup", "--offline"], "io encoding");
     }
 }
 
@@ -690,11 +690,15 @@ fn through_proxy(h: &mut Home) -> Asked {
     asked
 }
 
-/// The request lines that hold one of `marks`, each once.
-fn sent(asked: &Asked, marks: &[&str]) -> std::collections::BTreeSet<String> {
-    asked
-        .lock()
-        .unwrap()
+/// The request lines of one native run that hold one of `marks`, in the order
+/// they arrive. The run starts from `projects`, so it reads every source again.
+fn one_run(h: &Home, asked: &Asked, projects: &str, marks: &[&str]) -> Vec<String> {
+    std::fs::write(h.data.join("work/projects.yaml"), projects).unwrap();
+    std::fs::write(h.data.join("work/notes.md"), "").unwrap();
+    asked.lock().unwrap().clear();
+    observe(h, &["checkup"], &Side::Native);
+    let lines = asked.lock().unwrap();
+    lines
         .iter()
         .filter(|line| marks.iter().any(|mark| line.contains(mark)))
         .cloned()
@@ -757,6 +761,7 @@ fn checkup_refreshes_odd_refs_as_python_sends_them() {
         ],
     );
     let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
     compare_live(&h, &["checkup"], true, "odd refs");
     let records = saved(&h, "work/projects.yaml");
     for said in [
@@ -772,16 +777,15 @@ fn checkup_refreshes_odd_refs_as_python_sends_them() {
     let issue = "GET http://jira.example.com/rest/api/3/issue/SYN.2?x=%41:&?fields=summary,status,updated,duedate HTTP/1.1";
     let children = "GET http://jira.example.com/rest/api/3/search/jql?jql=parent%20%3D%20SYN.2%3Fx%3D%2541%3A%26%20AND%20updated%20%3E%3D%20%272026-11-17%27%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated&maxResults=50 HTTP/1.1";
     let pulls = "/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1";
+    let marks = ["/rest/api/3/issue/", "parent%20", "/api/repos/"];
     assert_eq!(
-        sent(&asked, &["/rest/api/3/issue/", "parent%20", "/api/repos/"]),
+        one_run(&h, &asked, &projects, &marks),
         [
             issue.to_owned(),
             children.to_owned(),
             format!("GET http://github.example.com/api/repos/acme{pulls}"),
             format!("GET http://github.example.com/api/repos/a/../b{pulls}"),
         ]
-        .into_iter()
-        .collect()
     );
 }
 
@@ -827,6 +831,7 @@ fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
         ],
     );
     let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
     compare_live(&h, &["checkup"], true, "empty refs and marks");
     let records = saved(&h, "work/projects.yaml");
     for said in [
@@ -843,7 +848,12 @@ fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
         format!("GET http://github.example.com/api/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1")
     };
     assert_eq!(
-        sent(&asked, &["/rest/api/3/issue/", "/api/repos/"]),
+        one_run(
+            &h,
+            &asked,
+            &projects,
+            &["/rest/api/3/issue/", "/api/repos/"]
+        ),
         [
             issue(""),
             issue("SYN#1"),
@@ -851,8 +861,6 @@ fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
             pulls("acme/billing#12"),
             pulls("acme/a#b#c"),
         ]
-        .into_iter()
-        .collect()
     );
 }
 
@@ -906,6 +914,7 @@ fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
         fixtures.to_str().unwrap(),
     );
     with_env(&mut h, "SYNTH_TOKEN", "synthetic");
+    let projects = saved(&h, "work/projects.yaml");
     compare_live(&h, &["checkup"], true, "odd chat and doc refs");
     let records = saved(&h, "work/projects.yaml");
     assert_eq!(records.matches("refreshed: ").count(), 3, "{records}");
@@ -913,6 +922,21 @@ fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
     for said in ["chat syn room é", "chat a&b=c#d%", "doc a.b:c"] {
         assert!(notes.contains(said), "{said}: {notes}");
     }
+    // Once more with answers that only the exact encoded query finds.
+    let answers = fixtures.join("slack.com");
+    let answer = std::fs::read(answers.join("api_search.messages.json")).unwrap();
+    std::fs::remove_file(answers.join("api_search.messages.json")).unwrap();
+    for query in [
+        "in%3Asyn%20room%20%C3%A9%20after%3A",
+        "in%3Aa%26b%3Dc%23d%25%20after%3A",
+    ] {
+        let name = format!("api_search.messages@query={query}.json");
+        std::fs::write(answers.join(name), &answer).unwrap();
+    }
+    std::fs::write(h.data.join("work/projects.yaml"), projects).unwrap();
+    observe(&h, &["checkup"], &Side::Native);
+    let records = saved(&h, "work/projects.yaml");
+    assert_eq!(records.matches("refreshed: ").count(), 3, "{records}");
 }
 
 /// The host rules read the link's own host, also when it and an
@@ -921,7 +945,7 @@ fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
 fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
     strict(NOW);
     let mut h = home(
-        "rust28a-checkup-odd-hosts",
+        "rust28a-checkup-odd-link-hosts",
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
@@ -950,6 +974,7 @@ fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
         ],
     );
     let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
     compare_live(&h, &["checkup"], true, "odd link hosts");
     let records = saved(&h, "work/projects.yaml");
     for host in ["c~d.example", "other-é.example"] {
@@ -957,16 +982,13 @@ fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
         assert!(records.contains(&said), "{said}: {records}");
     }
     assert!(!records.contains("may not read e!f"), "{records}");
-    let pages = sent(&asked, &["b.example/", "d.example/x", "f.example/"]);
+    let marks = ["b.example/", "d.example/x", "f.example/"];
     assert_eq!(
-        pages,
+        one_run(&h, &asked, &projects, &marks),
         [
             "GET http://a~b.example/plan HTTP/1.1",
             "GET http://sub.a~b.example/two HTTP/1.1",
         ]
-        .map(str::to_owned)
-        .into_iter()
-        .collect()
     );
 }
 
@@ -995,4 +1017,78 @@ fn checkup_matches_an_odd_allowed_host_as_python_does() {
         ],
     );
     assert_same(&h, &["checkup", "--offline"], true, "odd allowed hosts");
+}
+
+/// The refresh asks the tracker, then the collect meets a `gh` answer that is
+/// no JSON. A hand-over would ask the tracker again, so the run ends natively.
+#[test]
+fn checkup_asks_the_tracker_once_when_a_collect_source_fails() {
+    strict(NOW);
+    let mut h = home_cli(
+        "rust28a-checkup-sent-then-bad-gh",
+        READS,
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'http://jira.example.com', email: '', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: gh, author: '@me', limit: 5}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                "projects:\n  atlas:\n    memory: work/notes.md\n    sources:\n      - {kind: tracker, ref: SYN-1, checked_at: '2026-11-18T12:00:00+00:00'}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", "echo 'not json'")]);
+    let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
+    compare_live(&h, &["checkup"], true, "a bad gh answer after a request");
+    let issue = "/rest/api/3/issue/SYN-1?";
+    assert_eq!(one_run(&h, &asked, &projects, &[issue]).len(), 1);
+}
+
+/// The sender makes a host small as Python does, outside ASCII too. Python
+/// names the answer folder by the address as it is written.
+#[test]
+fn checkup_sends_to_an_allowed_host_in_other_letters_as_python_does() {
+    strict(NOW);
+    const ISSUE: &str = r#"{"fields": {"summary": "Synthetic", "status": {"name": "Open"}, "updated": "2026-11-25T10:00:00.000+0000"}}"#;
+    const NONE: &str = r#"{"issues": []}"#;
+    let mut h = home(
+        "rust28a-checkup-capital-host",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ODD_HOSTS_LOCK,
+            ODD_HOSTS,
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'https://CAF\u{c9}.example', email: '', token: 'env:SYNTH_TOKEN'}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                "projects:\n  atlas:\n    memory: work/notes.md\n    sources:\n      - {kind: tracker, ref: SYN-1, checked_at: '2026-11-18T12:00:00+00:00'}\n",
+            ),
+            ("http/CAF\u{c9}.example/rest_api_3_issue_SYN-1.json", ISSUE),
+            ("http/CAF\u{c9}.example/rest_api_3_search_jql.json", NONE),
+            ("http/caf\u{e9}.example/rest_api_3_issue_SYN-1.json", ISSUE),
+            ("http/caf\u{e9}.example/rest_api_3_search_jql.json", NONE),
+        ],
+    );
+    let fixtures = h.data.join("http");
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTH_TOKEN", "synthetic");
+    compare_live(&h, &["checkup"], true, "a host in capitals");
+    let records = saved(&h, "work/projects.yaml");
+    assert_eq!(records.matches("refreshed: ").count(), 1, "{records}");
 }
