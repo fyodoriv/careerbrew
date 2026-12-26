@@ -862,7 +862,9 @@ impl State {
                 message,
                 fault: Some(name),
             })) => {
-                self.log_fault(started, "session", action, name);
+                // Python's row names the route `session`, its line the action.
+                self.api_error(started, "session", &name.to_ascii_lowercase());
+                eprintln!("careerbrew serve: session {action} failed: {name}");
                 send_json(status, &json::error(message), &[])
             }
             Err(Ok(e)) => {

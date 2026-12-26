@@ -465,8 +465,8 @@ fn every_route_that_needs_the_token_answers_500_when_it_cannot_be_read() {
     let asked = [
         ("GET", "/api/overview", token(TOKEN), "overview"),
         ("POST", "/api/config", token(TOKEN), "config"),
-        ("POST", "/api/session", token(TOKEN), "set"),
-        ("GET", "/api/session", cookie(&server, TOKEN), "restore"),
+        ("POST", "/api/session", token(TOKEN), "session"),
+        ("GET", "/api/session", cookie(&server, TOKEN), "session"),
     ];
     for (method, path, header, _) in &asked {
         let headers = [header.clone(), site("same-origin")];
