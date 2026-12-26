@@ -1,4 +1,4 @@
-//! Seed the synthetic data root for the browser suites (#2246).
+//! Seed the synthetic data roots of the browser suites (#2246).
 //!
 //! `web-seed <fixtures folder>`; `tests/e2e/web-seed-and-serve.sh` sets the
 //! environment, runs this, then serves. Each step is one `careerbrew` command,
@@ -13,31 +13,144 @@ use careerbrew_vault::synthetic::key_for_data;
 use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, TimeDelta, Weekday};
 use serde_json::{json, Value};
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The day `tests/fixtures/feed/web-asks.jsonl` is dated around.
 const FIXTURE_DAY: (i32, u32, u32) = (2026, 10, 19);
 const TIME: &str = "%Y-%m-%dT%H:%M:%S";
 
+// Process lifetime only: the signal handler stores one flag.
+static STOP: AtomicBool = AtomicBool::new(false);
+extern "C" fn stop(_: libc::c_int) {
+    STOP.store(true, Ordering::Relaxed);
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [fix] = args.as_slice() else {
-        eprintln!("usage: web-seed <fixtures folder>");
-        return ExitCode::from(2);
+    let (next, fix) = match args.as_slice() {
+        [fix] => (false, Path::new(fix)),
+        [flag, fix] if flag == "--next-step" => (true, Path::new(fix)),
+        _ => {
+            eprintln!("usage: web-seed [--next-step] <fixtures folder>");
+            return ExitCode::from(2);
+        }
     };
-    let Some(home) = test_home() else {
+    // The Next step case makes its own home. A home it is given must be a test home all the same.
+    let named = std::env::var_os("CAREERBREW_HOME").is_some_and(|v| !v.is_empty());
+    let home = test_home();
+    if home.is_none() && (!next || named) {
         eprintln!("web seed requires a test home");
         return ExitCode::from(2);
+    }
+    let done = match home {
+        Some(home) if !next => seed(&home, fix),
+        _ => next_step(fix),
     };
-    match seed(&home, Path::new(fix)) {
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(fault) => {
             eprintln!("web seed: {fault}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// The made-up home of the Next step case (`web/e2e/feed.spec.ts`): the end of
+/// work at 17:30, one open ask and no task. The native front beside this program
+/// serves it with no Python until a signal.
+fn next_step(fix: &Path) -> Result<(), String> {
+    let fail = |e: std::io::Error| e.to_string();
+    let day = std::env::var("CAREERBREW_NEXT_STEP_DAY")
+        .map_err(|_| "CAREERBREW_NEXT_STEP_DAY is not set")?;
+    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        // SAFETY: a process-lifetime handler that only stores a flag, set before any child starts.
+        if unsafe { libc::signal(signal, stop as *const () as libc::sighandler_t) } == libc::SIG_ERR
+        {
+            return Err(fail(std::io::Error::last_os_error()));
+        }
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scratch = tempfile::Builder::new()
+        .prefix("careerbrew-next-step-")
+        .tempdir()
+        .map_err(fail)?;
+    let root = scratch.path();
+    let home = root.join("home");
+    std::fs::create_dir(&home).map_err(fail)?;
+    for (name, path) in [
+        ("HOME", home.clone()),
+        ("XDG_CONFIG_HOME", home.join("config")),
+        ("XDG_CACHE_HOME", home.join("cache")),
+        ("XDG_STATE_HOME", home.join("state")),
+        ("CAREERBREW_HOME", root.join("data")),
+        ("CAREERBREW_KEY_FILE", root.join("key")),
+        ("CAREERBREW_PAIR_KEY_FILE", root.join("pair")),
+        ("CAREERBREW_BACKUP_DIRS", root.join("backups")),
+        ("CAREERBREW_COMMANDS_DIR", root.join("commands")),
+        ("CAREERBREW_PUBLIC_CARDS", root.join("cards")),
+        ("CAREERBREW_CLAUDE_CONFIG", home.join("claude.json")),
+        ("CAREERBREW_CODEX_CONFIG", home.join("codex.toml")),
+        ("CAREERBREW_NATIVE_REPO", repo.clone()),
+    ] {
+        std::env::set_var(name, path);
+    }
+    for (name, value) in [
+        ("CAREERBREW_NOW", format!("{day}T17:16:00")),
+        ("CAREERBREW_EVENTS", "off".into()),
+        ("CAREERBREW_LLM", "off".into()),
+        ("CAREERBREW_NOTIFY", "off".into()),
+        ("CAREERBREW_POSTHOG_KEY", String::new()),
+        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9".into()),
+    ] {
+        std::env::set_var(name, value);
+    }
+    let program = |name: &str| std::env::current_exe().map(|seed| seed.with_file_name(name));
+    let native = program("careerbrew-native").map_err(fail)?;
+    let row = std::fs::read_to_string(fix.join("feed/next-step-ask.jsonl")).map_err(fail)?;
+    let mut row: Value = serde_json::from_str(row.trim()).map_err(|e| e.to_string())?;
+    row["at"] = json!(format!("{day}T16:00:00"));
+    for (argv, stdin) in [
+        (&["config", "set", "work_end", "17:30"][..], String::new()),
+        (&["work", "feed", "add", "-"][..], format!("{row}\n")),
+    ] {
+        let (code, errors) = call(&native, argv, &stdin, &[])?;
+        if code != Some(0) {
+            return Err(format!("`careerbrew {}` failed\n{errors}", argv.join(" ")));
+        }
+    }
+    let mut front = Command::new(program("web-component").map_err(fail)?)
+        .args(["serve", "--port", "0", "--dist"])
+        .arg(repo.join("web/dist"))
+        .env("CAREERBREW_SERVE_TOKEN", "e2e-token-not-secret")
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(fail)?;
+    let served = announce(&mut front);
+    let _ = front.kill();
+    let _ = front.wait();
+    served
+}
+
+/// Print the address of `front` in the words Playwright waits for, and stay until a signal.
+fn announce(front: &mut std::process::Child) -> Result<(), String> {
+    let mut lines = BufReader::new(front.stdout.take().ok_or("no front output")?);
+    let mut line = String::new();
+    lines.read_line(&mut line).map_err(|e| e.to_string())?;
+    let address = line
+        .strip_prefix("careerbrew web app (native): ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .ok_or("the native front did not announce its port")?;
+    println!("careerbrew next-step fixture: {address}");
+    while !STOP.load(Ordering::Relaxed) {
+        if front.try_wait().map_err(|e| e.to_string())?.is_some() {
+            return Err("the native front stopped".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 /// Python's `cli._test_owner` check of the marker: only a fixture can opt a

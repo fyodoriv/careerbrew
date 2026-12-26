@@ -7807,14 +7807,13 @@ story scripts and the capability report as comparison targets.
 
 #### Browser harness tests (#303, 2026-12-17)
 
-Rust owns the assertions from four Python modules. The Python server and
-one-process seeder still supply the current runtime behavior. The browser
-repair fixture remains TypeScript.
+Rust owns the assertions from four Python modules. The default browser server
+is still Python. The browser repair fixture remains TypeScript.
 
 - `xtask/tests/browser_fixtures.rs` covers `test_playwright_server.py` and
-  `test_web_seed.py`. Hold a loopback port to reject false readiness and
-  check the input and clock across seed calls. The native front must announce
-  the requested port and its handler must answer before readiness.
+  `test_web_seed.py`. Hold a loopback port to reject false readiness. The
+  Playwright ready line accepts both servers on the requested port only. An
+  unmarked home is refused before any write.
 - `xtask/tests/story_controls.rs` covers `test_e2e_lib.py`. Check the
   tracked stories, spec titles, control mappings and discovery receipts.
   Both US-72 stories must use their assigned shard. Run
@@ -15030,7 +15029,10 @@ The seeded homes keep the connector, the git source, `notify_events` and, for `s
 Each step is one `careerbrew` command, run by the release program.
 Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
 A release build of other sources stops the seed: `scripts/build-native.sh --check` must pass first.
-`web_seed.py` keeps the two Python servers of the suite.
+`web_seed.py` is gone (#2477, #2478).
+With `CAREERBREW_E2E_WEB_SERVER=native` the launcher execs `web-component serve`; `--python` stays until no route forwards (#2476).
+The front holds early requests until its handler answers, so no wait loop is needed.
+`web-seed --next-step` builds the Next step home with `careerbrew-native` and serves it with the native front and no Python.
 The `python_need` census seeds with the Cargo-built test binary and fails if a seed command hands over.
 
 - **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
