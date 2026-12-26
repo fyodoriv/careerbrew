@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_eval_commands.rs,keep-native,rust-00,Seven eval commands held to recorded Python answers (#2440)
+crates/cbcli/tests/common/oracle/step_eval_commands.json,keep-native,rust-00,Recorded Python answers for step_eval_commands

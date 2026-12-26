@@ -312,6 +312,28 @@ fn same_owned(home: &Home, args: &[String], label: &str) {
     same(home, &args, label);
 }
 
+/// A merge key without an anchor is the map written out (#2381). Native only:
+/// the reader's table holds PyYAML's answer for this form.
+#[test]
+fn ladder_import_reads_an_inline_merge_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "import-merge",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "import/merge.yaml",
+                "<<: {id: merged-ladder}\nlevels: [one]\ncompetencies:\n  - {id: a, name: A, weight: 1, signals: {}, expect: {one: 1}}\n",
+            ),
+        ],
+    });
+    let words = import_args(&home, "merge.yaml");
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let seen = observe(&home, &words, &Side::Native);
+    assert_eq!(seen.stdout, "imported ladder merged-ladder\n");
+}
+
 #[test]
 fn ladder_import_matches_python() {
     strict(NOW);

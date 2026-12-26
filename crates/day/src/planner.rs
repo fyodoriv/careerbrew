@@ -593,9 +593,11 @@ fn joins_keys(pairs: &[(Canon, Canon)]) -> bool {
     })
 }
 
-/// `priorities.load()` checked for this port; None refuses.
-pub fn load(root: &Path) -> Option<Vec<Task>> {
-    tasks_from_rows(&careerbrew_projects::priorities::load(root).ok()?)
+/// `priorities.load()` checked for this port; None refuses. `keeps_due`
+/// names the other saved `due` texts to keep (`tasks_from_rows_keeping`).
+pub fn load(root: &Path, keeps_due: fn(&str) -> bool) -> Option<Vec<Task>> {
+    let rows = careerbrew_projects::priorities::load(root).ok()?;
+    tasks_from_rows_keeping(&rows, keeps_due)
 }
 
 /// `impact` as Python prints it and as it scores it: `float(value)`, or 3
@@ -627,6 +629,12 @@ fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
 
 /// Validate prospective task rows with the same rules as saved rows.
 pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
+    tasks_from_rows_keeping(rows, |_| false)
+}
+
+/// `tasks_from_rows` that also keeps a `due` text `keeps_due` accepts: an
+/// older task's invalid date, which Python prints and does not count.
+pub fn tasks_from_rows_keeping(rows: &[Value], keeps_due: fn(&str) -> bool) -> Option<Vec<Task>> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for t in rows {
@@ -662,7 +670,7 @@ pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
         let due = match obj.get("due") {
             None | Some(Value::Null) => None,
             Some(Value::String(s)) if s.is_empty() => None,
-            Some(Value::String(s)) if due_shape(s) => Some(s.clone()),
+            Some(Value::String(s)) if due_shape(s) || keeps_due(s) => Some(s.clone()),
             Some(_) => return None,
         };
         let competencies = match obj.get("competencies") {
@@ -707,6 +715,10 @@ const MAX_HOURS: f64 = 200.0;
 /// Days from `day` (days since 1970-01-01) to a `YYYY-MM-DD` due date, or
 /// None when `date.fromisoformat` would fail.
 pub fn due_days(due: &str, day: i64) -> Option<i64> {
+    // chrono reads short months and year 0; Python does not.
+    if !due_shape(due) || due.starts_with("0000") {
+        return None;
+    }
     let date = chrono::NaiveDate::parse_from_str(due, "%Y-%m-%d").ok()?;
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
     Some((date - epoch).num_days() - day)

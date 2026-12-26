@@ -542,20 +542,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("work/connectors.yaml") {
-        // A configured connector is collected by Python only.
-        let saved = store
-            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-            .ok()?;
-        let none = saved == Canon::Null
-            || (map(&saved)
-                && match field(&saved, "connectors") {
-                    None => true,
-                    Some(Canon::List(rows)) => rows.is_empty(),
-                    Some(_) => false,
-                });
-        none.then_some(())?;
-    }
     if there("day/notifications.json") {
         let saved = store
             .read_json(&root.join("day/notifications.json"), Canon::Null, false)
