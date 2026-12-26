@@ -240,6 +240,17 @@ fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
             b"odd-\xff\nname.txt".as_slice()
         ]
     );
+    let mut report = report;
+    report
+        .findings
+        .push((report.findings[0].0.clone(), "another-term".into()));
+    let rows = careerbrew_setup::machine::readiness_rows(&serde_json::json!({
+        "scan_ok": false,
+        "scan_files": report.readiness_files(),
+    }));
+    let name = "odd-\u{fffd}\nname.txt";
+    let expected = format!("move company content out of: {name}, {name}; it belongs in the plugin");
+    assert!(rows.iter().any(|row| row["fix"] == expected), "{rows:?}");
     assert!(!text.contains("scan-incomplete"), "{text}");
 }
 

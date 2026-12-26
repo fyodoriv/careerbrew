@@ -333,6 +333,18 @@ pub struct Report {
 }
 
 impl Report {
+    /// Readiness lists each file once, even when several terms matched.
+    /// Distinct raw names may have the same display text.
+    pub fn readiness_files(&self) -> Vec<String> {
+        let mut paths: Vec<_> = self.findings.iter().map(|(path, _)| path).collect();
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+            .into_iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect()
+    }
+
     fn add_terms(&mut self, path: &OsStr, text: &str, terms: &[String], source: &str) {
         let norm: Vec<char> = normalize(text).chars().collect();
         let mut hits = Vec::new();
