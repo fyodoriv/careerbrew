@@ -658,6 +658,9 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
 
 struct Row {
     id: String,
+    // Keep merge provenance in the model. The report does not publish it.
+    #[allow(dead_code)]
+    source: &'static str,
     title: String,
     cwd: String,
     branch: String,
@@ -765,6 +768,7 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
         };
         out.push(Row {
             id: id.to_owned(),
+            source: if r.is_some() { "both" } else { "host" },
             title: h.get("title").to_owned(),
             cwd: h.get("cwd").to_owned(),
             branch: h.get("branch").to_owned(),
@@ -793,6 +797,7 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
         }
         out.push(Row {
             id,
+            source: "careerbrew",
             title: project.to_owned(),
             cwd: String::new(),
             branch: String::new(),
@@ -858,11 +863,15 @@ fn sessions_merge_and_sort_by_id_without_moving_the_ask() {
     let pairs: Vec<_> = model
         .sessions
         .iter()
-        .map(|row| (row.id.as_str(), row.attention))
+        .map(|row| (row.id.as_str(), row.attention, row.source))
         .collect();
     assert_eq!(
         pairs,
-        [("h-run", "now"), ("cb-only", "soon"), ("h-idle", "done")]
+        [
+            ("h-run", "now", "both"),
+            ("cb-only", "soon", "careerbrew"),
+            ("h-idle", "done", "both"),
+        ]
     );
     assert_eq!(model.counts, [1, 1, 0, 1]);
     assert_eq!(model.sessions[0].title, "Host alpha");
@@ -1250,6 +1259,23 @@ fn cell(c: &Cell) -> String {
         }
         Cell::Link(text, _) | Cell::Text(text) => format!("<td>{}</td>", esc(text)),
     }
+}
+
+#[test]
+fn an_unsafe_table_url_leaves_only_the_separate_label() {
+    let table = Table {
+        title: "T",
+        headers: &["a"],
+        rows: vec![vec![Cell::Link(
+            "click".into(),
+            "javascript:alert(1)".into(),
+        )]],
+        foot: Vec::new(),
+        empty: "",
+    };
+    let page = self::table(&table);
+    assert!(page.contains("<td>click</td>"), "{page}");
+    assert!(!page.contains("javascript:"), "{page}");
 }
 
 pub(super) fn table(tb: &Table) -> String {

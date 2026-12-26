@@ -2656,6 +2656,5 @@ fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
     let (code, out) = day_page(&home, &[], &usual_host());
     assert_eq!(code, Some(0), "{out}");
     let page = latest(&home, "html");
-    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
     assert!(!page.contains("href=\"javascript:"), "{page}");
 }
