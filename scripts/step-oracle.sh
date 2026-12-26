@@ -176,11 +176,12 @@ validate_suites "$tests" "$fixtures" "$scratch/names"
 record_twice() {
     local suite
     mkdir "$scratch/first"
-    "$0" record "${suites[@]}"
+    CB_SIGNED_LOG="$scratch/signed1" "$0" record "${suites[@]}"
     for suite in "${suites[@]}"; do
         cp "$fixtures/$suite.json" "$scratch/first/"
     done
-    "$0" record "${suites[@]}"
+    CB_SIGNED_LOG="$scratch/signed2" "$0" record "${suites[@]}"
+    diff <(LC_ALL=C sort "$scratch/signed1") <(LC_ALL=C sort "$scratch/signed2") | head -c 6000 >&2 || true
     for suite in "${suites[@]}"; do
         cmp -s "$scratch/first/$suite.json" "$fixtures/$suite.json" || {
             echo "$suite: the two recordings differ" >&2

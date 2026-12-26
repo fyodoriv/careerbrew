@@ -350,6 +350,17 @@ pub fn sign_files(home: &mut Home, files: &[&str]) {
 pub fn answer(key: &str, inputs: impl Into<Value>, probe: impl FnOnce() -> Value) -> Value {
     let start = digest(&inputs.into());
     if recording() {
+        if let Some(path) = std::env::var_os("CB_SIGNED_LOG") {
+            use std::io::Write;
+            let mut log = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .unwrap();
+            let lines = SIGNED.take();
+            let text: String = lines.iter().map(|l| format!("{key} {l}\n")).collect();
+            log.write_all(text.as_bytes()).unwrap();
+        }
         let value = probe();
         record(key, json!({"start":start,"answer":value}));
         return value;
