@@ -3,7 +3,7 @@
 
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
-use icalendar::parser::{read_calendar, unfold, Component, Property};
+use icalendar::parser::{read_calendar, Component, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -58,8 +58,55 @@ fn prop<'a>(event: &'a Component, name: &str) -> Option<&'a Property<'a>> {
         .find(|property| property.name.as_str().eq_ignore_ascii_case(name))
 }
 
+/// A lone CR, which stays in its value, as `python_lines` holds it.
+const LONE_CR: char = '\u{fdd0}';
+
 fn property_text(event: &Component, name: &str) -> Option<String> {
-    prop(event, name).map(|property| property.val.as_str().to_owned())
+    prop(event, name).map(|property| property.val.as_str().replace(LONE_CR, "\r"))
+}
+
+/// The lines as `icalendar` reads them, joined with CR LF. A line ends at LF
+/// or CR LF only. A fold joins also across blank lines. A space or a parameter
+/// before the `:` of a `BEGIN` or `END` changes nothing.
+pub fn python_lines(source: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for raw in source.split_inclusive('\n') {
+        let line = raw
+            .strip_suffix('\n')
+            .map_or(raw, |line| line.strip_suffix('\r').unwrap_or(line))
+            .replace('\r', "\u{fdd0}");
+        match line.strip_prefix([' ', '\t']) {
+            Some(rest) if !lines.is_empty() => {
+                while lines.len() > 1 && lines.last().is_some_and(String::is_empty) {
+                    lines.pop();
+                }
+                lines.last_mut().expect("a line to join").push_str(rest);
+            }
+            _ => lines.push(line),
+        }
+    }
+    let mut out = String::with_capacity(source.len() + 2);
+    for line in lines {
+        out.push_str(&component_line(&line).unwrap_or(line));
+        out.push_str("\r\n");
+    }
+    out
+}
+
+/// `BEGIN:NAME` or `END:NAME` for a line that opens or closes a component.
+fn component_line(line: &str) -> Option<String> {
+    let (word, rest) = line.split_at(line.find([';', ':'])?);
+    let word = word.trim_end().to_ascii_uppercase();
+    if !matches!(word.as_str(), "BEGIN" | "END") {
+        return None;
+    }
+    let mut quoted = false;
+    let colon = rest.find(|c| {
+        quoted ^= c == '"';
+        c == ':' && !quoted
+    })?;
+    let name = rest[colon + 1..].trim_end_matches(LONE_CR);
+    Some(format!("{word}:{name}"))
 }
 
 fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {
@@ -467,14 +514,14 @@ pub fn upper_names(unfolded: &str) -> String {
 /// `source` is a calendar that both readers parse. Python walks a calendar's
 /// `me` only after this; an empty, HTML or broken file is an error it catches.
 pub fn is_calendar(source: &str) -> bool {
-    let unfolded = upper_names(&unfold(source));
+    let unfolded = upper_names(&python_lines(source));
     unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
 }
 
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
-    let unfolded = upper_names(&unfold(source));
+    let unfolded = upper_names(&python_lines(source));
     let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
     let events = calendar
         .components

@@ -122,15 +122,13 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
 /// text with a byte-order mark, with no whole component, or cut before the
 /// calendar closes. None for a shape only Python reads.
 fn calendar_text(text: String) -> Option<Read> {
+    let lines = calendar::python_lines(&text);
     let begins = |word: &str| {
-        text.split(['\r', '\n']).any(|line| {
+        lines.split(['\r', '\n']).any(|line| {
             line.get(..word.len())
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         })
     };
-    if !text.starts_with('\u{feff}') && odd_lines(&text) {
-        return None;
-    }
     if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
@@ -154,7 +152,7 @@ enum Shape {
 }
 
 fn shape(text: &str) -> Shape {
-    let unfolded = unfold(text);
+    let unfolded = calendar::python_lines(text);
     let (mut depth, mut closed, mut other) = (0usize, 0, false);
     for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
         let begins = |word: &str| {
@@ -184,27 +182,10 @@ fn shape(text: &str) -> Shape {
     }
 }
 
-/// Line forms that the checks here count another way than `icalendar` does:
-/// a lone CR, a fold across a blank line, and a `BEGIN` or `END` with a space
-/// or a parameter before its `:`.
-fn odd_lines(text: &str) -> bool {
-    let text = text.replace("\r\n", "\n");
-    text.contains('\r')
-        || text.contains("\n\n ")
-        || text.contains("\n\n\t")
-        || unfold(&text).split('\n').any(|line| {
-            let end = line.find([':', ';']).unwrap_or(line.len());
-            let (name, rest) = line.split_at(end);
-            let word = name.trim();
-            (word.eq_ignore_ascii_case("BEGIN") || word.eq_ignore_ascii_case("END"))
-                && (word != name || rest.starts_with(';'))
-        })
-}
-
 /// A download cut before the calendar closes: more components open than
 /// close, and no line closes the calendar.
 fn cut(text: &str) -> bool {
-    let unfolded = unfold(text);
+    let unfolded = calendar::python_lines(text);
     let lines = || unfolded.split(['\r', '\n']);
     let count = |word: &str| {
         lines()
@@ -216,14 +197,6 @@ fn cut(text: &str) -> bool {
     };
     count("BEGIN:") > count("END:")
         && !lines().any(|line| line.trim_end().eq_ignore_ascii_case("END:VCALENDAR"))
-}
-
-/// The text with its folded lines joined.
-fn unfold(text: &str) -> String {
-    text.replace("\r\n ", "")
-        .replace("\r\n\t", "")
-        .replace("\n ", "")
-        .replace("\n\t", "")
 }
 
 /// The local file of a calendar, which Python reads before a `url`.
@@ -370,7 +343,7 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 
 /// False for the parts the shared parser drops or reads another way.
 fn plain_ics(text: &str) -> bool {
-    calendar::upper_names(&unfold(text)).starts_with("BEGIN:VCALENDAR")
+    calendar::upper_names(&calendar::python_lines(text)).starts_with("BEGIN:VCALENDAR")
 }
 
 /// Python's `str(m).strip().lower()` for one `me` item. None for a float or a
@@ -705,21 +678,20 @@ mod tests {
     }
 
     #[test]
-    fn odd_line_forms_go_to_python() {
+    fn odd_line_forms_read_as_python_reads_them() {
         let plain = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        assert!(!odd_lines(plain));
-        assert!(!odd_lines(&plain.replace("\r\n", "\n")));
         for (old, new) in [
-            ("BEGIN:VEVENT", "BEGIN;X-P=1:VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN;X-P=\"a:b\":VEVENT"),
             ("BEGIN:VEVENT", "BEGIN :VEVENT"),
-            ("END:VEVENT", "end ;X-P=1:VEVENT"),
-            ("BEGIN:VEVENT", "SUMMARY:a\rEND:VCALENDAR\r\nBEGIN:VEVENT"),
-            ("BEGIN:VEVENT", "BEGIN:VEVENT\r\n\r\n X"),
+            ("END:VEVENT", "END ;X-P=1:VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN:VE\r\n\r\n VENT"),
         ] {
             let text = plain.replace(old, new);
-            assert!(odd_lines(&text), "{text:?}");
-            assert!(calendar_text(text).is_none());
+            assert_eq!(calendar::python_lines(&text), plain, "{text:?}");
+            assert_eq!(calendar_text(text.clone()), Some(Ok(text)));
         }
+        let only_cr = plain.replace("\r\n", "\r");
+        assert_eq!(calendar_text(only_cr), Some(Err("ValueError")));
     }
 
     #[test]
