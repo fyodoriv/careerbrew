@@ -1,8 +1,7 @@
 //! Parity cases for the `rust-25` native handlers (`src/steps/rust25.rs`):
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
-//! Python answers are recorded (#2247). Cases that need `git` or a port are in
-//! `step_rust25_live.rs`.
+//! Python answers are recorded in the pinned tree (#2247).
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -1213,8 +1212,6 @@ fn the_comparison_detects_a_planted_difference() {
     assert!(a.stdout.starts_with("  x-indie-1"));
 }
 
-/// A checkout under the data folder that both sides' `git` reads. The home
-/// snapshot that each run restores holds it too.
 /// Writes a file into the home and into the snapshot each run restores.
 fn plant(home: &Home, rel: &str, text: &str) {
     let snap = home.home.parent().unwrap().with_file_name("snap");
@@ -1223,6 +1220,301 @@ fn plant(home: &Home, rel: &str, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+}
+
+/// Bets for `indie scan`: two whose folders do not exist and one whose
+/// empty path is the current folder (`Path("")`).
+const SCAN_BETS: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  beta:\n    path: /nonexistent/beta\n    state: proposed\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n  gamma:\n    path: ''\n    state: proposed\n",
+);
+
+/// Roots under the synthetic data folder (HOME is its sibling).
+const SCAN_ROOTS: (&str, &str) = (
+    "settings.yaml",
+    "indie_roots: ' ~/../data/roots , ~/nothere,'\n",
+);
+
+/// Folders `found_repos` skips: a nested folder with no repo, a hidden
+/// repo, a repo inside a `.noindex` group, and a linked worktree's child.
+const SCAN_TREE: &[(&str, &str)] = &[
+    SCAN_BETS,
+    SCAN_ROOTS,
+    ("roots/group/sub/notes.txt", "synthetic\n"),
+    ("roots/.hidden/.git/HEAD", "ref: refs/heads/main\n"),
+    (
+        "roots/old.noindex/inner/.git/HEAD",
+        "ref: refs/heads/main\n",
+    ),
+    ("roots/wt/.git", "gitdir: /nonexistent/wt\n"),
+    ("roots/wt/child/.git/HEAD", "ref: refs/heads/main\n"),
+];
+
+/// Keep the synthetic checkout in the live home and the restore snapshot.
+fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    for root in [home.data.clone(), snap.join("data")] {
+        let path = root.join(folder);
+        std::fs::create_dir_all(&path).unwrap();
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new("git")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .arg("-C")
+                .arg(&path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main", "--template="]);
+        if let Some(origin) = origin {
+            git(&["remote", "add", "origin", origin]);
+        }
+    }
+}
+
+#[test]
+fn indie_run_picks_a_failing_pull_request_as_python_does() {
+    strict(NOW);
+    // Route key: "indie.run".
+    let mut home = prepare_setup(&Setup {
+        id: "run-red-pr",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
+            ),
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
+            ),
+        ],
+    });
+    let pr = |number: u32, repo: &str, state: &str| {
+        format!(
+            r#"{{"number":{number},"state":"OPEN","viewerDidAuthor":true,"repository":{{"nameWithOwner":"{repo}"}},"commits":{{"nodes":[{{"commit":{{"statusCheckRollup":{{"state":"{state}"}}}}}}]}}}}"#
+        )
+    };
+    let recorded = home._dir.path().join("red-pr-fixtures");
+    home.oracle_inputs.push(recorded.clone());
+    std::fs::create_dir_all(recorded.join("api.github.com")).unwrap();
+    std::fs::write(
+        recorded.join("api.github.com/graphql.json"),
+        format!(
+            r#"{{"data":{{"search":{{"nodes":[{},{},{}]}}}}}}"#,
+            pr(3, "me/other", "FAILURE"),
+            pr(4, "me/red", "SUCCESS"),
+            pr(7, "Me/Red", "ERROR")
+        ),
+    )
+    .unwrap();
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        recorded.to_str().unwrap(),
+    );
+    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
+    let mut bets = String::from("bets:\n");
+    for (bet, origin) in [
+        ("red", "git@github.com:me/red.git"),
+        ("green", "https://github.com/me/green"),
+        ("local", "/nonexistent/origin"),
+    ] {
+        let path = home.data.join("repos").join(bet);
+        bets.push_str(&format!(
+            "  {bet}:\n    path: {}\n    state: active\n",
+            path.display()
+        ));
+        git_repo(&home, &format!("repos/{bet}"), Some(origin));
+    }
+    plant(&home, "indie/bets.yaml", &bets);
+    assert_same(&home, &["indie", "run"], true, "indie.run red pull request");
+    assert_same(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run red pull request json",
+    );
+}
+
+#[test]
+fn indie_scan_matches_python() {
+    strict(NOW);
+    // Route key: "indie.scan".
+    let empty = prepare_setup(&Setup {
+        id: "scan-empty",
+        cli: &[],
+        files: &[],
+    });
+    assert_same(&empty, &["indie", "scan"], true, "indie.scan empty");
+    let bets = prepare_setup(&Setup {
+        id: "scan-bets",
+        cli: &[],
+        files: &[SCAN_BETS],
+    });
+    assert_same(&bets, &["indie", "scan"], true, "indie.scan default roots");
+    assert_same(
+        &bets,
+        &["indie", "scan", "--json"],
+        true,
+        "indie.scan default roots json",
+    );
+    let tree = prepare_setup(&Setup {
+        id: "scan-tree",
+        cli: &[],
+        files: SCAN_TREE,
+    });
+    assert_same(
+        &tree,
+        &["indie", "scan"],
+        true,
+        "indie.scan skipped folders",
+    );
+    assert_same(
+        &tree,
+        &["indie", "scan", "--json"],
+        true,
+        "indie.scan skipped folders json",
+    );
+    // Real checkouts: two new repos (one in a non-ASCII group, one a second
+    // clone of the same origin, which is skipped) and one moved bet.
+    let repos = prepare_setup(&Setup {
+        id: "scan-repo",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "indie/bets.yaml",
+                "bets:\n  alpha:\n    path: /nonexistent/alpha\n    state: active\n    hypothesis: a long synthetic sentence that PyYAML folds because it is far wider than eighty columns of text\n    success: 10.0\n",
+            ),
+            SCAN_ROOTS,
+        ],
+    });
+    for (folder, origin) in [
+        ("roots/alpha", Some("https://example.com/me/alpha.git")),
+        (
+            "roots/Проект/new-thing",
+            Some("https://example.com/me/new.git"),
+        ),
+        ("roots/twin", Some("https://example.com/me/alpha.git")),
+        ("roots/local_only", None),
+    ] {
+        git_repo(&repos, folder, origin);
+    }
+    let saved = |side: &Side| {
+        seen_then!(&repos, &["indie", "scan"], side, |seen: &mut Observed| {
+            assert_eq!(seen.code, Some(0));
+            common::portable(
+                std::fs::read_to_string(repos.data.join("indie/bets.yaml")).unwrap(),
+                &repos.aliases,
+            )
+        })
+    };
+    let python = saved(&Side::Python);
+    let native = saved(&Side::Native);
+    assert_eq!(native, python, "indie.scan saves the found repos");
+    assert!(native.0.stdout.contains("new: "));
+    assert_same(
+        &repos,
+        &["indie", "scan", "--json"],
+        true,
+        "indie.scan repos json",
+    );
+    assert_same(&repos, &["indie", "run"], true, "indie.run with new repos");
+    stops(
+        &Setup {
+            id: "scan-odd-roots",
+            cli: &[],
+            files: &[("settings.yaml", "indie_roots: 5\n")],
+        },
+        &["indie", "scan"],
+        "indie.scan roots not text",
+    );
+    serves(
+        &Setup {
+            id: "scan-corporate",
+            cli: &[],
+            files: &[CORPORATE],
+        },
+        &["indie", "scan"],
+        "indie.scan corporate",
+    );
+    refuses(
+        &Setup {
+            id: "scan-terms",
+            cli: &[],
+            files: &[SCAN_BETS, ODD_PROFILE],
+        },
+        &["indie", "scan"],
+        "indie.scan redaction",
+    );
+}
+
+#[test]
+fn indie_scan_skips_a_file_with_a_control_character() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "scan-icon-file",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    git_repo(&home, "apps/alpha", None);
+    plant(&home, "apps/Icon\r", "");
+    plant(
+        &home,
+        "settings.yaml",
+        &format!(
+            "timezone: Etc/UTC\nindie_roots: {}\n",
+            home.data.join("apps").display()
+        ),
+    );
+    let done = observe(&home, &["indie", "scan"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(done.stdout.contains("alpha"), "{done:?}");
+}
+
+#[test]
+fn indie_run_behind_a_proxy_still_prints_the_plan() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "run-red-pr-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
+            ),
+            (
+                "work/sources.yaml",
+                "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
+            ),
+        ],
+    });
+    git_repo(&home, "repos/red", Some("https://github.com/me/red"));
+    let bet = format!(
+        "bets:\n  red:\n    path: {}\n    state: active\n",
+        home.data.join("repos/red").display()
+    );
+    plant(&home, "indie/bets.yaml", &bet);
+    common::with_env(&mut home, "SYNTHETIC_RED_TOKEN", "synthetic");
+    // Nothing listens on port 1, so no request leaves the machine.
+    common::with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:1");
+    let done = observe(&home, &["indie", "run"], &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(done.stdout.contains("red"), "{done:?}");
+    common::with_env(&mut home, "HTTPS_PROXY", "ftp://127.0.0.1:1");
+    let noted = common::native_terminal(&home, &["indie", "run"]);
+    assert_eq!(noted.code, Some(0), "{noted:?}");
+    assert!(
+        noted
+            .stdout
+            .contains("failing pull requests were not checked"),
+        "{noted:?}"
+    );
 }
 
 #[test]
@@ -1514,6 +1806,76 @@ fn pages_home(
 }
 
 /// The demo plugin, a Stripe pipeline and recorded pages (#1835).
+/// A source page to fetch goes through the proxy that `urllib` picks. The
+/// stand-in proxy refuses the tunnel, so both sides leave each page out.
+#[test]
+fn changes_fetch_sends_its_pages_through_the_proxy_like_python() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    strict(NOW);
+    // `urllib` sends CONNECT to the proxy's host whatever its scheme says, so
+    // a SOCKS scheme asks the same stand-in (#2274).
+    for (id, scheme) in [
+        ("changes-pages-proxy", "http"),
+        ("changes-pages-proxy-socks", "socks5"),
+    ] {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: BASELINE,
+            files: &[
+                PLAIN,
+                (
+                    "jobs/strategy.json",
+                    r#"{"tiers": {"a": [{"company": "Stripe"}]}}"#,
+                ),
+            ],
+        });
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        home.aliases.push((address.to_string(), "<proxy>"));
+        let proxy = format!("{scheme}://{address}");
+        common::with_env(&mut home, "https_proxy", &proxy);
+        let tunnels = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&tunnels);
+        // The thread ends with the test process.
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                if line.starts_with("CONNECT stripe.com:443 ") {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }
+                while !line.trim().is_empty() {
+                    line.clear();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(
+                    b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+        let native = observe(&home, &["changes", "--fetch"], &Side::Native);
+        assert_eq!(native.code, Some(0), "{native:?}");
+        assert!(
+            tunnels.load(Ordering::SeqCst) > 0,
+            "no tunnel was asked for"
+        );
+        assert_same(
+            &home,
+            &["changes", "--fetch"],
+            true,
+            "changes proxied pages",
+        );
+    }
+}
+
 fn plugin_pages_home(id: &'static str, report: bool) -> common::Home {
     let mut files = DEMO_PLUGIN.to_vec();
     files.push((
@@ -3128,6 +3490,179 @@ const DEMO_PLUGIN: &[(&str, &str)] = &[
         "id: SynthNamed\nloop:\n  - {step: onsite}\n",
     ),
 ];
+
+/// Give both programs the same lessons and no Git history.
+fn pin_peer_root(home: &mut Home) {
+    let root = home._dir.path().join("peer-root");
+    for (skill, lesson) in [
+        ("careerbrew-indie", "- [L-indie-1] Keep sessions short\n"),
+        ("careerbrew-work-day", "- [L-work-1] Check the result\n"),
+    ] {
+        let dir = root.join("skills").join(skill);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("LESSONS.md"), lesson).unwrap();
+    }
+    common::with_env(home, "CAREERBREW_PEER_ROOT", root.to_str().unwrap());
+    home.oracle_inputs.push(root);
+    common::fake_tools(home, &[("git", "exit 1")]);
+}
+
+fn peer_trial_home(setup: &Setup) -> Home {
+    // Work history here is plaintext even when the trial record is sealed.
+    let mut home = oracle::prepare_setup(setup);
+    pin_peer_root(&mut home);
+    home
+}
+
+/// Two open trials that ran long enough: one tries a peer lesson.
+const RAN: (&str, &str) = (
+    "peer/experiments.jsonl",
+    "{\"baseline\": 1.5, \"change\": \"batch the merges\", \"closed\": \"\", \"id\": \"x-indie-1\", \"lesson\": \"L-work-1\", \"metric\": \"outcomes_per_week\", \"side\": \"indie\", \"started\": \"2026-11-01T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n{\"baseline\": 0.5, \"change\": \"check the gate first, tri\u{e9}\", \"closed\": \"\", \"id\": \"x-work-1\", \"lesson\": \"\", \"metric\": \"step_fail_rate\", \"side\": \"work\", \"started\": \"2026-11-10T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n",
+);
+
+/// Four step runs, one failed, one blocked.
+const STEPS: (&str, &str) = (
+    "day/work-history.json",
+    "{\"days\": {\"2026-11-19\": {\"a\": {\"status\": \"done\", \"seconds\": 90}, \"b\": {\"status\": \"failed\"}}, \"2026-11-12\": {\"a\": {\"status\": \"done\", \"seconds\": 200}, \"b\": {\"status\": \"blocked\"}}}}",
+);
+
+#[test]
+fn peer_trials_start_and_close_as_python_does() {
+    strict(NOW);
+    let zone = ("settings.yaml", "timezone: Etc/UTC\n");
+    let start = |side: &'static str, metric: &'static str, change: &'static str| {
+        [
+            "peer",
+            "experiment",
+            "--side",
+            side,
+            "--metric",
+            metric,
+            "--start",
+            change,
+        ]
+    };
+    for (id, plain) in [("peer-start", true), ("peer-start-sealed", false)] {
+        let mut files = vec![zone, STEPS];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = peer_trial_home(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for (side, metric) in [
+            ("work", "step_fail_rate"),
+            ("work", "step_blocked_rate"),
+            ("work", "step_minutes"),
+            ("indie", "hours_per_outcome"),
+            ("indie", "outcomes_per_week"),
+        ] {
+            let args = start(side, metric, "  try the   batch order ");
+            assert_same(&home, &args, true, id);
+            let mut json = args.to_vec();
+            json.extend(["--lesson", "L-nobody-1", "--json"]);
+            assert_same(&home, &json, true, id);
+        }
+        for lesson in ["L-indie-1", "L-indie-1] more", "L-indie 1", "L-indie-"] {
+            let mut args = start("work", "step_minutes", "try the batch order").to_vec();
+            args.extend(["--lesson", lesson, "--json"]);
+            assert_same(&home, &args, true, id);
+        }
+    }
+    for (id, plain) in [("peer-close", true), ("peer-close-sealed", false)] {
+        let mut files = vec![zone, STEPS, RAN];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = peer_trial_home(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for side in ["indie", "work"] {
+            let args = ["peer", "experiment", "--side", side, "--close"];
+            assert_same(&home, &args, true, id);
+            let json = ["peer", "experiment", "--side", side, "--close", "--json"];
+            assert_same(&home, &json, true, id);
+        }
+    }
+}
+
+#[test]
+fn plugin_company_files_and_printed_terms_match_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "plugin-demo",
+        cli: &[],
+        files: DEMO_PLUGIN,
+    });
+    pin_peer_root(&mut h);
+    assert_same(&h, &["changes"], true, "plugin company files");
+    let snapshot = std::fs::read_to_string(h.data.join("changes/snapshot.json")).unwrap();
+    for id in ["synthfolder", "synthnamed"] {
+        assert!(snapshot.contains(id), "{id} is not hashed: {snapshot}");
+    }
+    for (args, term) in [
+        (&["checklist"][..], "watcher"),
+        (&["peer", "status"][..], "founder"),
+    ] {
+        let (python, _) = compare_live(&h, args, true, "a printed plugin term");
+        assert!(!python.stdout.contains(term), "{term}: {}", python.stdout);
+    }
+}
+
+#[test]
+fn plugin_reads_and_a_changed_plugin_match() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "indie-changes-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN],
+    });
+    pin_peer_root(&mut h);
+    for args in [
+        &["indie", "goal"][..],
+        &["indie", "income"],
+        &["indie", "bets"],
+        &["peer", "experiment"],
+        &["peer", "status"],
+        &["peer", "status", "--json"],
+        &["changes"],
+    ] {
+        assert_same(&h, args, true, "indie, peer and changes with a plugin");
+    }
+    // A term that the peer text prints: both sides must hide it.
+    let snap = h._dir.path().join("snap/data");
+    std::fs::write(snap.join("sensitive-terms.txt"), "founder\n").unwrap();
+    assert_same(
+        &h,
+        &["peer", "status"],
+        true,
+        "peer text with a hidden word",
+    );
+
+    let changed = prepare_setup(&Setup {
+        id: "changes-plugin-changed",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-acme"],
+            &["changes"],
+        ],
+        files: &[PLAIN],
+    });
+    assert_same(&changed, &["changes"], true, "unchanged plugin snapshot");
+    // Another stored hash for the plugin's ladder: a change. No model is
+    // reachable, so both sides write the fixed summary.
+    let path = changed._dir.path().join("snap/data/changes/snapshot.json");
+    let mut snapshot: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for hash in snapshot["ladders"].as_object_mut().unwrap().values_mut() {
+        *hash = "0000000000000000".into();
+    }
+    std::fs::write(&path, snapshot.to_string()).unwrap();
+    assert_same(&changed, &["changes"], true, "change with a plugin");
+}
 
 #[test]
 fn changes_serves_a_changed_plugin_and_defers_a_linked_one() {
