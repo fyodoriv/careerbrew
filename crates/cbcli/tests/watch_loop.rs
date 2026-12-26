@@ -628,7 +628,8 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             home.write(path, text);
         }
         home.turn();
-        assert_eq!(home.python_starts().len(), 1, "{name}");
+        let expected = usize::from(name != "a task id that is a time");
+        assert_eq!(home.python_starts().len(), expected, "{name}");
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
             "day/cursors.json",
@@ -1308,6 +1309,37 @@ fn sigterm_during_a_python_turn_lets_the_turn_end() {
     assert!(watcher.0.wait().unwrap().success());
     assert!(home.dir.path().join("done.log").exists());
     assert_eq!(home.state()["pid"], Value::Null);
+}
+
+#[test]
+fn a_damaged_day_retries_in_the_same_watcher() {
+    let home = Home::new();
+    let log = home.dir.path().join("watcher.log");
+    let file = "work/tasks.yaml";
+    let damaged = "tasks:\n- id: 7\n  title: Private\n";
+    let message = "error: work/tasks.yaml, line 2: id must be nonempty text (fix: give the task a unique text id). Nothing was changed.";
+    home.write(file, damaged);
+    let mut watcher = start_logged(&home, &log);
+    until("the first refusal", || said(&log, message) >= 1);
+    let status = home.run(&["day", "watch", "status"]);
+    assert_eq!(status.status.code(), Some(1));
+    assert_eq!(status.stderr, format!("{message}\n").as_bytes());
+    let state = home.state();
+    watcher.signal("-USR1");
+    until("the second refusal", || said(&log, message) >= 2);
+    assert_eq!(home.state(), state);
+    assert_eq!(home.cycles(), 0);
+    assert_eq!(fs::read_to_string(home.data().join(file)).unwrap(), damaged);
+    fs::remove_file(home.data().join(file)).unwrap();
+    watcher.signal("-USR1");
+    until("the repaired home runs", || home.cycles() > 0);
+    assert_eq!(said(&log, message), 2);
+    assert!(home.python_starts().is_empty());
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]
