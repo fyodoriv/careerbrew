@@ -24,7 +24,10 @@ pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
                 .status()
                 .unwrap();
             assert!(copied.success(), "{name:?}");
-        } else if name != "pyproject.toml" {
+        } else if !["pyproject.toml", ".venv", "target"]
+            .iter()
+            .any(|n| name == *n)
+        {
             std::os::unix::fs::symlink(real.join(&name), top.join(&name)).unwrap();
         }
     }
@@ -39,4 +42,16 @@ pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
     // The replay launcher sets the checkout from this name.
     with_env(h, "BUILD_ROOT", &shown);
     with_env(h, "FAKE_TOP", &shown);
+    // The recorded Python works in the tree it was imported from, not in this
+    // folder: see `PYTHON_SIDE`.
+    with_env(
+        h,
+        "PYTHON_TOP",
+        &super::common::repo().display().to_string(),
+    );
 }
+
+/// The first line of a fake tool that reads `FAKE_TOP`: the Python side of a
+/// recording (`CAREERBREW_NATIVE=off`) gets its own checkout.
+pub const PYTHON_SIDE: &str =
+    r#"[ "${CAREERBREW_NATIVE:-}" != off ] || FAKE_TOP="${PYTHON_TOP:-$FAKE_TOP}""#;

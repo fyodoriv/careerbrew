@@ -39,8 +39,10 @@ esac"#;
 /// calls are logged under the old script name. `map_native_build` proves that
 /// the daily refresh runs the new script.
 fn log(name: &str) -> String {
+    let python = update_checkout::PYTHON_SIDE;
     format!(
-        r#"call="$*"; case "$call" in scripts/native-program.sh*) call="scripts/build-native.sh${{call#scripts/native-program.sh}}" ;; esac
+        r#"{python}
+call="$*"; case "$call" in scripts/native-program.sh*) call="scripts/build-native.sh${{call#scripts/native-program.sh}}" ;; esac
 echo "{name} $call" >> "$CAREERBREW_HOME/calls"; [ . -ef "$FAKE_TOP" ] || echo wrong-folder >> "$CAREERBREW_HOME/calls""#
     )
 }
@@ -57,7 +59,7 @@ fn home(id: &'static str, mode: &str, launcher: &str) -> Home {
     fake_tools(
         &mut h,
         &[
-            ("git", GIT),
+            ("git", &format!("{}\n{GIT}", update_checkout::PYTHON_SIDE)),
             ("uv", &uv),
             ("bash", &bash),
             ("agentbrew", &agentbrew),
@@ -119,6 +121,9 @@ esac"#,
     with_env(&mut h, "NATIVE", BIN);
     let out = observe(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{out:?}");
+    // Without this, a run that starts no child passes too.
+    let child = std::fs::read_to_string(h.home.join("child")).unwrap_or_default();
+    assert!(child.contains("not installed"), "{child:?}");
 }
 
 #[test]

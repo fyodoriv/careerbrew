@@ -119,7 +119,10 @@ fn update_home(
 fn fake_start_tools(h: &mut Home, mode: &str, uv_code: &str, agentbrew: bool) {
     use std::os::unix::fs::PermissionsExt;
     let mut tools = vec![
-        ("git", START_GIT.to_owned()),
+        (
+            "git",
+            format!("{}\n{START_GIT}", update_checkout::PYTHON_SIDE),
+        ),
         ("uv", format!("exit {uv_code}")),
         ("bash", "exit 0".to_owned()),
     ];
@@ -407,7 +410,10 @@ fn day_start_update_only_reports_failed_repair_output() {
     fake_tools(
         &mut h,
         &[
-            ("git", START_GIT),
+            (
+                "git",
+                &format!("{}\n{START_GIT}", update_checkout::PYTHON_SIDE),
+            ),
             (
                 "uv",
                 r#"printf 'first\nsecond\r\n\033[31mthird\033[0m\n\n'; echo "fourth $HOME/private" 1>&2; echo fifth; exit 3"#,
@@ -438,7 +444,10 @@ fn day_start_update_only_isolates_agentbrew_environment() {
     fake_tools(
         &mut h,
         &[
-            ("git", START_GIT),
+            (
+                "git",
+                &format!("{}\n{START_GIT}", update_checkout::PYTHON_SIDE),
+            ),
             ("uv", keep_env),
             ("bash", keep_env),
             (
