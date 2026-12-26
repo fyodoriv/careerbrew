@@ -310,6 +310,10 @@ fn a_failed_read_back_of_a_new_archive_keeps_the_old_command_copy() {
     let (code, out, err) = home.run_with(NOW, &env, &["plugin", "remove", "acme"]);
     assert_ne!(code, 0, "{out}{err}");
     assert!(
+        format!("{out}{err}").contains("archive verification failed"),
+        "{out}{err}"
+    );
+    assert!(
         home.data.join("command-archive/acme").is_dir(),
         "{out}{err}"
     );

@@ -161,8 +161,10 @@ fn day_render_names_the_story_on_a_bad_step_list() {
         assert!(out.contains("US-94"), "{bad}: {out}");
         assert!(!home.data.join("out/reports").exists(), "{bad}");
     }
-    let (code, out) = said(&settings("work_steps: ''\n"), &["day", "render"]);
-    assert_eq!(code, 0, "{out}");
+    for none in ["work_steps: ''\n", "work_steps: null\n"] {
+        let (code, out) = said(&settings(none), &["day", "render"]);
+        assert_eq!(code, 0, "{none}: {out}");
+    }
 }
 
 #[test]
