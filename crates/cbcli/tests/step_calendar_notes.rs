@@ -52,9 +52,10 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
     }
 }
 
-/// A calendar server on this machine; it lives as long as the test.
+/// A calendar server on this machine; it lives as long as the test. The port
+/// is fixed: the link is part of each recorded case's inputs.
 fn serve() -> String {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", 47_371)).unwrap();
     let address = listener.local_addr().unwrap();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().map_while(Result::ok) {
