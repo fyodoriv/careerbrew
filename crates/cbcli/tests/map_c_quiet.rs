@@ -305,6 +305,11 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
         assert_eq!(invoice["popup"], expected, "{mode}: {state}");
         assert_eq!(called(), usize::from(mode == "mixed"));
         if mode == "mixed" {
+            let other = items
+                .iter()
+                .find(|row| row["refs"][0] == "slack:C2:1.0")
+                .unwrap();
+            assert_eq!(other["popup"], "sent", "{state}");
             let last = state["popups"].as_array().unwrap().last().unwrap();
             assert_eq!(last["ids"].as_array().unwrap().len(), 1, "{state}");
             let refs = last["refs"]
