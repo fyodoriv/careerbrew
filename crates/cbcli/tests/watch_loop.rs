@@ -1028,7 +1028,7 @@ fn a_code_change_reloads_only_when_the_check_passes() {
             ],
         );
         let pid = home.state()["pid"].clone();
-        fs::write(code.join("b.py"), "b = 2\n").unwrap();
+        fs::write(code.join("a.py"), "a = 200\n").unwrap();
         watcher.signal("-USR1");
         until("the reload", || {
             let state = home.state();
@@ -1061,6 +1061,13 @@ fn a_code_change_reloads_only_when_the_check_passes() {
 #[test]
 fn a_reload_signal_during_a_turn_is_not_lost() {
     let home = held();
+    // Finish the in-flight turn with a pause so the replacement has no
+    // second stub turn that overwrites its reload receipt.
+    fs::write(
+        home.dir.path().join("python"),
+        "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\nwhile [ -f \"$HOME/hold\" ]; do sleep 0.05; done\nprintf '{\"state\":\"paused\"}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
+    )
+    .unwrap();
     let code = home.dir.path().join("code");
     fs::create_dir(&code).unwrap();
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
@@ -1073,10 +1080,9 @@ fn a_reload_signal_during_a_turn_is_not_lost() {
     fs::remove_file(home.dir.path().join("hold")).unwrap();
     // Without the signal the next pass would be 600 s away.
     until("the reload", || {
-        home.events()
-            .iter()
-            .any(|event| event["event"] == "day.watch.reload" && event["status"] == "ok")
+        home.state()["reloads"] == 1 && reloaded(&home)
     });
+    assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
 }
 
 #[test]
@@ -1216,9 +1222,10 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let home = held();
     let mut first = start(&home, &[]);
     until("the Python turn", || home.python_starts().len() == 1);
+    let stale_pid = home.state()["pid"].clone();
     first.0.kill().unwrap();
     first.0.wait().unwrap();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    assert_eq!(home.state()["pid"], stale_pid);
     let mut second = Watcher(
         home.command(&["__day-watch"])
             .stdout(Stdio::null())
@@ -1236,8 +1243,36 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
     until("the turn frees the lock", || lock.try_lock().is_ok());
     lock.unlock().unwrap();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
-    start(&home, &[]);
+}
+
+#[test]
+fn day_watch_on_replaces_the_stale_pid_after_a_crash() {
+    let home = Home::new();
+    home.set_state("paused");
+    let mut first = start(&home, &[]);
+    let stale_pid = home.state()["pid"].clone();
+    first.0.kill().unwrap();
+    first.0.wait().unwrap();
+    assert_eq!(home.state()["pid"], stale_pid);
+    let restarted = home.run(&["day", "watch", "on"]);
+    assert!(restarted.status.success(), "{restarted:?}");
+    let pid = home.state()["pid"].as_u64().unwrap();
+    assert_ne!(Value::from(pid), stale_pid);
+    let announced = home.data().join("day/watch.loop.lock");
+    until("the replacement loop names itself", || {
+        fs::read_to_string(&announced).is_ok_and(|text| text == pid.to_string())
+    });
+    let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
+    let locked = matches!(lock.try_lock_shared(), Err(fs::TryLockError::WouldBlock));
+    let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
+    assert!(stopped.unwrap().success());
+    until("the restarted watcher stops", || {
+        home.state()["pid"].is_null()
+    });
+    assert!(
+        locked,
+        "the replacement announced its PID without holding the watcher lock"
+    );
 }
 
 #[test]
