@@ -625,6 +625,35 @@ fn a_work_turn_with_daily_settings_is_like_python() {
 
 const GH_SOURCE: &str = "sources:\n- kind: gh\n  author: synthetic\n";
 
+/// The permission comes from the lock, never from a user's source row.
+#[test]
+fn a_granted_command_runs_once_in_a_home_without_tasks() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-source-command",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    plant(&h,&[
+        ("plugins.lock.json",r#"{"plugins":{"demo":{"name":"demo","origin":"plugin:demo","exec_allowed":true,"tree_sha256":"0"}}}"#),
+        ("plugins/demo/careerbrew-plugin.yaml","name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n"),
+        ("plugins/demo/evidence.yaml","sources:\n- kind: command\n  run: /bin/sh collect.sh\n"),
+        ("plugins/demo/collect.sh","echo called >> calls\necho '{\"id\":\"sample\",\"title\":\"Review\",\"at\":\"2026-11-30T08:00:00Z\"}'\n"),
+    ]);
+    keep(&h);
+    for args in [ARGS, &["day", "watch", "once"]] {
+        let got = run(&h, args, &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{args:?}");
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("plugins/demo/calls")).unwrap(),
+            "called\n"
+        );
+        assert!(std::fs::read_to_string(h.data.join("work/evidence.jsonl"))
+            .unwrap()
+            .contains("Review"));
+    }
+}
+
 /// A `gh search prs` that prints one pull request.
 fn pr(draft: bool, state: &str) -> String {
     format!(
@@ -1047,11 +1076,9 @@ fn a_rebuild_beside_the_read_grant_like_python() {
     same_turn(&h, "rust29f-grant");
 }
 
-/// With the grant Python reads a due source when it rebuilds, so that turn is
-/// handed over before anything is written. So is a team file that sets more
-/// than work hours.
+/// A granted source runs natively. Other team settings still hand over.
 #[test]
-fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
+fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1067,7 +1094,7 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
     plant_read_grant(&due, "null");
     // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
-    assert_refused_unwritten(&due, args, "a due source with the grant");
+    assert_eq!(run(&due, args, &Side::Native, false).code, Some(0));
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
     plant(

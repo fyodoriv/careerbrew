@@ -517,12 +517,17 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
 
-A port must treat a damaged file as Python does.
+On 26 December 2026 the owner decided that native code must stop on damaged data before any write or external action.
+Keep accepting all forms that careerbrew, plugins and calendar exports write or that the docs allow.
+Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a schema key and one repair.
+For a sealed record or one-line JSON use an item number and key instead. Never show saved values.
+The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
+The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
-The rule for each copy: Rust hands over (exit 64) or refuses by name with nothing written, or it gives the exit code, output and saved files of Python.
+The comparison still recognizes legacy hand-overs during migration. A completed damaged-input row must refuse by name with nothing written. Supported inputs keep Python's exit code, output and saved files.
 A failure prints one table: command, file, damage, Python, Rust.
 
 How the two sides are compared:
@@ -13580,8 +13585,10 @@ An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a qu
 A host with a `%xx` code or a letter outside ASCII is sent as `urllib` sends it (`crates/sources/src/odd_host.rs`): the codes are decoded, the `Host` line is Latin-1, and the socket and a tunnel take the IDNA name.
 Every GET that follows `urllib` (a connector read, a saved link and each redirect of one) goes out by that sender, which reads each `Location` from the first answer, so no request is sent twice.
 `NO_PROXY` and the host are compared in Unicode lower case, as in Python.
-A proxy port in digits of another script is read.
-These go to Python before the first request (#2327): a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+When HTTP_PROXY names an HTTPS proxy, checkup uses HTTPS_PROXY to tunnel to it unless NO_PROXY excludes it. TLS verifies the inner proxy before the request.
+Outlook selects a proxy separately for sign-in and for the calendar request. An unreachable sign-in counts as one failed source.
+Online checkup stops before any request if a proxy variable is not UTF-8, a proxy port uses non-ASCII digits or macOS proxy settings cannot be read (#2327).
+The error names the setting and a repair without printing the address.
 One difference stays (#2327): the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs` and, against the running Python, `checkup_odd_host_live.rs`.
@@ -15013,6 +15020,14 @@ The rest of the old startup row is two narrower rows: company team settings, and
 A merge key, a key written twice and an alias read as PyYAML reads them.
 `day accept` reads and writes the same file natively when it can add the new rule under `rules:` and keep the owner's text.
 Python still runs `day inbox` for text PyYAML refuses, text that is not UTF-8, a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
+
+## Startup and watcher sources (#1995, #1835)
+
+A configured source can supply the first result even before you add a task.
+Startup and watcher turns use the same collector for GitHub searches and command sources.
+A command needs an installed plugin with permission to run it.
+A rebuild checks due project sources when the plugin grants access to business data.
+Planning checks the jobs without sending requests.
 
 ## A watcher turn runs your `github` connector (#1835)
 

@@ -288,7 +288,7 @@ impl Transport {
         }
         let mut names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
         // `urllib`'s redirect policy counts the proxy's password as a secret.
-        if route.login.is_some() {
+        if route.login.is_some() || route.forwarded_login.is_some() {
             names.push("Proxy-Authorization".to_owned());
         }
         http::redirect(
@@ -590,7 +590,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    own_proxy,
+                    page_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
@@ -1084,10 +1084,18 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
             Ok(Some((address, login))) => (address, login, false),
             Ok(None) => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
-                if behind_a_proxy(&value) {
-                    return None;
-                }
                 let (address, login) = split_login(&tunnel_address(&value, 443).ok()?);
+                if let Some(outer) = proxy_tunnel(&value).ok()? {
+                    let (peer, credentials) = split_login(&outer);
+                    return Some(proxy_send::Route {
+                        server: peer.strip_prefix("http://")?.to_owned(),
+                        login: credentials,
+                        tls: false,
+                        direct: false,
+                        tunnel: Some(address.strip_prefix("http://")?.to_owned()),
+                        forwarded_login: login,
+                    });
+                }
                 (address, login, true)
             }
             Err(_) => return None,
@@ -1095,6 +1103,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
     };
     let server = address.strip_prefix("http://").unwrap_or(&address);
     Some(proxy_send::Route {
+        forwarded_login: None,
         server: server.trim_end_matches('/').to_owned(),
         tls,
         login,
@@ -1127,6 +1136,7 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
         ":80"
     };
     Some(proxy_send::Route {
+        forwarded_login: None,
         server: format!("{netloc}{port}"),
         tls: https,
         login: None,
@@ -1136,12 +1146,12 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
 }
 
 /// `urllib` picks a proxy for an `https://` proxy too: it then tunnels to it
-/// through `HTTPS_PROXY`, which only Python does here.
-fn behind_a_proxy(setting: &str) -> bool {
+/// through the proxy selected for the inner server.
+fn proxy_tunnel(setting: &str) -> std::result::Result<Option<String>, ProxyProblem> {
     let rest = setting.split_once("://").map_or(setting, |(_, rest)| rest);
     let netloc = rest.split('/').next().unwrap_or_default();
     let netloc = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
-    !matches!(tunnel_for(&netloc.to_ascii_lowercase()), Ok(None))
+    tunnel_for(&netloc.to_ascii_lowercase())
 }
 
 /// The address and the `user:password` of a `tunnel_address`.
@@ -1177,9 +1187,7 @@ fn urllib_stops(url: &str) -> Result<()> {
         // `proxy_send` speaks to this one.
         Err(PlainProblem::Tls(value)) => {
             tunnel_address(&value, 443).map_err(problem)?;
-            if behind_a_proxy(&value) {
-                return Err(SourceError::connector(PROXY_UNREAD));
-            }
+            proxy_tunnel(&value).map_err(problem)?;
             return Ok(());
         }
         other => other,
@@ -1265,6 +1273,65 @@ fn plain_rule(
         Some((login, server)) => (format!("http://{server}"), Some(login.to_owned())),
         None => (address.clone(), None),
     }))
+}
+
+/// Validate checkup's environment before either collection or refresh can send.
+/// Only return schema labels, never the configured address or credentials.
+pub fn checkup_proxy_error() -> Option<(String, &'static str, &'static str)> {
+    proxy_error(std::env::vars_os(), system_settings)
+}
+
+fn proxy_error(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    system: impl FnOnce() -> std::result::Result<String, ()>,
+) -> Option<(String, &'static str, &'static str)> {
+    let mut configured = false;
+    for (key, value) in vars {
+        let Ok(name) = key.into_string() else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !lower.ends_with("_proxy") {
+            continue;
+        }
+        configured |= !value.is_empty();
+        if !matches!(
+            lower.as_str(),
+            "http_proxy" | "https_proxy" | "all_proxy" | "no_proxy"
+        ) {
+            continue;
+        }
+        let Some(value) = value.to_str() else {
+            return Some((
+                name,
+                "the proxy setting is not UTF-8",
+                "write the setting as UTF-8",
+            ));
+        };
+        if lower == "no_proxy" {
+            continue;
+        }
+        let rest = value.split_once("://").map_or(value, |(_, rest)| rest);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        if let Some((_, port)) = host.rsplit_once(':') {
+            let port = unquoted(port);
+            if !port.contains(']') && port.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+                return Some((
+                    name,
+                    "the proxy port contains non-ASCII digits",
+                    "write the port with digits 0 to 9",
+                ));
+            }
+        }
+    }
+    (!configured && system().is_err()).then(|| {
+        (
+            "macOS proxy settings".to_owned(),
+            "cannot read the system proxy",
+            "set HTTP_PROXY and HTTPS_PROXY to your proxy address",
+        )
+    })
 }
 
 /// `tunnel_rule` over this process and this machine.
@@ -2879,6 +2946,14 @@ esac
 
     #[test]
     fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        assert_eq!(
+            proxy_error(std::iter::empty(), || Err(())),
+            Some((
+                "macOS proxy settings".to_owned(),
+                "cannot read the system proxy",
+                "set HTTP_PROXY and HTTPS_PROXY to your proxy address"
+            ))
+        );
         for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
             let mut answers = [Err(()), second.clone()].into_iter();
             assert_eq!(read_proxy_with_retry(|| answers.next().unwrap()), second);

@@ -914,19 +914,68 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// Python's `int` reads the digits of another script in a proxy port.
+/// Check the entire home, including empty folders and lock files.
+fn tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    for item in std::fs::read_dir(root).unwrap() {
+        let path = item.unwrap().path();
+        if path.is_dir() {
+            files.extend(tree(&path));
+            files.insert(path, vec![]);
+        } else {
+            files.insert(path.clone(), std::fs::read(path).unwrap());
+        }
+    }
+    files
+}
+
+#[cfg(unix)]
 #[test]
-fn a_proxy_port_in_digits_of_another_script_is_read() {
+fn invalid_proxy_settings_stop_before_refresh_and_collect() {
+    use std::os::unix::ffi::OsStrExt;
     let (address, asked) = proxy(|_| PAGE);
-    let port = address.rsplit_once(':').unwrap().1;
-    let wide: String = port
-        .chars()
-        .map(|c| char::from_u32(u32::from(c) - u32::from('0') + 0x660).unwrap())
-        .collect();
     let home = with_source("url", "http://pages.example.net/plan");
-    let setting = format!("http://127.0.0.1:{wide}");
+    let before = tree(&home.data);
+    for (bad, why, fix) in [
+        (
+            "http://example.invalid:٨٠".as_bytes(),
+            "the proxy port contains non-ASCII digits",
+            "write the port with digits 0 to 9",
+        ),
+        (
+            &b"http://example.invalid:\xff"[..],
+            "the proxy setting is not UTF-8",
+            "write the setting as UTF-8",
+        ),
+    ] {
+        let out = std::process::Command::new(port_home::BIN)
+            .arg("checkup")
+            .env_clear()
+            .env("HOME", &home.base)
+            .env("CAREERBREW_HOME", &home.data)
+            .env("CAREERBREW_NOW", NOW)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .env("DO_NOT_TRACK", "1")
+            .env("http_proxy", &address)
+            .env("HTTPS_PROXY", std::ffi::OsStr::from_bytes(bad))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            format!(
+                "error: proxy settings, HTTPS_PROXY: {why} (fix: {fix}). Nothing was changed.\n"
+            )
+        );
+        assert!(asked.lock().unwrap().is_empty());
+        assert_eq!(tree(&home.data), before);
+    }
     assert_eq!(
-        said(&home, &[("http_proxy", &setting)]),
+        said(
+            &home,
+            &[("http_proxy", &address), ("HTTPS_PROXY", &address)]
+        ),
         "refreshed: 3 note(s)"
     );
     assert_eq!(asked.lock().unwrap().len(), 1);
@@ -1007,16 +1056,32 @@ fn an_https_address_ureq_would_change_asks_for_a_tunnel() {
 
 /// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
 #[test]
-fn a_tls_proxy_behind_another_proxy_hands_over_before_any_request() {
-    let (address, asked) = proxy(|_| PAGE);
-    let home = with_source("url", "http://pages.example.net/plan");
-    let env = [
-        ("http_proxy", "https://proxy.example.net"),
-        ("HTTPS_PROXY", address.as_str()),
-    ];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+fn a_tls_proxy_behind_another_proxy_tunnels_before_the_get() {
+    tls_proxy(true, true);
+}
+
+/// An unrelated HTTP proxy cannot prevent a device refresh over HTTPS.
+/// The failed tunnel is one source error. The form stays inside TLS.
+#[test]
+fn outlook_uses_only_the_sign_in_proxy_once() {
+    let (server, asked) = head_proxy(&["HTTP/1.1 502 Bad Gateway\r\n\r\n"]);
+    let home=Home::new(&[SETTINGS,("work/connectors.yaml","connectors:\n- {kind: outlook, token: 'env:SAMPLE_TOKEN', auth: device, client_id: demo}\n")]);
+    let setting = format!("http://{server}");
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("http_proxy", "https://proxy.example.net"),
+            ("HTTPS_PROXY", &setting),
+            ("SAMPLE_TOKEN", "sample"),
+        ],
+        &["checkup"],
+    );
+    assert!(matches!(code, 0 | 1), "{code} {out}{err}");
+    assert!(out.contains("1 source error(s)"), "{out}{err}");
+    let heads = asked.lock().unwrap();
+    assert_eq!(heads.len(), 1);
+    assert!(heads[0].starts_with("connect login.microsoftonline.com:443 "));
+    assert!(!heads[0].contains("sample"));
 }
 
 /// The proxy's password is not carried to another host by a redirect.
@@ -1100,22 +1165,20 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
     assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
 }
 
-/// A collect whose connector needs Python hands over before the refresh
+/// A bad proxy setting stops a collection before the refresh
 /// sends anything.
 #[test]
-fn a_connector_only_python_sends_hands_over_before_any_request() {
-    let (address, asked) = proxy(|_| PAGE);
+fn invalid_proxy_port_stops_a_connector_before_any_request() {
+    let (_, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
     jira(&home, "http://jira.example.invalid");
-    // `urllib` tunnels to this proxy through `HTTPS_PROXY`.
-    let secure = address.replace("http://", "https://");
     let env = [
-        ("http_proxy", secure.as_str()),
-        ("HTTPS_PROXY", address.as_str()),
+        ("http_proxy", "http://127.0.0.1:٨٠"),
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(err,"error: proxy settings, http_proxy: the proxy port contains non-ASCII digits (fix: write the port with digits 0 to 9). Nothing was changed.\n");
     assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
 }
 
@@ -1651,16 +1714,16 @@ fn an_https_address_with_a_user_name_only_asks_for_a_tunnel() {
 /// certificate is checked against the system's roots.
 #[test]
 fn a_tls_proxy_reads_a_plain_address() {
-    tls_proxy(true);
+    tls_proxy(true, false);
 }
 
 /// A certificate the system does not trust gets no request.
 #[test]
 fn a_tls_proxy_with_an_untrusted_certificate_gets_no_request() {
-    tls_proxy(false);
+    tls_proxy(false, false);
 }
 
-fn tls_proxy(trusted: bool) {
+fn tls_proxy(trusted: bool, nested: bool) {
     use std::io::{BufRead, BufReader, Write};
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
@@ -1717,7 +1780,17 @@ fn tls_proxy(trusted: bool) {
     let asked = Asked::default();
     let seen = std::sync::Arc::clone(&asked);
     std::thread::spawn(move || {
-        let (link, _) = server.accept().unwrap();
+        let (mut link, _) = server.accept().unwrap();
+        if nested {
+            let head: Vec<_> = BufReader::new(&link)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            assert_eq!(head[0], "CONNECT 127.0.0.1:4443 HTTP/1.1");
+            link.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+        }
         let session = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
         let mut link = BufReader::new(rustls::StreamOwned::new(session, link));
         let mut first = String::new();
@@ -1736,8 +1809,12 @@ fn tls_proxy(trusted: bool) {
         let _ = link.flush();
     });
     let home = with_source("url", "http://pages.example.net/plan");
-    let setting = format!("https://127.0.0.1:{port}");
+    let setting = format!("https://127.0.0.1:{}", if nested { 4443 } else { port });
+    let outer = format!("http://127.0.0.1:{port}");
     let mut env = vec![("http_proxy", setting.as_str())];
+    if nested {
+        env.push(("HTTPS_PROXY", outer.as_str()));
+    }
     if trusted {
         env.push(("SSL_CERT_FILE", cert.as_str()));
     }
