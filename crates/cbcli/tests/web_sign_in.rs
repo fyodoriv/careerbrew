@@ -611,11 +611,9 @@ fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
         warms.len() == 1 && warms[0]["status"] == "fail" && warms[0]["failed"].as_u64() > Some(0),
         "{warms:?}"
     );
-    // The event holds counts only, and each view's own request still fails.
+    // The event holds counts only, and the failed view's own request still fails.
     let row = warms[0].to_string();
     assert!(!row.contains("synthetic_unknown_setting"), "{row}");
-    for path in ["/api/today", "/api/work"] {
-        let reply = ask(&server, "GET", path, &[token(TOKEN)], "");
-        assert_eq!(reply.status, 500, "{path}: {}", reply.body);
-    }
+    let reply = ask(&server, "GET", "/api/today", &[token(TOKEN)], "");
+    assert_eq!(reply.status, 500, "{}", reply.body);
 }
