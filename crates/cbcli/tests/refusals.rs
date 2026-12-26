@@ -186,7 +186,8 @@ const CASES: &[Case] = &[
                 "data/work/projects.yaml",
                 "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
             ),
-            ("memory.md", "a\r\nb\r\n"),
+            // Windows line breaks are read as Python reads them; this separator is not.
+            ("memory.md", "a\u{2028}b\n"),
         ],
         &["work", "project", "sync"],
         "unusual line breaks",
