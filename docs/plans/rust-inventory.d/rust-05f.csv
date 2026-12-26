@@ -1,4 +1,3 @@
-tests/oracles/rust05.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-05 differential gate
 crates/vault/src/canon.rs,port,rust-05,Storage-owned arbitrary precision typed value
 crates/vault/src/json_yaml.rs,port,rust-05,Storage JSON YAML and JSONL codecs
 crates/vault/src/store.rs,port,rust-05,Component-only storage readers and writers

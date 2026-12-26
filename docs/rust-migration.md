@@ -7,7 +7,9 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 
 ## Pinned component drivers (#2767)
 
-## Pre-registration
+The driver paths below describe historical recordings. For rust-04 use the checkout pinned in `scripts/replay-source-guard.sh`. For rust-05 through rust-18 and rust-20 through rust-24 use the one in `scripts/component-oracle.sh`. The rust-10 replay checks prior selection against saved cases. The sessions crate also checks selected rows directly.
+
+### Pre-registration
 
 - **Hypothesis**: Removing pinned-only drivers cuts tracked Python by 21 files while preserving session selection and recorded comparisons.
 - **Measurement**: `git ls-files -- '*.py' | wc -l` and hosted CI parts `xtask` and `native` for component replay and sessions.

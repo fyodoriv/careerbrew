@@ -1,4 +1,3 @@
-tests/oracles/rust15.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-15 differential gate
 crates/workday/Cargo.toml,keep-native,rust-00,Component-only workday crate manifest
 crates/workday/src/lib.rs,port,rust-15,Component-only storage clock event and typed provider boundary
 crates/workday/src/status.rs,port,rust-15,Canonical work-day status schema lock order timing history and no-op receipts
