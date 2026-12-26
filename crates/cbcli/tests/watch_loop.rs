@@ -1551,8 +1551,8 @@ fn a_watcher_turn_makes_the_daily_send() {
     }
 }
 
-/// test_hot_reload.py: a pause survives a code reload. A note written while
-/// paused is stored only after resume, and only once (#2088).
+/// test_hot_reload.py: stored results and a pause survive a code reload. A
+/// note written while paused is stored only after resume, each once (#2088).
 #[test]
 fn a_reloaded_paused_watcher_collects_only_after_resume() {
     let inputs = record()["work_turns"]["shipped"]["inputs"][0].clone();
@@ -1561,49 +1561,60 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
         inputs["path"].as_str().unwrap(),
         inputs["text"].as_str().unwrap(),
     );
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let note = |id: &str| {
+        format!(
+            "{{\"id\": \"{id}\", \"at\": \"2026-12-03T09:30:00-05:00\", \
+             \"kind\": \"note\", \"title\": \"Synthetic note\"}}\n"
+        )
+    };
+    home.write("work/evidence.jsonl", &note("note:before"));
     let code = home.dir.path().join("code");
     fs::create_dir(&code).unwrap();
-    let mut watcher = start(
-        &home,
-        &[
-            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
-            ("CAREERBREW_RELOAD_PRECHECK", "true"),
-        ],
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(fs::File::create(&log).unwrap());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let results = |id: &str| {
+        fs::read_to_string(home.data().join("day/2026-12-03.jsonl"))
+            .unwrap_or_default()
+            .matches(id)
+            .count()
+    };
+    until("the first note is stored", || results("note:before") == 1);
+    let paused_pass = |watcher: &Watcher| {
+        let before = said(&log, "watcher: paused");
+        until("a paused pass", || {
+            watcher.signal("-USR1");
+            std::thread::sleep(Duration::from_millis(200));
+            said(&log, "watcher: paused") > before
+        });
+    };
+    home.set_state("paused");
+    paused_pass(&watcher);
+    home.write(
+        "work/evidence.jsonl",
+        &(note("note:before") + &note("note:after")),
     );
-    let note = "{\"id\": \"note:after\", \"at\": \"2026-12-03T09:30:00-05:00\", \
-                \"kind\": \"note\", \"title\": \"Synthetic note\"}\n";
-    home.write("work/evidence.jsonl", note);
     fs::write(code.join("a.py"), "a = 1\n").unwrap();
     watcher.signal("-USR1");
     until("the reload", || reloaded(&home));
-    let results = || {
-        fs::read_to_string(home.data().join("day/2026-12-03.jsonl"))
-            .unwrap_or_default()
-            .matches("note:after")
-            .count()
-    };
+    paused_pass(&watcher);
     assert_eq!(home.state()["state"], "paused");
-    assert_eq!((home.cycles(), results()), (0, 0));
+    assert_eq!((results("note:before"), results("note:after")), (1, 0));
     home.set_state("on");
-    let end = Instant::now() + Duration::from_secs(30);
-    while results() != 1 {
-        assert!(
-            Instant::now() < end,
-            "the note is not stored: {:?} {:?} {:?}",
-            watcher.0.try_wait().unwrap(),
-            home.python_starts(),
-            home.events()
-        );
+    until("the second note is stored", || {
         watcher.signal("-USR1");
         std::thread::sleep(Duration::from_millis(200));
-    }
+        results("note:after") == 1
+    });
     let first = home.cycles();
     until("a second cycle", || {
         watcher.signal("-USR1");
         home.cycles() > first
     });
-    assert_eq!(results(), 1);
+    assert_eq!((results("note:before"), results("note:after")), (1, 1));
     assert!(home.python_starts().is_empty());
     home.set_state("off");
     watcher.signal("-USR1");
@@ -1664,8 +1675,14 @@ fn a_turn_learns_the_sent_update_once() {
     let history = || fs::read_to_string(home.data().join("day/pm-edits.jsonl")).unwrap();
     home.turn();
     let first = history();
+    let written = || {
+        fs::metadata(home.data().join("day/pm-edits.jsonl"))
+            .and_then(|meta| meta.modified())
+            .unwrap()
+    };
+    let once = written();
     home.turn();
-    assert_eq!(history(), first);
+    assert_eq!((history(), written()), (first.clone(), once));
     assert_eq!(first.lines().count(), 1, "{first}");
     let row: Value = serde_json::from_str(&first).unwrap();
     assert_eq!(

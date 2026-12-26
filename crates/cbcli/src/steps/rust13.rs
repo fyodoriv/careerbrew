@@ -2942,6 +2942,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     readable_work(&store, root)?;
     let goals = watch::wants_goal(&store, ctx, &today)?;
     let (before, stored) = inbox_items(&store, &path)?;
+    // Saved signal resets that Rust cannot count with hand over here, before
+    // any request: Python reads more shapes than Rust does.
+    let resets = inbox::signal_resets(&store, root).ok()?;
+    if resets.is_some() {
+        careerbrew_day::signals::inbox_counts(&stored, resets.as_ref(), at.to_utc()).ok()?;
+    }
     let mut when = day;
     for _ in 0..90 {
         when = when.succ_opt()?;
@@ -3138,8 +3144,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
-    // A damaged file stays with Python, before any write.
-    let resets = inbox::signal_resets(&store, root).ok()?;
     let merge = |items| {
         merge_inbox(
             items,
