@@ -3269,6 +3269,12 @@ impl TicketSearch {
         for (at, issue) in issues.iter().enumerate() {
             let fields = issue.as_object().ok_or("TypeError")?;
             let key = fields.get("key").ok_or("KeyError")?;
+            // Python reads `(fields or {}).get` for each ticket, tracked or
+            // not, so this comes before the tracked filter.
+            let details = fields.get("fields");
+            if careerbrew_day::truthy(details) && !details.is_some_and(Value::is_object) {
+                return Err("AttributeError");
+            }
             let key = key.as_str().ok_or("TypeError")?;
             if !tracked.contains(key) {
                 // Python's text holds `str(summary or "")`; its title holds

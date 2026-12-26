@@ -3023,6 +3023,11 @@ const JIRA_ASSIGNED: &str =
     r#"{"issues": [{"key": "SYN-2", "fields": {"summary": "Synthetic assigned ticket"}}]}"#;
 const JIRA_NO_KEY: &str = r#"{"issues": [{"fields": {"summary": "Synthetic ticket"}}]}"#;
 
+/// An assigned ticket whose fields are text, and an open proposal that a
+/// rebuild without it would drop.
+const JIRA_BROKEN_FIELDS: &str = r#"{"issues": [{"key": "SYN-3", "fields": "broken"}]}"#;
+const OPEN_PROPOSAL: &str = r#"{"items": [{"id": "synthetic-open", "type": "proposal", "kind": "task-done", "text": "Synthetic open proposal", "why": "synthetic", "data": {}, "status": "open", "created_at": "2026-11-30T08:00:00"}]}"#;
+
 /// Recorded Jira replies: the token check and the search, which serves both
 /// the evidence and the assigned tickets.
 fn jira_replies(h: &mut Home, myself: &str, search: &str) {
@@ -3101,6 +3106,12 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
             "day.source.error",
         ),
         (
+            "rust29f-connector-jira-live-broken-fields",
+            47_619,
+            Some(JIRA_BROKEN_FIELDS),
+            "day.source.error",
+        ),
+        (
             "rust29f-connector-jira-slow",
             47_617,
             None,
@@ -3129,8 +3140,13 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
         );
         no_hand_over(&mut h);
         age_cursors(&h);
+        let broken = assigned == Some(JIRA_BROKEN_FIELDS);
+        if broken {
+            plant(&h, &[("day/inbox.json", OPEN_PROPOSAL)]);
+        }
         saved_turn(&h, id, row, "SYN-1: Synthetic ticket", assigned.is_some());
         let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap_or_default();
+        assert!(!broken || inbox == OPEN_PROPOSAL, "{id}: {inbox}");
         assert_eq!(
             inbox.contains("Add a task for SYN-2"),
             assigned == Some(JIRA_ASSIGNED),
