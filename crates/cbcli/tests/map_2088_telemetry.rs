@@ -319,3 +319,231 @@ fn the_write_key_never_appears_in_output_logs_or_saved_state() {
         assert!(!home.read(file).contains(&key), "{file}");
     }
 }
+
+const START: &[&str] = &["start", "--no-watch", "--no-web"];
+const ON: &[&str] = &["telemetry", "on"];
+const SEND: &[&str] = &["telemetry", "send"];
+const PREVIEW: &[&str] = &["telemetry", "send", "--dry-run", "--json"];
+const QUESTION: &str = "share anonymous usage counts?";
+
+/// The switches off, a made-up key, and a collector that records requests.
+fn sending(home: &Home, more: &[(&str, &str)], args: &[&str], server: &Fixture) -> Ran {
+    let (url, key) = (address(server), write_key());
+    let mut envs = vec![
+        ("DO_NOT_TRACK", "0"),
+        ("CAREERBREW_EVENTS", "on"),
+        ("CAREERBREW_TELEMETRY_URL", url.as_str()),
+        ("CAREERBREW_POSTHOG_KEY", key.as_str()),
+    ];
+    envs.extend_from_slice(more);
+    home.run_with(NOW, &envs, args)
+}
+
+/// What a person at a terminal sees from a start when `typed` is waiting.
+fn asked(home: &Home, more: &[(&str, &str)], typed: &str) -> String {
+    let key = write_key();
+    // A closed port: the send after a yes reaches nothing.
+    let mut envs = vec![
+        ("DO_NOT_TRACK", "0"),
+        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9"),
+        ("CAREERBREW_POSTHOG_KEY", key.as_str()),
+    ];
+    envs.extend_from_slice(more);
+    let (code, screen) = home.tty_typed(NOW, &envs, START, typed);
+    assert_eq!(code, 0, "{screen}");
+    screen
+}
+
+fn saved(home: &Home, name: &str) -> String {
+    fs::read_to_string(home.data.join(name)).unwrap_or_default()
+}
+
+fn role(text: &str, settings: &str) -> Home {
+    let home = home();
+    home.write("machine.yaml", text);
+    home.write("settings.yaml", settings);
+    home.write(
+        "logs/events.jsonl",
+        "{\"ts\": \"2026-11-20T08:00:00+00:00\", \"event\": \"cli.run\", \"command\": \"start\"}\n",
+    );
+    home
+}
+
+/// Every file and folder of the data folder.
+fn listed(dir: &Path) -> Vec<String> {
+    let mut all = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            all.extend(listed(&path));
+        }
+        all.push(path.display().to_string());
+    }
+    all.sort();
+    all
+}
+
+#[test]
+fn a_start_with_no_terminal_asks_nothing_and_sends_nothing() {
+    let (home, server) = (home(), answer(&json!({})));
+    let (code, out, err) = sending(&home, &[], START, &server);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!err.contains(QUESTION) && !out.contains(QUESTION), "{err}");
+    assert!(!saved(&home, "settings.yaml").contains("telemetry_consent"));
+    let (code, out, err) = sending(&home, &[], SEND, &server);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("nothing sent: not answered"), "{out}");
+    assert!(server.seen().is_empty());
+}
+
+#[test]
+fn the_question_names_what_and_where_and_is_not_asked_again() {
+    let home = home();
+    let screen = asked(&home, &[], "y\n");
+    for part in [
+        "What is sent",
+        "never sent",
+        "PostHog EU",
+        "telemetry send --dry-run",
+    ] {
+        assert!(screen.contains(part), "{part}: {screen}");
+    }
+    assert!(saved(&home, "settings.yaml").contains("telemetry_consent: 'yes'"));
+    assert!(saved(&home, "telemetry.json").contains("telemetry_consent_time"));
+    let again = asked(&home, &[], "n\n");
+    assert!(!again.contains(QUESTION), "{again}");
+    assert!(saved(&home, "settings.yaml").contains("telemetry_consent: 'yes'"));
+}
+
+#[test]
+fn the_question_is_never_asked_in_ci_or_with_an_off_switch() {
+    for switch in [("CI", "true"), ("DO_NOT_TRACK", "1")] {
+        let home = home();
+        let screen = asked(&home, &[switch], "y\n");
+        assert!(!screen.contains(QUESTION), "{switch:?}: {screen}");
+        assert!(!saved(&home, "settings.yaml").contains("telemetry_consent"));
+    }
+}
+
+#[test]
+fn no_answer_asks_again_at_most_once_a_day_and_three_times() {
+    let home = home();
+    assert!(asked(&home, &[], "\n").contains(QUESTION));
+    let same_day = asked(&home, &[], "\n");
+    assert!(!same_day.contains(QUESTION), "{same_day}");
+    let mut state: Value = serde_json::from_str(&saved(&home, "telemetry.json")).unwrap();
+    assert_eq!(state["ask_count"], 1);
+    state["asked_day"] = json!("2000-01-01");
+    state["ask_count"] = json!(3);
+    home.write("telemetry.json", &state.to_string());
+    let fourth = asked(&home, &[], "y\n");
+    assert!(!fourth.contains(QUESTION), "{fourth}");
+}
+
+#[test]
+fn two_terminals_never_both_ask() {
+    let home = home();
+    let lock = fs::File::create(home.data.join("telemetry-ask.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let screen = asked(&home, &[], "y\n");
+    assert!(!screen.contains(QUESTION), "{screen}");
+    assert!(!saved(&home, "telemetry.json").contains("ask_count"));
+    drop(lock);
+    assert!(asked(&home, &[], "y\n").contains(QUESTION));
+}
+
+#[test]
+fn a_corporate_machine_is_never_asked_and_defaults_to_no() {
+    let (home, server) = (role("role: corporate\n", ""), answer(&json!({})));
+    let screen = asked(&home, &[], "y\n");
+    assert!(!screen.contains(QUESTION), "{screen}");
+    assert!(!saved(&home, "settings.yaml").contains("telemetry_consent"));
+    let (code, out, err) = sending(&home, &[], PREVIEW, &server);
+    assert_eq!(code, 0, "{err}");
+    let preview: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(preview["would_send"], false, "{out}");
+    assert!(server.seen().is_empty());
+}
+
+#[test]
+fn an_opt_in_with_no_personal_role_writes_nothing() {
+    const NO_ROLE: &str = "names no known role";
+    for (machine, why) in [
+        ("role: corporate\n", "corporate"),
+        ("role: [\n", "unreadable"),
+        ("role: unknown\n", NO_ROLE),
+        ("role: Personal\n", NO_ROLE),
+        ("label: test\n", NO_ROLE),
+        ("", NO_ROLE),
+    ] {
+        let home = role(machine, "");
+        let before = listed(&home.data);
+        let server = answer(&json!({}));
+        let (key, read, url) = (write_key(), read_key(), address(&server));
+        // The default destination is PostHog; the second run names a proxy.
+        for proxy in [None, Some(url.as_str())] {
+            let mut envs = vec![
+                ("DO_NOT_TRACK", "0"),
+                ("CAREERBREW_POSTHOG_KEY", key.as_str()),
+                ("CAREERBREW_POSTHOG_PERSONAL_KEY", read.as_str()),
+            ];
+            if let Some(url) = proxy {
+                envs.push(("CAREERBREW_TELEMETRY_URL", url));
+                envs.push(("CAREERBREW_POSTHOG_API_URL", url));
+            }
+            let (code, out, err) = home.run_with(NOW, &envs, ON);
+            assert_eq!(code, 2, "{machine:?}: {out}{err}");
+            assert!(out.starts_with("error: "), "{machine:?}: {out}");
+            assert!(out.contains(why), "{machine:?}: {out}");
+            if proxy.is_some() {
+                let (code, out, err) = home.run_with(NOW, &envs, USERS);
+                assert_ne!(code, 0, "{machine:?}: {out}{err}");
+            }
+        }
+        assert!(server.seen().is_empty(), "{machine:?}");
+        assert_eq!(listed(&home.data), before, "{machine:?}");
+    }
+}
+
+#[test]
+fn a_restored_yes_on_a_corporate_or_damaged_machine_never_sends() {
+    for machine in ["role: corporate\n", "role: [\n", "role: Personal\n"] {
+        let home = role(machine, "telemetry_consent: 'yes'\n");
+        let server = answer(&json!({}));
+        let (key, url) = (write_key(), address(&server));
+        for proxy in [None, Some(url.as_str())] {
+            let mut envs = vec![
+                ("DO_NOT_TRACK", "0"),
+                ("CAREERBREW_EVENTS", "on"),
+                ("CAREERBREW_POSTHOG_KEY", key.as_str()),
+            ];
+            envs.extend(proxy.map(|url| ("CAREERBREW_TELEMETRY_URL", url)));
+            let (code, out, err) = home.run_with(NOW, &envs, SEND);
+            assert_eq!(code, 0, "{machine:?}: {out}{err}");
+            assert!(out.starts_with("nothing sent: "), "{machine:?}: {out}");
+            let (code, out, err) = home.run_with(NOW, &envs, ON);
+            assert_eq!(code, 2, "{machine:?}: {out}{err}");
+        }
+        assert!(!home.data.join("telemetry.json").exists(), "{machine:?}");
+        assert!(server.seen().is_empty(), "{machine:?}");
+    }
+}
+
+#[test]
+fn a_change_to_corporate_stops_a_saved_yes_and_the_query() {
+    let (home, server) = (role("role: personal\n", ""), answer(&json!({})));
+    let (code, out, err) = sending(&home, &[], ON, &server);
+    assert_eq!(code, 0, "{out}{err}");
+    home.write("machine.yaml", "role: corporate\n");
+    let (_, out, _) = sending(&home, &[], SEND, &server);
+    assert!(out.starts_with("nothing sent: "), "{out}");
+    let (key, url) = (read_key(), address(&server));
+    let query = [
+        ("CAREERBREW_POSTHOG_API_URL", url.as_str()),
+        ("CAREERBREW_POSTHOG_PERSONAL_KEY", key.as_str()),
+    ];
+    let (code, out, err) = sending(&home, &query, USERS, &server);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(format!("{out}{err}").contains("corporate"), "{out}{err}");
+    assert!(server.seen().is_empty());
+}

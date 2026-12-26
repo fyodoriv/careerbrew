@@ -72,7 +72,17 @@ impl Home {
     }
     /// `run_with` with all three streams on a terminal: the owner's view.
     pub fn tty(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> (i32, String) {
-        use std::io::Read;
+        self.tty_typed(now, envs, args, "")
+    }
+    /// `tty` with `typed` waiting for the program to read.
+    pub fn tty_typed(
+        &self,
+        now: &str,
+        envs: &[(&str, &str)],
+        args: &[&str],
+        typed: &str,
+    ) -> (i32, String) {
+        use std::io::{Read, Write};
         use std::os::fd::FromRawFd;
         let (mut master, mut slave) = (-1, -1);
         use std::ptr::null_mut;
@@ -87,6 +97,7 @@ impl Home {
                 std::fs::File::from_raw_fd(slave),
             )
         };
+        reader.write_all(typed.as_bytes()).unwrap();
         let mut command = self.command(now, envs, args);
         command
             .stdin(end.try_clone().unwrap())
