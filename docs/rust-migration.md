@@ -14267,7 +14267,7 @@ A source that the step cannot run hands the turn over before its first write, an
 ## A watcher turn builds a missing plan (#1835)
 
 A home with no work that had today's log but no saved plan handed each watcher turn to Python.
-The work turn now serves it: it builds the plan unless the watcher already announced it today.
+The work turn now serves it and keeps a plan, as Python does.
 The rest of the old startup row is two narrower rows: company team settings, and broken watcher state or work hours.
 
 - Hypothesis: a normal home without a company plugin needs no Python for a watcher turn.

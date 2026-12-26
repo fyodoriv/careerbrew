@@ -1633,7 +1633,7 @@ fn a_work_turn_runs_a_configured_connector_like_python() {
 }
 
 /// A home with no work that has today's log but no saved plan: the turn
-/// builds the plan, or leaves it where the watcher already said it.
+/// builds the plan, also where the watcher already announced today's.
 #[test]
 fn a_turn_beside_a_log_with_no_plan_matches_python() {
     strict(NOW);
@@ -1654,6 +1654,7 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
         assert!(h.data.join("day/log-2026-11-30.md").is_file(), "{id}");
         age_cursors(&h);
         same_turn(&h, id);
-        assert_eq!(plan.is_file(), !said, "{id}");
+        // The next step keeps a plan too, so both homes end with one.
+        assert!(plan.is_file(), "{id}");
     }
 }
