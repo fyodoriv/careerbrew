@@ -188,9 +188,14 @@ fn a_rules_file_with_a_merge_key_is_served() {
         ("pull", &["work", "feed", "pull"][..]),
         ("collect", &["work", "collect"][..]),
     ] {
+        // One connector: Python reads two in parallel, so their events come
+        // in no fixed order.
         let h = connected(
             &format!("2088-merge-{case}"),
-            &[("work/feed-rules.yaml", rules)],
+            &[
+                ("work/connectors.yaml", PAGERDUTY),
+                ("work/feed-rules.yaml", rules),
+            ],
         );
         assert_same(&h, args, true, case);
     }
