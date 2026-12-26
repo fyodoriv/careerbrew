@@ -303,8 +303,13 @@ pub fn py_day(text: &str) -> Option<Parsed2> {
         Ok(_) => Some(Parsed2::Day(day_number(text)?)),
         Err(e) if e == "not a calendar date" => Some(Parsed2::Bad),
         // Python also reads compact and week forms (`20261130`,
-        // `2026-W48-1`): any text of that length refuses.
-        Err(_) if (7..=10).contains(&text.len()) => None,
+        // `2026-W48-1`): text of that length that starts with a year refuses.
+        Err(_)
+            if (7..=10).contains(&text.len())
+                && text.bytes().take(4).all(|b| b.is_ascii_digit()) =>
+        {
+            None
+        }
         Err(_) => Some(Parsed2::Bad),
     }
 }
@@ -779,9 +784,6 @@ fn practice(io: &Io, public: &Path) -> Option<Extras> {
                 out.drills.push((day, score(get(&row, "score"))?));
             }
             if source == "cards" {
-                let Some(Canon::Str(rating)) = get(&row, "rating") else {
-                    return None;
-                };
                 let card = match get(&row, "card") {
                     Some(Canon::Str(card)) => Some(card.clone()),
                     Some(Canon::List(_) | Canon::Map(_)) => return None,
@@ -790,7 +792,11 @@ fn practice(io: &Io, public: &Path) -> Option<Extras> {
                 if known.is_none() {
                     known = Some(known_cards(io, public)?);
                 }
+                // Python reads a rating only for a card it knows.
                 if card.is_some_and(|card| known.as_ref().is_some_and(|k| k.contains(&card))) {
+                    let Some(Canon::Str(rating)) = get(&row, "rating") else {
+                        return None;
+                    };
                     out.reviews
                         .push((day, f64::from(u8::from(rating != "again"))));
                 }
