@@ -3,6 +3,7 @@
 //! the built program on a synthetic home with no Python.
 
 use serde_json::Value;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -340,6 +341,32 @@ fn files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     }
 }
 
+fn empty_feed_lock(root: &Path, name: &str) -> bool {
+    name == "work/feed/.lock"
+        && root
+            .join(name)
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.len() == 0)
+}
+
+#[test]
+fn only_an_empty_regular_feed_lock_is_allowed() {
+    let root = tempfile::tempdir().unwrap();
+    let name = "work/feed/.lock";
+    let path = root.path().join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "").unwrap();
+    assert!(empty_feed_lock(root.path(), name));
+    std::fs::write(&path, "report").unwrap();
+    assert!(!empty_feed_lock(root.path(), name));
+    std::fs::remove_file(&path).unwrap();
+    let other = root.path().join("work/extra-report.md");
+    std::fs::write(&other, "").unwrap();
+    std::os::unix::fs::symlink(other, path).unwrap();
+    assert!(!empty_feed_lock(root.path(), name));
+    assert!(!empty_feed_lock(root.path(), "work/extra-report.md"));
+}
+
 #[test]
 fn a_day_end_writes_no_second_report() {
     let home = Home::new(SETTINGS);
@@ -361,7 +388,7 @@ fn a_day_end_writes_no_second_report() {
     ];
     for name in after.iter().filter(|name| !before.contains(name)) {
         // An empty lock file is no report; a lock with text in it would be.
-        let lock = name == "work/feed/.lock" && home.text("data/work/feed/.lock").is_empty();
+        let lock = empty_feed_lock(&root, name);
         assert!(
             name.starts_with("day/.") || lock || allowed.contains(name),
             "end of day wrote {name}: {after:?}"
@@ -563,7 +590,21 @@ fn the_next_start_rechecks_each_handoff_item_and_records_the_result() {
         .iter()
         .find(|row| row["id"] == seed.gone.as_str())
         .unwrap();
-    assert_ne!(row["closed"], "", "{row}");
+    assert!(
+        row["closed"].as_str().is_some_and(|s| !s.is_empty()),
+        "{row}"
+    );
+    let open =
+        careerbrew_workday::questions::open_records(&home.path("data"), NEXT.parse().unwrap())
+            .unwrap();
+    assert!(
+        open.iter().any(|q| q["id"] == seed.open.as_str()),
+        "{open:?}"
+    );
+    assert!(
+        open.iter().all(|q| q["id"] != seed.gone.as_str()),
+        "{open:?}"
+    );
 }
 
 #[test]
@@ -571,6 +612,11 @@ fn a_start_with_no_handoff_prints_no_handoff_line() {
     let home = Home::new(SETTINGS);
     let said = home.morning("09:00");
     assert!(!said.contains("handoff from"), "{said}");
+    let day = home.json(&format!("data/day/work-{NEXT}.json"));
+    assert_eq!(
+        day["start"]["handoff"],
+        serde_json::json!({"from": "", "items": []})
+    );
 }
 
 #[test]
@@ -713,6 +759,21 @@ fn a_second_day_end_changes_nothing_and_returns_the_first() {
     let home = Home::new(SETTINGS);
     home.ok("17:40", &["day", "end"]);
     let first = home.day_file();
+    let loops_path = home.path("data/day/loops.json");
+    let first_shutdown = (
+        std::fs::read(&loops_path).unwrap(),
+        loops_path.metadata().unwrap().ino(),
+    );
+    let clock = home.pass("17:45");
+    assert_eq!(clock["phase"], "ended", "{clock}");
+    assert_eq!(home.day_file()["end"], first["end"]);
+    assert_eq!(
+        (
+            std::fs::read(&loops_path).unwrap(),
+            loops_path.metadata().unwrap().ino()
+        ),
+        first_shutdown
+    );
     let said = home.ok("17:50", &["day", "end"]);
     assert!(
         said.contains(&format!("already ended at {DAY}T17:40+00:00 (by owner)")),
@@ -722,6 +783,7 @@ fn a_second_day_end_changes_nothing_and_returns_the_first() {
     let data: Value = serde_json::from_str(&data).unwrap();
     assert_eq!(data["already"], true, "{data}");
     assert_eq!(data["at"], format!("{DAY}T17:40+00:00"), "{data}");
+    assert_eq!(data["by"], "owner", "{data}");
     assert_eq!(home.day_file()["end"], first["end"]);
     let loops = home.json("data/day/loops.json");
     assert_eq!(loops["ended"], format!("{DAY}T17:40+00:00"), "{loops}");
