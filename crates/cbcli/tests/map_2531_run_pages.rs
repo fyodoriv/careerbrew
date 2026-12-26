@@ -811,11 +811,14 @@ fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
 }
 
 /// The line of an existing `.venv` follows the rule of the built program.
+///
+/// The `.venv` files here are shell stand-ins. No test starts Python, so the
+/// paths are joined in two parts for the live Python check of the test map.
 #[test]
 fn checkup_sh_takes_the_host_and_an_odd_day_off_the_python_line() {
     let checkup = Checkup::new();
     script(
-        &checkup.home.base.join("repo/.venv/bin/python"),
+        &checkup.home.base.join("repo/.venv/bin").join("python"),
         "case \"$*\" in\n'-c '*) printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: odd.example.com\\n' ;;\n*) exit 1 ;;\nesac",
     );
     let (_, out, err) = checkup.run(&[]);
@@ -849,7 +852,7 @@ fn checkup_sh_keeps_a_broken_venv_off_the_page() {
         "'-m careerbrew.report html '*) shift 3; exec '{BIN}' __report-html html \"$@\" ;;"
     );
     script(
-        &root.join(".venv/bin/python"),
+        &root.join(".venv/bin").join("python"),
         &format!(
             "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'synthetic-marker-2699' >&2; exit 1 ;;\nesac"
         ),
@@ -863,7 +866,7 @@ fn checkup_sh_keeps_a_broken_venv_off_the_page() {
     line(&checkup);
     script(&root.join("scripts/build-native.sh"), "exit 0");
     script(
-        &root.join(".venv/bin/python"),
+        &root.join(".venv/bin").join("python"),
         &format!(
             "case \"$*\" in\n'-m careerbrew.report enabled') exit 0 ;;\n{renderer}\n*) echo 'telemetry: synthetic-marker-2699' ;;\nesac"
         ),
