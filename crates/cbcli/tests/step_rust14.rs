@@ -1008,10 +1008,12 @@ fn notify_act_refuses_what_it_cannot_copy() {
 const SESSION_LIST: &str = "work.session.list";
 const SESSION_END: &str = "work.session.end";
 
-const OPEN_SESSION: &[&[&str]] = &[
-    &["work", "project", "add", "synth-proj"],
-    &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-];
+/// One open session as fixed facts: a session that setup opens holds its
+/// write time, so no recording of it can be replayed.
+const OPEN_SESSION: &str = r#"{"sessions": [
+ {"id": "sess-1", "project": "synth-proj", "day": "2026-11-20", "started": "2026-11-20T08:00:00+00:00", "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""}
+]}
+"#;
 
 /// Sessions of every state: one ended past `agent_keep_days`, one ended
 /// within it, one from yesterday with a stale handoff, two live ones (one
@@ -1056,8 +1058,8 @@ fn work_session_list_matches_python() {
         },
         Setup {
             id: "sessions-opened",
-            cli: OPEN_SESSION,
-            files: &[],
+            cli: &[],
+            files: &[("work/sessions.json", OPEN_SESSION)],
         },
         Setup {
             id: "sessions-every-state",
@@ -1120,11 +1122,12 @@ fn work_session_list_refuses_what_it_cannot_copy() {
 #[test]
 fn work_session_end_argument_error_matches_python() {
     strict("2026-11-20T09:00:00");
-    for (id, cli) in [("end-none", &[][..]), ("end-opened", OPEN_SESSION)] {
+    let opened = [("work/sessions.json", OPEN_SESSION)];
+    for (id, files) in [("end-none", &[][..]), ("end-opened", &opened[..])] {
         let home = prepare_setup(&Setup {
             id,
-            cli,
-            files: &[],
+            cli: &[],
+            files,
         });
         for argv in [
             &["work", "session", "end"][..],
