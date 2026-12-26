@@ -84,11 +84,12 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
             None => saved.push(row),
         }
     }
-    let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store)?;
-    // Every check of `work collect`, before the turn's first write.
-    if git.collects {
-        crate::steps::rust28b2_collect::collect_ready(ctx)?;
-    }
+    // The saved events and results are read before `git` starts.
+    found(ctx, store, &[])?;
+    let held = results::load(&ctx.root, day).ok()?;
+    // Every check of `work collect` comes before its first `git` call.
+    let ready = || crate::steps::rust28b2_collect::collect_ready(ctx);
+    let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store, &ready)?;
     for item in found(ctx, store, &git.rows)? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
@@ -97,7 +98,6 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
             Some(_) => {}
         }
     }
-    let held = results::load(&ctx.root, day).ok()?;
     let added = results::evidence_rows(&saved, day)
         .iter()
         .filter(|row| !held.iter().any(|held| same(held, row)))
