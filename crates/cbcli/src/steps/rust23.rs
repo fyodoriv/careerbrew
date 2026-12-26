@@ -65,6 +65,10 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "status" => args.accept(&["interval"]),
         _ => return None,
     }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if let Some(problem) = super::watch_damage::turn(ctx, &context.store()) {
+        return Some(super::watch_damage::stop(problem));
+    }
     // Read before the probe lock is made: this refusal must come first.
     let terms = ctx.say_terms()?;
     let say = |text: &str| super::say_text(text, &terms);
@@ -76,7 +80,6 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if path.exists() && !path.is_file() {
         return None;
     }
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let state = careerbrew_day::watch::state(&ctx.root).ok()?;
     let mode = match state.get("state") {

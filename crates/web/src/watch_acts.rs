@@ -230,7 +230,10 @@ fn wait_for_stop(ctx: &Context) {
 
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     if path == "/api/watch/on" {
-        if let Some(problem) = state_problem(ctx) {
+        if let Some(problem) = state_problem(ctx).or_else(|| {
+            let today = Clock::now(&ctx.root)?.at.date_naive();
+            crate::watch_input::turn(&ctx.store(), &ctx.root, &today.to_string())
+        }) {
             return Some(Err((400, problem)));
         }
     }

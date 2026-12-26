@@ -187,6 +187,7 @@ struct Inbox {
 struct Work {
     inbox: crate::steps::rust13::watch::Inbox,
     wall: i64,
+    invalid_hour: bool,
 }
 
 /// One planned cycle, checked before any write.
@@ -594,8 +595,29 @@ pub(super) fn plan_work(
         if pops_up() && which("osascript").is_none() {
             return None;
         }
-        cycle.work = Some(Work { inbox, wall });
+        cycle.work = Some(Work {
+            inbox,
+            wall,
+            invalid_hour: false,
+        });
     }
+    Some(cycle)
+}
+
+/// An explicit interval still runs the sources when a work hour
+/// would raise ValueError during the optional plan and log steps.
+pub(super) fn interval_cycle(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Refresh> {
+    let mut cycle = plan_as(ctx, store, vault, false, true, false)?;
+    let inbox = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS)?;
+    cycle.work = Some(Work {
+        inbox,
+        wall: crate::steps::rust28c::wall_now(ctx)?,
+        invalid_hour: true,
+    });
     Some(cycle)
 }
 
@@ -1458,11 +1480,16 @@ impl Refresh {
                 Ok(counts) => counts,
                 Err(class) => inbox_failed(root, store, class)?,
             };
-            let mut why = "OSError";
-            let saved =
-                crate::steps::rust28c::daylog::save_for_watch_why(ctx, wall, &also, true, &mut why);
-            if saved != Some(true) {
-                step_failed(root, "log", why);
+            if self.work.as_ref().is_some_and(|work| work.invalid_hour) {
+                step_failed(root, "log", "ValueError");
+            } else {
+                let mut why = "OSError";
+                let saved = crate::steps::rust28c::daylog::save_for_watch_why(
+                    ctx, wall, &also, true, &mut why,
+                );
+                if saved != Some(true) {
+                    step_failed(root, "log", why);
+                }
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);

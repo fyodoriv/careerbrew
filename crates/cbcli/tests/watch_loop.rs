@@ -627,8 +627,40 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         for (path, text) in &files {
             home.write(path, text);
         }
-        home.turn();
-        assert_eq!(home.python_starts().len(), 1, "{name}");
+        let out = home.run(&["__day-watch", "--interval=1", "--turns=1"]);
+        assert!(out.status.success(), "{name}: {out:?}");
+        if name == "a work start that is not a time" {
+            assert_eq!(home.cycles(), 1, "{out:?}");
+            assert!(home.python_starts().is_empty());
+            continue;
+        }
+        if matches!(
+            name,
+            "a result row with no id"
+                | "a result title that is not text"
+                | "an original with no id"
+                | "a task id that is a time"
+                | "task links that are not a list"
+                | "a task link that is a number"
+                | "an empty long-term goal line"
+                | "long-term goals that are a number"
+                | "a saved plan with no schedule"
+                | "an agent review that is no review"
+                | "a feed rule with a flag that is text"
+                | "a notice whose refs hold a number"
+                | "a feed rule with a number to match"
+                | "notices with no list"
+        ) {
+            assert!(home.python_starts().is_empty(), "{name}");
+            let log = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(
+                log.matches("Nothing was changed.").count(),
+                1,
+                "{name}: {log}"
+            );
+        } else {
+            assert_eq!(home.python_starts().len(), 1, "{name}");
+        }
         assert_eq!(home.cycles(), 0, "{name}");
         for file in [
             "day/cursors.json",
@@ -2086,10 +2118,9 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
     }
 }
 
-/// A mail check time only Python can judge goes to it before any write, in a
-/// start and in a turn. A word is served: the mail source records its error.
+/// A dotted date stops the turn. A word still records a source error.
 #[test]
-fn a_mail_check_time_with_a_dot_goes_to_python_before_any_write() {
+fn a_dotted_mail_date_stops_before_any_write() {
     let saved = |time: &str| format!("{{\"mail\": {{\"last_good\": \"{time}\", \"ok\": false}}}}");
     for args in [
         &["start", "--no-web", "--no-watch"][..],
@@ -2097,8 +2128,22 @@ fn a_mail_check_time_with_a_dot_goes_to_python_before_any_write() {
     ] {
         let home = Home::new();
         home.write("day/cursors.json", &saved("29.11.2026"));
-        home.run(args);
-        assert_eq!(home.python_starts().len(), 1, "{args:?}");
+        let output = home.run(args);
+        let expected="error: day/cursors.json, item 1, key last_good: last_good must be an ISO timestamp (fix: restore it from a backup). Nothing was changed.\n";
+        if args[0] == "start" {
+            assert_eq!(output.status.code(), Some(1));
+            assert_eq!(output.stderr, expected.as_bytes());
+        } else {
+            assert!(output.status.success());
+            assert_eq!(
+                String::from_utf8(output.stdout)
+                    .unwrap()
+                    .matches(expected)
+                    .count(),
+                1
+            );
+        }
+        assert!(home.python_starts().is_empty(), "{args:?}");
         assert_eq!(home.cycles(), 0, "{args:?}");
         let kept = fs::read_to_string(home.data().join("day/cursors.json")).unwrap();
         assert_eq!(kept, saved("29.11.2026"), "{args:?}");
@@ -2728,4 +2773,39 @@ fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
         let log = fs::read_to_string(data.join(format!("day/log-{today}.md"))).unwrap();
         assert!(!log.contains("## Focus"), "{args:?}: {log}");
     }
+}
+
+#[test]
+fn each_damaged_turn_logs_once_then_retries_without_restarting() {
+    let home = Home::new();
+    home.write("work/evidence.jsonl", r#"{"id":"private","at":null}"#);
+    let log = home.dir.path().join("retry.log");
+    let message="error: work/evidence.jsonl, line 1: at must be a nonempty timestamp (fix: restore it from a backup). Nothing was changed.";
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    let watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
+    until("first refusal", || said(&log, message) == 1);
+    fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(root).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_dir() {
+                out.extend(files(&p));
+                out.push((p, vec![]))
+            } else {
+                out.push((p.clone(), fs::read(p).unwrap()))
+            }
+        }
+        out.sort();
+        out
+    }
+    let before = files(&home.data());
+    watcher.signal("-USR1");
+    until("second refusal", || said(&log, message) == 2);
+    assert_eq!(files(&home.data()), before);
+    assert_eq!(home.cycles(), 0);
+    fs::remove_file(home.data().join("work/evidence.jsonl")).unwrap();
+    watcher.signal("-USR1");
+    until("a cycle after restore", || home.cycles() == 1);
+    assert_eq!(said(&log, message), 2);
+    assert!(home.python_starts().is_empty());
 }

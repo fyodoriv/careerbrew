@@ -475,6 +475,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if !args.flag("no_refresh") {
+        if let Some(problem) = crate::steps::watch_damage::turn(ctx, &store) {
+            args.accept(&["no_watch", "no_web"]);
+            return Some(crate::steps::watch_damage::stop(problem));
+        }
+    }
     // A start takes the settings a watcher turn takes.
     let (missing, own_terms) = unedited(&store, &root, &examples, false, |_| {
         watch_loop::turn_settings(&store)

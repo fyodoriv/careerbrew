@@ -1,12 +1,8 @@
 //! Read-only checks shared by text startup, watcher turns and status.
 use super::rust14::get;
-use careerbrew_vault::{
-    canon::Canon,
-    damaged::{line_of, message},
-    json_yaml,
-    store::Store,
-};
-use std::{io::Read, path::Path};
+use careerbrew_vault::{canon::Canon, json_yaml, store::Store};
+use careerbrew_web::watch_input::Record;
+use std::path::Path;
 
 pub(super) fn stop(problem: String) -> crate::Outcome {
     crate::Outcome {
@@ -18,44 +14,6 @@ pub(super) fn stop(problem: String) -> crate::Outcome {
 }
 
 const RESTORE: &str = "restore it from a backup";
-
-struct Record<'a> {
-    file: &'a str,
-    raw: String,
-    sealed: bool,
-}
-
-impl<'a> Record<'a> {
-    fn read(store: &Store, root: &Path, file: &'a str) -> Option<Self> {
-        let path = root.join(file);
-        std::fs::symlink_metadata(&path).ok()?;
-        let mut header = [0; careerbrew_vault::MAGIC.len()];
-        let sealed = std::fs::File::open(&path)
-            .and_then(|mut f| f.read_exact(&mut header))
-            .is_ok()
-            && header == careerbrew_vault::MAGIC;
-        let raw = store
-            .read_text(&path, None, false)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        Some(Self { file, raw, sealed })
-    }
-
-    fn invalid(&self, path: &[&str], index: usize, key: &str, wrong: &str, fix: &str) -> String {
-        let format = self.file.rsplit('.').next().unwrap_or_default();
-        let line = if self.sealed {
-            None
-        } else {
-            line_of(&self.raw, format, path)
-        };
-        let place = line.map_or_else(
-            || format!("item {}, key {key}", index + 1),
-            |n| format!("line {n}"),
-        );
-        message(self.file, &place, wrong, fix)
-    }
-}
 
 pub(super) fn lists(store: &Store, root: &Path) -> Option<String> {
     if let Some(file) = Record::read(store, root, "day/inbox.json") {
@@ -162,4 +120,9 @@ pub(super) fn web(store: &Store, root: &Path) -> Option<String> {
         ));
     }
     None
+}
+
+pub(super) fn turn(ctx: &super::Ctx, store: &Store) -> Option<String> {
+    let today = super::rust18::py_now(ctx)?.date_naive().to_string();
+    careerbrew_web::watch_input::turn(store, &ctx.root, &today)
 }

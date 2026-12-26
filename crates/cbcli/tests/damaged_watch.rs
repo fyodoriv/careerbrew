@@ -184,3 +184,159 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(body["watcher"]["state"], "on");
     assert_eq!(stopped.0, 200);
 }
+
+fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
+    let h = Home::new(&[]);
+    for name in [
+        "day/calendars.yaml",
+        "mail.yaml",
+        "profile.yaml",
+        "settings.yaml",
+        "sensitive-terms.txt",
+        "work/sources.yaml",
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../profile/examples")
+            .join(name);
+        h.write(name, &fs::read_to_string(path).unwrap());
+    }
+    let path = h.data.join(file);
+    let backup = fs::read(&path).ok();
+    h.write(file, raw);
+    let message = format!(
+        "error: {file}, {place}: {why} (fix: restore it from a backup). Nothing was changed.\n"
+    );
+    guarded(&h, &["day", "watch", "once"], &message);
+    guarded(&h, &["day", "watch", "status"], &message);
+    if matches!(
+        file,
+        "work/sources.yaml" | "work/connectors.yaml" | "day/cursors.json"
+    ) {
+        guarded(&h, &["start", "--no-watch", "--no-web"], &message);
+    }
+    if let Some(data) = backup {
+        fs::write(path, data).unwrap()
+    } else {
+        fs::remove_file(path).unwrap()
+    }
+    assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
+}
+
+#[test]
+fn a_damaged_turn_and_status_name_the_record_and_resume_after_restore() {
+    for case in [
+        (
+            "work/evidence.jsonl",
+            "{\"id\":\"private\",\"at\":null}",
+            "line 1",
+            "at must be a nonempty timestamp",
+        ),
+        ("work/evidence.jsonl", "{}", "line 1", "id must be text"),
+        (
+            "work/evidence.jsonl",
+            "{\"id\":\"first\"}\n\n{\"id\":\"private\",\"at\":\"\"}",
+            "line 3",
+            "at must be a nonempty timestamp",
+        ),
+        (
+            "work/evidence.jsonl",
+            "{\"id\":\"first\"}\nnot-json",
+            "line 2",
+            "cannot read the JSON record",
+        ),
+        (
+            "work/feed/events.jsonl",
+            "{\"id\":\"hidden\",\"personal\":3}",
+            "line 1",
+            "personal must be a boolean",
+        ),
+        (
+            "work/feed/originals.jsonl",
+            "{}",
+            "line 1",
+            "id must be text",
+        ),
+        (
+            "work/feed-rules.yaml",
+            "rules:\n- when: {kind: 5}\n",
+            "line 2",
+            "invalid feed rule when",
+        ),
+        (
+            "day/notifications.json",
+            r#"{"items":[{"id":"x","key":"y","refs":[3]}]}"#,
+            "item 1, key refs",
+            "invalid notification refs",
+        ),
+        (
+            "day/2026-10-19.jsonl",
+            "{}",
+            "line 1",
+            "missing or invalid result id",
+        ),
+        (
+            "day/2026-10-19.jsonl",
+            r#"{"id":"private","title":5}"#,
+            "line 1",
+            "title must be text",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: 4\n",
+            "line 2",
+            "id must be text",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: private\n  links: 3\n",
+            "line 3",
+            "links must be a list of links",
+        ),
+        (
+            "goals.yaml",
+            "long_term:\n",
+            "line 1",
+            "long_term must be a list",
+        ),
+        (
+            "goals.yaml",
+            "long_term:\n- 3\n",
+            "line 2",
+            "long_term must be a list of mappings",
+        ),
+        (
+            "day/plan-2026-10-19.json",
+            "{}",
+            "item 1, key schedule",
+            "schedule must be a list",
+        ),
+        (
+            "day/cursors.json",
+            r#"{"mail":{"last_good":"29.11.2026"}}"#,
+            "item 1, key last_good",
+            "last_good must be an ISO timestamp",
+        ),
+    ] {
+        check_turn(case.0, case.1, case.2, case.3)
+    }
+}
+
+#[test]
+fn sources_are_checked_before_any_command_or_request() {
+    for authors in ["3", "true", "2026-12-31", "{3: private}"] {
+        check_turn(
+            "work/sources.yaml",
+            &format!("sources:\n- kind: git\n  path: .\n  authors: {authors}\n"),
+            "line 4",
+            "authors must be text, a list or a mapping with text keys",
+        );
+    }
+    for key in ["api", "user", "token"] {
+        check_turn(
+            "work/connectors.yaml",
+            &format!("connectors:\n- kind: github\n  {key}: 3\n"),
+            "line 3",
+            &format!("{key} must be text"),
+        );
+    }
+}

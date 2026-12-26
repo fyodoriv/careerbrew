@@ -15453,3 +15453,11 @@ returns the same repair in the error box before it starts a process.
 For an unreadable web token, run `careerbrew web rotate-token --yes`.
 This signs out open tabs. If the local web server cannot start, run
 `careerbrew start --no-web` to continue without the web app.
+
+A watcher turn checks the saved work records, results, tasks, goals,
+day plan, mail cursor and user sources before it collects anything.
+A damaged record leaves the turn idle. The watcher logs one repair per
+turn and retries on the next turn. Run `careerbrew day watch status`
+to see the same problem. Restore the named file from a backup.
+With an explicit `--interval`, the loop skips the work-hours gate.
+An invalid hour can still prevent planning without stopping collection.
