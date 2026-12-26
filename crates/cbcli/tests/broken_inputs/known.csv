@@ -28,10 +28,6 @@ day.send,records/work/checks.yaml,checks[0]: text,py=0 rust=0 files[records/day/
 day.send,records/work/checks.yaml,huge number,py=0 rust=0 files[records/day/log-2026-12-03.md],#2217
 day.send,records/work/checks.yaml,list in place of a map,py=0 rust=0 files[records/day/log-2026-12-03.md],#2217
 day.send,records/work/checks.yaml,no read permission,py=0 rust=0 files[records/day/log-2026-12-03.md],#2217
-day.watch,records/day/watch.json,version: empty list,py=1 rust=0 output+events,#2119
-day.watch,records/day/watch.json,version: empty map,py=1 rust=0 output+events,#2119
-day.watch,records/day/watch.json,version: null,py=1 rust=0 output+events,#2119
-day.watch,records/day/watch.json,version: text,py=2 rust=0 output+events,#2119
 day.plan,records/day/calendars.yaml,calendars[0].me: number,py=1 rust=0 output+events,#2217
 day.plan,records/work/checks.yaml,checks[0].runs[0].at: text,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#2217
 day.plan,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events,#2217
@@ -93,41 +89,6 @@ day.plan,records/telemetry-hec.json,since: second 60,py=0 rust=0 files[records/t
 day.plan,records/telemetry-hec.json,since: small z,py=0 rust=0 files[records/telemetry-hec.json],#2217
 day.plan,records/telemetry-hec.json,since: text,py=0 rust=0 files[records/telemetry-hec.json],#2217
 day.plan,records/telemetry-hec.json,since: zero,py=0 rust=0 files[records/telemetry-hec.json],#2217
-indie.run,records/indie/measures.jsonl,a map,py=2 rust=0 output+events,#2120
-indie.run,records/indie/measures.jsonl,bet: empty list,py=1 rust=0 output+events,#2120
-indie.run,records/indie/measures.jsonl,bet: empty map,py=1 rust=0 output+events,#2120
-indie.run,records/indie/measures.jsonl,bet: missing,py=2 rust=0 output+events,#2120
-indie.run,records/indie/measures.jsonl,empty map,py=2 rust=0 output+events,#2120
-work.feed.pull,records/plugins.lock.json,a folder,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,a list,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,a map,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,a number,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,a text,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,empty list,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,empty map,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,empty,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,false,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,huge number,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,list in place of a map,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,no read permission,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,not JSON or YAML,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,not UTF-8,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,null,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,number,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: empty list,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: false,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: huge number,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: list in place of a map,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: missing,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: null,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: number,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: text,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,plugins: zero,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,raw empty,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,raw not JSON or YAML,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,raw not UTF-8,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,text,py=1 rust=2 output+events,#2117
-work.feed.pull,records/plugins.lock.json,zero,py=1 rust=2 output+events,#2117
 day.history,records/day/pm-sent-2026-12-02.md,a folder,py=1 rust=0 output+events,#2217
 day.next,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=0 output+events,#2217
 day.end,records/day/calendars.yaml,calendars[0].me: huge number,py=1 rust=1 output+events+files[records/day/log-2026-12-03.md;records/day/loops.json;records/day/pm-shown-2026-12-03.json],#2262
