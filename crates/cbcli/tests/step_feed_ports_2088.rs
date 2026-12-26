@@ -170,11 +170,14 @@ fn a_bad_source_before_a_bad_time_is_python_s_to_name() {
 /// Python prints these another way than the line writes them.
 #[test]
 fn a_value_that_python_prints_otherwise_hands_over_unwritten() {
+    let long = format!("1{}", "0".repeat(400));
     for (case, id) in [
         ("yes", "true"),
         ("list", "[\"a\"]"),
         ("zeros", "1.50"),
         ("power", "1E3"),
+        ("too-large", "1e400"),
+        ("too-long", long.as_str()),
     ] {
         let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n");
         let h = home(

@@ -2572,6 +2572,14 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     // interpret the same way.
     for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
         let row: Value = serde_json::from_str(line).ok()?;
+        // A number too large for a float reads as no value here; Python keeps
+        // it.
+        if ["id", "at", "title"].iter().any(|key| {
+            row.get(key)
+                .is_some_and(|v| v.is_number() && v.as_f64().is_none_or(|n| !n.is_finite()))
+        }) {
+            return None;
+        }
         // Python's `not str(item.get(key) or "").strip()`, and a line that is
         // no object. `add_lines` names the line; Python reads no later line.
         let lacks = !row.is_object()
