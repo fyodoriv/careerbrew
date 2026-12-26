@@ -14723,3 +14723,18 @@ The same suite replays a fixed sample of 1,000 small texts built from 23 YAML pa
 **Machine search.** A one-time hosted run tried every text of up to 5 parts and 2,000,000 texts of 6 parts (8,728,903 texts) against both loaders.
 On `yaml-rust2` the reader gave 68,673 wrong answers.
 On the port with the refusal rules it gave 0.
+
+### The web job-hunt guard reads machine.yaml as PyYAML does (#2331)
+
+The guard of the native web front reads `machine.yaml` with `careerbrew_vault::pyyaml_read::read`.
+Merge keys, anchors and explicit tags give the role that Python gives.
+A file that Python fails on gets status 500 and one sentence, and no guarded request is answered.
+Only a text that the reader leaves to PyYAML still goes to Python.
+Without Python that request is refused, so a corporate block stays in force.
+The old ledger row stays `port` for those forms only; its other forms have their own `done` and `refuse` rows.
+
+- Hypothesis: the shared reader makes the guard native for every file except the forms it refuses.
+- Measurement: the hosted `step_web_guard` suite.
+- Success: 0 differences in status from Python in 22 files.
+- Pivot: 1 file gets a different role: hand that form over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
