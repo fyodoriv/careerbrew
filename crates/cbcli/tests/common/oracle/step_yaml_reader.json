@@ -5274,9 +5274,263 @@
               ]
             }
           }
+        },
+        {
+          "c": {
+            "value": {
+              "t": "list",
+              "v": [
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "a"
+                      },
+                      {
+                        "t": "null"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          },
+          "pure": {
+            "value": {
+              "t": "list",
+              "v": [
+                {
+                  "t": "map",
+                  "v": [
+                    [
+                      {
+                        "t": "str",
+                        "v": "a"
+                      },
+                      {
+                        "t": "null"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "c": {
+            "value": {
+              "t": "map",
+              "v": [
+                [
+                  {
+                    "t": "str",
+                    "v": "a"
+                  },
+                  {
+                    "t": "int",
+                    "v": "1"
+                  }
+                ]
+              ]
+            }
+          },
+          "pure": {
+            "value": {
+              "t": "map",
+              "v": [
+                [
+                  {
+                    "t": "str",
+                    "v": "a"
+                  },
+                  {
+                    "t": "int",
+                    "v": "1"
+                  }
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "c": {
+            "error": "ParserError"
+          },
+          "pure": {
+            "error": "ParserError"
+          }
+        },
+        {
+          "c": {
+            "error": "ParserError"
+          },
+          "pure": {
+            "error": "ParserError"
+          }
+        },
+        {
+          "c": {
+            "value": {
+              "t": "list",
+              "v": [
+                {
+                  "t": "str",
+                  "v": "a?b"
+                }
+              ]
+            }
+          },
+          "pure": {
+            "error": "ParserError"
+          }
+        },
+        {
+          "c": {
+            "error": "ParserError"
+          },
+          "pure": {
+            "error": "ParserError"
+          }
+        },
+        {
+          "c": {
+            "error": "ParserError"
+          },
+          "pure": {
+            "error": "ParserError"
+          }
+        },
+        {
+          "c": {
+            "value": {
+              "t": "map",
+              "v": [
+                [
+                  {
+                    "t": "str",
+                    "v": "team-a"
+                  },
+                  {
+                    "t": "map",
+                    "v": [
+                      [
+                        {
+                          "t": "str",
+                          "v": "note"
+                        },
+                        {
+                          "t": "str",
+                          "v": "x y"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          },
+          "pure": {
+            "value": {
+              "t": "map",
+              "v": [
+                [
+                  {
+                    "t": "str",
+                    "v": "team-a"
+                  },
+                  {
+                    "t": "map",
+                    "v": [
+                      [
+                        {
+                          "t": "str",
+                          "v": "note"
+                        },
+                        {
+                          "t": "str",
+                          "v": "x y"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "c": {
+            "error": "ScannerError"
+          },
+          "pure": {
+            "error": "ScannerError"
+          }
+        },
+        {
+          "c": {
+            "error": "ScannerError"
+          },
+          "pure": {
+            "error": "ScannerError"
+          }
+        },
+        {
+          "c": {
+            "error": "ParserError"
+          },
+          "pure": {
+            "error": "ParserError"
+          }
+        },
+        {
+          "c": {
+            "value": {
+              "t": "map",
+              "v": [
+                [
+                  {
+                    "t": "str",
+                    "v": "a"
+                  },
+                  {
+                    "t": "str",
+                    "v": "b\n"
+                  }
+                ]
+              ]
+            }
+          },
+          "pure": {
+            "error": "ScannerError"
+          }
+        },
+        {
+          "c": {
+            "error": "ScannerError"
+          },
+          "pure": {
+            "value": {
+              "t": "map",
+              "v": [
+                [
+                  {
+                    "t": "str",
+                    "v": "a"
+                  },
+                  {
+                    "t": "int",
+                    "v": "1"
+                  }
+                ]
+              ]
+            }
+          }
         }
       ],
-      "start": "7f3edf39cdd0bebab662faa8c97eb2c3bc7eaaddcf47982320ff9e7632b4c33b"
+      "start": "1c5117ceb9af33c85db09ebd07225def89e74e37e58dcf32c115d07f2dba1c90"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
