@@ -1907,6 +1907,9 @@ mod tests {
         assert_eq!(route_name("/api/feed/asks"), "feed.asks");
         let company = route_name("/api/interviews/Synthetic");
         assert_eq!(company, "interviews.company");
+        assert_eq!(route_name("/api/reports"), "reports");
+        let page = route_name("/api/reports/review-20261019-090000");
+        assert_eq!(page, "reports.page");
         assert_eq!(route_name("/api/"), "api");
     }
 

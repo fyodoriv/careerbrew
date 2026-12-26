@@ -582,6 +582,8 @@ fn the_list_and_the_event_log_keep_titles_out() {
         "{listed}"
     );
     assert!(!listed.contains("CANARYTITLE"), "{listed}");
+    // The owner's web app does show the title.
+    assert_eq!(desk.view(NOW)["items"][0]["title"], "CANARYTITLE words");
     let status = desk.ok(NOW, &["notify", "status"]);
     assert!(
         status.contains("pop-ups: alerter: buttons Open, Accept, Dismiss, and Snooze"),

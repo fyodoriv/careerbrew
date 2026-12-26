@@ -1,7 +1,7 @@
 # career-ops features and how careerbrew exposes each one (docs/career-ops.md).
 # via: run = `careerbrew ops run <script>`; mode = the agent runs it through the careerbrew-career-ops skill
 # (`careerbrew ops mode <name>` prints the prompt file); skip = careerbrew never runs it, with why.
-# extra: what careerbrew adds on top. A new upstream feature fails tests/unit/test_career_ops.py until mapped here.
+# extra: what careerbrew adds on top. `careerbrew ops coverage` reports a new upstream feature as unmapped until mapped here.
 upstream: https://github.com/career-ops-hq/career-ops.git
 tag: career-ops-v1.41.0
 # The commit may be ahead of the tag when a fix lands before the next release.

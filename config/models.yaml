@@ -20,7 +20,7 @@ routes:
     model: claude-sonnet-5-5
     api_key_env: ANTHROPIC_API_KEY
     private_data: false         # set true only after you accept the provider's data terms
-judge:                          # EVALS_LLM=1 evals/run.sh (src/careerbrew/judge.py, evals/README.md)
+judge:                          # EVALS_LLM=1 evals/run.sh (crates/voice/src/judge.rs, evals/README.md)
   route: local                  # eval grader; a paid judge only for disagreements
   answer_route: local           # answers the eval cases the judge grades (synthetic input only)
   frozen_answer_model: sonnet   # the frozen set (evals/frozen.yaml): the coding agent that runs the skills answers with this model
