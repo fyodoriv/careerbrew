@@ -128,24 +128,57 @@ fn calendar_text(text: String) -> Option<Read> {
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         })
     };
-    if text.starts_with('\u{feff}')
-        || !begins("BEGIN:")
-        || !begins("END:")
-        || cut(&text)
-        || second(&text)
-    {
+    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
-    plain_ics(&text).then_some(Ok(text))
+    match shape(&text) {
+        Shape::Refused => Some(Err("ValueError")),
+        Shape::One => plain_ics(&text).then_some(Ok(text)),
+        Shape::Python => None,
+    }
 }
 
-/// A second calendar after the first one ends: `icalendar` refuses the file.
-fn second(text: &str) -> bool {
+/// What follows the first whole component of a calendar text.
+#[derive(Debug, PartialEq)]
+enum Shape {
+    /// Nothing that changes what Python reads.
+    One,
+    /// A second top-level component closes: `icalendar` refuses the file.
+    Refused,
+    /// A nested calendar, or other lines after the first component. The
+    /// reader here sees only direct events, so Python reads these.
+    Python,
+}
+
+fn shape(text: &str) -> Shape {
     let unfolded = unfold(text);
-    let mut ends = unfolded
-        .split(['\r', '\n'])
-        .skip_while(|line| !line.eq_ignore_ascii_case("END:VCALENDAR"));
-    ends.any(|line| line.eq_ignore_ascii_case("BEGIN:VCALENDAR"))
+    let (mut depth, mut closed, mut other) = (0usize, 0, false);
+    for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
+        let begins = |word: &str| {
+            line.get(..word.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(word))
+        };
+        if begins("BEGIN:") {
+            other |= (depth == 0 && closed > 0)
+                || (depth > 0 && line.eq_ignore_ascii_case("BEGIN:VCALENDAR"));
+            depth += 1;
+        } else if begins("END:") && depth > 0 {
+            depth -= 1;
+            if depth == 0 {
+                closed += 1;
+                if closed == 2 {
+                    return Shape::Refused;
+                }
+            }
+        } else {
+            other |= depth == 0 && closed > 0;
+        }
+    }
+    if other {
+        Shape::Python
+    } else {
+        Shape::One
+    }
 }
 
 /// A download cut before the calendar closes: more components open than
@@ -641,8 +674,9 @@ mod tests {
         assert_eq!(me_addresses(Some(&text("A b"))).unwrap(), ["a", "b"]);
         let map = Canon::Map(vec![(text(" Me@Example.invalid "), Canon::Null)]);
         assert_eq!(me_addresses(Some(&map)).unwrap(), ["me@example.invalid"]);
-        let list = Canon::List(vec![Canon::Bool(true), Canon::Null, text("")]);
-        assert_eq!(me_addresses(Some(&list)).unwrap(), ["true", "none"]);
+        let seven = Canon::Int("7".parse().unwrap());
+        let list = Canon::List(vec![seven, Canon::Bool(true), Canon::Null, text("")]);
+        assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
         assert!(me_addresses(None).unwrap().is_empty());
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
         assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
@@ -650,8 +684,21 @@ mod tests {
 
     #[test]
     fn a_second_calendar_is_refused() {
-        let one = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        assert!(!second(one));
-        assert!(second(&format!("{one}{one}")));
+        let event = "BEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\n";
+        let (open, end) = ("BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n");
+        let one = format!("{open}{event}{end}");
+        for (tail, want) in [
+            ("".to_string(), Shape::One),
+            ("\r\n\r\n".to_string(), Shape::One),
+            (one.clone(), Shape::Refused),
+            (one.to_lowercase(), Shape::Refused),
+            (event.to_string(), Shape::Refused),
+            (format!("{open}{event}"), Shape::Python),
+            (open.to_string(), Shape::Python),
+            ("BEGIN:VEVENT\r\n".to_string(), Shape::Python),
+        ] {
+            assert_eq!(shape(&format!("{one}{tail}")), want, "{tail}");
+        }
+        assert_eq!(shape(&format!("{open}{one}{one}{end}")), Shape::Python);
     }
 }

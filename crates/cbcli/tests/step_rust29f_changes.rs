@@ -479,7 +479,7 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
 /// Calendar files and `me` values Python reads or names in a note: a folder,
 /// an empty, blank, marked, non-text or broken file, a path relative to the
 /// command's folder, and a `me` that is a text, a map or odd list items.
-const ODD_CALENDARS: &str = "calendars:\n- kind: ics\n  path: '~'\n- kind: ics\n  path: ~/folder.ics\n- kind: ics\n  path: ~/empty.ics\n- kind: ics\n  path: ~/blank.ics\n- kind: ics\n  path: ~/mark.ics\n- kind: ics\n  path: ~/latin.ics\n- kind: ics\n  path: ~/page.ics\n- kind: ics\n  path: ~/open.ics\n- kind: ics\n  path: ~/two.ics\n- kind: ics\n  path: tests/fixtures/calendar/work.ics\n- kind: ics\n  path: tests/fixtures/calendar/gone.ics\n- kind: ics\n  path: ~/work.ics\n  me: me@example.invalid\n- kind: ics\n  path: ~/work.ics\n  me: {Me@Example.invalid: 1}\n- kind: ics\n  path: ~/work.ics\n  me: [5, true, null, me@example.invalid]\n- kind: ics\n  path: ~/work.ics\n  me: 0\n";
+const ODD_CALENDARS: &str = "calendars:\n- kind: ics\n  path: '~'\n- kind: ics\n  path: ~/folder.ics\n- kind: ics\n  path: ~/empty.ics\n- kind: ics\n  path: ~/blank.ics\n- kind: ics\n  path: ~/mark.ics\n- kind: ics\n  path: ~/latin.ics\n- kind: ics\n  path: ~/page.ics\n- kind: ics\n  path: ~/open.ics\n- kind: ics\n  path: ~/two.ics\n- kind: ics\n  path: tests/fixtures/calendar/work.ics\n- kind: ics\n  path: tests/fixtures/calendar/gone.ics\n- kind: ics\n  path: ~/me1.ics\n  me: me@example.invalid\n- kind: ics\n  path: ~/me2.ics\n  me: {Me@Example.invalid: 1}\n- kind: ics\n  path: ~/me3.ics\n  me: [5, true, null, me@example.invalid]\n- kind: ics\n  path: ~/me4.ics\n  me: 0\n";
 
 #[test]
 fn a_work_turn_with_odd_calendar_files_is_like_python() {
@@ -511,6 +511,11 @@ fn a_work_turn_with_odd_calendar_files_is_like_python() {
         ("two.ics", twice.as_bytes()),
     ] {
         std::fs::write(h.home.join(name), bytes).unwrap();
+    }
+    // Each `me` shape reads its own meetings, so one cannot hide another.
+    for n in 1..=4 {
+        let own = MEETINGS.replace("UID:u", &format!("UID:me{n}-u"));
+        std::fs::write(h.home.join(format!("me{n}.ics")), own).unwrap();
     }
     edit_state(&h, |state| {
         state.insert("state".into(), "on".into());

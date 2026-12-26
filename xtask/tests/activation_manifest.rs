@@ -277,6 +277,10 @@ fn components<'a>(
 
 #[test]
 fn verifies_twenty_six_cross_module_calls() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let manifest = parse(MANIFEST).unwrap();
     let calls: Vec<_> = manifest
         .calls
@@ -341,6 +345,10 @@ fn verifies_twenty_six_cross_module_calls() {
 
 #[test]
 fn verifies_twenty_two_local_bridges() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let manifest = parse(MANIFEST).unwrap();
     let calls: Vec<_> = manifest
         .calls
@@ -378,6 +386,10 @@ fn requires_unique_owned_nodes_and_valid_edges() {
 
 #[test]
 fn keeps_all_unresolved_boundaries_visible() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let manifest = parse(MANIFEST).unwrap();
     let expected = BTreeSet::from([
         ("cli.main", "args.fn(args)"),
@@ -459,6 +471,10 @@ fn binding<'a>(target: &'a str, source: &str) -> Option<&'a str> {
 
 #[test]
 fn providers_pin_forty_eight_cross_module_sites() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = combined_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = provider_calls(&manifest)
@@ -497,6 +513,10 @@ fn providers_pin_forty_eight_cross_module_sites() {
 
 #[test]
 fn providers_pin_twenty_nine_local_sites() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = combined_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = provider_calls(&manifest)
@@ -521,6 +541,10 @@ fn providers_pin_twenty_nine_local_sites() {
 
 #[test]
 fn providers_refuse_wrong_nested_paths_and_aliases() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = combined_input();
     assert!(parse(&input.replacen(
         "src/careerbrew/jobs/strategy.py",
@@ -546,6 +570,10 @@ fn providers_refuse_wrong_nested_paths_and_aliases() {
 
 #[test]
 fn providers_keep_deferred_execution_boundaries() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = combined_input();
     let manifest = parse(&input).unwrap();
     let prior = parse(MANIFEST).unwrap();
@@ -573,6 +601,10 @@ fn providers_keep_deferred_execution_boundaries() {
 
 #[test]
 fn providers_keep_snapshot_data_outside_call_graph() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = combined_input();
     let manifest = parse(&input).unwrap();
     let uses: BTreeSet<_> = manifest
@@ -700,6 +732,10 @@ fn workday_expression(target: &str, member: &str, expression: &str, source: &str
 
 #[test]
 fn workday_pins_sixty_cross_module_sites() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = workday_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = workday_calls(&manifest)
@@ -739,6 +775,10 @@ fn workday_pins_sixty_cross_module_sites() {
 
 #[test]
 fn workday_pins_twenty_three_local_sites() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = workday_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = workday_calls(&manifest)
@@ -770,6 +810,10 @@ fn workday_pins_twenty_three_local_sites() {
 
 #[test]
 fn workday_refuses_wrong_watcher_alias_and_named_import() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = workday_input();
     let manifest = parse(&input).unwrap();
     let source = read_source(&manifest.nodes["workday.watch.run_pass"]);
@@ -823,6 +867,10 @@ fn workday_refuses_wrong_watcher_alias_and_named_import() {
 
 #[test]
 fn workday_keeps_seven_runtime_boundaries() {
+    // Retired with Python (#304): it reads the Python files the map points into.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let input = workday_input();
     let manifest = parse(&input).unwrap();
     let prior_input = combined_input();
