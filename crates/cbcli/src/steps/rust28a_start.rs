@@ -331,10 +331,12 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 /// settings read as the defaults. Returns the examples the home lacks, and
 /// whether the owner changed `profile.yaml` or `sensitive-terms.txt`, which
 /// add redaction terms. None refuses.
+/// `gh`: a `gh` evidence source is served too (a watcher turn).
 fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
+    gh: bool,
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
@@ -364,7 +366,7 @@ fn unedited(
         };
         // A turn and a start read local git repositories and local calendar
         // files as Python does.
-        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?))
+        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?, gh))
             || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
         if !equivalent && !local {
             return None;
@@ -373,15 +375,16 @@ fn unedited(
     Some((missing, own_terms))
 }
 
-/// Every source is a git repository on this machine.
-fn local_git(text: &str) -> bool {
+/// Every source is a git repository on this machine, or with `gh` a search
+/// of the GitHub command.
+fn local_git(text: &str, gh: bool) -> bool {
     let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
     };
     top.iter().all(|(name, list)| {
         matches!(name, Canon::Str(name) if name == "sources")
             && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git")
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git" || (gh && kind == "gh"))
             }))
     })
 }
@@ -472,7 +475,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_terms) = unedited(&store, &root, &examples, |text| {
+    let (missing, own_terms) = unedited(&store, &root, &examples, false, |text| {
         start_settings(&store, text)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
@@ -1162,6 +1165,8 @@ const START_KEYS: &[&str] = &[
     "feed_tool_sources",
     "project_priority",
     "notify_min_priority",
+    "stt_command",
+    "stt_model",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -1205,6 +1210,8 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             }
             // Python reads it when it sends a pop-up, which the watcher does.
             ("notify_min_priority", Canon::Int(n)) => n.to_string().parse::<u32>().is_ok(),
+            // Only voice practice reads these, so a start takes any value.
+            ("stt_command" | "stt_model", _) => true,
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {

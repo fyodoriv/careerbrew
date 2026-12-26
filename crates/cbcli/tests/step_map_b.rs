@@ -2478,7 +2478,7 @@ fn weekly_numbers_never_land_in_protected_data() {
             assert!(
                 code == Some(1)
                     && out.starts_with("error: The weekly metrics")
-                    && out.contains("outside the data folder"),
+                    && out.contains("outside the protected folders of the data folder"),
                 "{sealed} {dir:?}: {code:?} {out}"
             );
             assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
