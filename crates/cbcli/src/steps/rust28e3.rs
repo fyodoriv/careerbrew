@@ -22,7 +22,9 @@ use careerbrew_reports::review::{
 };
 use careerbrew_reports::run::{evaluate, record};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
 use std::io::{self, Write};
@@ -364,11 +366,21 @@ fn out_dir() -> Option<String> {
     (full && !spelled.split('/').any(|part| part == "..")).then(|| spelled.to_owned())
 }
 
-fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
+fn safe_folder(dir: &Path, root: &Path) -> bool {
     !dir.starts_with(root)
         && super::rust28c_policy::outside_root(dir, root) == Some(true)
         && dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
-        && !dir.join(name).is_symlink()
+}
+
+/// `vault.sealable`: the file, or the file a link there leads to, is a
+/// protected record. Python refuses only that, and else replaces the link.
+fn protected(path: &Path, root: &Path) -> bool {
+    let no_key = |_: bool| -> Result<String, StoreError> { Ok(String::new()) };
+    Store::new(root, false, &no_key).sealable(path)
+}
+
+fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
+    safe_folder(dir, root) && !protected(&dir.join(name), root)
 }
 
 fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
@@ -513,7 +525,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None
     } else {
         let dir = out_dir()?;
-        if !safe_destination(Path::new(&dir), &name, &ctx.root) {
+        if !safe_folder(Path::new(&dir), &ctx.root) {
             return None;
         }
         Some(dir)
@@ -537,6 +549,16 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = payload_text(&id, &week, &metrics);
     let stdout = match target {
         None => format!("{text}\n{note}"),
+        Some(dir) if protected(&Path::new(&dir).join(&name), &ctx.root) => {
+            // `write()` refuses before it collects again.
+            let refusal = "metrics output cannot be in a protected data root folder (fix: choose a folder outside the data root)";
+            return Some(super::rust14::cli_error(
+                ctx,
+                "metrics.weekly",
+                "shareerror",
+                &super::say_text(refusal, &terms),
+            ));
+        }
         Some(dir) => {
             // `write()` collects again: a second review row and event.
             let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;

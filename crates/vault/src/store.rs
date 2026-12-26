@@ -149,7 +149,7 @@ impl<'a> Store<'a> {
         self.encryption && !self.root.join(".plaintext").exists()
     }
 
-    pub(crate) fn sealable(&self, path: &Path) -> bool {
+    pub fn sealable(&self, path: &Path) -> bool {
         // The root and the path go through one function. A path that does not
         // resolve (a loop of links) is sealed: never plain text (#2431).
         let (Some(root), Some(found)) = (on_disk(&self.root), on_disk(path)) else {

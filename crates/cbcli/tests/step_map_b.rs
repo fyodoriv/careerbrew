@@ -385,6 +385,21 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 said.push(json!(home.data.join(fill(&step[1])).exists()));
                 continue;
             }
+            "!link" => {
+                let link = home.data.join(fill(&step[1]));
+                fs::create_dir_all(link.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink(home.data.join(fill(&step[2])), link).unwrap();
+                continue;
+            }
+            "!is-link" => {
+                said.push(json!(home.data.join(fill(&step[1])).is_symlink()));
+                continue;
+            }
+            "!read" => {
+                let text = fs::read_to_string(home.data.join(fill(&step[1]))).unwrap();
+                said.push(json!(text));
+                continue;
+            }
             "!stamp" => {
                 stamp = stamps(&home.data);
                 continue;
@@ -1388,6 +1403,23 @@ fn weekly_numbers() {
         .files
         .push((format!("$R/p/{PLUGIN}"), manifest.into()));
     same(forbidden);
+}
+
+/// An output file that is a link: Python replaces a link to a plain file, and
+/// refuses a link to a protected record (#2592).
+#[test]
+fn weekly_numbers_over_an_output_link() {
+    const OUT: &str = "$R/metrics/weekly-2026-W43.json";
+    for (name, target) in [
+        ("metrics-link-plain", "$R/plain.txt"),
+        ("metrics-link-protected", "$D/work/protected.txt"),
+    ] {
+        let script = format!("config set metrics_share true\n!write {target} old\n!link {OUT} {target}\nmetrics weekly\n!is-link {OUT}\n!read {target}");
+        let mut case = metrics(name, &[], &script);
+        case.errors = true;
+        case.events = true;
+        same(case);
+    }
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a
