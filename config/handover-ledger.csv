@@ -733,10 +733,10 @@ day.end;day.log,"A lock file of the day cannot be opened, so Python reports it b
 day.end,"A lock file of the day is a folder or cannot be opened, so make the file that the message names readable and writable or delete it, and end the day again.",crates/cbcli/src/steps/rust28c.rs::blocked_day_lock,state,refuse,
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
-start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#1995
+start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#1995
 start,"A start in a home whose settings hold stt_command or stt_model, which only voice practice reads",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
 work.feed.pull,Pull the work feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust09.rs::pull,normal,done,#1995
-watcher,Run the watch loop with saved goals in a home in daily use (census home used).,crates/cbcli/src/steps/watch_loop.rs::watch_once;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#1995
+watcher,Run the watch loop with saved goals in a home in daily use (census home used).,crates/cbcli/src/steps/watch_loop.rs::watch_once;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#1995
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
 cards.grade;cards.review,Grade or review a card in a home in daily use (census home used).,crates/cbcli/src/steps/rust20.rs::run,normal,done,#1995
 checkup,Run the checkup in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#1995
@@ -916,7 +916,9 @@ start;day.watch,A watcher turn or start with a connector of another kind than gi
 start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1835
 start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,"A watcher turn or start with a command source, or a start with a gh source.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
-start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
+start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
+start;day.watch,"A watcher turn or start with a git source with a relative or ~user path, or with text, list or map authors.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
+start;day.watch,"A watcher turn or start with a git source whose authors are a number, true or a date, or hold a map with a key that is not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_source,state,port,#1995
 start;day.watch,A home with a configured source and no work.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,"A github connector reply that is cut off, over 16 MiB, past 30 s in total or of another shape records one failed source, where Python may differ.",crates/cbcli/src/steps/rust29b_connectors.rs::as_urllib,state,done,#2520
 day.watch,A turn on a linked calendar writes organizer and recurrence facts to day results.,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
