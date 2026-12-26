@@ -56,6 +56,12 @@ fn args<'a>(extra: &[&'a str]) -> Vec<&'a str> {
     out
 }
 
+fn recorded_python(h: &Home, args: &[&str], label: &str) -> serde_json::Value {
+    oracle::answer(label, oracle::start(h, args), || {
+        oracle::result(&observe(h, args, &Side::Python))
+    })
+}
+
 /// An installed plugin with two tools on a personal machine: the role
 /// change, the profile, the sources, the connectors (an older jira entry is
 /// replaced), the readiness rows and the run page.
@@ -243,9 +249,10 @@ fn new_user_without_a_company_plugin_explains_the_next_step() {
         std::fs::read(h.data.join("profile.yaml")).unwrap(),
         b"name: Saved Name\n"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-    }
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &args, "no-company-plugin")
+    );
 }
 
 #[test]
@@ -273,13 +280,21 @@ fn new_user_records_repositories_from_a_relative_search_root() {
     let sources = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
     assert!(sources.contains("path: apps/alpha"), "{sources}");
     assert!(sources.contains("path: apps/group/beta"), "{sources}");
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, run(&Side::Python));
-        assert_eq!(
-            sources,
-            std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap()
-        );
-    }
+    let want = oracle::answer(
+        "relative-search-root",
+        serde_json::json!([
+            oracle::start(&h, &args),
+            "home",
+            "apps/alpha",
+            "apps/group/beta"
+        ]),
+        || {
+            let output = run(&Side::Python);
+            let saved = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+            serde_json::json!([oracle::result(&output), saved])
+        },
+    );
+    assert_eq!(serde_json::json!([oracle::result(&got), sources]), want);
 }
 
 #[test]
@@ -316,10 +331,12 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
         "{direct}"
     );
     assert!(direct.find("kind: jira").unwrap() < direct.find("kind: github").unwrap());
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-        assert_eq!(direct, std::fs::read_to_string(path).unwrap());
-    }
+    let want = oracle::answer("connector-default-order", oracle::start(&h, &args), || {
+        let output = observe(&h, &args, &Side::Python);
+        let saved = std::fs::read_to_string(path).unwrap();
+        serde_json::json!([oracle::result(&output), saved])
+    });
+    assert_eq!(serde_json::json!([oracle::result(&got), direct]), want);
 }
 
 #[test]
@@ -354,9 +371,10 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
         !got.stdout.contains("the active ladder comes from a plugin"),
         "{got:?}"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-    }
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &args, "selected-team-ladder")
+    );
 }
 
 /// Unsupported Git transport stays with Python.
@@ -414,7 +432,8 @@ esac
         .data
         .join("plugins/remote-company/careerbrew-plugin.yaml")
         .is_file());
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-    }
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &args, "synthetic-remote-plugin")
+    );
 }
