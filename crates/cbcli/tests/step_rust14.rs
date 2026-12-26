@@ -14,6 +14,46 @@ use oracle::{answer, assert_same, compare_live, control, next_case, observed, re
 use serde_json::json;
 use terminal::{assert_same_tty, observe_tty};
 
+/// The inbox fingerprint of Python: a digest of the file's device, inode, size,
+/// times and bytes. No two runs share it, so a record holds `<fingerprint>`.
+fn inbox_fingerprint(reply: &std::path::Path) -> String {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(reply).unwrap();
+    let nanos = |seconds: i64, rest: i64| seconds * 1_000_000_000 + rest;
+    let stamp = format!(
+        "[{}, {}, {}, {}, {}]",
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        nanos(meta.mtime(), meta.mtime_nsec()),
+        nanos(meta.ctime(), meta.ctime_nsec()),
+    );
+    careerbrew_day::sha256_hex(&(stamp + &std::fs::read_to_string(reply).unwrap()))
+}
+
+/// The live state and cycle that a run saved, with the fingerprint checked and
+/// masked.
+fn saved_live(home: &Home, reply: &std::path::Path) -> serde_json::Value {
+    let fingerprint = inbox_fingerprint(reply);
+    let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap();
+    let state = read("work/live/state.json");
+    assert!(state.contains(&fingerprint), "{state}");
+    let parsed = |text: String| -> serde_json::Value {
+        serde_json::from_str(&text.replace(&fingerprint, "<fingerprint>")).unwrap()
+    };
+    json!({"state": parsed(state), "cycle": parsed(read("work/live/cycles.jsonl"))})
+}
+
+/// A run's answer without the digests of the two files that hold the fingerprint.
+fn without_live_digests(mut out: Observed) -> serde_json::Value {
+    for row in &mut out.files {
+        if row.starts_with("work/live/state.json ") || row.starts_with("work/live/cycles.jsonl ") {
+            row.truncate(row.rfind(' ').unwrap());
+        }
+    }
+    result(&out)
+}
+
 /// The recorded setup with the `PATH` of a replay: `cat`, `dirname` and `git`.
 /// No system notifier is on it, so macOS and Linux answer the same.
 fn prepare_setup(setup: &Setup) -> Home {
@@ -1471,31 +1511,19 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
     let clock = "2026-11-20T09:00:00.125000+00:00";
     with_env(&mut home, "CAREERBREW_NOW", clock);
     let args = ["work", "live", "cycle"];
-    let run = |side| {
-        let output = observe(&home, &args, &side);
-        let saved = |path| {
-            let text = std::fs::read_to_string(home.data.join(path)).unwrap();
-            serde_json::from_str::<serde_json::Value>(&text).unwrap()
-        };
-        (
-            output,
-            saved("work/live/cycles.jsonl"),
-            saved("work/live/state.json"),
-        )
-    };
     let key = next_case();
     let saved = answer(&key, start(&home, &args), || {
-        let (python, cycle, state) = run(Side::Python);
-        json!({"result": result(&python), "cycle": cycle, "state": state})
+        let python = observe(&home, &args, &Side::Python);
+        json!({"result": without_live_digests(python), "live": saved_live(&home, &reply)})
     });
-    let (native, native_cycle, native_state) = run(Side::Native);
+    let native = observe(&home, &args, &Side::Native);
     assert_eq!(native.code, Some(0), "{native:?}");
-    assert_eq!(result(&native), saved["result"]);
-    assert_eq!(native_cycle, saved["cycle"]);
-    assert_eq!(native_state, saved["state"]);
-    assert_eq!(native_cycle["sources"]["chat"]["health"], "healthy");
-    assert_eq!(native_cycle["at"], clock);
-    assert_eq!(native_state["last"]["at"], clock);
+    assert_eq!(without_live_digests(native), saved["result"]);
+    let live = saved_live(&home, &reply);
+    assert_eq!(live, saved["live"]);
+    assert_eq!(live["cycle"]["sources"]["chat"]["health"], "healthy");
+    assert_eq!(live["cycle"]["at"], clock);
+    assert_eq!(live["state"]["last"]["at"], clock);
 }
 
 #[test]
@@ -1523,13 +1551,17 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
     let saved = answer(&key, start(&home, &args), || {
         let first = observe(&home, &args, &Side::Python);
         let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
-        json!({"result": result(&first), "state": state})
+        let fingerprint = inbox_fingerprint(&inbox);
+        assert!(state.contains(&fingerprint), "{state}");
+        let state = state.replace(&fingerprint, "<fingerprint>");
+        json!({"result": without_live_digests(first), "state": state})
     });
     let first = observed(saved["result"].clone());
     assert_eq!(first.code, Some(0), "{first:?}");
     assert!(first.stdout.contains("0 item(s), 0 new"));
     restore(&home);
     let state = saved["state"].as_str().unwrap();
+    let state = state.replace("<fingerprint>", &inbox_fingerprint(&inbox));
     std::fs::write(home.data.join("work/live/state.json"), state).unwrap();
     let second = observe_current(&home, &args, &Side::Native);
     assert_eq!(second.code, Some(0), "{second:?}");
@@ -1704,7 +1736,18 @@ fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
         fixtures.to_str().unwrap(),
     );
     let args = ["work", "live", "cycle"];
-    assert_same_tty(&home, &args, "recorded public and private links");
+    let key = next_case();
+    let saved = answer(&key, start(&home, &args), || {
+        let python = common::observe_tty(&home, &args, &Side::Python);
+        let live = saved_live(&home, &reply);
+        let console = common::observe_tty(&home, &args, &Side::Console);
+        let python = without_live_digests(python);
+        assert_eq!(without_live_digests(console), python);
+        json!({"result": python, "live": live})
+    });
+    let native = observe_tty(&home, &args, &Side::Native);
+    assert_eq!(without_live_digests(native), saved["result"]);
+    assert_eq!(saved_live(&home, &reply), saved["live"]);
     let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
     assert!(saved.contains("Synthetic budget"));
     assert!(saved.contains("private or local address"));
