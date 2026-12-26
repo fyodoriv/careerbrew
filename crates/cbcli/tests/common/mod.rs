@@ -332,6 +332,12 @@ pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
     assert_unwritten(home, args, 64, label);
 }
 
+/// The native binary answers `args` with `code` and writes nothing.
+#[allow(dead_code)]
+pub fn assert_ended_unwritten(home: &Home, args: &[&str], code: i32, label: &str) {
+    assert_unwritten(home, args, code, label);
+}
+
 /// The native binary answers `args` with exit 2 and writes nothing.
 #[allow(dead_code)]
 pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {

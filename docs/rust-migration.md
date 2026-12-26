@@ -14437,16 +14437,31 @@ An append goes into the target.
 This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
 The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
 A linked `changes` or `prep` folder and a linked `prep/stale.json` are written through, too (#1835).
-A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written.
+A link from the promotion document, the metrics file, the evidence file, `goals.yaml` or today's plan to a file that is not there, in a folder that is, is served (#1995).
+Python writes through the document and metrics links, and replaces the plan link.
+A sealed home writes over the metrics link, because an encrypted append rewrites the file and renames it into place.
+A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written, also when it is empty or `0.0`.
 Only the level that the replan prints is read, so another level can be in any form.
+An output that is the same file as another file the planner reads is refused before any request or write: exit 1, and one sentence names both files.
+The planner files are the tasks, projects, goals, settings, calendar, source lists and day plans.
+Python writes into its own input there.
+
 These are still handed over:
 
-- a dangling output link, or one to the wrong kind of file;
-- a ladder text field that is an empty list or mapping, `0.0`, or a mapping of two or more keys with one that is no text;
+- an output link to a missing folder, to another broken link or to the wrong kind of file;
+- two of the promotion document, the metrics file, the evidence file and `goals.yaml` that are one file, for example two links to one target;
+- a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
+- a ladder text field that is a mapping of two or more keys with one that is no text;
 - a decimal competency id, an unquoted date or a number that is not finite in a ladder;
 - a ladder or level name that holds a `..` part;
 - a `start` whose refresh replans with a linked `changes` or `prep` folder (only the `changes` command serves those links);
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
+
+- Hypothesis: a replan with an output link to a missing file, or with an empty ladder text field, needs no Python.
+- Measurement: the hosted `step_replan` suite (Python's recorded answers).
+- Success: the output, the events, the files and the link targets equal Python's in 5 link homes and 2 ladder homes.
+- Pivot: 1 difference; then that input keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
 
 ### `jobs levels`: where native differs from Python
 

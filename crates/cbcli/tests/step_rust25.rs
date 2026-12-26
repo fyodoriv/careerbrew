@@ -2279,7 +2279,6 @@ fn changes_ladder_replan_keeps_text_only_python_prints() {
     strict(NOW);
     for field in [
         "how_to_close: {2027: x, 9: y}",
-        "how_to_close: []",
         "how_to_close: 2026-01-01 10:00:00",
         "descriptions: {one: 2026-01-01 10:00:00}",
         "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
