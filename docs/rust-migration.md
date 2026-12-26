@@ -14971,7 +14971,8 @@ Recorded answers of the current pin are now compared whole: the US-133 mask appl
 
 A home with no tasks, goals, projects or results handed each turn with a kept feed or evidence file to Python.
 A home whose file holds a row now takes the work turn, which runs the evidence source.
-An empty file still hands over.
+An empty feed or evidence file is served natively too.
+The ledger row keeps its first wording ("no native test runs yet"), which is history now.
 A marked event is saved as evidence, and one of today also joins today's results and log.
 
 - Hypothesis: a marked event in a home with no work needs no Python.

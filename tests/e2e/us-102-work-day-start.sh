@@ -81,6 +81,8 @@ export UPDATE_VENV="$SCRATCH/update-venv"
 } >"$SCRATCH/app/scripts/install-launcher.sh"
 chmod +x "$SCRATCH/app/scripts/install-launcher.sh"
 printf 'Current work instructions\n' >"$SCRATCH/app/commands/work.md"
+# Every real checkout holds this command; the native updater hands over a checkout without it.
+printf 'Start the day\n' >"$SCRATCH/app/commands/careerbrew.md"
 printf 'commands: [./commands]\n' >"$SCRATCH/app/Agentfile.yaml"
 # The native updater schedules dependency sync only for a checkout with a project file.
 printf '[project]\nname = "fixture"\nversion = "0.0.1"\n' >"$SCRATCH/app/pyproject.toml"
