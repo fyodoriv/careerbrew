@@ -214,7 +214,7 @@ fn every_later_record_has_the_pinned_time() {
     let fixtures = [("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap())];
     let sample = repo().join("knowledge/research/pro-data-sample");
     // The command, the file or folder it writes, and the text there.
-    let cases: [(&[&str], &str, &str); 11] = [
+    let cases: [(&[&str], &str, &str); 10] = [
         (
             &["approvals", "decide", &approval, "approved"],
             "approvals.json",
@@ -233,19 +233,6 @@ fn every_later_record_has_the_pinned_time() {
         (
             &["teach", "feedback", "The hint came too late."],
             "teach",
-            "2026-01-05T13:00",
-        ),
-        (
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs",
-                "--confirm",
-                "not-yet",
-                "--seconds",
-                "60",
-            ],
-            "tutor/mistakes.jsonl",
             "2026-01-05T13:00",
         ),
         (
@@ -310,6 +297,28 @@ fn every_later_record_has_the_pinned_time() {
         if code != 0 || !out.contains(line) {
             wrong.push(format!("{args:?}: {code} {out}"));
         }
+    }
+    // A lesson that did not stick is a mistake. Earlier steps are skipped.
+    for _ in 0..30 {
+        let step: Value = serde_json::from_str(&home.ok(&["teach", "next", "--json"])).unwrap();
+        let id = step["id"].as_str().unwrap();
+        if step["kind"] == "lesson" {
+            home.ok(&[
+                "teach",
+                "complete",
+                id,
+                "--confirm",
+                "not-yet",
+                "--seconds",
+                "60",
+            ]);
+            break;
+        }
+        home.ok(&["teach", "complete", id, "--skip", "--seconds", "5"]);
+    }
+    let saved = home.read("tutor/mistakes.jsonl");
+    if !saved.contains("2026-01-05T13:00") {
+        wrong.push(format!("mistake: {saved}"));
     }
     // The bundle is sealed with the pairing key.
     home.ok(&["pair", "init"]);
@@ -404,8 +413,22 @@ fn review_and_the_promotion_case_count_from_the_pinned_time() {
 fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let mut home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     let checkout = repo();
+    // A cycle runs natively in a home with the example settings.
+    for name in [
+        "day/calendars.yaml",
+        "mail.yaml",
+        "profile.yaml",
+        "sensitive-terms.txt",
+        "work/sources.yaml",
+    ] {
+        let example = checkout.join("profile/examples").join(name);
+        home.write(name, &fs::read_to_string(example).unwrap());
+    }
     let watch = |home: &Home| {
-        let env = [("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap())];
+        let env = [
+            ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),
+            ("CAREERBREW_NOTIFY", "off"),
+        ];
         let (code, out) = home.run_env("UTC", &["day", "watch", "once"], &env);
         assert_eq!(code, 0, "{out}");
         out
