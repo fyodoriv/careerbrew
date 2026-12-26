@@ -1051,6 +1051,13 @@ fn a_code_change_reloads_only_when_the_check_passes() {
 #[test]
 fn a_reload_signal_during_a_turn_is_not_lost() {
     let home = held();
+    // Finish the in-flight turn with a pause so the replacement has no
+    // second stub turn that overwrites its reload receipt.
+    fs::write(
+        home.dir.path().join("python"),
+        "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\nwhile [ -f \"$HOME/hold\" ]; do sleep 0.05; done\nprintf '{\"state\":\"paused\"}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
+    )
+    .unwrap();
     let code = home.dir.path().join("code");
     fs::create_dir(&code).unwrap();
     let mut cmd = home.command(&["__day-watch", "--interval=600"]);
@@ -1065,6 +1072,7 @@ fn a_reload_signal_during_a_turn_is_not_lost() {
     until("the reload", || {
         home.state()["reloads"] == 1 && reloaded(&home)
     });
+    assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
 }
 
 #[test]
@@ -1222,11 +1230,25 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
     until("the turn frees the lock", || lock.try_lock().is_ok());
     lock.unlock().unwrap();
+}
+
+#[test]
+fn day_watch_on_replaces_the_stale_pid_after_a_crash() {
+    let home = Home::new();
+    home.set_state("paused");
+    let mut first = start(&home, &[]);
+    let stale_pid = home.state()["pid"].clone();
+    first.0.kill().unwrap();
+    first.0.wait().unwrap();
     assert_eq!(home.state()["pid"], stale_pid);
     let restarted = home.run(&["day", "watch", "on"]);
     assert!(restarted.status.success(), "{restarted:?}");
     let pid = home.state()["pid"].as_u64().unwrap();
     assert_ne!(Value::from(pid), stale_pid);
+    let announced = home.data().join("day/watch.loop.lock");
+    until("the replacement loop names itself", || {
+        fs::read_to_string(&announced).is_ok_and(|text| text == pid.to_string())
+    });
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
     assert!(stopped.unwrap().success());
     until("the restarted watcher stops", || {
