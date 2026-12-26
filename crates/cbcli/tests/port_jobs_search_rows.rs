@@ -42,6 +42,23 @@ fn switch_plan(home: &Home, weeks: &[Value]) {
     home.write("out/reports/job-switch-2026-11-30.json", &body.to_string());
 }
 
+/// The cells of each row of the newest run page's only table.
+fn table(home: &Home) -> Vec<Vec<String>> {
+    let html = home.read("out/reports/latest.html");
+    assert_eq!(html.matches("<table").count(), 1, "one table");
+    let body = html.split("<tbody>").nth(1).unwrap();
+    let body = body.split("</tbody>").next().unwrap();
+    body.split("</tr>")
+        .filter(|row| row.contains("<td>"))
+        .map(|row| {
+            row.split("<td>")
+                .skip(1)
+                .map(|cell| cell.split("</td>").next().unwrap().to_owned())
+                .collect()
+        })
+        .collect()
+}
+
 /// The JSON of the newest run page.
 fn page(home: &Home, day: &str, args: &[&str]) -> Value {
     home.ok(&at(day), args);
@@ -71,9 +88,10 @@ fn bad_practice_settings_and_entries_are_refused_and_saved_nowhere() {
     let (code, out, err) = home.run(&at(START), &["jobs", "metric", "salary"]);
     let said = format!("{out}{err}");
     assert!(code != 0 && code != 64, "{said}");
-    for choice in ["hours-per-offer", "card-retention", "funnel"] {
-        assert!(said.contains(choice), "{said}");
-    }
+    let all = "(choose from hours-per-offer, weeks-to-offer, hours-total, hours-week, \
+        applied-to-screen, screen-to-onsite, onsite-to-offer, drill-score, card-retention, \
+        income-per-hour, funnel)";
+    assert!(said.contains(all), "{said}");
 }
 
 #[test]
@@ -197,6 +215,28 @@ fn a_bad_baseline_funnel_or_a_future_start_keeps_the_saved_search() {
     let future = ["jobs", "search-start", "--date", "2026-12-03"];
     refused(&home, "2026-12-02", &future, "future");
     assert_eq!(home.read("jobs/search.json"), saved);
+    home.ok(
+        &at("2026-12-02"),
+        &["jobs", "search-start", "--date", START],
+    );
+    let funnel =
+        |text: &str| serde_json::from_str::<Value>(text).unwrap()["baseline_funnel"].clone();
+    assert!(funnel(&saved).is_object(), "{saved}");
+    assert_eq!(funnel(&home.read("jobs/search.json")), funnel(&saved));
+}
+
+#[test]
+fn a_start_after_the_local_day_is_refused() {
+    // 02:00 UTC is still 1 December at UTC-4.
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/GMT+4\n")]);
+    let now = "2026-12-02T02:00:00+00:00";
+    home.ok(now, &["jobs", "search-start", "--date", "2026-12-01"]);
+    let saved = home.read("jobs/search.json");
+    let tomorrow = ["jobs", "search-start", "--date", "2026-12-02"];
+    let (code, out, err) = home.run(now, &tomorrow);
+    assert!(code != 0 && code != 64, "{code} {out}{err}");
+    assert!(format!("{out}{err}").contains("future"), "{out}{err}");
+    assert_eq!(home.read("jobs/search.json"), saved);
 }
 
 #[test]
@@ -224,7 +264,9 @@ fn a_new_baseline_keeps_the_search_start_and_its_hours() {
 #[test]
 fn a_preview_plan_writes_no_search_and_a_start_saves_the_plan() {
     let home = Home::new(&[]);
-    assert_eq!(jobs(&home, START, &["plan"])["preview"], true);
+    let preview = jobs(&home, START, &["plan"]);
+    assert_eq!(preview["preview"], true);
+    assert_eq!(preview["weeks"].as_array().unwrap().len(), 13);
     assert!(!exists(&home, "jobs/search.json"));
     assert!(!exists(&home, "jobs/search-plan.json"));
     assert_eq!(jobs(&home, START, &["week"])["set"], false);
@@ -236,7 +278,8 @@ fn a_preview_plan_writes_no_search_and_a_start_saves_the_plan() {
         .iter()
         .all(|week| !week["outcome"].as_str().unwrap().is_empty()));
     assert_eq!(jobs(&home, START, &["week"])["set"], true);
-    assert!(exists(&home, "jobs/search-plan.json"));
+    let kept: Value = serde_json::from_str(&home.read("jobs/search-plan.json")).unwrap();
+    assert_eq!(kept["weeks"], plan["weeks"]);
 }
 
 #[test]
@@ -492,6 +535,13 @@ fn run_pages_show_activity_and_never_call_a_week_done() {
     log_hours(&home, day, "1.5", "2026-12-07");
     for args in [&["jobs", "plan"][..], &["jobs", "week"]] {
         let got = page(&home, day, args);
+        let rows = table(&home);
+        if args[1] == "plan" {
+            assert_eq!(rows.len(), 13);
+        } else {
+            let logged: Vec<&str> = rows.iter().map(|row| row[2].as_str()).collect();
+            assert_eq!(logged, ["0", "1.5"]);
+        }
         let done = got["done"].as_array().unwrap();
         assert!(
             done.iter()
