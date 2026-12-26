@@ -618,6 +618,16 @@ fn doctor_checks_python_while_python_answers() {
     };
     let native = doctor();
     assert!(!native.contains("python deps"), "{native}");
+    // The kill switch makes Python answer through a native launcher too.
+    let off = text(
+        &machine
+            .command("bash")
+            .arg("scripts/doctor.sh")
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap(),
+    );
+    assert!(off.contains("FAIL  python deps missing"), "{off}");
     ok(machine
         .command("bash")
         .args(["scripts/install-launcher.sh", "--python"]));
@@ -625,10 +635,10 @@ fn doctor_checks_python_while_python_answers() {
     assert!(python.contains("FAIL  python deps missing"), "{python}");
 }
 
-/// The count for "no command needs Python" (#1236): what a normal install, on a
-/// machine that has uv, still runs through uv. Shorten this list as each goes.
+/// The count for "no command needs Python" (#1236): a normal install and the
+/// daily refresh after it, on a machine that has uv, run nothing through uv.
 #[test]
-fn a_normal_install_still_runs_these_through_uv() {
+fn a_normal_install_and_its_refresh_run_nothing_through_uv() {
     if triple().is_none() {
         return;
     }
@@ -639,19 +649,120 @@ fn a_normal_install_still_runs_these_through_uv() {
         &format!("echo \"$*\" >>'{}'", log.display()),
     );
     machine.install();
+    let calls = || std::fs::read_to_string(&log).unwrap_or_default();
+    assert_eq!(calls(), "");
+    // A person with uv gets no native launcher while some inputs need Python.
+    assert!(!machine.launcher().exists());
+    let said = refresh(&machine);
+    assert!(!said.contains("\"dependencies\""), "{said}");
+    assert_eq!(calls(), "");
+}
+
+/// `day start --update-only --json` by the installed program; it must pass.
+fn refresh(machine: &Machine) -> String {
+    let done = machine
+        .command(machine.checkout.join("target/release/careerbrew-native"))
+        .args(["day", "start", "--update-only", "--json"])
+        .env("CAREERBREW_NATIVE_REPO", &machine.checkout)
+        .output()
+        .unwrap();
+    let said = text(&done);
+    assert!(done.status.success(), "{said}");
+    assert!(
+        said.contains("\"check\": \"plugins\", \"ok\": true"),
+        "{said}"
+    );
+    said
+}
+
+/// The new release hands its plugin refresh to Python (exit 64): the refresh
+/// then runs it through uv (#2482).
+#[test]
+fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let log = machine.fake.join("uv-calls");
+    script(
+        &machine.fake.join("uv"),
+        &format!("echo \"$*\" >>'{}'", log.display()),
+    );
+    machine.install();
+    // A newer release whose program answers only `--version`.
+    let newer = "v9.9.10";
+    for args in [&["tag", newer][..], &["push", "-q", "origin", newer]] {
+        ok(machine
+            .command("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args));
+    }
+    machine.publish(newer);
+    let files = machine.releases.join("files");
+    script(
+        &files.join("careerbrew-native"),
+        "[ \"$1\" = --version ] && exit 0\nexit 64",
+    );
+    let file = format!("careerbrew-{}.tar.gz", triple().unwrap());
+    let out = machine.releases.join(newer);
+    ok(Command::new("tar")
+        .arg("-czf")
+        .arg(out.join(&file))
+        .arg("-C")
+        .arg(&files)
+        .arg("."));
+    let sum = ok(Command::new("shasum")
+        .args(["-a", "256", &file])
+        .current_dir(&out));
+    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+    refresh(&machine);
     assert_eq!(
-        std::fs::read_to_string(log)
+        std::fs::read_to_string(log).unwrap(),
+        "run careerbrew plugin refresh\n"
+    );
+}
+
+/// A run that stops after the program is in place and before its release is
+/// written down fetches the release again (#2518).
+#[test]
+fn a_download_that_stops_halfway_is_fetched_again() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let mv = machine.fake.join("mv");
+    script(
+        &mv,
+        "/bin/mv \"$@\"\ncase \"$*\" in *target/release/careerbrew-native) kill -9 $PPID ;; esac",
+    );
+    let get = || {
+        machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
             .unwrap()
-            .lines()
-            .collect::<Vec<_>>(),
-        [
-            "sync --quiet",
-            "run --quiet careerbrew machine set personal",
-            "run --quiet careerbrew init",
-            "run --quiet careerbrew plugin list",
-            "run --quiet careerbrew machine show",
-            "run --quiet careerbrew --version",
-        ]
+    };
+    let done = get();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(machine
+        .checkout
+        .join("target/release/careerbrew-native")
+        .exists());
+    std::fs::remove_file(mv).unwrap();
+    // Newer than every release, as a program built here would be: only the
+    // marker can say that it is a download.
+    std::fs::File::options()
+        .write(true)
+        .open(machine.checkout.join("target/release/careerbrew-native"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(86_400))
+        .unwrap();
+    let done = get();
+    assert!(done.status.success(), "{}", text(&done));
+    assert!(
+        text(&done).contains(&format!("downloaded {TAG}")),
+        "{}",
+        text(&done)
     );
 }
 

@@ -46,7 +46,8 @@ Tell the person, in your own short words:
 - what they need: git, a few minutes, network for the first install, and
   Node.js for the web app (optional). [uv](https://docs.astral.sh/uv/) is
   needed only for the Python install ([Without uv](#without-uv-and-rust)),
-- what will change: a `.venv` in the clone, the built web app in `web/dist`,
+- what will change: a `.venv` in the clone (not when a released program is
+  used), the built web app in `web/dist`,
   the built native program in `target/` (when Rust is installed),
   and their data root (`<DIR>/private`, or `$CAREERBREW_HOME`). Data records
   are encrypted at rest (`docs/privacy.md` lists the plaintext exceptions). Outside the clone, the install writes the data key
@@ -123,6 +124,8 @@ On a machine with no `uv`, the install needs no Python and no Rust:
 - A release that is older than a program you built yourself never replaces it.
   A program built from a commit that is not on `main` gives way to a release
   made after the build.
+  The release's commit time is compared with the time the local program file was written.
+- With `git config careerbrew.allowDownload true`, a machine downloads even when its role is corporate or cannot be read.
 - A sealed `private/machine.yaml` with no program to read it downloads nothing.
   On a personal machine run `scripts/install.sh --role personal`.
 - On a corporate machine it downloads only after
@@ -284,7 +287,8 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
-`~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+Only an install without `uv` writes the native command, because some inputs still need Python.
 To start the built native program instead:
 
 1. Build it: `scripts/build-native.sh`.

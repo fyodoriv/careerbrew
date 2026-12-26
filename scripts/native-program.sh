@@ -136,6 +136,8 @@ for tag in $([ -z "$name" ] || tags); do
   # The build key says "built from this source", which is not true of a download.
   rm -f "$program.key" "$program.commit"
   # One rename each: the old program answers until the new one is in place.
+  # A run that stops in between leaves a marker that is no tag, so the next run fetches again.
+  printf 'unfinished\n' >"$marker"
   for built in "$work/files"/*; do
     [ -f "$built" ] && [ -x "$built" ] || continue
     mv -f "$built" "target/release/${built##*/}"
