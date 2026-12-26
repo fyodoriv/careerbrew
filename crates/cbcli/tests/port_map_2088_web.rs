@@ -398,7 +398,7 @@ fn bad_task_dates_and_week_counts_answer_natively() {
             "POST",
             "/api/tasks",
             r#"{"title":"Synthetic","due":"notadate"}"#,
-            "due must be a date like 2026-10-21, not 'notadate'",
+            "bad request: due must be a date like 2026-10-21, not 'notadate'",
         ),
         (
             "GET",
