@@ -621,11 +621,13 @@ fn a_connector_window_counts_back_from_the_pinned_time() {
         ],
     );
     assert_eq!(code, 0, "{out}");
-    let request = requests.try_iter().collect::<Vec<_>>().join("\n");
+    let requests = requests.try_iter().collect::<Vec<_>>();
     assert!(
-        request.contains("/me/mailFolders/inbox/messages?")
-            && request.contains("receivedDateTime%20ge%202026-01-04T13:00:00Z"),
-        "{out} {request}"
+        requests.iter().any(
+            |request| request.contains("/me/mailFolders/inbox/messages?")
+                && request.contains("receivedDateTime%20ge%202026-01-04T13:00:00Z")
+        ),
+        "{out} {requests:?}"
     );
 }
 
