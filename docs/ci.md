@@ -449,6 +449,11 @@ Linux `native`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 each part builds its test binaries. Normal setup and all other gate parts
 build the release CLI.
 
+The workspace libraries run the policy controls directly in Rust. Day log,
+PM report and claim-audit tests compare Rust output with checked-in answers.
+The tutor sample-company and web action allowlist tests check the YAML
+rules and the native action registry without starting a Python process.
+
 | Part | Steps | Rust tests |
 |---|---|---|
 | `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
