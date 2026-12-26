@@ -9,6 +9,5 @@ tests/e2e/us-133-corporate-growth.sh,port,rust-27,Port each assertion/helper wit
 tests/e2e/us-134-growth-ranking.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-135-ai-lesson-lane.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-136-growth-privacy.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_growth.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 web/visual/us-133-growth-goal.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 crates/projects/tests/growth_rank.rs,keep-native,rust-00,Native case for the growth deadline cap across an ai tag (US-133)

@@ -171,12 +171,17 @@ mod tests {
             if data.starts_with(super::MAGIC) {
                 // A line end or other bytes added by an editor.
                 for noise in ["\n", "\r\n", " \n"] {
-                    let noisy = [data, noise.as_bytes()].concat();
-                    assert_eq!(
-                        super::open(Some(key), &noisy).unwrap(),
-                        want.as_bytes(),
-                        "{id}"
-                    );
+                    let (head, tail) = data.split_at(data.len() / 2);
+                    for noisy in [
+                        [data, noise.as_bytes()].concat(),
+                        [head, noise.as_bytes(), tail].concat(),
+                    ] {
+                        assert_eq!(
+                            super::open(Some(key), &noisy).unwrap(),
+                            want.as_bytes(),
+                            "{id}"
+                        );
+                    }
                 }
             }
         }

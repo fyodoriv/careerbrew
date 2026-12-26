@@ -101,7 +101,7 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
 
     let ask = |id: &str, kind: &str, at: &str| {
         json!({"id": id, "kind": kind, "at": at, "title": format!("Synthetic next step {id}"),
-               "url": format!("https://example.com/next-step/{id}"), "to_me": true,
+               "url": format!("https://example.com/next-step/{id}"), "triage": "act",
                "source": "github"})
     };
     let first = "2026-10-19T15:00:00-04:00";
