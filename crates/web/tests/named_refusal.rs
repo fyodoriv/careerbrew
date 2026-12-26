@@ -54,7 +54,7 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
             "/api/goals",
             zone,
             "goals.yaml",
-            "goals:\n- {id: g1, kind: interview, date: soon}\n",
+            "queue:\n- {id: g1, kind: interview, date: \"2027-13-45\"}\n",
             "saved goal has an invalid date",
         ),
         (
