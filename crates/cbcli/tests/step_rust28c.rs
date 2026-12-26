@@ -666,7 +666,7 @@ fn day_end_receipt(home: &Home, mut out: Observed) -> serde_json::Value {
     let work = std::fs::read_to_string(home.data.join(path)).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&work).unwrap();
     let updated = parsed["end"]["pm"]["updated_at"].as_str().unwrap();
-    chrono::DateTime::parse_from_rfc3339(updated).unwrap();
+    chrono::DateTime::parse_from_str(updated, "%Y-%m-%dT%H:%M%:z").unwrap();
     let saved = format!("\"updated_at\": \"{updated}\"");
     assert_eq!(work.matches(&saved).count(), 1);
     let bytes = work.replace(&saved, "\"updated_at\": \"<mtime>\"");
