@@ -669,7 +669,6 @@ experiments/hash/src/main.rs,keep-native,rust-00,Disconnected synthetic Rust has
 crates/vault/src/lib.rs,keep-native,rust-00,Disconnected Rust vault codec pending interoperability and storage qualification
 scripts/public-readiness.sh,port,rust-27,Port the public-readiness entry point and its private pattern loading
 scripts/visual-pictures.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_redirect_host_policy.py,port,rust-27,Check a redirect obeys the host policy and keeps a token on its origin
 scripts/telemetry-install.sh,port,rust-24,Setup's local install numbers for the telemetry capability; ports with it
 scripts/release.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 crates/depvec/src/lib.rs,keep-native,rust-00,rust-01 dependency vector registry and runner over maintained crates
