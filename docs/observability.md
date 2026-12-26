@@ -424,3 +424,11 @@ Both attempts use the same native path filter. Other failures do not trigger a s
 - **Success**: 0 live interpreter calls for reports and 0 failing checkup cases.
 - **Pivot**: At 1 page, privacy or exit-code mismatch, separate the affected case before rollout.
 - **Anchor**: issue #2463 of this repository.
+
+### Native entry points (#2767, step 5)
+
+- **Hypothesis**: Requiring a built program for reports, install telemetry, LinkedIn MCP and doctor prevents stale environments from running. Setup keeps its exit code.
+- **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-cli --test step_report_html --test step_map_telemetry_open --test ready_program --test step_linkedin_mcp --test map_2531_run_pages` with synthetic launchers.
+- **Success**: 0 interpreter starts and 0 failures across the five suites.
+- **Pivot**: Investigate any 1 unexpected start, changed setup status or missing build hint.
+- **Anchor**: [Python removal plan, step 5](https://github.com/fyodoriv/careerbrew/issues/2767) (2026).
