@@ -6,12 +6,12 @@ description: Builds and fills the company plugin on a corporate machine, then pr
 # Corporate plugin
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
-The runbook is `docs/corporate-machine.md`, step 3. The proof is `uv run careerbrew machine ready`.
+The runbook is `docs/corporate-machine.md`, step 3. The proof is `careerbrew machine ready`.
 If the role is not corporate yet, run `careerbrew-corporate-setup` first (steps 0–2).
 
-1. Baseline: `uv run careerbrew machine ready`. Note the count in its summary line and each blocker in `uv run careerbrew report latest`; each one names its fix.
-2. Create: `uv run careerbrew plugin new <org> --connect <tools> [--jira-url <url>] [--github-user <login>]`. It refuses a non-empty folder; never force it.
-   With no terminal, its run page lists one `careerbrew secret set careerbrew.p-<id>.<tool>` step per tool (`uv run careerbrew report latest`). Give those commands to the user to run. Never ask for a token in chat.
+1. Baseline: `careerbrew machine ready`. Note the count in its summary line and each blocker in `careerbrew report latest`; each one names its fix.
+2. Create: `careerbrew plugin new <org> --connect <tools> [--jira-url <url>] [--github-user <login>]`. It refuses a non-empty folder; never force it.
+   With no terminal, its run page lists one `careerbrew secret set careerbrew.p-<id>.<tool>` step per tool (`careerbrew report latest`). Give those commands to the user to run. Never ask for a token in chat.
 3. Fill the plugin folder (outside this repo):
    - `ladders/<org>-eng.yaml`: load `careerbrew-promo-research` and write the company's real levels and expectations. Keep the `generic-swe` shape and the `id`. Agent-provider gate: before you read work data with your own tools, follow rule 1 of `careerbrew-best-practices`.
    - `sensitive-terms.txt`: the company name, codenames, customers, internal hosts. At least two lines.
@@ -19,8 +19,8 @@ If the role is not corporate yet, run `careerbrew-corporate-setup` first (steps 
    - `evidence.yaml` and `rules.md`: internal git hosts and short house rules.
    - A feed that proposes something to the owner (a plugin skill, command, or checkup step) runs `careerbrew day suggest --plugin <org> --ref <stable id> --what ... --why ... --accept ...` (add `--task` when Accept should add a task). Never add a task the owner did not ask for to reach the inbox. See `docs/plugins.md`, "Inbox suggestions".
 4. Set `name` and `employer` in `profile.yaml`, and `target_level` in `settings.yaml` to a level of the new ladder. Both files are in the data root.
-5. Commit inside the plugin folder, then `uv run careerbrew plugin refresh`. Readiness reads the installed copy, so refresh after every edit.
-6. `uv run careerbrew machine ready`. Fix each blocker and rerun until its summary line says `corporate readiness: N/N`. Report the before and after counts.
+5. Commit inside the plugin folder, then `careerbrew plugin refresh`. Readiness reads the installed copy, so refresh after every edit.
+6. `careerbrew machine ready`. Fix each blocker and rerun until its summary line says `corporate readiness: N/N`. Report the before and after counts.
 
 Ask before you read an internal document into chat. Never weaken a policy, never push the plugin to a personal host, and never copy company content into this repo. If the repo-term check fails, move the named content into the plugin.
 

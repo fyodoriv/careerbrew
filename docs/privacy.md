@@ -266,36 +266,6 @@ deployer in scratch environments and never sync into the owner's configuration.
 
 `day start --fix --yes` changes only an approved Claude GitHub header configuration. It follows the configured symlink and atomically replaces its real target with the original mode, preserving other fields. A resolved-config-target lock serializes repairs; the OS releases it on exit and the empty lock file stays for future writes. A temporary sibling file is removed on failure. A source change detected by the final byte/metadata check aborts the write; other clients do not share the repair lock. No new credential is fetched, printed, or stored by the repair. The client later runs the helper and receives its JSON header privately; helper failures print no credential or error payload. CLI and Actions output contain counts and configuration-only verification. Tests use fake gh and temporary client settings.
 
-## Migration action capture
-
-The developer command `cargo xtask migration capture-actions` runs Python
-action discovery twice in fresh synthetic homes. Each receipt includes
-the observed command, output, status, loader paths, dependency and source
-hashes, and retained changes under the owned roots. Receipt files contain
-local machine paths and stay local under `.metrics/`. The capture scans
-retained content before hashing it. Transient writes and writes outside
-the owned roots are not observed. The pinned Python startup hook is
-migration-oracle instrumentation and retires with that oracle.
-
-The developer command `cargo xtask migration capture-http` captures the real
-Python HTTP handlers in two fresh synthetic homes. Its pinned fixture driver
-starts `make_server` on a loopback port. It does not run CLI startup or the
-warmer. Actual request/response bytes, synthetic cookie tokens, handler PID
-and source/dependency paths remain in local receipts under `.metrics/`. The
-first preserved candidate is marked `reference-review-pending`. Later
-captures must match its reviewed, checksum-pinned HTTP projection. Agreement
-between two fresh runs alone does not qualify the contract. The receipt
-separates HEAD identity from hashes of the actual implementation files. The same invocation-owned child guard
-closes and reaps the driver. Retained owned-write snapshots do not observe
-transient/outside writes or descendants that escape its process group.
-
-Readiness metadata has capture-invocation scope. The driver writes it to an
-exclusively created sibling temporary file, closes the file, then atomically
-renames it to the final path. A paused real write tests that readers cannot
-see a partial final file. A separate fully closed malformed publication must
-still fail immediately; the reader does not retry malformed JSON. These checks
-do not establish crash durability or complete filesystem observation.
-
 ## Browser test cleanup diagnostics
 
 A repair-fixture invocation can emit one content-free JSON line to test stderr
@@ -309,43 +279,6 @@ and 128 owned-group rows, with explicit truncation and a 32 KiB output bound.
 The original cleanup decision still scans every row and throws the same error.
 Test logs remain local; no production telemetry or additional process owner is
 added. Synthetic refusal and canary controls are in `xtask/tests/repair_fixture.rs`.
-
-## Migration DATA capture
-
-The developer command `cargo xtask migration capture-data` uses fresh synthetic
-homes and the existing shared child owner. Its fixed Python API observations,
-source/runtime pins and typed cleanup records stay in new local `.metrics/`
-receipts and raw sidecars. No owner career data or production Rust route is used.
-Canary checks and protocol admission apply before retaining diagnostic content.
-The fixed corpus observes retained invocation-owned writes; it does not observe
-all transient or outside writes.
-
-
-The developer command `cargo xtask migration observer-probe` runs only its fixed
-synthetic Linux/arm64 process tree in an invocation-owned Docker container.
-Docker calls use an empty owned client configuration, an explicit local Unix
-socket and a cleared environment. The image is immutable and has no owner
-mounts or outside network. Raw syscall traces, fixed public marker bytes,
-process results, local paths and image/source identities stay under the new
-local output directory. The two client-failure controls also use only owned
-synthetic containers. Raw files are copied while the supervisor keeps tmpfs
-alive, before release and exact owned-resource cleanup. This fixed capability
-probe does not qualify whole-application tracing, general path resolution,
-outside writes, CPU/RSS accounting or other platforms.
-
-Fixed observer tmpfs export uses the pinned supervisor and bounded Docker exec
-reads. Its temporary Python exporter remains a migration oracle. Manifests
-contain allowlisted file identities, sizes and hashes; byte chunks stay in the
-owned local snapshot. Command receipts keep chunk byte counts and hashes, not
-duplicate raw chunk payloads. No owner data, host mounts, network route, new
-process owner or larger shared stream limit is added. Snapshot files have
-invocation scope and remain local with the run evidence until explicit cleanup.
-
-The separate gate-story exec capture runs in a disposable Linux checkout with
-synthetic data and no owner mounts or credentials. The trace records exec
-pathnames, process IDs and exit status. It omits the contents of arguments and
-environment variables. Keep raw traces with that checkout. Share only the
-counts and reviewed inventory gaps.
 
 ## Sent PM coverage audit
 

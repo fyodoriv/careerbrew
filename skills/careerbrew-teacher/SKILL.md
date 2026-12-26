@@ -7,15 +7,15 @@ description: Keeps careerbrew's teacher mode current. It reads predicted and wri
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-1. `uv run careerbrew goals show` and `uv run careerbrew teach next`. The upcoming goal belongs to the owner: read it, never change it. If there is none, suggest one in chat and point to Goals in the web app.
-2. `uv run careerbrew teach improvements`. Every line is a predicted or written complaint with a proposed fix. Lines marked `applied:` were already fixed automatically by the teacher (watch-out tips, worked examples, lesson examples, suspended leeches); check the fix worked and fix the root cause in the content. Fix each other line at its source:
-   - `stuck-exercise`, `low-confirm`: rewrite the exercise's `lesson` (an analogy plus a tiny example) or add an easier warm-up exercise before it in the same pattern (`knowledge/exercises/`), then `uv run careerbrew exercises check`.
+1. `careerbrew goals show` and `careerbrew teach next`. The upcoming goal belongs to the owner: read it, never change it. If there is none, suggest one in chat and point to Goals in the web app.
+2. `careerbrew teach improvements`. Every line is a predicted or written complaint with a proposed fix. Lines marked `applied:` were already fixed automatically by the teacher (watch-out tips, worked examples, lesson examples, suspended leeches); check the fix worked and fix the root cause in the content. Fix each other line at its source:
+   - `stuck-exercise`, `low-confirm`: rewrite the exercise's `lesson` (an analogy plus a tiny example) or add an easier warm-up exercise before it in the same pattern (`knowledge/exercises/`), then `careerbrew exercises check`.
    - `repeat-mistake`: add a `pitfalls:` tip for that kind to the pattern's exercises; make the tip specific to the pattern.
    - `slow-step`, `skipped`: change the step order or size in `src/careerbrew/teacher.py` with a test in `tests/unit/test_teacher.py`.
    - `card-leech`: rewrite the card smaller, or improve its public explanation with the `careerbrew-card-explainer` skill.
    - `written`: treat the owner's words as a defect report; fix it and say what changed.
 3. Best practices: once a month, check the rules in `knowledge/teaching.yaml` against current learning-science and interview-prep sources (use `careerbrew-browser-research`; every new source goes through `knowledge/research/` and `cargo xtask check-sources`). Change a rule only with a source or a measured reason; the rules hash in every teacher log row shows its effect.
-4. Agents never decide approvals, set goals, or choose jobs. To ask the owner for something, run `uv run careerbrew approvals request "<title>" --detail "<what and why>"` and stop; act only when `uv run careerbrew approvals show <id>` exits 0.
+4. Agents never decide approvals, set goals, or choose jobs. To ask the owner for something, run `careerbrew approvals request "<title>" --detail "<what and why>"` and stop; act only when `careerbrew approvals show <id>` exits 0.
 5. Run `scripts/check.sh fast`, commit public content changes (exercises, teaching rules, code); nothing from `private/`.
 6. Report counts only: proposals fixed, rules changed, exercises changed.
 
@@ -25,9 +25,9 @@ For a handbook topic, find its entry in `knowledge/research/tech-interview-handb
 
 When the owner wants a session in the chat, give one step at a time:
 
-1. `uv run careerbrew teach next --json`. Show the step's text in plain words. Never show the reference solution first.
+1. `careerbrew teach next --json`. Show the step's text in plain words. Never show the reference solution first.
 2. Wait for the owner's own answer. Never answer, rate or tick criteria for them.
-3. `uv run careerbrew teach complete <id> ... --seconds N`: `--confirm` and `--explain-file` for a lesson, `--code-file` for an exercise, `--rating` for a card, `--answer-file` and `--met` for a drill, `--skip` to skip. `-` reads standard input. `N` is the time since you showed the step. It counts only back to the last saved step, the start of today, and 2 hours. A skipped step earns no time, and a skipped lesson comes back tomorrow.
+3. `careerbrew teach complete <id> ... --seconds N`: `--confirm` and `--explain-file` for a lesson, `--code-file` for an exercise, `--rating` for a card, `--answer-file` and `--met` for a drill, `--skip` to skip. `-` reads standard input. `N` is the time since you showed the step. It counts only back to the last saved step, the start of today, and 2 hours. A skipped step earns no time, and a skipped lesson comes back tomorrow.
 4. Show the message, then the next step. On "is not the current step", run `teach next --json` again.
 
 An approval step is the owner's: point them to `careerbrew approvals decide`.

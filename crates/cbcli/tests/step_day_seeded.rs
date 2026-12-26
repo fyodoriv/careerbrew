@@ -96,7 +96,8 @@ fn tools_home() -> Home {
 }
 
 /// `day end` saves when the PM update's file last changed, by the real
-/// clock. So the saved day file is compared as text with that time masked.
+/// clock. So the saved day file is compared as text: that time is masked
+/// after its form is checked, and the case's folder in the page path.
 fn end_result(h: &Home, side: &Side) -> serde_json::Value {
     const WORK: &str = "day/work-2026-11-20.json";
     let mut got = oracle::result(&observe(h, &["day", "end"], side));
@@ -107,9 +108,20 @@ fn end_result(h: &Home, side: &Side) -> serde_json::Value {
     }
     let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
     let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(work["end"]["pm"]["updated_at"].is_string(), "{text}");
+    let shape: String = work["end"]["pm"]["updated_at"]
+        .as_str()
+        .unwrap()
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    assert_eq!(shape, "0000-00-00T00:00+00:00", "{text}");
     work["end"]["pm"]["updated_at"] = "<file time>".into();
-    work["end"]["page"] = "<page>".into();
+    let folder = h._dir.path().canonicalize().unwrap();
+    let page = work["end"]["page"].as_str().unwrap();
+    let page = page.replace(folder.to_str().unwrap(), "<root>");
+    let page = page.replace(h._dir.path().to_str().unwrap(), "<root>");
+    assert!(page.starts_with("<root>/"), "{text}");
+    work["end"]["page"] = page.into();
     got["work"] = work;
     got
 }
