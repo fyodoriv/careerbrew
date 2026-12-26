@@ -149,6 +149,15 @@ fn a_bad_step_declaration_is_refused_and_nothing_is_saved() {
 }
 
 #[test]
+fn day_render_names_the_story_on_a_bad_step_list() {
+    let home = settings("work_steps: /not-a-list\n");
+    let (code, out) = said(&home, &["day", "render"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("work_steps") && out.contains("US-94"), "{out}");
+    assert!(!home.data.join("out/reports").exists());
+}
+
+#[test]
 fn a_plugins_own_command_and_skill_are_found() {
     let home = settings("");
     let extra = "work_steps: [/team-sync, /acme-review, /standup]\nprovides: {commands: commands, skills: skills}\n";

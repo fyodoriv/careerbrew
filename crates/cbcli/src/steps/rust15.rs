@@ -3520,6 +3520,16 @@ fn work_day_run(
 fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
+    match settings.get("work_steps") {
+        None | Some(Value::Null | Value::Array(_)) => {}
+        Some(Value::String(text)) if text.is_empty() => {}
+        Some(_) => {
+            return Some(workday_fail(
+                "work_steps from settings must be a list of step names",
+                "US-94",
+            ))
+        }
+    }
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     let plan = plan_with(
         ctx,
