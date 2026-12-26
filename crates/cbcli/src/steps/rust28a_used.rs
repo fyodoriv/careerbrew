@@ -80,11 +80,6 @@ pub(super) fn start(
         // As the watcher's turn: a saved record Python reads another way
         // hands over before any write.
         read_as_python(ctx, &store)?;
-        // Only a watcher turn runs a configured connector: no recorded
-        // case compares a start that does.
-        if refresh::connector_configured(&store, root)? {
-            return None;
-        }
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
         Some(refresh::plan_work(ctx, &store, vault, watch_on, &extra)?)

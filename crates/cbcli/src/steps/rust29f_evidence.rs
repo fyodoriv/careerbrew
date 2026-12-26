@@ -1,7 +1,6 @@
 //! The watcher turn's evidence source (`watch._src_evidence`, #1835): the
 //! marked feed events join the saved evidence, and today's evidence joins
-//! today's results. With a configured connector the source is the whole of
-//! `evidence.collect`, as `work collect` runs it.
+//! today's results.
 use super::{absent, key};
 use crate::steps::Ctx;
 use careerbrew_day::results::{self, VERSION_FIELDS};
@@ -18,25 +17,6 @@ pub(super) struct Evidence {
     pub(super) runs: bool,
     /// The rows today's results do not hold in this version yet.
     pub(super) added: usize,
-    /// `work/connectors.yaml` names a connector.
-    pub(super) connectors: bool,
-}
-
-/// Whether `work/connectors.yaml` names a connector. None for another shape.
-pub(in crate::steps) fn connector_configured(store: &Store<'_>, root: &Path) -> Option<bool> {
-    let path = root.join("work/connectors.yaml");
-    if absent(&path) {
-        return Some(false);
-    }
-    match store.read_yaml(&path, Canon::Null, false).ok()? {
-        Canon::Null => Some(false),
-        saved @ Canon::Map(_) => match crate::steps::rust14::get(&saved, "connectors") {
-            None => Some(false),
-            Some(Canon::List(rows)) => Some(!rows.is_empty()),
-            Some(_) => None,
-        },
-        _ => None,
-    }
 }
 
 /// The same id and no other version of it.
@@ -105,23 +85,11 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
         .iter()
         .filter(|row| !held.iter().any(|held| same(held, row)))
         .count();
-    Some(Evidence {
-        runs: true,
-        added,
-        connectors: connector_configured(store, &ctx.root)?,
-    })
+    Some(Evidence { runs: true, added })
 }
 
 impl Evidence {
-    /// `evidence.collect` with its connectors, which logs its own rows. The
-    /// count is the new evidence rows.
-    pub(super) fn collect_connectors(&self, ctx: &Ctx) -> Option<usize> {
-        let step = || crate::steps::rust28b2_collect::collect_step(ctx, &mut || ());
-        let (new, _) = crate::steps::rust16::keeping_clock(step).flatten()?;
-        usize::try_from(new).ok()
-    }
-
-    /// `evidence.collect` with no connector: the new evidence rows.
+    /// `evidence.collect`: the new evidence rows.
     pub(super) fn collect(&self, ctx: &Ctx, store: &Store<'_>) -> Option<usize> {
         let path = ctx.root.join("work/evidence.jsonl");
         let lock = ctx.root.join("work/.evidence.jsonl.lock");
