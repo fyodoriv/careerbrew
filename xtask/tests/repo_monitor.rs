@@ -187,6 +187,17 @@ fn report_fixture(dir: &Path) {
 shift
 exec "$HOME/project-python" -m careerbrew.report "$@""#,
     );
+    // The repo-checkup program still calls uv for the report and telemetry.
+    stub(
+        dir,
+        "uv",
+        r#"
+[ "$1 $2" = 'run --quiet' ] || exit 91
+shift 2
+[ "$1" = python ] || exit 92
+shift
+exec "$HOME/project-python" "$@""#,
+    );
     stub(
         dir,
         "cargo",
