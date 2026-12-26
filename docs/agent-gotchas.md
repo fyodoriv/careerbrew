@@ -87,6 +87,10 @@ Work-day freshness (#330, #305): run `careerbrew day start --update-only --json`
 
 The optional `day start --fix --yes` repair changes Claude connector settings. Refuse agentbrew-registered settings and change their source instead. Ask the owner before using it on owner-managed real settings; a failed preflight is not approval. Tests must pin `CAREERBREW_CLAUDE_CONFIG` to a scratch symlink and use a fake gh command. Preserve the symlink target and mode, never inspect a live token, and prove live authentication through the intended client after reconnecting.
 
+### Interrupted company terms scan (#1994)
+
+Read-only Git commands use `GIT_OPTIONAL_LOCKS=0` so a status refresh cannot replace the index during a scan. A real index change still fails the check. If the scan did not finish, let Git finish and rerun `careerbrew machine ready` before moving any files.
+
 ## Gotchas
 
 The recorded source warnings include ages in days. Keep the two synthetic
@@ -459,3 +463,6 @@ A trap that cost time gets a dated row here, or becomes a check.
 ### Web handler cleanup (#2030)
 
 The backend owns its handler until shutdown. It stops and waits for a running handler when its slot drops, including after the handler has announced a port. The web_backend suite probes the process after shutdown.
+
+The tour reader gives `git diff` a temporary index for each comparison. Git can refresh timestamps there without replacing the checkout index.
+The copy keeps the original index modification time so Git checks the contents of a same-size edit made in the same clock tick. The edit makes the tour stale.

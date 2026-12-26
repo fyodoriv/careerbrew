@@ -60,6 +60,10 @@ concurrency:
     || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
+# Parallel read-only Git calls must leave the index stable for the terms scan.
+env:
+  GIT_OPTIONAL_LOCKS: "0"
+
 jobs:
   restic:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'restic'

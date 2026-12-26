@@ -1740,6 +1740,7 @@ pub fn git_read(path: &std::path::Path, args: &[&str]) -> Option<String> {
             command.env_remove(key);
         }
     }
+    command.env("GIT_OPTIONAL_LOCKS", "0");
     match run(command, None, Duration::from_secs(30)).ok()? {
         (true, output) => Some(
             output

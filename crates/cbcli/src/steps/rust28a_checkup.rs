@@ -674,6 +674,7 @@ fn pull_only_row(repo: &Path) -> Option<CheckRow> {
         .filter(|folder| !folder.is_empty())
         .map_or_else(|| repo.to_path_buf(), PathBuf::from);
     let out = std::process::Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(["remote", "get-url", "--push", "origin"])

@@ -42,6 +42,7 @@ fn clone_error(output: &Output) -> String {
 fn run_git(dir: &Path, policy: &[&str], args: &[&str]) -> Option<Output> {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir)
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
