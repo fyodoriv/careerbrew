@@ -1154,7 +1154,9 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         let mut bytes = Vec::new();
         let input = if let Some(key) = stream {
-            if read_stream(args.text(key)?, &mut bytes).is_err() {
+            // A path that cannot be opened is left to Python, with nothing read.
+            let mut source = open_stream(args, key)?;
+            if source.read_to_end(&mut bytes).is_err() {
                 return super::said(
                     super::rust16::fail(
                         "could not read standup stdin; pass an input file and retry",
@@ -1233,9 +1235,16 @@ fn stream_names(args: &Parsed) -> Vec<&'static str> {
         .collect()
 }
 
+/// The file an input names, with `~` expanded as Python does.
+fn input_path(name: &str) -> Option<String> {
+    crate::events::expand_user(name, std::env::var("HOME").ok())
+}
+
 fn named_pipe(name: &str) -> bool {
     use std::os::unix::fs::FileTypeExt;
-    std::fs::metadata(name).is_ok_and(|file| file.file_type().is_fifo())
+    input_path(name)
+        .and_then(|path| std::fs::metadata(path).ok())
+        .is_some_and(|file| file.file_type().is_fifo())
 }
 
 /// The one input that native reads here and replays as `-` on a hand-over:
@@ -1249,14 +1258,25 @@ fn stream_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
     (name == "-" || named_pipe(name) || file()).then_some(key)
 }
 
-fn read_stream(name: &str, bytes: &mut Vec<u8>) -> std::io::Result<()> {
-    use std::io::Read;
+/// Python reads the inputs in this order and stops at the first that fails,
+/// so it opens a named pipe only after each earlier file was read.
+fn open_stream(args: &Parsed, stream: &str) -> Option<Box<dyn std::io::Read>> {
+    let name = args.text(stream)?;
     if name == "-" {
-        std::io::stdin().read_to_end(bytes)?;
-    } else {
-        std::fs::File::open(name)?.read_to_end(bytes)?;
+        return Some(Box::new(std::io::stdin()));
     }
-    Ok(())
+    for key in ["rows", "talk", "extra", "proof"] {
+        if key == stream {
+            break;
+        }
+        if let Some(earlier) = given(args, key) {
+            let path = input_path(earlier)?;
+            if !Path::new(&path).is_file() || std::fs::read_to_string(path).is_err() {
+                return None;
+            }
+        }
+    }
+    Some(Box::new(std::fs::File::open(input_path(name)?).ok()?))
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It

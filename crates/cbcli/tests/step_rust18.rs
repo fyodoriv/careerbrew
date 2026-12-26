@@ -1700,28 +1700,41 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     };
     let output = piped(refused);
     assert_eq!(output.stdout, replayed, "{output:?}");
-    let output = piped(b"[]\n");
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    // The stand-in also exits 0, so the output shows who served the note.
+    let served = |output: std::process::Output| {
+        assert!(output.stdout.starts_with(b"agent notes:"), "{output:?}");
+    };
+    served(piped(b"[]\n"));
     let fifo = dir.path().join("note.fifo");
     // No `mkfifo` program: the replay run does not have it on its `PATH`.
     let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
-    let named = |bytes: &'static [u8]| {
+    let named = |path: &str, bytes: &'static [u8]| {
         let writer = std::thread::spawn({
             let fifo = fifo.clone();
             move || std::fs::write(fifo, bytes).unwrap()
         });
-        let output = run(
-            &["--extra", fifo.to_str().unwrap()],
-            std::process::Stdio::null(),
-        );
+        let output = run(&["--extra", path], std::process::Stdio::null());
         // Checked before the join: an unread pipe would leave the writer waiting.
         assert!(output.status.success(), "{output:?}");
         writer.join().unwrap();
         output
     };
-    assert_eq!(named(b"{\"not\": \"a list\"}\n").stdout, replayed);
-    named(b"[]\n");
+    let path = fifo.to_str().unwrap();
+    assert_eq!(named(path, b"{\"not\": \"a list\"}\n").stdout, replayed);
+    served(named(path, b"[]\n"));
+    served(named("~/note.fifo", b"[]\n"));
+    // No writer: opening the pipe here would hang. Python stops at the rows.
+    let missing = dir.path().join("missing.json");
+    let output = run(
+        &["--rows", missing.to_str().unwrap(), "--extra", path],
+        std::process::Stdio::null(),
+    );
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    // A pipe that cannot be opened is Python's to report.
+    std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let output = run(&["--extra", path], std::process::Stdio::null());
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
     // Two names for one redirected file: Python takes the call before any read.
     std::fs::write(&note, "[]\n").unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
