@@ -8,7 +8,11 @@ cb init >/dev/null
 # 1. The builder and the endpoint on synthetic data: the timeline, openings, news, follow-ups, the empty folder,
 #    a read that writes nothing, and the corporate refusal.
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_more 2>&1)" || { echo "$out"; fail "command center tests"; }
-expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal"
+# Timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal.
+expect_tests "$out" the_command_center_cases the_command_center_reads_the_latest_news_as_text_without_writing
+# Issue #2552: the native program names its own limit for a deeply nested file, so Python's test stays.
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_job_search_center.py -k deeply_nested 2>&1)" || { echo "$out"; fail "a deeply nested job-switch file"; }
+expect "$out" " passed" "a deeply nested job-switch file is a broken file, not a server error"
 # 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_jobs 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
 # A new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested.

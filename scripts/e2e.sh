@@ -112,6 +112,16 @@ E2E_LOGS="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-e2e-logs.XXXXXX")"
 trap 'rm -rf "$E2E_LOGS"' EXIT
 export E2E_LOGS
 export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
+: > "$E2E_LOGS/.e2e-runner" # tests/e2e/lib.sh writes logs only into a folder with this mark
+
+# The hand-overs of a story that tests/e2e/handovers.tsv does not hold, as lines of that file.
+unlisted() { # unlisted <story> <its hand-overs>
+  local line
+  sort -u "$2" | while IFS= read -r line; do
+    grep -qxF -- "$1"$'\t'"$line" tests/e2e/handovers.tsv 2>/dev/null || printf '%s\t%s\n' "$1" "$line"
+  done
+}
+export -f unlisted
 
 no_python="${E2E_NO_PYTHON:-}"
 export -n E2E_NO_PYTHON # a story that runs e2e.sh gets the normal run
@@ -136,7 +146,7 @@ if [ "$no_python" = 1 ]; then
 fi
 
 run_file() { # run_file <file>: run one story file; write <name>.log and <name>.result to $E2E_LOGS
-  local log start r
+  local log start r found
   log="$E2E_LOGS/$(basename "$1" .sh)"; start=$(date +%s)
   if bash "$1" > "$log.log" 2>&1; then
     r=ok
@@ -144,6 +154,10 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
     local child_status=$?
     r=FAIL
     printf '%s\n' "$child_status" > "$log.status"
+  fi
+  if [ "${CI:-}" = true ] && [ -s "$log.handovers" ] && found="$(unlisted "$(basename "$1" .sh)" "$log.handovers")" && [ -n "$found" ]; then
+    r=FAIL
+    printf 'FAIL: the native program handed over (exit 64) and tests/e2e/handovers.tsv does not hold:\n%s\n' "$found" >> "$log.log"
   fi
   echo "$r" > "$log.result"
   echo "e2e: $r $1 ($(( $(date +%s) - start )) s)"

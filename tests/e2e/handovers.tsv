@@ -1,46 +1,55 @@
-# Stories where the native program still hands a command over (exit 64), #2246.
-# story, command, its sentence in config/handover-ledger.csv. A hand-over that is not listed fails the story.
-# Remove a line when the program serves that input. Do not add one without a row.
-us-104-question-records	day question	no single row named (2 possible causes)
-us-106-end-of-day	day check	no single row named (3 possible causes)
-us-106-end-of-day	day end	no single row named (5 possible causes)
-us-106-end-of-day	day loop	no single row named (5 possible causes)
-us-106-end-of-day	day question	no single row named (2 possible causes)
-us-106-end-of-day	day run	no single row named (5 possible causes)
-us-106-end-of-day	day start	no single row named (4 possible causes)
-us-106-end-of-day	day update	no single row named (6 possible causes)
-us-107-project-sessions	day run	no single row named (5 possible causes)
-us-133-corporate-growth	day end	no single row named (5 possible causes)
-us-133-corporate-growth	day run	no single row named (5 possible causes)
-us-136-growth-privacy	day end	no single row named (5 possible causes)
-us-136-growth-privacy	day run	no single row named (5 possible causes)
-us-136-growth-privacy	goals set	no single row named (3 possible causes)
-us-138-work-check	day watch	no single row named (2 possible causes)
-us-14-connectors	day plan	no single row named (4 possible causes)
-us-28-ladder-import	ladder import	no single row named (3 possible causes)
-us-30-hot-reload	day watch	no single row named (2 possible causes)
-us-43-encryption-at-rest	work gaps	The redaction rules or error text cannot be read safely, so check the configured rules and use a supported text format.
-us-47-goals	goals set	no single row named (3 possible causes)
-us-50-work-projects	day next	no single row named (3 possible causes)
-us-50-work-projects	work focus	no single row named (4 possible causes)
-us-59-pm-update	day watch	no single row named (2 possible causes)
-us-61-work-feed	day watch	no single row named (2 possible causes)
-us-62-notifications	day inbox	no single row named (9 possible causes)
-us-65-standup-report	work standup	The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.
-us-68-project-memory-sync	day watch	no single row named (2 possible causes)
-us-70-task-links	work done	no single row named (2 possible causes)
-us-74-inbox-for-new-users	day inbox	no single row named (9 possible causes)
-us-77-project-watch	day next	no single row named (3 possible causes)
-us-77-project-watch	work project	no single row named (4 possible causes)
-us-81-outlook-sign-in	connect outlook	no single row named (3 possible causes)
-us-81-outlook-sign-in	day plan	no single row named (4 possible causes)
-us-84-decision-signals	day send	no single row named (8 possible causes)
-us-87-impact	day send	no single row named (8 possible causes)
-us-88-ladder-grade	day pm-grade	no single row named (4 possible causes)
-us-93-prep-readiness	day next	no single row named (3 possible causes)
-us-93-prep-readiness	day plan	no single row named (4 possible causes)
-us-95-standup-proofs	work standup	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
-us-96-work-day-stages	day run	no single row named (5 possible causes)
-us-97-live-feed	work live	The input path names another user's home directory, so pass an absolute path you can read.
-us-116-job-search-measure	jobs search	native gives no sentence
-us-61-work-feed	work feed	native gives no sentence
+# Stories where the native program still hands a command over (exit 64), #2246. Tab-separated:
+# story, the command words and flag names, and why: the one sentence of config/handover-ledger.csv that
+# the program named, "possible causes" when it names none of them, "no sentence", "streamed" (start,
+# checkup, serve, ops) or "by itself". A hand-over that is not listed fails the story.
+# Remove a line when the program serves that input.
+us-104-question-records	day question add --recheck	possible causes
+us-104-question-records	day question check-text	no sentence
+us-104-question-records	day question stamp --evidence	possible causes
+us-106-end-of-day	day check	possible causes
+us-106-end-of-day	day end	possible causes
+us-106-end-of-day	day loop pass	possible causes
+us-106-end-of-day	day question add --recheck	possible causes
+us-106-end-of-day	day run --json	possible causes
+us-106-end-of-day	day start	possible causes
+us-106-end-of-day	day update --status done --link --handled	possible causes
+us-107-project-sessions	day run --json	possible causes
+us-116-job-search-measure	jobs search	no sentence
+us-133-corporate-growth	day end	possible causes
+us-133-corporate-growth	day run --json	possible causes
+us-136-growth-privacy	day end	possible causes
+us-136-growth-privacy	day run --json	possible causes
+us-136-growth-privacy	goals set --kind interview	possible causes
+us-138-work-check	day watch once	possible causes
+us-14-connectors	day plan	possible causes
+us-28-ladder-import	ladder import	possible causes
+us-30-hot-reload	day watch status	possible causes
+us-43-encryption-at-rest	work gaps	possible causes
+us-47-goals	goals set x --kind learn --date tomorrow	possible causes
+us-50-work-projects	day next	possible causes
+us-50-work-projects	work focus	possible causes
+us-59-pm-update	day watch once	possible causes
+us-61-work-feed	day watch once	possible causes
+us-61-work-feed	work feed rules	no sentence
+us-62-notifications	day inbox	possible causes
+us-65-standup-report	work standup --extra	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
+us-65-standup-report	work standup --rows	The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.
+us-65-standup-report	work standup --talk	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
+us-68-project-memory-sync	day watch once	possible causes
+us-70-task-links	work done	possible causes
+us-74-inbox-for-new-users	day inbox	possible causes
+us-77-project-watch	day next	possible causes
+us-77-project-watch	work project update ledger project	possible causes
+us-81-outlook-sign-in	connect outlook	possible causes
+us-81-outlook-sign-in	day plan	possible causes
+us-84-decision-signals	day send	possible causes
+us-87-impact	day send	possible causes
+us-87-impact	day send --via email	possible causes
+us-88-ladder-grade	day pm-grade --record	possible causes
+us-93-prep-readiness	day next	possible causes
+us-93-prep-readiness	day plan	possible causes
+us-95-standup-proofs	work standup --proof	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
+us-96-work-day-stages	day run	possible causes
+us-97-live-feed	work live start --sources	possible causes
+us-97-live-feed	work live status	possible causes
+us-97-live-feed	work live status --json	possible causes
