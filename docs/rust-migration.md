@@ -117,6 +117,23 @@ with placeholders for values that each run makes new.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record day start, work day and plugin init suites (#2247)
+
+`step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
+The cases that cannot be recorded stay live in `day_start_live`, `work_day_live` and `plugin_init_live`.
+`plugin_init_native` holds the Linux cases that need no Python.
+`step_rust16` and `step_rust24` still start Python.
+
+**Hypothesis.** The recorder keeps the same proof for these suites.
+
+**Measurement.** `part=record-steps` for the three suites, then the hosted `native-cli-replay` job.
+
+**Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a case live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in

@@ -317,6 +317,10 @@ __pycache__/
 !/crates/cbcli/tests/map_pm_sent_learn.rs
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/secret_terminal.rs
+!/crates/cbcli/tests/day_start_live.rs
+!/crates/cbcli/tests/work_day_live.rs
+!/crates/cbcli/tests/plugin_init_live.rs
+!/crates/cbcli/tests/plugin_init_native.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
