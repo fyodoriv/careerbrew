@@ -7605,6 +7605,15 @@ The next open-row pass (#2075) closed the teacher steps row with tests only, and
   Keep any file with a disputed proof or a caller outside normal pytest collection.
 - **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
+The native suites for this batch are in `crates/cbcli/tests/` unless a full path is shown.
+
+| Behaviour | Native tests |
+|---|---|
+| Indie dashboard facts, ordering and privacy | `web_indie_board.rs`, `step_map_d_more.rs`, `step_map_d_standup.rs` |
+| Morning handoff and unfinished items | `step_map_steps.rs`, `rows_issue_210_259.rs` |
+| Live feed cycle, roster and error reporting | `crates/live/tests/port_267.rs`, `map_406.rs` |
+| Sealed project logs, memory index refusal and missing replay keys | `sealing_boundary.rs` |
+
 #### Developer tool parity
 
 **Hypothesis.** The native event lists, work-day counters and model
