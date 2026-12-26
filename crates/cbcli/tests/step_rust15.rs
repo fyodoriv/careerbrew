@@ -1520,10 +1520,10 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     let (answer, _) = compare_live(&passed, &update, true, "verify passes");
     assert_eq!(answer.code, Some(0));
     assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        false,
+        true,
         "a handled item it does not check",
     ));
 }
@@ -1594,6 +1594,28 @@ fn day_writers_read_an_old_day_file_that_is_not_a_map_as_empty() {
         ][..],
     ] {
         assert_same(&home, argv, true, "an old day file that is not a map");
+    }
+}
+
+/// Python reads today's or yesterday's status file that is no map as empty
+/// (#2413).
+#[test]
+fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    for rel in ["day/work-2026-11-20.json", "day/work-2026-11-19.json"] {
+        for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
+            let home = prepare_setup(&Setup {
+                id: "work-day-recent-no-map",
+                cli: &[],
+                files: Box::leak(Box::new([(".plaintext", ""), (rel, body)])),
+            });
+            for argv in [
+                &["day", "run"][..],
+                &["day", "update", "/careerbrew", "--status", "done"][..],
+            ] {
+                assert_same(&home, argv, true, "a recent day file that is not a map");
+            }
+        }
     }
 }
 
