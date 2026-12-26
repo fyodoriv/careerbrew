@@ -330,9 +330,13 @@ fn malformed_task_requests_reply_400_without_writing() {
             reply
         })
     };
-    let title = r#"{"title":"Synthetic task","hours":1}"#;
+    let title = concat!("\u{feff}", r#"{"title":"Synthetic task","hours":1}"#);
     let add = "/api/tasks";
-    assert!(post(add, &title.len().to_string(), title).starts_with("HTTP/1.0 200 "));
+    let response = post(add, &title.len().to_string(), title);
+    assert!(
+        response.starts_with("HTTP/1.0 200 "),
+        "UTF-8 BOM: {response}"
+    );
     let tasks = ctx.root.join("work/tasks.yaml");
     let saved = std::fs::read(&tasks).unwrap();
     let nested = "[".repeat(30_000) + &"]".repeat(30_000);
@@ -345,6 +349,24 @@ fn malformed_task_requests_reply_400_without_writing() {
     };
     check(add, &nested.len().to_string(), &nested, "nested array");
     check(add, "-1", "", "negative length");
+    let strict_body_error = |path, body: &str| {
+        let reply = post(path, &body.len().to_string(), body);
+        assert!(reply.starts_with("HTTP/1.0 400 "), "{path}: {reply}");
+        let (_, data) = reply.split_once("\r\n\r\n").unwrap();
+        let data: Value = serde_json::from_str(data).unwrap();
+        assert_eq!(
+            data["error"],
+            "The request body must contain valid JSON within the nesting limit."
+        );
+    };
+    for path in [add, "/api/tasks/t001/done"] {
+        for constant in ["NaN", "Infinity", "-Infinity"] {
+            let body = format!(r#"{{"title":"Synthetic task","hours":1,"unused":{constant}}}"#);
+            strict_body_error(path, &body);
+        }
+        let deep = "[".repeat(200) + &"]".repeat(200);
+        strict_body_error(path, &format!(r#"{{"hours":1,"unused":{deep}}}"#));
+    }
     for invalid in [
         "1e999",
         "NaN",
