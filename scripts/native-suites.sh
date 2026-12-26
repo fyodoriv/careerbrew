@@ -2,6 +2,8 @@
 # The test programs of careerbrew-cli that a short `native-cli` run names (docs/ci.md, "Run only some suites").
 #   check SUITE...   fail with near names when a name is no suite
 #   replay SUITE...  print the named suites that replay recorded answers
+#   recorded [DIR]   print every suite with recorded answers: the replay job runs them
+#   replay-only [DIR]  the recorded suites with no live comparison: the CLI shares skip these
 #   pr-line          print the suites the `Suites:` line of PR_BODY names, or nothing
 #   changed [BASE]   print the suites this branch changes since BASE (origin/main), `all` or `none`
 # Run from the repository root; `changed` also works from a subfolder.
@@ -10,13 +12,37 @@ export LC_ALL=C
 tests=crates/cbcli/tests
 steps=crates/cbcli/src/steps
 
-usage() { echo "usage: $0 check SUITE... | replay SUITE... | pr-line | changed [BASE]" >&2; exit 2; }
+usage() { echo "usage: $0 check SUITE... | replay SUITE... | recorded [DIR] | replay-only [DIR] | pr-line | changed [BASE]" >&2; exit 2; }
 
 all_suites() {
     local file
     for file in "$tests"/*.rs; do
         file=${file##*/}
         echo "${file%.rs}"
+    done
+}
+
+has_answers() { grep -Eq '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"; }
+
+recorded() {
+    local dir=${1:-$tests} file
+    for file in "$dir"/*.rs; do
+        has_answers "$file" || continue
+        file=${file##*/}
+        echo "${file%.rs}"
+    done
+}
+
+# A live comparison runs only where the Python environment is, so not in the replay.
+# Spaces and line breaks do not count: rustfmt may split the chain.
+has_live_comparison() {
+    grep -qF 'join(".venv/bin/python").is_file()' <<< "$(tr -d '[:space:]' < "$1")"
+}
+
+replay_only() {
+    local dir=${1:-$tests} name
+    for name in $(recorded "$dir"); do
+        has_live_comparison "$dir/$name.rs" || echo "$name"
     done
 }
 
@@ -142,12 +168,19 @@ case "$mode" in
         read_names "$@"
         replayed=()
         for name in "${names[@]}"; do
-            # The same rule as step_suites in scripts/step-oracle.sh.
-            if grep -Eq '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$tests/$name.rs"; then
+            if has_answers "$tests/$name.rs"; then
                 replayed+=("$name")
             fi
         done
         echo "${replayed[*]-}"
+        ;;
+    recorded)
+        (( $# <= 1 )) || usage
+        recorded "$@"
+        ;;
+    replay-only)
+        (( $# <= 1 )) || usage
+        replay_only "$@"
         ;;
     pr-line)
         # The text of a pull request is untrusted input: it comes in a variable and is never run.

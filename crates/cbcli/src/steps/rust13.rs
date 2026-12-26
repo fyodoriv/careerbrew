@@ -2562,6 +2562,16 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     // interpret the same way.
     for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
         let row: Value = serde_json::from_str(line).ok()?;
+        // Python's `not str(item.get(key) or "").strip()`, and a line that is
+        // no object. `add_lines` names the line; Python reads no later line.
+        let lacks = !row.is_object()
+            || ["id", "at", "title"].iter().any(|key| {
+                !careerbrew_feed::truthy(row.get(key))
+                    || row[key].as_str().is_some_and(|said| said.trim().is_empty())
+            });
+        if lacks {
+            break;
+        }
         for key in ["id", "at", "title"] {
             row.get(key)?.as_str()?;
         }

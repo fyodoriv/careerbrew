@@ -14,8 +14,10 @@
 # xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.
 # Allowed: lint, format, typecheck, build, one hook's own .test.sh, and any
 # command outside a careerbrew checkout. A checkout is a folder (or a parent
-# of it) whose pyproject.toml says name = "careerbrew" and that holds
-# scripts/check.sh.
+# of it) that holds scripts/check.sh and one of these: a Cargo.toml whose
+# [workspace.metadata.careerbrew] says name = "careerbrew"; a pyproject.toml
+# with that name (until #304); or this hook's own file. The last one keeps the
+# block, and says so, when a checkout loses both names (#2461).
 # Opt-out: CAREERBREW_ALLOW_LOCAL_TESTS=1, exported before the agent starts.
 # Setting it inside an agent command has no effect: the hook reads its own
 # environment, not the command text.
@@ -96,6 +98,18 @@ _strip_text() {
   '
 }
 
+# True when a manifest in the folder names careerbrew.
+_names_careerbrew() {
+  if [ -f "$1/Cargo.toml" ] && awk '
+      /^\[/ { table = ($1 == "[workspace.metadata.careerbrew]") }
+      table && /^name[[:space:]]*=[[:space:]]*"careerbrew"/ { found = 1 }
+      END { exit !found }' "$1/Cargo.toml"; then
+    return 0
+  fi
+  [ -f "$1/pyproject.toml" ] \
+    && grep -qE '^name[[:space:]]*=[[:space:]]*"careerbrew"' "$1/pyproject.toml"
+}
+
 # True when dir (or a parent of it) is a careerbrew checkout.
 _is_careerbrew_checkout() {
   local d="$1"
@@ -109,9 +123,12 @@ _is_careerbrew_checkout() {
   esac
   case "$d" in /*) ;; *) d="$cwd/$d" ;; esac
   while [ -n "$d" ] && [ "$d" != / ]; do
-    if [ -f "$d/scripts/check.sh" ] && [ -f "$d/pyproject.toml" ] \
-      && grep -qE '^name[[:space:]]*=[[:space:]]*"careerbrew"' "$d/pyproject.toml"; then
-      return 0
+    if [ -f "$d/scripts/check.sh" ]; then
+      _names_careerbrew "$d" && return 0
+      if [ -f "$d/hooks/block-local-tests.sh" ]; then
+        echo "block-local-tests: no manifest names careerbrew in $d; it holds this hook, so tests stay blocked." >&2
+        return 0
+      fi
     fi
     d="${d%/*}"
   done

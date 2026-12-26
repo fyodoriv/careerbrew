@@ -344,11 +344,14 @@ impl Driver {
             .unwrap_or_else(|| sha.clone());
         let commits = self.commits(&range)?;
         let count = commits.len();
-        let manifest: toml::Value =
-            toml::from_str(&self.git(&["show", &format!("{sha}:pyproject.toml")])?)?;
-        let file = manifest
-            .get("project")
-            .and_then(|p| p.get("version"))
+        let project = careerbrew_xtask::project::table(|path| {
+            self.git(&["show", &format!("{sha}:{path}")]).ok()
+        });
+        if project.is_empty() {
+            return Err(format!("no project manifest at {sha}").into());
+        }
+        let file = project
+            .get("version")
             .and_then(toml::Value::as_str)
             .map(str::to_owned);
         let result = plan(self.repo.clone(), tags, file, commits).ok_or("invalid release plan")?;
