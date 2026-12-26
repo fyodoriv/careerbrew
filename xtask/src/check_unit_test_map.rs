@@ -5,7 +5,6 @@ use std::process::{Command, ExitCode};
 
 const MAP: &str = "docs/plans/unit-test-map.csv";
 const PROOFS: &str = "docs/plans/unit-test-proofs.csv";
-const HANDOVER: &str = "config/handover-ledger.csv";
 
 pub fn command() -> ExitCode {
     match check(Path::new(".")) {
@@ -65,7 +64,7 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
 }
 
 /// A `covered` row lets the Python file go, so each of its test functions
-/// needs a Rust test, a Python-only reason or a matching refusal decision.
+/// needs a line that names a Rust test or explains a Python-only assertion.
 fn check_proofs(
     root: &Path,
     files: &BTreeSet<String>,
@@ -96,10 +95,6 @@ fn check_proofs(
             .is_some_and(|reason| !reason.trim().is_empty())
         {
             // This assertion checks an implementation detail that leaves with Python.
-        } else if let Some(refusal) = rust_test.strip_prefix("Ledger refusal: ") {
-            if !ledger_refuses(root, refusal)? {
-                findings.push(format!("{PROOFS}: no refusal decision for {refusal}"));
-            }
         } else if !rust_test_exists(root, rust_test) {
             findings.push(format!("{PROOFS}: no Rust test {rust_test}"));
         } else if needs_live_python(root, rust_test) {
@@ -119,21 +114,6 @@ fn check_proofs(
         }
     }
     Ok(())
-}
-
-fn ledger_refuses(root: &Path, identity: &str) -> Result<bool, Box<dyn Error>> {
-    let Some((command, input)) = identity.split_once(" | ") else {
-        return Ok(false);
-    };
-    let mut ledger = csv::Reader::from_path(root.join(HANDOVER))?;
-    for row in ledger.records() {
-        let row = row?;
-        if row.get(0) == Some(command) && row.get(1) == Some(input) && row.get(4) == Some("refuse")
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// A proof that starts Python and records no answers ends with the Python code.
@@ -391,18 +371,6 @@ mod tests {
             internal.replace(" Python import routing", "")
         ))
         .is_err());
-        fs::create_dir_all(root.join("config")).unwrap();
-        let ledger = "command,input,where,class,decision,issue\nexample,Blank request,crate/a.rs,rare,refuse,\n";
-        fs::write(root.join(HANDOVER), ledger).unwrap();
-        let refusal =
-            "tests/unit/test_a.py,TestB.test_two,Ledger refusal: example | Blank request\n";
-        assert_eq!(proofs(&format!("{one}{refusal}")), Ok(1));
-        fs::write(root.join(HANDOVER), ledger.replace("refuse", "port")).unwrap();
-        let error = proofs(&format!("{one}{refusal}")).unwrap_err();
-        assert!(
-            error.contains("no refusal decision for example | Blank request"),
-            "{error}"
-        );
 
         let error = proofs(one).unwrap_err();
         assert!(error.contains("TestB.test_two has no line"), "{error}");

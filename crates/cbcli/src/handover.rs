@@ -3,19 +3,41 @@
 use crate::{Env, Outcome, UNSUPPORTED};
 use careerbrew_vault::events::{log_path, HANDOVER_REASONS};
 use chrono::Utc;
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 
+thread_local! {
+    /// The ledger row of the next refusal, by a part of its sentence. Owner:
+    /// this module. Scope: one thread of one CLI run. `steps::run` clears it
+    /// before a handler, and `refuse` takes it.
+    static ROW: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// A refusal site names its own ledger row, as in `return blame(part)`. The
+/// refusal then prints that sentence alone. Use it only where the `None`
+/// reaches the refusal: no caller may recover from it.
+pub(crate) fn blame<T>(part: &'static str) -> Option<T> {
+    ROW.set(Some(part));
+    None
+}
+
+/// Forget a row named before this run.
+pub(crate) fn clear_blame() {
+    ROW.set(None);
+}
+
 pub(crate) fn refuse(name: &str, reason: &'static str) -> Outcome {
+    let row = ROW.take();
     let stderr = if std::env::var("CAREERBREW_NATIVE_REASON").as_deref() == Ok("1") {
         debug_assert!(HANDOVER_REASONS.contains(&reason));
         reason.into()
     } else {
         format!(
             "{}native: unsupported {name}\n",
-            careerbrew_web::refusal::lines(name, reason)
+            careerbrew_web::refusal::lines(name, reason, row)
         )
     };
     Outcome {

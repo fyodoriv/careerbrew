@@ -1,1 +1,0 @@
-{"sets": {"fold": [{"id": "ascii", "input": "Canary-Alpha", "op": "casefold"}, {"id": "sharp-s", "input": "STRASSE \u00df", "op": "casefold"}, {"id": "dotted-i", "input": "\u0130stanbul-canary", "op": "casefold"}], "split": [{"id": "spaces", "input": "one  two\tthree", "op": "split"}, {"id": "nbsp", "input": "one\u00a0two\u2003three", "op": "split"}]}}

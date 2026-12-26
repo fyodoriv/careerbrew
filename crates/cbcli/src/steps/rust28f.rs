@@ -20,6 +20,7 @@
 //! The measure itself (`search.compute`) is in `careerbrew_career::search`,
 //! so the web server can use it too (#1356).
 use super::rust18::{ok, py_now_utc, read_map_yaml};
+use crate::handover::blame;
 type Preferences = serde_json::Map<String, serde_json::Value>;
 use super::{run_page, Ctx};
 use crate::args::Parsed;
@@ -308,7 +309,7 @@ fn number(text: Option<&str>, name: &str, low: f64, high: f64) -> Read<Option<f6
         return Some(Ok(None));
     };
     if !text.is_ascii() || text.contains('_') {
-        return None;
+        return blame("plain digits and at most one");
     }
     let Ok(n) = text.trim().parse::<f64>() else {
         return Some(Err(format!("{name} must be a number")));
@@ -328,7 +329,10 @@ fn arg_day(text: Option<&str>, today: i64) -> Read<i64> {
     };
     let compact = (text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit()))
         .then(|| format!("{}-{}-{}", &text[..4], &text[4..6], &text[6..]));
-    Some(match py_day(compact.as_deref().unwrap_or(text))? {
+    let Some(day) = py_day(compact.as_deref().unwrap_or(text)) else {
+        return blame("date as YYYY-MM-DD");
+    };
+    Some(match day {
         Parsed2::Day(day) => Ok(day),
         Parsed2::Bad => Err(format!(
             "not a date: use YYYY-MM-DD (got {})",

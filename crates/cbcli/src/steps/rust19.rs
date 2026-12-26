@@ -26,6 +26,7 @@
 use super::rust18::{emit, ok, py_now, py_now_utc, same_repo, zone_name};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_career::career_ops::plugin_tutor_knowledge;
 use careerbrew_career::stored::{j_write, pct, plain_path, score_of, unique, J};
@@ -939,7 +940,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let show = args.flag("show");
     let with_sources = !args.flag("no_sources");
     if raw.chars().any(char::is_control) {
-        return None;
+        return blame("company name holds a control character");
     }
     let company = raw.trim();
     if company.is_empty() {
@@ -1267,8 +1268,8 @@ fn load_answers(args: &Parsed) -> Option<Vec<(String, bool)>> {
         if text.starts_with('\u{feff}') {
             return None;
         }
-        let Canon::Map(items) = careerbrew_vault::json_yaml::json_read(&text).ok()? else {
-            return None;
+        let Ok(Canon::Map(items)) = careerbrew_vault::json_yaml::json_read(&text) else {
+            return blame("answers file is not a JSON object");
         };
         if !unique(&items) {
             return None;
@@ -1391,7 +1392,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     use std::io::IsTerminal;
     let raw = args.text("company")?;
     if raw.chars().any(char::is_control) {
-        return None;
+        return blame("company name holds a control character");
     }
     let company = raw.trim();
     let json = args.flag("json");
@@ -1589,7 +1590,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     }
     let slug = prep_slug(&name);
     if slug == "stale" {
-        return None;
+        return blame("company name stale is reserved");
     }
     let hist_path = io.sub(&["prep", &format!("{slug}.json")])?;
     let stored = io.read_json(&hist_path)?;
