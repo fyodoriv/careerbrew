@@ -22,8 +22,16 @@ fn prepare_setup(setup: &Setup) -> Home {
     let mut home = oracle::prepare_setup(setup);
     home.aliases.push((repo().display().to_string(), "<repo>"));
     native_checkout(&mut home);
-    // Replay has a bare PATH: give every home the same `sed` answer.
-    fake_tools(&mut home, &[("sed", "echo GNU")]);
+    // Replay has a bare PATH: give every home the same tools.
+    fake_tools(
+        &mut home,
+        &[
+            ("sed", "echo GNU"),
+            ("python3", "exit 0"),
+            ("true", "exit 0"),
+            ("sh", r#"exec /bin/sh "$@""#),
+        ],
+    );
     home
 }
 
@@ -150,7 +158,6 @@ fn day_start_update_only_runs_natively() {
             "behind",
             "0",
         ),
-        ("rust28b-update-sealed", &[ZONE][..], "behind", "0"),
         ("rust28b-update-current", &[ZONE, PLAIN][..], "current", "0"),
         ("rust28b-update-dirty", &[ZONE, PLAIN][..], "dirty", "0"),
         (

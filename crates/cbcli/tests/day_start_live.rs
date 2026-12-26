@@ -381,3 +381,17 @@ fn local_plugin_with_team_settings_matches_python_day_plans() {
         );
     }
 }
+
+/// The sealed update record holds the checkout path, so its size differs
+/// between the recorder's Python tree and the built one.
+#[test]
+fn a_sealed_update_only_start_matches_python() {
+    strict(NOW);
+    let h = start_home("rust28b-update-sealed", &[ZONE], "behind", "0", false);
+    for args in [
+        &["day", "start", "--update-only", "--json"][..],
+        &["day", "start", "--update-only"],
+    ] {
+        assert_same(&h, args, true, "rust28b-update-sealed");
+    }
+}
