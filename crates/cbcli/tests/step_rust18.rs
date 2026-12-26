@@ -8,7 +8,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control};
+use oracle::{assert_same, compare_live, control, require_refusal};
 use serde_json::json;
 use terminal::assert_same_tty;
 
@@ -1651,7 +1651,8 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let note = dir.path().join("note.json");
     std::fs::write(&note, "{\"not\": \"a list\"}\n").unwrap();
     // Stands for Python: it shows the arguments and what it can still read.
-    let python = dir.path().join("python");
+    // The replay guard rejects a program named `python`, hence this name.
+    let python = dir.path().join("stand-in");
     std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
     std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
     for path in ["/dev/stdin", "/dev/fd/0"] {
@@ -1676,4 +1677,59 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+/// An empty title, a taken or empty label and a group that matches nothing are
+/// Python's refusals, so nothing is saved (#2492).
+#[test]
+fn standup_rows_that_python_refuses_save_nothing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-bad-rows",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("title.json", r#"{"rows":[{"title":" "}]}"#),
+            (
+                "taken.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]},{"label":"tools","repos":["b"]}]}"#,
+            ),
+            (
+                "reserved.json",
+                r#"{"rows":[],"groups":[{"label":"OTHER work","repos":["a"]}]}"#,
+            ),
+            (
+                "unnamed.json",
+                r#"{"rows":[],"groups":[{"label":" ","repos":["a"]}]}"#,
+            ),
+            (
+                "matchless.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":[" "]}]}"#,
+            ),
+            (
+                "valid.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]}]}"#,
+            ),
+        ],
+    });
+    let file = |name: &str| home.data.join(name).display().to_string();
+    for name in [
+        "title.json",
+        "taken.json",
+        "reserved.json",
+        "unnamed.json",
+        "matchless.json",
+    ] {
+        let path = file(name);
+        require_refusal(&home, &["work", "standup", "--rows", &path], name);
+        assert!(!home.data.join("work/standup.json").exists(), "{name}");
+    }
+    // A valid group is saved, so the refusals above are about the bad part.
+    let path = file("valid.json");
+    same(
+        &home,
+        &["work", "standup", "--rows", &path],
+        "work.standup one valid group",
+    );
 }

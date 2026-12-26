@@ -674,6 +674,66 @@ fn the_day_end_serves_hand_written_files() {
     }
 }
 
+/// The end builds a plan over one that no command can use, skips an item that
+/// is no open question, and reads a day file that is no map (#1995).
+#[test]
+fn the_day_end_serves_plans_and_shapes_it_cannot_use() {
+    strict(NOW);
+    let plan = "day/plan-2026-11-20.json";
+    let inbox = "day/inbox.json";
+    for (rel, text) in [
+        (plan, "{"),
+        (plan, "7"),
+        (plan, "[1]"),
+        (plan, r#""later""#),
+        (plan, r#"{"schedule": "later"}"#),
+        (plan, r#"{"schedule": ["later"]}"#),
+        (plan, r#"{"schedule": [{}]}"#),
+        // Python accepts these two.
+        (plan, r#"{"schedule": ""}"#),
+        (plan, r#"{"schedule": [{"task": 7}]}"#),
+        (
+            inbox,
+            r#"{"items": [{"id": "q1", "status": "snoozed", "type": "question", "text": "sample"}]}"#,
+        ),
+        (
+            inbox,
+            r#"{"items": [{"id": "q1", "status": "open", "type": "note", "text": "x"}]}"#,
+        ),
+        ("day/work-2026-11-20.json", "[]"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "unusable-plan-end",
+            cli: &[],
+            files: PAGES_OFF,
+        });
+        plant(&home, rel, text);
+        assert_same(&home, &["day", "end"], true, text);
+    }
+}
+
+/// After hours the end keeps the log's advice over a plan it cannot use.
+#[test]
+fn the_day_end_keeps_the_log_advice_after_hours() {
+    strict("2026-11-20T22:00:00");
+    let home = prepare_setup(&Setup {
+        id: "after-hours-plan-end",
+        cli: &[],
+        files: PAGES_OFF,
+    });
+    plant(
+        &home,
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Sample\n  estimate_h: 2\n  due: 2026-11-24\n",
+    );
+    plant(
+        &home,
+        "day/plan-2026-11-20.json",
+        r#"{"schedule": "later"}"#,
+    );
+    assert_same(&home, &["day", "end"], true, "after hours");
+}
+
 /// Python reads today's or yesterday's status file that is no map as empty
 /// (#2413).
 #[test]
