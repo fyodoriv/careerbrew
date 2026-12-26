@@ -2,9 +2,10 @@
 //! `"machine.set"`, `"plugin.refresh"`,
 //! `"machine.split-plugin-evidence"`, `"plugin.add"` and `"plugin.remove"`.
 //!
-//! Each case builds a synthetic home with the Python CLI, then compares the
-//! native binary and the console script with Python (stdout, exit code,
-//! data-root files with content digests, event rows).
+//! Each case builds a synthetic home and compares the native binary with a
+//! recorded Python answer (stdout, exit code, data-root files with content
+//! digests, event rows). The recording also holds the console script to the
+//! signed release answers.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -1576,8 +1577,11 @@ fn a_pairing_path_collision_does_not_replace_the_directory() {
 }
 
 /// The signed fixture makes a new key and commit on each run. These are the
-/// parts of its release that differ.
-fn release_masks(signed: &Home) -> Vec<String> {
+/// parts of its release that differ, each with its own placeholder, so a value
+/// in the wrong field is seen. The longest of two nested values comes first.
+type Masks = Vec<(String, &'static str)>;
+
+fn release_masks(signed: &Home) -> Masks {
     let keys = |create| {
         careerbrew_vault::synthetic::key_for_data(
             &signed.data,
@@ -1596,54 +1600,89 @@ fn release_masks(signed: &Home) -> Vec<String> {
     let dir = signed._dir.path().canonicalize().unwrap();
     let oid = text("tag_oid");
     vec![
-        text("signer"),
-        text("signer_fingerprint"),
-        oid.clone(),
-        oid[..12].to_owned(),
-        dir.display().to_string(),
-        signed._dir.path().display().to_string(),
+        (text("signer"), "<signer>"),
+        (text("signer_fingerprint"), "<fingerprint>"),
+        (oid.clone(), "<tag-oid>"),
+        (oid[..12].to_owned(), "<short-oid>"),
+        (dir.display().to_string(), "<release-dir>"),
+        (signed._dir.path().display().to_string(), "<release-tmp>"),
     ]
 }
 
-/// The exit code, output, events and every data file, unsealed, with the
-/// random parts of the release and of the home replaced.
-fn release_view(home: &Home, got: &Observed, masks: &[String]) -> Value {
-    let mask = |text: &str| {
-        let text = masks.iter().fold(text.to_owned(), |text, value| {
-            text.replace(value, "<release>")
-        });
-        [(&home.home, "<home>"), (&home.data, "<data>")]
-            .iter()
-            .fold(text, |text, (path, label)| {
-                text.replace(&path.display().to_string(), label)
-            })
-    };
-    let mut files = oracle::snapshot(
-        &home.data,
-        std::path::Path::new(&home.key),
-        mask,
-        |_, text| text,
-    );
-    // Event rows carry times. The parsed rows are compared below.
-    files.as_object_mut().unwrap().remove("logs/events.jsonl");
-    let events: Vec<_> = got.events.iter().map(|row| mask(row)).collect();
-    json!([got.code, mask(&got.stdout), events, files])
+fn masked(home: &Home, masks: &Masks, text: &str) -> String {
+    let text = masks.iter().fold(text.to_owned(), |text, (value, label)| {
+        text.replace(value, label)
+    });
+    [(&home.home, "<home>"), (&home.data, "<data>")]
+        .iter()
+        .fold(text, |text, (path, label)| {
+            text.replace(&path.display().to_string(), label)
+        })
 }
 
-fn same_release(label: &str, home: &Home, args: &[&str], masks: &[String]) {
-    let run = |side: &Side| release_view(home, &observe(home, args, side), masks);
-    let shown: Vec<_> = args
+/// Every data file under `root`, unsealed and masked, without the event log:
+/// its rows carry times.
+fn release_files(home: &Home, root: &std::path::Path, key: &str, masks: &Masks) -> Value {
+    let mut files = oracle::snapshot(
+        root,
+        std::path::Path::new(key),
+        |text| masked(home, masks, text),
+        |_, text| text,
+    );
+    files.as_object_mut().unwrap().remove("logs/events.jsonl");
+    files
+}
+
+/// The exit code, output, events and every data file, with the random parts of
+/// the release and of the home replaced.
+fn release_view(home: &Home, got: &Observed, masks: &Masks) -> Value {
+    let events: Vec<_> = got
+        .events
         .iter()
-        .map(|arg| {
-            if masks.iter().any(|value| arg.contains(value.as_str())) {
-                "<release>"
-            } else {
-                arg
-            }
+        .map(|row| masked(home, masks, row))
+        .collect();
+    let files = release_files(home, &home.data, &home.key, masks);
+    json!([got.code, masked(home, masks, &got.stdout), events, files])
+}
+
+/// What a release case starts from: the saved data of `home` and the files of
+/// the signed plugin source. A change to either makes the recording stale.
+fn release_inputs(home: &Home, signed: &Home, masks: &Masks) -> Value {
+    let snap = home._dir.path().join("snap");
+    let live = home._dir.path().canonicalize().unwrap().join("live");
+    let key = home
+        .key
+        .replace(&live.display().to_string(), &snap.display().to_string());
+    let data = snap.join(home.data.file_name().unwrap());
+    let source = signed._dir.path().join("plugin");
+    let mut names: Vec<_> = fs::read_dir(&source)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .collect();
+    names.sort();
+    let source: Vec<_> = names
+        .iter()
+        .map(|path| {
+            json!([
+                path.file_name().unwrap().to_str().unwrap(),
+                masked(signed, masks, &fs::read_to_string(path).unwrap()),
+            ])
         })
         .collect();
+    json!([release_files(home, &data, &key, masks), source])
+}
+
+fn same_release(label: &str, home: &Home, signed: &Home, args: &[&str], masks: &Masks) {
+    let run = |side: &Side| release_view(home, &observe(home, args, side), masks);
+    let shown: Vec<_> = args.iter().map(|arg| masked(home, masks, arg)).collect();
     let key = format!("{}/{label}", oracle::next_case());
-    let want = oracle::answer(&key, json!([label, shown]), || run(&Side::Python));
+    let inputs = json!([label, shown, release_inputs(home, signed, masks)]);
+    let want = oracle::answer(&key, inputs, || {
+        let python = run(&Side::Python);
+        assert_eq!(run(&Side::Console), python, "{key}: console");
+        python
+    });
     assert_eq!(run(&Side::Native), want, "{key}");
 }
 
@@ -1678,6 +1717,7 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
     same_release(
         "add",
         &fresh,
+        &signed,
         &["plugin", "add", &source, "--signer", signer],
         &masks,
     );
@@ -1686,7 +1726,7 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
         &["plugin", "update", "demo", "v1"],
         &["plugin", "update", "demo", "no-release"],
     ] {
-        same_release("install", &signed, args, &masks);
+        same_release("install", &signed, &signed, args, &masks);
     }
     // A Finder file makes the installed copy differ; the release replaces it.
     let copy = signed._dir.path().join("snap/records/plugins/demo");
@@ -1695,7 +1735,7 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
         &["plugin", "refresh"][..],
         &["plugin", "update", "demo", "v1"],
     ] {
-        same_release("edited copy", &signed, args, &masks);
+        same_release("edited copy", &signed, &signed, args, &masks);
     }
 }
 
@@ -1731,7 +1771,13 @@ fn signed_update_preserves_another_installed_plugin() {
             .is_file());
         release_view(&home, &got, &masks)
     };
-    let inputs = json!(["update", "demo", "v1", "name: other-demo\nversion: '1'\n"]);
+    let inputs = json!([
+        "update",
+        "demo",
+        "v1",
+        "name: other-demo\nversion: '1'\n",
+        release_inputs(&home, &home, &masks),
+    ]);
     let want = oracle::answer("update/other-plugin", inputs, || run(&Side::Python));
     assert_eq!(run(&Side::Native), want);
 }
