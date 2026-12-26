@@ -517,13 +517,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "an evidence id kept twice",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("work/evidence.jsonl", kept_row("one", "") + &kept_row("two", "")),
-            ],
-        ),
-        (
             "an agent review that is no review",
             vec![
                 ("work/tasks.yaml", open.clone()),

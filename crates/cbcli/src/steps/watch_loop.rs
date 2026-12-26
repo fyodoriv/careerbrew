@@ -524,10 +524,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
                     }
             })
             .then_some(())?;
-        let mut ids = std::collections::BTreeSet::new();
-        rows.iter()
-            .all(|row| matches!(field(row, "id"), Some(Canon::Str(id)) if ids.insert(id.clone())))
-            .then_some(())?;
     }
     if there("work/feed/events.jsonl") {
         let rows = store

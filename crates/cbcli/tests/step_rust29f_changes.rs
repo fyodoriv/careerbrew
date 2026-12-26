@@ -341,6 +341,40 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+/// Older code could store one evidence id twice. The turn keeps the last copy.
+#[test]
+fn a_work_turn_with_an_evidence_id_kept_twice_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-twice",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let row = |title: &str| {
+        format!("{{\"id\": \"e1\", \"at\": \"2026-11-30T08:00:00+00:00\", \"kind\": \"feed\", \"title\": \"{title}\"}}\n")
+    };
+    for (rel, text) in [
+        ("work/tasks.yaml", TASKS.to_owned()),
+        ("work/evidence.jsonl", row("First copy") + &row("Last copy")),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-twice");
+    one_turn(&h, &Side::Native);
+    let kept = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(
+        kept.contains("Last copy") && !kept.contains("First copy"),
+        "{kept}"
+    );
+}
+
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
