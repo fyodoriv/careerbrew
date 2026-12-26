@@ -1,6 +1,6 @@
 // Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
 #![allow(clippy::disallowed_methods)]
-//! `tests/unit/test_issue_373.py`: the PM update's learned cuts, through the
+//! The PM update's learned cuts (#373), through the
 //! native report, the web draft save and the `signals` command.
 //! Synthetic data only.
 
@@ -36,6 +36,10 @@ struct World {
 /// One synthetic data root. The lock keeps `cargo test` threads apart, so a
 /// test drops one world before it makes the next.
 fn world() -> World {
+    storage(true)
+}
+
+fn storage(encrypted: bool) -> World {
     static LOCK: Mutex<()> = Mutex::new(());
     let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = tempfile::tempdir().unwrap();
@@ -47,10 +51,12 @@ fn world() -> World {
     env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_LLM", "off");
-    env::set_var("CAREERBREW_ENCRYPT", "off");
+    env::set_var("CAREERBREW_ENCRYPT", if encrypted { "on" } else { "off" });
     env::set_var("CAREERBREW_NOW", NOW);
     env::set_var("DO_NOT_TRACK", "1");
-    fs::write(root.join(".plaintext"), "").unwrap();
+    if !encrypted {
+        fs::write(root.join(".plaintext"), "").unwrap();
+    }
     fs::write(root.join("settings.yaml"), "timezone: America/New_York\n").unwrap();
     fs::write(root.join("profile.yaml"), "current_level: 3\n").unwrap();
     World {
@@ -302,31 +308,37 @@ fn an_agent_reading_signals_sees_no_label_or_date() {
 
 #[test]
 fn repeated_reports_keep_every_file_its_time_and_mode() {
-    let w = world();
-    cuts(&w, RAW);
-    fs::create_dir_all(w.root.join("work")).unwrap();
-    for (name, text) in [
-        ("work/owner-notes.md", "synthetic note remains separate"),
-        ("work/tasks.yaml", "tasks: []\n"),
-    ] {
-        fs::write(w.root.join(name), text).unwrap();
+    for encrypted in [false, true] {
+        let w = storage(encrypted);
+        cuts(&w, RAW);
+        let history = fs::read(w.root.join(pm_learn::HISTORY)).unwrap();
+        assert_eq!(history.starts_with(careerbrew_vault::MAGIC), encrypted);
+        fs::create_dir_all(w.root.join("work")).unwrap();
+        for (name, text) in [
+            ("work/owner-notes.md", "synthetic note remains separate"),
+            ("work/tasks.yaml", "tasks: []\n"),
+        ] {
+            careerbrew_feed::write_text(&w.root, name, text).unwrap();
+        }
+        careerbrew_feed::write_text(
+            &w.root,
+            &pm_learn::sent_relative(DAY),
+            "synthetic existing sent update\n",
+        )
+        .unwrap();
+        careerbrew_feed::write_text(
+            &w.root,
+            &pm_learn::receipt_relative(DAY),
+            r#"{"id": "slack:C373:373.000001"}"#,
+        )
+        .unwrap();
+        let first = report(&w, &billing());
+        let before = snapshot(&w);
+        for _ in 0..3 {
+            assert_eq!(report(&w, &billing()), first);
+        }
+        assert_eq!(snapshot(&w), before);
     }
-    fs::write(
-        w.root.join(pm_learn::sent_relative(DAY)),
-        "synthetic existing sent update\n",
-    )
-    .unwrap();
-    fs::write(
-        w.root.join(pm_learn::receipt_relative(DAY)),
-        r#"{"id": "slack:C373:373.000001"}"#,
-    )
-    .unwrap();
-    let first = report(&w, &billing());
-    let before = snapshot(&w);
-    for _ in 0..3 {
-        assert_eq!(report(&w, &billing()), first);
-    }
-    assert_eq!(snapshot(&w), before);
 }
 
 #[test]

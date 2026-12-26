@@ -1,5 +1,5 @@
 //! Teach me offers drills, gives design cards on time, and finishes a step
-//! from an agent: the assertions of `tests/unit/test_teach_drills.py` (#2075).
+//! from an agent (#2075).
 //! Synthetic homes only.
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
@@ -300,6 +300,7 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     assert!(!criteria(&step).is_empty(), "{step}");
     assert!(home.rows(LOG).iter().any(|r| r["kind"] == "exercise"));
     let before = home.minutes();
+    assert_eq!(step["summary"]["minutes"], before);
     let later = "2027-01-04T09:20+00:00";
     home.finish(later, &step, 600);
     assert_eq!(home.minutes(), before + 10);
@@ -307,7 +308,9 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0]["item"], step["drill"]["id"]);
     assert_eq!(attempts[0]["at"], "2027-01-04T09:20:00+00:00");
-    assert_ne!(home.next(later)["kind"], "drill", "one AI drill a week");
+    let next = home.next(later);
+    assert_eq!(next["summary"]["minutes"], before + 10);
+    assert_ne!(next["kind"], "drill", "one AI drill a week");
 }
 
 #[test]
@@ -411,10 +414,7 @@ fn a_claimed_time_is_cut_to_what_can_be_true() {
         let step = home.next(&now);
         home.finish(&now, &step, claimed);
         let seconds = home.last_seconds().as_u64().unwrap();
-        assert!(
-            (credited..=credited + 1).contains(&seconds),
-            "{now} {saved}: {seconds}"
-        );
+        assert_eq!(seconds, credited, "{now} {saved}");
     }
 }
 
@@ -437,10 +437,7 @@ fn a_long_step_is_recognised_and_only_part_of_it_is_credited() {
         let last = home.rows(LOG).pop().unwrap();
         let seconds = last["seconds"].as_u64().unwrap();
         assert_eq!(last["ref"], step["pattern"], "{submit}");
-        assert!(
-            (credited..=credited + 1).contains(&seconds),
-            "{submit}: {seconds}"
-        );
+        assert_eq!(seconds, credited, "{submit}");
     }
 }
 

@@ -1,4 +1,4 @@
-//! `careerbrew indie` as `tests/unit/test_indie.py` checks it (#2088), run on
+//! `careerbrew indie` regression cases (#2088), run on
 //! the native program. Synthetic repos and numbers only.
 mod common;
 
@@ -293,7 +293,7 @@ fn a_typed_number_needs_the_owners_yes() {
     let indie = Indie::new("indie-confirm");
     indie.scan();
     indie.activate("alpha");
-    let before = indie.readings("alpha").len();
+    let before = indie.readings("alpha");
     for args in [
         &["indie", "goal", "--monthly", "2", "--json"][..],
         &[
@@ -306,7 +306,7 @@ fn a_typed_number_needs_the_owners_yes() {
             assert!(!said.contains(word), "{args:?}: {said}");
         }
     }
-    assert_eq!(indie.readings("alpha").len(), before);
+    assert_eq!(indie.readings("alpha"), before);
     assert!(!indie.home.data.join("indie/goal.yaml").exists());
     assert!(!indie.home.data.join("indie/income.jsonl").exists());
 }
@@ -670,6 +670,72 @@ fn a_score_is_the_payback_plus_a_bonus_for_fewer_sessions() {
     assert_eq!(score(&plan, "beta"), 0.2691, "{plan}");
     assert_eq!(score(&plan, "gamma"), 0.3806, "{plan}");
     assert!(row(&plan, "gamma")["rank"].as_u64() < row(&plan, "beta")["rank"].as_u64());
+}
+
+/// Weeks 1–2 and 7–8 of the same 40 days, three two-hour sessions per day.
+fn simulate(seed: u32, ranked: bool) -> [(f64, f64); 2] {
+    let mut rng = rand_mt::Mt::new_with_key([seed]);
+    let yields = [0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1.2];
+    let mut plays = [0usize; 7];
+    let mut outcomes = [0.0; 7];
+    let mut weeks = [0.0; 8];
+    for day in 0..40 {
+        let mut order = [0, 1, 2, 3, 4, 5, 6];
+        if ranked {
+            let score = |i: usize| {
+                if plays[i] == 0 {
+                    return f64::INFINITY;
+                }
+                careerbrew_cli::steps::rust28b2_indie::session_score(
+                    outcomes[i],
+                    2.0 * plays[i] as f64,
+                    plays[i],
+                    day * 3,
+                )
+            };
+            order.sort_by(|&a, &b| score(b).total_cmp(&score(a)));
+        } else {
+            order.rotate_left(day * 3 % 7);
+        }
+        for &i in &order[..3] {
+            plays[i] += 1;
+            for _ in 0..8 {
+                // Python Random.random uses the high 27 and 26 bits of successive words.
+                let high = u64::from(rng.next_u32() >> 5);
+                let low = u64::from(rng.next_u32() >> 6);
+                let draw = ((high << 26) | low) as f64 / (1u64 << 53) as f64;
+                if draw < yields[i] / 4.0 {
+                    outcomes[i] += 1.0;
+                    weeks[day / 5] += 1.0;
+                }
+            }
+        }
+    }
+    let cost = |n: f64| careerbrew_career::py::round(30.0 / n.max(1.0), 3);
+    [0, 6].map(|i| (weeks[i] + weeks[i + 1], cost(weeks[i]) + cost(weeks[i + 1])))
+}
+
+#[test]
+fn ranking_beats_round_robin_over_eight_weeks() {
+    assert_eq!(simulate(7, true), simulate(7, true));
+    let mut gains = Vec::new();
+    let (mut early, mut late, mut baseline) = (0.0, 0.0, 0.0);
+    let (mut first_cost, mut last_cost) = (0.0, 0.0);
+    for seed in 100..300 {
+        let [first, last] = simulate(seed, true);
+        let control = simulate(seed, false)[1];
+        early += first.0;
+        late += last.0;
+        baseline += control.0;
+        first_cost += first.1;
+        last_cost += last.1;
+        gains.push(1.0 - last.1 / control.1);
+    }
+    gains.sort_by(f64::total_cmp);
+    assert!(gains[0] > 0.0 && gains[20] >= 0.20, "{gains:?}");
+    assert!(gains.iter().sum::<f64>() / 200.0 >= 0.30);
+    assert!(last_cost < 0.85 * first_cost);
+    assert!(late > 1.15 * early && late > 1.4 * baseline);
 }
 
 /// Every file under `root`.

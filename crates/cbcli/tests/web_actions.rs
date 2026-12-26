@@ -458,7 +458,7 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
 }
 
 /// The web form's confirm is the owner's yes for the goal, an income and a
-/// typed reading (`tests/unit/test_indie.py`).
+/// typed reading.
 #[test]
 fn indie_writes_from_the_web_app_need_a_confirm() {
     let home = action_home("");
