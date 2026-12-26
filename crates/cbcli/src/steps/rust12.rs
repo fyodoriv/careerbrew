@@ -255,11 +255,66 @@ pub(super) fn say_stop(ctx: &Ctx, command: &str, stop: Stop, fix: &str) -> Optio
     }
 }
 
-/// Everything `learn list` reads in one project. Python's `status` and card
-/// `stats` read each key that is required here.
-fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
-    let dir = format!("learn/{name}");
-    let at = |file: &str| format!("{dir}/{file}");
+/// A value as Python compares it as a `dict` key: `1`, `1.0` and `true` are
+/// one key, `"1"` is another. `None`: a list or mapping, which Python cannot
+/// hash.
+fn py_key(value: &serde_json::Value) -> Option<String> {
+    Some(match value {
+        serde_json::Value::Null => "none".to_owned(),
+        serde_json::Value::Bool(flag) => format!("n{}", u8::from(*flag)),
+        serde_json::Value::Number(number) => match (number.as_i64(), number.as_f64()) {
+            (Some(number), _) => format!("n{number}"),
+            (None, Some(number)) if number.fract() == 0.0 => format!("n{number:.0}"),
+            _ => format!("n{number}"),
+        },
+        serde_json::Value::String(text) => format!("s{text}"),
+        _ => return None,
+    })
+}
+
+/// `_mastered` (learn/project.py) for one concept. It reads a `level` only of
+/// a second good answer, and stops at the first one that is `apply` or higher.
+fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, Stop> {
+    let missed = rows.iter().rposition(|row| {
+        (row["mode"] == "retest" || row["mode"] == "review")
+            && (row["result"] == "wrong" || row["result"] == "dontknow")
+    });
+    let good = rows[missed.map_or(0, |at| at + 1)..]
+        .iter()
+        .filter(|row| {
+            row["mode"] != "pretest" && row["result"] == "correct" && row["confidence"] != "low"
+        })
+        .collect::<Vec<_>>();
+    if good.len() < 2 {
+        return Ok(false);
+    }
+    for row in good {
+        let level = row["level"].as_str();
+        let at = level.and_then(|level| BLOOM.iter().position(|known| *known == level));
+        match at {
+            None => return Err(Stop::HandOver),
+            Some(at) if at >= 2 => return Ok(true),
+            Some(_) => {}
+        }
+    }
+    Ok(false)
+}
+
+/// A text that starts as a date does: YAML may have read it as one.
+fn dated(text: &str) -> bool {
+    let mut shape = text.bytes().take(10);
+    "dddd-dd-dd".bytes().all(|want| {
+        shape
+            .next()
+            .is_some_and(|got| got == want || (want == b'd' && got.is_ascii_digit()))
+    })
+}
+
+/// The line `learn list` prints for one project, from the files of
+/// `learn/<dir>`. It reads each key that Python's `status` and card `stats`
+/// require, and stops where they stop.
+fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String, Stop> {
+    let at = |file: &str| format!("learn/{dir}/{file}");
     let object = |file: &str| -> Result<serde_json::Value, Stop> {
         let value = load(store, root, &at(file))?.unwrap_or_default();
         if filled(&value) && !value.is_object() {
@@ -267,100 +322,87 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
         }
         Ok(value)
     };
-    // Each sentence is for a value Python itself stops on. Any other odd form
-    // is handed over: Python reads it.
-    let empty = |value: &serde_json::Value| {
-        value.as_object().is_some_and(serde_json::Map::is_empty) || value.as_str() == Some("")
+    // Python iterates an empty mapping or text as it does an empty list.
+    let items = |value: &serde_json::Value| {
+        let empty =
+            value.as_object().is_some_and(serde_json::Map::is_empty) || value.as_str() == Some("");
+        value.as_array().cloned().or_else(|| empty.then(Vec::new))
     };
-    let mut ids = BTreeSet::new();
+    let mut concepts = Vec::new();
     let file = at("concepts.yaml");
     if let Some(list) = object("concepts.yaml")?.get("concepts") {
-        let Some(list) = list.as_array() else {
-            if empty(list) {
-                return Err(Stop::HandOver);
-            }
+        let Some(list) = items(list) else {
             return damaged(&file, "key concepts is not a list");
         };
         for (n, concept) in list.iter().enumerate() {
             for key in ["id", "section"] {
-                match concept.get(key) {
+                match concept.get(key).map(py_key) {
                     None => return damaged(&file, format!("key concepts[{n}].{key} is missing")),
-                    Some(value) if !value.is_string() => return Err(Stop::HandOver),
-                    Some(_) => {}
+                    Some(None) => return Err(Stop::HandOver),
+                    Some(Some(_)) => {}
                 }
             }
-            ids.insert(concept["id"].as_str().unwrap_or_default().to_owned());
+            concepts.push(concept["id"].clone());
         }
     }
+    // The keys of `retests` are texts, so only a text id has retests.
+    let ids = concepts
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect::<BTreeSet<_>>();
     let file = at("model.json");
     let model = object("model.json")?;
-    // `status` reads `kind` of each row, and `due` of a row with no result.
-    let kinds = |rows: &[serde_json::Value]| {
-        rows.iter()
-            .all(|row| row["kind"].is_string())
-            .then_some(())
-            .ok_or(Stop::HandOver)
-    };
+    // The `due` of each retest with no result.
+    let mut pending = Vec::new();
     if let Some(retests) = model.get("retests") {
         let Some(retests) = retests.as_object() else {
             return damaged(&file, "key retests is not a mapping");
         };
-        for (id, list) in retests.iter().filter(|(id, _)| ids.contains(*id)) {
-            if empty(list) {
-                return Err(Stop::HandOver);
-            }
+        for (id, list) in retests.iter().filter(|(id, _)| ids.contains(id.as_str())) {
             let read = |row: &serde_json::Value| {
                 row.get("kind").is_some() && (row.get("result").is_some() || row["due"].is_string())
             };
-            let Some(list) = list.as_array().filter(|list| list.iter().all(read)) else {
+            let Some(list) = items(list).filter(|list| list.iter().all(read)) else {
                 let problem =
                     format!("key retests.{id} is not a list of retests with kind and due");
                 return damaged(&file, problem);
             };
-            kinds(list)?;
+            let open = list.iter().filter(|row| row.get("result").is_none());
+            pending.extend(open.filter_map(|row| row["due"].as_str().map(str::to_owned)));
         }
     }
     if let Some(log) = model.get("retest_log") {
-        if empty(log) {
-            return Err(Stop::HandOver);
-        }
         let read = |row: &serde_json::Value| row.get("kind").is_some();
-        let Some(log) = log.as_array().filter(|list| list.iter().all(read)) else {
+        if !items(log).is_some_and(|log| log.iter().all(read)) {
             return damaged(&file, "key retest_log is not a list of rows with kind");
-        };
-        kinds(log)?;
+        }
     }
     let file = at("log.jsonl");
-    let mut good = BTreeMap::<String, Vec<(usize, serde_json::Value)>>::new();
+    let mut answers = BTreeMap::<String, Vec<serde_json::Value>>::new();
     for (line, row) in rows(store, root, &file)? {
-        let text = |key: &str| row[key].as_str();
         let missing = |key: &str| row.get(key).is_none();
         if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result"))
         {
             return damaged(&file, format!("line {line} needs concept, mode and result"));
         }
-        let (Some(concept), Some(mode), Some(result)) =
-            (text("concept"), text("mode"), text("result"))
-        else {
+        let Some(concept) = py_key(&row["concept"]) else {
             return Err(Stop::HandOver);
         };
-        if mode == "pretest" || result == "partial" {
-            continue;
-        }
-        let Some(sure) = text("confidence").filter(|value| CONFIDENCE.contains(value)) else {
+        // `_brier` reads the confidence of each of these rows.
+        let sure = row["confidence"].as_str();
+        if row["mode"] != "pretest"
+            && row["result"] != "partial"
+            && !sure.is_some_and(|sure| CONFIDENCE.contains(&sure))
+        {
             let problem = format!("line {line} needs confidence low, medium or high");
             return damaged(&file, problem);
-        };
-        if result == "correct" && sure != "low" {
-            let rows = good.entry(concept.to_owned()).or_default();
-            rows.push((line, row["level"].clone()));
         }
+        answers.entry(concept).or_default().push(row);
     }
-    // Python reads `level` of some of these rows only, so it says what is wrong.
-    let known = |level: &serde_json::Value| level.as_str().is_some_and(|l| BLOOM.contains(&l));
-    let mut levels = good.values().filter(|rows| rows.len() > 1).flatten();
-    if !levels.all(|(_, level)| known(level)) {
-        return Err(Stop::HandOver);
+    let mut mastered = 0;
+    for id in &concepts {
+        let rows = py_key(id).and_then(|key| answers.get(&key));
+        mastered += usize::from(is_mastered(rows.map_or(&[], Vec::as_slice))?);
     }
     let file = at("manifest.json");
     let manifest = load(store, root, &file)?.unwrap_or_default();
@@ -371,46 +413,69 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
         return damaged(&file, "does not describe a project");
     }
     // Python takes `len` of `sources`.
-    match manifest.get("sources") {
-        None | Some(serde_json::Value::Array(_)) => {}
-        Some(serde_json::Value::String(_) | serde_json::Value::Object(_)) => {
-            return Err(Stop::HandOver)
-        }
-        Some(_) => return damaged(&file, "key sources is not a list"),
+    if manifest
+        .get("sources")
+        .is_some_and(|value| !(value.is_array() || value.is_string() || value.is_object()))
+    {
+        return damaged(&file, "key sources is not a list");
     }
-    // Python reads every deck; this app reads `concepts.yaml`.
-    if let Ok(decks) = std::fs::read_dir(root.join(at("srs/decks"))) {
-        for entry in decks {
-            let other = entry.map_err(|_| Stop::HandOver)?.file_name();
-            let other = other.to_string_lossy();
-            if other.ends_with(".yaml") && other != "concepts.yaml" {
-                return Err(Stop::HandOver);
+    // `all_cards` reads every deck, by name.
+    let mut decks = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(root.join(at("srs/decks"))) {
+        for entry in entries {
+            let deck = entry.map_err(|_| Stop::HandOver)?.file_name();
+            let deck = deck.into_string().map_err(|_| Stop::HandOver)?;
+            if deck.ends_with(".yaml") {
+                decks.push(format!("srs/decks/{deck}"));
             }
         }
     }
-    let file = at("srs/decks/concepts.yaml");
-    if let Some(cards) = object("srs/decks/concepts.yaml")?.get("cards") {
-        let Some(cards) = cards.as_array() else {
-            if empty(cards) {
-                return Err(Stop::HandOver);
-            }
+    decks.sort();
+    // By id, as Python keeps them: the last card of an id wins, in the place
+    // of the first one.
+    let mut cards = BTreeMap::new();
+    let mut order = Vec::new();
+    for deck in decks {
+        let file = at(&deck);
+        let doc = object(&deck)?;
+        let Some(rows) = doc.get("cards") else {
+            continue;
+        };
+        let Some(rows) = items(rows) else {
             return damaged(&file, "key cards is not a list");
         };
-        for (n, card) in cards.iter().enumerate() {
-            if card.get("id").is_none() {
+        for (n, card) in rows.iter().enumerate() {
+            let Some(id) = card.get("id") else {
                 return damaged(&file, format!("key cards[{n}].id is missing"));
-            }
-            match card.get("topic") {
-                None => return damaged(&file, format!("key cards[{n}].topic is missing")),
-                Some(topic) if topic.is_array() || topic.is_object() => {
-                    return damaged(&file, format!("key cards[{n}].topic is not a text"))
+            };
+            // `str(c["id"])`, which the card state is keyed by. This app does
+            // not write a list, a mapping or a date as Python does.
+            let key = match id {
+                serde_json::Value::String(text) if !dated(text) => text.clone(),
+                serde_json::Value::Null => "None".to_owned(),
+                serde_json::Value::Bool(true) => "True".to_owned(),
+                serde_json::Value::Bool(false) => "False".to_owned(),
+                serde_json::Value::Number(number) if number.is_f64() => {
+                    careerbrew_projects::python_float(number.as_f64().unwrap_or_default())
                 }
-                Some(_) => {}
-            }
-            if !(card["id"].is_string() || card["id"].is_i64()) {
-                return Err(Stop::HandOver);
+                serde_json::Value::Number(number) => number.to_string(),
+                _ => return Err(Stop::HandOver),
+            };
+            let topic = match card.get("topic") {
+                None => Some("is missing"),
+                Some(topic) if topic.is_array() || topic.is_object() => Some("is not a text"),
+                Some(_) => None,
+            };
+            let problem =
+                topic.map(|topic| (file.clone(), format!("key cards[{n}].topic {topic}")));
+            if cards.insert(key.clone(), problem).is_none() {
+                order.push(key);
             }
         }
+    }
+    // `stats` reads the topic of the card that won, after it read every deck.
+    if let Some((file, problem)) = order.iter().find_map(|id| cards[id].clone()) {
+        return damaged(&file, problem);
     }
     let states = object("srs/card-state.json")?;
     let meta = object("srs/card-meta.json")?;
@@ -431,11 +496,18 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
             && row.get("topic").is_some()
     });
     // Python's card counts stop on any other form, so it gets the command.
-    if states_fit && meta_fits && reviews_fit {
-        Ok(())
-    } else {
-        Err(Stop::HandOver)
+    if !(states_fit && meta_fits && reviews_fit) {
+        return Err(Stop::HandOver);
     }
+    let folder = root.join("learn").join(dir);
+    let card_ids = cards.into_keys().collect();
+    let (mut due, now) =
+        careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
+    due += pending.iter().filter(|due| **due <= now).count() as u64;
+    Ok(format!(
+        "{name}: {mastered}/{} mastered, {due} due",
+        concepts.len()
+    ))
 }
 
 /// True when `Card.from_dict` of Python's FSRS library takes this state.
@@ -743,9 +815,9 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
             }
             if manifest.is_ok() {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                // Python reads `learn/<slug(name)>`: a folder whose name is
-                // not its own slug is another project's folder.
-                if lp::slug(&name) != name {
+                // Python reads `learn/<slug(name)>`. With no manifest there,
+                // it stops.
+                if !base.join(lp::slug(&name)).join("manifest.json").exists() {
                     return None;
                 }
                 names.push(name);
@@ -764,15 +836,17 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let bad = names.iter().enumerate().find_map(|(at, name)| {
-        list_stop(&store, root, name)
-            .err()
-            .map(|stop| (at, name, stop))
-    });
-    if let Some((bad, name, stop)) = bad {
-        if matches!(stop, Stop::HandOver) {
-            return None;
-        }
+    let mut lines = Vec::new();
+    for name in &names {
+        let dir = lp::slug(name);
+        let stop = match list_line(&store, root, name, &dir) {
+            Ok(line) => {
+                lines.push(line);
+                continue;
+            }
+            Err(Stop::HandOver) => return None,
+            Err(stop) => stop,
+        };
         // The order `status` reads them in.
         let files = [
             ("concepts.yaml", Kind::Mapping),
@@ -780,30 +854,35 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
             ("log.jsonl", Kind::Lines),
             ("manifest.json", Kind::Manifest),
         ]
-        .map(|(file, kind)| (format!("learn/{name}/{file}"), kind));
+        .map(|(file, kind)| (format!("learn/{dir}/{file}"), kind));
         let files = files.each_ref().map(|(file, kind)| (file.as_str(), *kind));
-        let fix = format!("restore it from a good backup, or move learn/{name} aside");
-        // Python prints each earlier project before it reaches this one.
-        let mut lines = String::new();
-        for name in &names[..bad] {
-            let line = careerbrew_learn::cli::learn_line(root, name).ok()?;
-            lines.push_str(&super::say_text(&line, &ctx.say_terms()?));
-        }
+        let fix = format!("restore it from a good backup, or move learn/{dir} aside");
         let refused = refuse_damaged(ctx, "learn.list", &files, &fix)
             .or_else(|| say_stop(ctx, "learn.list", stop, &fix))?;
+        // Python prints each earlier project before it reaches this one.
+        let mut said = String::new();
+        for line in &lines {
+            said.push_str(&super::say_text(line, &ctx.say_terms()?));
+        }
         return Some(Outcome {
-            stdout: lines + &refused.stdout,
+            stdout: said + &refused.stdout,
             ..refused
         });
     }
-    let out = careerbrew_learn::cli::learn_list(root).ok()?;
-    if out.exit != 0 {
-        return None;
-    }
+    let out = if names.is_empty() {
+        careerbrew_learn::cli::learn_list(root).ok()?.stdout
+    } else {
+        lines.push(format!("{} learn project(s).\n", names.len()));
+        lines.join("\n")
+    };
     let mut dirs = vec![base.clone()];
-    dirs.extend(names.iter().map(|name| base.join(name).join("srs")));
+    dirs.extend(
+        names
+            .iter()
+            .map(|name| base.join(lp::slug(name)).join("srs")),
+    );
     touch_dirs(root, &dirs)?;
-    done(out.stdout)
+    done(out)
 }
 
 /// A JSON value with no objects, as the registry writes it.

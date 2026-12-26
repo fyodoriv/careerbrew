@@ -3829,6 +3829,9 @@ pub(super) fn linked_output(rel: &str) -> bool {
             | "goals.yaml"
             | "work/evidence.jsonl"
             | "work/.evidence.jsonl.lock"
+            | "changes"
+            | "prep"
+            | "prep/stale.json"
             | "changes/snapshot.json"
             | "changes/events.jsonl"
             | "changes/.events.jsonl.lock"
@@ -3914,13 +3917,31 @@ fn hhmm_seconds(text: &str) -> i64 {
     (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
 }
 
+/// True when the offset of `pin` is the local zone's at both ends of its day.
+fn local_offset_all_day(root: &Path, pin: &str) -> bool {
+    use chrono::{Offset as _, TimeZone as _};
+    let Some(at) = careerbrew_vault::clock::aware_at(pin) else {
+        return false;
+    };
+    let zone = careerbrew_tutor::local_zone(root);
+    let day = at.naive_local().date();
+    [(0, 0, 0), (23, 59, 59)]
+        .iter()
+        .all(|&(hour, minute, second)| {
+            day.and_hms_opt(hour, minute, second)
+                .and_then(|time| zone.from_local_datetime(&time).single())
+                .is_some_and(|time| time.offset().fix() == *at.offset())
+        })
+}
+
 /// Both commands use Store for plans, a naive clock pin or no pin,
 /// and only settings the planner reads the same way.
 fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
-    // An aware pin keeps its own offset, which `_at` does not use.
+    // An aware pin keeps its own offset, which `_at` does not use: only the
+    // local one names the same times (#2450).
     if let Ok(pin) = careerbrew_vault::clock::read() {
-        if !pin.is_empty() && stamp_form(&pin)? {
+        if !pin.is_empty() && stamp_form(&pin)? && !local_offset_all_day(root, &pin) {
             return None;
         }
     }

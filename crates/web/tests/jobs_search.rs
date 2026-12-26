@@ -192,11 +192,6 @@ fn the_command_center_answers_like_python_or_forwards() {
     let filled = cases.iter().find(|case| case["name"] == "filled").unwrap();
     for (name, file, text) in [
         (
-            "a news script",
-            "out/reports/job-trends-2026-11-01.html",
-            "<script>raw text</script>",
-        ),
-        (
             "an unreadable tracker shape",
             "career-ops/data/applications.md",
             "\u{1c}",

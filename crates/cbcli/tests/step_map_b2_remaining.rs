@@ -501,6 +501,7 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             "{text}"
         );
         assert!(text.contains("3 interview or recruiter email(s)"), "{text}");
+        assert!(!text.contains("LinkedIn alerts"), "{text}");
         let saved = fs::read_to_string(inbox).unwrap();
         assert!(saved.contains("graph-interview") && saved.contains("jmap-interview"));
         let imap = saved
