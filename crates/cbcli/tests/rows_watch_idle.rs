@@ -55,6 +55,8 @@ fn the_live_view_list_is_read_from_the_web_app() {
 }
 
 const NOW: &str = "2026-10-19T09:00:00";
+const TASKS: &str =
+    "tasks:\n- id: t1\n  title: Synthetic follow-up\n  status: open\n  source: user\n";
 
 /// The live views' signal (`/api/changes`) and the response cache's key.
 fn versions(home: &Home) -> (String, String) {
@@ -64,51 +66,57 @@ fn versions(home: &Home) -> (String, String) {
     )
 }
 
-/// One native watcher turn, then the number of saved results of the day.
-fn turn(home: &Home, checkout: &Path) -> usize {
+/// An evidence row of today, as a saved note is.
+fn note(id: &str, title: &str) -> String {
+    format!("{{\"at\": \"2026-10-19T08:20:00Z\", \"id\": \"{id}\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"{title}\"}}\n")
+}
+
+fn native(home: &Home, args: &[&str]) {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let env = [
         ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),
         ("CAREERBREW_NOTIFY", "off"),
     ];
-    let (code, out, err) = home.run_with(NOW, &env, &["day", "watch", "once"]);
-    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = home.run_with(NOW, &env, args);
+    assert_eq!(code, 0, "{args:?}: {out}{err}");
+}
+
+/// One native watcher turn, then the number of saved results of the day.
+fn turn(home: &Home) -> usize {
+    native(home, &["day", "watch", "once"]);
     home.read("day/2026-10-19.jsonl").lines().count()
 }
 
 #[test]
 fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // A home after a start, with work, the watcher on and one note of today.
     let home = Home::new(&[]);
-    // A turn is native in a home with the example settings.
-    for name in [
-        "day/calendars.yaml",
-        "mail.yaml",
-        "profile.yaml",
-        "sensitive-terms.txt",
-        "settings.yaml",
-        "work/sources.yaml",
-    ] {
-        let example = checkout.join("profile/examples").join(name);
-        home.write(name, &fs::read_to_string(example).unwrap());
-    }
-    home.write("day/watch.json", r#"{"state":"off"}"#);
-    home.ok(NOW, &["work", "note", "feat: shipped search"]);
-    let results = turn(&home, &checkout);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    let first = note("note:a", "Ship the synthetic search");
+    home.write("work/evidence.jsonl", &first);
+    let mut state: serde_json::Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+    state["state"] = "on".into();
+    home.write("day/watch.json", &state.to_string());
+    // As after an hour: every source is due.
+    home.write("day/cursors.json", "{}");
+    let results = turn(&home);
     assert!(results > 0, "the note is a result of today");
 
     let before = versions(&home);
-    assert_eq!(turn(&home, &checkout), results);
+    assert_eq!(turn(&home), results);
     assert_eq!(versions(&home), before, "an idle turn");
 
-    // As after an hour: the throttled sources run too.
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert_eq!(turn(&home, &checkout), results);
+    assert_eq!(turn(&home), results);
     assert_eq!(versions(&home), before, "every source due");
 
-    home.ok(NOW, &["work", "note", "fix: flaky checkout test"]);
+    let second = note("note:b", "Fix the synthetic flaky test");
+    home.write("work/evidence.jsonl", &(first + &second));
+    home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert!(turn(&home, &checkout) > results);
+    assert!(turn(&home) > results);
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new result");
     assert_ne!(after.1, before.1, "the cached views see the new result");

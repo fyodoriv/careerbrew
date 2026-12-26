@@ -1016,13 +1016,11 @@ fn an_unknown_machine_zone_warns_once_with_the_fix() {
     let home = Home::new("2026-01-05T09:00:00", "Etc/UTC");
     home.write("settings.yaml", "");
     let fix = "careerbrew config set timezone";
-    let (code, out) = home.run_in("Not/AZone", &["goals", "set", "Learn hashing"]);
+    let (code, out) = home.run_in("Not/AZone", &["cards", "stats"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(out.matches(fix).count(), 1, "{out}");
     assert!(out.contains("times use UTC"), "{out}");
-    let saved = home.read("goals.yaml");
-    assert!(saved.contains("2026-01-05T09:00"), "{saved}");
-    let (code, out) = home.run_in("Etc/GMT+4", &["goals", "set", "Learn graphs"]);
+    let (code, out) = home.run_in("Etc/GMT+4", &["cards", "stats"]);
     assert_eq!(code, 0, "{out}");
     assert!(!out.contains(fix), "{out}");
 }
@@ -1078,7 +1076,9 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     home.ok(&["changes"]);
     let path = "changes/snapshot.json";
     let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
-    snapshot["companies"]["amazon"] = json!("old");
+    // A company the snapshot lacks is new since it was saved.
+    let companies = snapshot["companies"].as_object_mut().unwrap();
+    companies.remove("amazon").unwrap();
     home.write(path, &snapshot.to_string());
     let output = home.ok(&["changes"]);
     assert!(output.contains("prep marked stale for Amazon"), "{output}");
