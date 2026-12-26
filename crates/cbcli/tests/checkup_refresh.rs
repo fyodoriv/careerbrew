@@ -908,6 +908,43 @@ fn a_shape_only_python_sends_hands_over_before_any_request() {
     }
 }
 
+/// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
+#[test]
+fn a_tls_proxy_behind_another_proxy_hands_over_before_any_request() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let env = [
+        ("http_proxy", "https://proxy.example.net"),
+        ("HTTPS_PROXY", address.as_str()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+/// The proxy's password is not carried to another host by a redirect.
+#[test]
+fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
+    let (server, asked) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: http://other.example.net/next\r\nContent-Length: 0\r\n\r\n",
+        HELLO,
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        "http://someone@pages.example.net/plan",
+    );
+    let setting = format!("http://{}{server}", concat!("me", ":", "synthetic@"));
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        concat!(
+            "redirect to another address refused for a request that carries a token ",
+            "(other.example.net)"
+        )
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
+
 /// A setting that names no server is a row of the run.
 #[test]
 fn a_proxy_setting_that_names_no_server_is_recorded() {
@@ -961,6 +998,11 @@ fn a_page_that_is_no_json_is_a_row_of_the_collect() {
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
     assert!(!asked.lock().unwrap().is_empty(), "{out}{err}");
+    assert!(out.contains("1 source error(s)"), "{out}{err}");
+    assert_eq!(
+        sources(&home, "billing")[0]["stale_reason"],
+        "tracker could not be read (JSONDecodeError)"
+    );
 }
 
 /// A proxy that is down is a row of the run, as in Python, not a hand-over
@@ -1410,6 +1452,16 @@ fn an_https_address_with_a_user_name_only_asks_for_a_tunnel() {
 /// certificate is checked against the system's roots.
 #[test]
 fn a_tls_proxy_reads_a_plain_address() {
+    tls_proxy(true);
+}
+
+/// A certificate the system does not trust gets no request.
+#[test]
+fn a_tls_proxy_with_an_untrusted_certificate_gets_no_request() {
+    tls_proxy(false);
+}
+
+fn tls_proxy(trusted: bool) {
     use std::io::{BufRead, BufReader, Write};
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
@@ -1470,7 +1522,9 @@ fn a_tls_proxy_reads_a_plain_address() {
         let session = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
         let mut link = BufReader::new(rustls::StreamOwned::new(session, link));
         let mut first = String::new();
-        link.read_line(&mut first).unwrap();
+        if link.read_line(&mut first).is_err() {
+            return; // the client refused the certificate
+        }
         let mut line = first.clone();
         while line != "\r\n" {
             line.clear();
@@ -1484,10 +1538,17 @@ fn a_tls_proxy_reads_a_plain_address() {
     });
     let home = with_source("url", "http://pages.example.net/plan");
     let setting = format!("https://127.0.0.1:{port}");
-    let env = [("http_proxy", setting.as_str()), ("SSL_CERT_FILE", &cert)];
-    assert_eq!(said(&home, &env), "refreshed: 1 note(s)");
-    assert_eq!(
-        asked.lock().unwrap()[0],
-        "GET http://pages.example.net/plan HTTP/1.1"
-    );
+    let mut env = vec![("http_proxy", setting.as_str())];
+    if trusted {
+        env.push(("SSL_CERT_FILE", cert.as_str()));
+    }
+    let got = said(&home, &env);
+    let asked = asked.lock().unwrap();
+    if trusted {
+        assert_eq!(got, "refreshed: 1 note(s)");
+        assert_eq!(asked[0], "GET http://pages.example.net/plan HTTP/1.1");
+    } else {
+        assert_eq!(got, "url could not be read (URLError)");
+        assert!(asked.is_empty(), "{asked:?}");
+    }
 }

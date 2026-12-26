@@ -39,7 +39,49 @@ fn cut_off(_: std::io::Error) -> SourceError {
     SourceError::new("OSError", "the proxy answer was cut off")
 }
 
-fn connect(route: &Route, limit: Duration) -> Result<Box<dyn Stream>> {
+fn left(end: Instant) -> std::io::Result<Duration> {
+    Some(end.saturating_duration_since(Instant::now()))
+        .filter(|left| !left.is_zero())
+        .ok_or_else(|| std::io::ErrorKind::TimedOut.into())
+}
+
+/// A socket whose reads and writes all end by `end`, however slow the peer.
+struct Timed {
+    socket: TcpStream,
+    end: Instant,
+}
+
+impl Read for Timed {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.socket.set_read_timeout(Some(left(self.end)?))?;
+        self.socket.read(into)
+    }
+}
+
+impl Write for Timed {
+    fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+        self.socket.set_write_timeout(Some(left(self.end)?))?;
+        self.socket.write(from)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.socket.flush()
+    }
+}
+
+/// The name the certificate has to hold: an IPv6 address travels to here
+/// under an alias (`tunnel_address`).
+fn certified(host: &str) -> String {
+    host.strip_suffix(".ipv6.invalid")
+        .and_then(|alias| u128::from_str_radix(alias.get(..32)?, 16).ok())
+        .map_or_else(
+            || host.to_owned(),
+            |bits| std::net::Ipv6Addr::from(bits).to_string(),
+        )
+}
+
+fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
+    let limit = left(end).map_err(unreached)?;
     let addresses = crate::transport::resolve(&route.server).map_err(unreached)?;
     let mut last = None;
     let socket = addresses
@@ -50,8 +92,7 @@ fn connect(route: &Route, limit: Duration) -> Result<Box<dyn Stream>> {
                 .ok()
         })
         .ok_or_else(|| unreached(last.map_or_else(|| "no address".into(), |k| format!("{k}"))))?;
-    socket.set_read_timeout(Some(limit)).map_err(unreached)?;
-    socket.set_write_timeout(Some(limit)).map_err(unreached)?;
+    let socket = Timed { socket, end };
     if !route.tls {
         return Ok(Box::new(socket));
     }
@@ -70,7 +111,7 @@ fn connect(route: &Route, limit: Duration) -> Result<Box<dyn Stream>> {
     .with_no_client_auth();
     let host = route.server.rsplit_once(':').map_or("", |(host, _)| host);
     let host = host.trim_start_matches('[').trim_end_matches(']');
-    let name = rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(unreached)?;
+    let name = rustls::pki_types::ServerName::try_from(certified(host)).map_err(unreached)?;
     let session = rustls::ClientConnection::new(Arc::new(config), name).map_err(unreached)?;
     Ok(Box::new(rustls::StreamOwned::new(session, socket)))
 }
@@ -131,7 +172,7 @@ pub(crate) fn get(
         head.push_str(&format!("Proxy-Authorization: Basic {coded}\r\n"));
     }
     head.push_str("\r\n");
-    let mut stream = connect(route, limit)?;
+    let mut stream = connect(route, Instant::now() + limit)?;
     stream.write_all(head.as_bytes()).map_err(unreached)?;
     stream.flush().map_err(unreached)?;
     let answer = read(&mut BufReader::new(stream), tunnel)?;

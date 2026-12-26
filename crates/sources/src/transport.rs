@@ -302,7 +302,11 @@ impl Transport {
         if hops >= http::MAX_REDIRECTS {
             return Err(SourceError::connector("too many redirects"));
         }
-        let names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
+        let mut names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
+        // `urllib`'s redirect policy counts the proxy's password as a secret.
+        if route.login.is_some() {
+            names.push("Proxy-Authorization".to_owned());
+        }
         http::redirect(
             &urllib_url(url).clean,
             &urllib_url(&next).clean,
@@ -323,7 +327,7 @@ impl Transport {
         if target.failure.is_none() && http::rewritten(sent) {
             return true;
         }
-        matches!(urllib_login(&target.clean), Err(error) if error.class == "ConnectorError")
+        matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -1082,6 +1086,9 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         match plain_route(&authority) {
             Ok(Some((address, login))) if named => (address, login, false),
             Err(PlainProblem::Tls(value)) => {
+                if behind_a_proxy(&value) {
+                    return None;
+                }
                 let (address, login) = split_login(&tunnel_address(&value, 443).ok()?);
                 (address, login, true)
             }
@@ -1094,6 +1101,15 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         tls,
         login,
     })
+}
+
+/// `urllib` picks a proxy for an `https://` proxy too: it then tunnels to it
+/// through `HTTPS_PROXY`, which only Python does here.
+fn behind_a_proxy(setting: &str) -> bool {
+    let rest = setting.split_once("://").map_or(setting, |(_, rest)| rest);
+    let netloc = rest.split('/').next().unwrap_or_default();
+    let netloc = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    !matches!(tunnel_for(&netloc.to_ascii_lowercase()), Ok(None))
 }
 
 /// The address and the `user:password` of a `tunnel_address`.
@@ -1111,7 +1127,8 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
     let Some((scheme, rest)) = url.split_once("://") else {
         return Ok(None);
     };
-    let authority = rest.split('/').next().unwrap_or("").to_ascii_lowercase();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.to_ascii_lowercase();
     let problem = |problem| match problem {
         ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
         ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
@@ -1129,6 +1146,9 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
         // `proxy_send` speaks to this one.
         Err(PlainProblem::Tls(value)) => {
             tunnel_address(&value, 443).map_err(problem)?;
+            if behind_a_proxy(&value) {
+                return Err(SourceError::connector(PROXY_UNREAD));
+            }
             return Ok(None);
         }
         other => other,
