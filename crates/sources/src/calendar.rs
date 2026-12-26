@@ -317,11 +317,11 @@ fn occurrences(
     to: DateTime<Tz>,
     me: &[String],
     exceptions: &BTreeMap<DateTime<Tz>, &Component>,
+    recurring: bool,
 ) -> Result<Vec<Event>> {
     let (start, end, all_day) = span(event, tz)?;
     let length = end - start;
     let rule = property_text(event, "RRULE");
-    let recurring = rule.is_some() || prop(event, "RECURRENCE-ID").is_some();
     // A series keeps the wall-clock end across a clock change, as Python does.
     // Ends in two zones have no one wall clock.
     if rule.is_some() && start.timezone() != end.timezone() {
@@ -496,6 +496,13 @@ pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<
                 .insert(instant, event);
         }
     }
+    // Python knows a series by its UID; events with no UID share one name.
+    let name = |event: &Component| property_text(event, "UID").unwrap_or_else(|| "None".into());
+    let series = events
+        .iter()
+        .filter(|event| prop(event, "RRULE").is_some() || prop(event, "RECURRENCE-ID").is_some())
+        .map(|event| name(event))
+        .collect::<std::collections::BTreeSet<_>>();
     let empty = BTreeMap::new();
     let mut out = Vec::new();
     for event in events {
@@ -505,7 +512,16 @@ pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<
         } else {
             exceptions.get(&uid).unwrap_or(&empty)
         };
-        out.extend(occurrences(event, tz, from, to, me, replacements)?);
+        let recurring = series.contains(&name(event));
+        out.extend(occurrences(
+            event,
+            tz,
+            from,
+            to,
+            me,
+            replacements,
+            recurring,
+        )?);
     }
     for event in &mut out {
         event.start = event.start.with_timezone(&tz);
