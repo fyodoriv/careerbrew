@@ -928,7 +928,7 @@ fn resolve_setting(text: &str, allow_float: bool) -> Result<Canon, String> {
 
 /// PyYAML's implicit resolvers for a plain scalar, in its order: bool,
 /// float, int, merge, null, timestamp, value; anything else is text.
-fn resolve(s: &str) -> Result<Canon, String> {
+pub(crate) fn resolve(s: &str) -> Result<Canon, String> {
     const BOOLS: &[&str] = &[
         "yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE", "false", "False", "FALSE",
         "on", "On", "ON", "off", "Off", "OFF",
@@ -1010,7 +1010,7 @@ fn sexagesimal(b: &[u8], mut i: usize) -> Option<usize> {
     (i > start).then_some(i)
 }
 
-fn is_float(b: &[u8]) -> bool {
+pub(crate) fn is_float(b: &[u8]) -> bool {
     let n = b.len();
     // [-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?
     let i = sign(b, 0);
@@ -1036,7 +1036,7 @@ fn is_float(b: &[u8]) -> bool {
 }
 
 /// `construct_yaml_float`.
-fn float(s: &str) -> Result<f64, String> {
+pub(crate) fn float(s: &str) -> Result<f64, String> {
     let mut value = s.replace('_', "").to_ascii_lowercase();
     let mut sign = 1.0;
     if value.starts_with('-') {
@@ -1063,7 +1063,7 @@ fn float(s: &str) -> Result<f64, String> {
     Ok(sign * parse(&value)?)
 }
 
-fn is_int(b: &[u8]) -> bool {
+pub(crate) fn is_int(b: &[u8]) -> bool {
     let n = b.len();
     let i = sign(b, 0);
     let rest = &b[i..];
@@ -1087,7 +1087,7 @@ fn is_int(b: &[u8]) -> bool {
 }
 
 /// `construct_yaml_int`, including Python's arbitrary-size integers.
-fn int(s: &str) -> Result<num_bigint::BigInt, String> {
+pub(crate) fn int(s: &str) -> Result<num_bigint::BigInt, String> {
     use num_bigint::BigInt;
     let mut value = s.replace('_', "");
     let negative = value.starts_with('-');
@@ -1124,7 +1124,7 @@ fn int(s: &str) -> Result<num_bigint::BigInt, String> {
 /// PyYAML's timestamp resolver and `construct_yaml_timestamp`. None when the
 /// text is not a timestamp; an invalid date or time is an error, as Python's
 /// `datetime` raises.
-fn timestamp(b: &[u8]) -> Option<Result<Canon, String>> {
+pub(crate) fn timestamp(b: &[u8]) -> Option<Result<Canon, String>> {
     let number = |from: usize, to: usize| -> u32 {
         b[from..to]
             .iter()
