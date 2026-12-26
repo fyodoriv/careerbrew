@@ -64,11 +64,13 @@ fn the_eval_commands_answer_as_python() {
             &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")][..],
         ),
     ] {
-        let home = oracle::prepare_setup(&Setup {
+        let mut home = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
+        // The pinned console script names its own, older checkout.
+        native_checkout(&mut home);
         for (label, args, code) in commands {
             let (seen, _) = oracle::compare_live(&home, args, true, label);
             assert_eq!(seen.code, Some(code), "{id} {label}: {}", seen.stdout);
