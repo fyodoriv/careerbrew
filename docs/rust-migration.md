@@ -14698,7 +14698,7 @@ In the turn, a redirect is followed as `urllib` follows it: under the host polic
 One difference from Python: a reply that is JSON of another shape than GitHub sends is recorded as a failed connector.
 Python stores the odd value, or fails the whole evidence source.
 
-Still on Python: the other connector kinds, a connector from a plugin, a proxy, and a home with no work.
+Still on Python: the other connector kinds, a connector from a plugin, a proxy that only Python can use, and a home with no work.
 
 - Hypothesis: a watcher turn and a start with a `github` connector need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
