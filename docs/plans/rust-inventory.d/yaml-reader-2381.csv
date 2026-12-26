@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_yaml_reader.rs,keep-native,rust-00,made-up YAML texts against the pinned PyYAML loaders for the one saved-file reader (issue 2381)
+crates/vault/src/pyyaml_read.rs,keep-native,rust-00,one reader for saved YAML with the result of a PyYAML safe loader (issue 2381)

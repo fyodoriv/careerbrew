@@ -638,15 +638,14 @@ fn lacks_parts(data: &Canon) -> bool {
 }
 
 /// True when PyYAML could read `text` in a way this module does not model:
-/// anchors and aliases (shared objects dump with `&id001`), tags, merge
-/// keys, directives, complex keys, a BOM or a carriage return.
+/// anchors and aliases (shared objects dump with `&id001`), tags,
+/// directives, complex keys, a BOM or a carriage return.
 fn odd_yaml(text: &str) -> bool {
     static SPECIAL_TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"(^|[\s\[\]{},:])[&*!][^\s\[\]{},]+").expect("YAML token")
     });
     text.contains(['\r', '\u{feff}'])
         || SPECIAL_TOKEN.is_match(text)
-        || text.contains("<<")
         || text.lines().any(|line| {
             let line = line.trim_start();
             line.starts_with('%') || line.starts_with('?')
@@ -694,7 +693,7 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if odd_yaml(&text) {
         return None;
     }
-    let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    let data = careerbrew_vault::pyyaml_read::read(&text).ok()?;
     if lacks_parts(&data) {
         return refused();
     }

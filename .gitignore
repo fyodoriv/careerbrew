@@ -221,6 +221,7 @@ __pycache__/
 !/crates/vault/src/transfer.rs
 !/crates/vault/src/synthetic_transfer.rs
 !/crates/vault/src/write_mark.rs
+!/crates/vault/src/pyyaml_read.rs
 !/crates/vault/src/bin/
 !/crates/vault/tests/
 /crates/vault/tests/*
