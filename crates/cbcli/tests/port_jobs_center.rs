@@ -218,12 +218,11 @@ fn ranking_and_weeks() {
         ["Echo", "Bravo"],
         "no ask date goes last"
     );
-    let rows =
-        [("Row A", 2, false), ("Row B", 1, true), ("Row C", 2, false)].map(|(name, pay, known)| {
-            let mut one = row(name, fit(pay, 1, 1, 1));
-            one["pay_known"] = json!(known);
-            one
-        });
+    let mut row_a = row("Row A", fit(2, 1, 1, 1));
+    row_a["pay_known"] = json!(false);
+    let mut row_b = row("Row B", fit(1, 1, 1, 1));
+    row_b["pay_known"] = json!(true);
+    let rows = [row_a, row_b, row("Row C", fit(2, 1, 1, 1))];
     let got = switch(&home, &json!({"version": 1, "companies": rows}));
     assert_eq!(
         column(&got["ranked"], "company"),
