@@ -14,6 +14,7 @@ use careerbrew_career::py::Re;
 use careerbrew_day::{handoff, page, pm_checks, pm_report};
 use careerbrew_vault::canon::Canon;
 use serde_json::{json, Map};
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -49,6 +50,7 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
         || dated("work-", ".json")
         || dated(".work-", ".json.lock")
         || dated("log-", ".md")
+        || dated("pm-", ".md")
         || dated("pm-shown-", ".json")
         || dated(".pm-shown-", ".json.lock")
         || dated("handoff-", ".json")
@@ -369,14 +371,21 @@ pub(super) fn plugin_ladders_ok() -> bool {
     })
 }
 
-pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    run_end(ctx, pages, args.flag("json"), EndBy::Owner)
+/// `taken` is set when another run claimed the end after this one looked: the
+/// caller then answers as for an ended day.
+pub(super) fn first_end(
+    args: &Parsed,
+    ctx: &Ctx,
+    pages: bool,
+    taken: &Cell<bool>,
+) -> Option<Outcome> {
+    run_end(ctx, pages, args.flag("json"), EndBy::Owner(taken))
 }
 
 /// Who ends the day. `Check` makes every check of an end by clock and writes
 /// nothing of the day.
 enum EndBy<'a> {
-    Owner,
+    Owner(&'a Cell<bool>),
     Check,
     Clock(Option<&'a dyn Fn() -> bool>),
 }
@@ -409,7 +418,7 @@ fn read_as_python(body: &str) -> bool {
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome> {
-    let by_clock = !matches!(by, EndBy::Owner);
+    let by_clock = !matches!(by, EndBy::Owner(_));
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
@@ -441,6 +450,17 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    // An edited PM draft becomes the end's output. One the end cannot read
+    // goes to Python here, before the first write.
+    let draft = root.join(format!(
+        "day/pm-{}.md",
+        crate::steps::rust28c::wall_day(wall)
+    ));
+    if std::fs::symlink_metadata(&draft).is_ok()
+        && !read_as_python(&store.read_text(&draft, None, false).ok()??)
+    {
+        return None;
+    }
     let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
     let layers = if ctx.plugins_present() {
         if !team_settings_ok(ctx)? {
@@ -573,6 +593,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             }
         };
         if !claimed {
+            if let EndBy::Owner(taken) = by {
+                taken.set(true);
+            }
             claim_failed = true;
             return None;
         }
@@ -617,6 +640,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             return failed();
         }
         return checked.then(|| out(String::new(), 0));
+    }
+    // The caller drops this answer: another run holds the end.
+    if matches!(by, EndBy::Owner(taken) if taken.get()) {
+        return None;
     }
     if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();

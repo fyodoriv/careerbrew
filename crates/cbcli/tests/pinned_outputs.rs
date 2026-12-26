@@ -672,12 +672,15 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     for bad in ["nan", "inf", "-inf"] {
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
         assert_eq!(code, 2, "{bad}: {out}");
-        assert!(out.contains("use 0 or a larger number"), "{bad}: {out}");
+        assert!(
+            out.contains("hours must be a number from 0.05"),
+            "{bad}: {out}"
+        );
     }
     for bad in ["1e-9", "1e6"] {
-        // Handed to Python, which words the refusal.
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
-        assert_eq!(code, 64, "{bad}: {out}");
+        assert_eq!(code, 2, "{bad}: {out}");
+        assert!(out.contains("hours must be a number from 0.05"), "{out}");
     }
     assert_eq!(home.read("work/tasks.yaml"), "");
     home.ok(&["work", "task", "ok", "--hours", "1"]);
@@ -1070,4 +1073,24 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     assert!(output.contains("prep marked stale for Amazon"), "{output}");
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");
+}
+
+/// A UTC pin with `+00:00` is the same moment as the plain pin in a UTC home,
+/// so these writers serve both and save the same record (#2153).
+#[test]
+fn writers_serve_a_utc_offset_pin_as_the_plain_pin() {
+    let saved = ["2026-01-05T09:00:00", "2026-01-05T09:00:00+00:00"].map(|now| {
+        let home = Home::new(now, "UTC");
+        let request = home.ok(&["approvals", "request", "T", "--detail", "D", "--by", "me"]);
+        let id = request.split_whitespace().nth(1).unwrap();
+        home.ok(&["goals", "set", "Learn hashing"]);
+        home.ok(&["cards", "grade", "kb-182800cfcc4c", "good"]);
+        [
+            home.read("approvals.json").replace(id, "ID"),
+            home.read("goals.yaml"),
+            home.read("tutor/card-reviews.jsonl"),
+        ]
+    });
+    assert!(saved[0].iter().all(|text| !text.is_empty()), "{saved:?}");
+    assert_eq!(saved[0], saved[1]);
 }
