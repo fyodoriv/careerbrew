@@ -13435,7 +13435,7 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 `step_feed_read`, `step_feed_retriage`, `step_project_input_parity`,
 `step_team_feed` and `step_ops_live` use the pinned Python answers.
 Feed and project terminal comparisons use a Rust terminal in replay.
-The ops suite uses placeholders for paths under its synthetic checkout.
+The ops suite uses the synthetic root placeholder for its checkout and data paths.
 
 ## Setup and receipt recovery (#1834)
 
