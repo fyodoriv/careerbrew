@@ -409,6 +409,21 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
 /// `test_day_sessions_page.py`: a run page with no blocker and no table still
 /// has its three sections.
 #[test]
+fn the_web_day_log_reads_the_saved_pm_edits() {
+    let edit = r#"{"day":"2026-10-20","saved":"2026-10-20T15:00:00+00:00","via":"web","shown":"Billing: check receipts","body":""}"#;
+    let h = home(
+        "daylog-pm-edits",
+        false,
+        &[
+            ("day/pm-edits.jsonl", format!("{edit}\n")),
+            ("day/pm-resets.json", "{}\n".to_owned()),
+        ],
+    );
+    let log: Value = serde_json::from_str(&run(&h, &["__web-daylog"])).unwrap();
+    assert!(log["pm"]["draft"].is_string(), "{log}");
+}
+
+#[test]
 fn a_page_without_blockers_or_tables_keeps_its_three_sections() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("data")).unwrap();
