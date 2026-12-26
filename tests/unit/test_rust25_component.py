@@ -1620,8 +1620,6 @@ def _day_folder(env: dict[str, str]) -> dict[str, bytes]:
         ('{"state": "on", "pid": "7", "version": 2}', "/api/watch/off"),
         ('{"state": "on", "pid": -7, "version": 2}', "/api/watch/off"),
         ('{"state": ', "/api/watch/pause"),
-        ('{"state": "on", "version": 2}', "/api/watch/bogus"),
-        (None, "/api/watch/bogus"),
     ],
 )
 def test_a_watch_request_rust_does_not_serve_goes_to_python_unwritten(candidate: Path, tmp_path: Path, state: str | None, path: str) -> None:

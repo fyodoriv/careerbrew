@@ -272,8 +272,11 @@ pub fn live(root: &Path, target: &str) -> Result<Value> {
 
 /// `YYYY-MM-DD` with both zeros: chrono also reads `2026-10-7`.
 fn canonical_day(day: &str) -> bool {
-    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
-        .is_ok_and(|parsed| parsed.format("%Y-%m-%d").to_string() == day)
+    // Python has no year 0000 and no signed year.
+    day.len() == 10
+        && !day.starts_with("0000")
+        && chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+            .is_ok_and(|parsed| parsed.format("%Y-%m-%d").to_string() == day)
 }
 
 fn load_loops(root: &Path) -> Result<Value> {
