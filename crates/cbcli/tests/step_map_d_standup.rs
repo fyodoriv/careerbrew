@@ -448,7 +448,7 @@ fn standup_merges_across_sources_and_keeps_private_events_out() {
 }
 
 /// Python names the fix for each of these and writes nothing. Native hands
-/// each one over before any write.
+/// the bad rows over before any write, and names a missing file itself.
 #[test]
 fn bad_rows_hand_over_and_keep_the_last_good_rows() {
     let _home = WEB_HOME.lock().unwrap();
@@ -476,7 +476,11 @@ fn bad_rows_hand_over_and_keep_the_last_good_rows() {
     }
     let missing = native.data.join("missing.json");
     let args = ["work", "standup", "--rows", missing.to_str().unwrap()];
-    assert_eq!(native.run(NOW, &args).0, 64);
+    // Python names a file that is not there with exit 2, and so does native.
+    let (code, out, err) = native.run(NOW, &args);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("No such file or directory"), "{out}{err}");
+    assert_eq!(native.read("work/standup.json"), saved);
 }
 
 const ZONE_ONLY: &str = "timezone: America/Toronto\n";

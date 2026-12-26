@@ -371,20 +371,49 @@ fn accept_holds_the_feed_lock_while_it_decides() {
     let deciding = std::thread::spawn(move || accept(&root, &proposal).map(|()| true).unwrap());
     std::thread::sleep(Duration::from_millis(300));
     let early = deciding.is_finished();
-    let lock = careerbrew_feed::feed::feed_dir(&fx.root).join(".lock");
+    let receipt = &fx.d["next_receipt"];
+    let id = format!(
+        "slack:{}:{}",
+        text(&receipt["channel"]),
+        text(&receipt["ts"])
+    );
+    let replacement = json!({
+        "id": id, "source": "slack", "kind": "message", "at": "2026-11-02T17:00:00Z",
+        "title": "Synthetic update", "actor": "me", "channel": "example",
+        "text": fx.d["O02"]["sent"]
+    });
+    let root = fx.root.clone();
+    let (started, writing) = channel();
     let (got, wrote) = channel();
     let writer = std::thread::spawn(move || {
-        let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+        started.send(()).unwrap();
+        careerbrew_feed::feed::ingest(
+            &root,
+            &[replacement],
+            "user",
+            "feed",
+            &[],
+            &careerbrew_live::live::Provider,
+        )
+        .unwrap();
         got.send(()).unwrap();
-        drop(held);
     });
+    writing.recv_timeout(WAIT).unwrap();
     let free = wrote.recv_timeout(Duration::from_millis(300)).is_ok();
+    let published = careerbrew_feed::feed::originals(&fx.root)
+        .unwrap()
+        .contains_key(&id);
     release.send(()).unwrap();
     projects_held.join().unwrap();
     assert!(deciding.join().unwrap());
     writer.join().unwrap();
     assert!(!early, "accept decided without the projects lock");
-    assert!(!free, "a feed writer ran while accept was deciding");
+    assert!(
+        !free && !published,
+        "a feed writer ran while accept was deciding"
+    );
+    let sent = pm_learn::pm_sent_text(&fx.root, text(&fx.d["next_day"])).unwrap();
+    assert_eq!(sent.as_deref(), Some(text(&fx.d["O02"]["sent"])));
 }
 
 #[test]
@@ -569,6 +598,13 @@ fn an_unclear_update_after_a_skipped_workday_changes_no_old_promise() {
             if case == "ambiguous" { 2 } else { 1 },
             "{case}"
         );
+        let records = projects::load(&fx.root).unwrap();
+        let identities: std::collections::BTreeSet<_> = before
+            .keys()
+            .map(|name| text(&records[name]["promise"]["identity_digest"]))
+            .collect();
+        assert_eq!(identities.len(), 1, "{case}");
+        assert!(!identities.contains(""), "{case}");
         let body = if case == "unrelated" {
             "unrelated_sent"
         } else {

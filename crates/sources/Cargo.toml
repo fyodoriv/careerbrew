@@ -31,6 +31,9 @@ idna = "=1.1.0"
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.7.3"
 
+[dev-dependencies]
+tempfile = "=3.23.0"
+
 [[bin]]
 name = "sources-component"
 path = "src/bin/sources-component.rs"

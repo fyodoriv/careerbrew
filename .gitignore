@@ -395,6 +395,7 @@ __pycache__/
 !/crates/cbcli/tests/ported_inputs.rs
 !/crates/cbcli/tests/consent_covers_after.rs
 !/crates/cbcli/tests/argparse_parity.rs
+!/crates/cbcli/tests/argparse_inputs.json
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/fake-agent-board.sh

@@ -8,6 +8,21 @@ use std::{
     process::{Command, ExitCode, Stdio},
 };
 
+fn report(action: &str, args: &[&std::ffi::OsStr]) -> io::Result<bool> {
+    let run = |cmd: &mut Command| {
+        if action == "enabled" {
+            cmd.stdout(Stdio::null()).stderr(Stdio::null());
+        }
+        cmd.arg(action).args(args).status()
+    };
+    let status = run(Command::new("bash").args(["scripts/native.sh", "__report-html"]))?;
+    // Only 64 promises the renderer has written nothing. Never retry a failed write.
+    if status.code() == Some(64) {
+        return Ok(run(python().args(["-m", "careerbrew.report"]))?.success());
+    }
+    Ok(status.success())
+}
+
 fn python() -> Command {
     if Path::new(".venv/bin/python").is_file() {
         Command::new(".venv/bin/python")
@@ -116,10 +131,17 @@ fn execute(id: &str, cmd: &str, pages: bool) -> io::Result<(i32, Vec<u8>)> {
             }
         }
         "broken-stories" => Ok((0, broken())),
-        "telemetry" => capture(python().args([
-            "-c",
-            "from careerbrew import telemetry; print(telemetry.brief())",
-        ])),
+        "telemetry" => {
+            // Only the read-only brief belongs on a shareable page, never launcher diagnostics.
+            let out = Command::new("bash")
+                .args(["scripts/native.sh", "__telemetry-brief"])
+                .output()?;
+            if out.status.success() && out.stdout.starts_with(b"telemetry: ") {
+                Ok((0, out.stdout))
+            } else {
+                Ok((1, b"telemetry: no line from this careerbrew program; run: careerbrew telemetry status\n".to_vec()))
+            }
+        }
         "p0" => {
             let (rc, text) = capture(Command::new("gh").args([
                 "issue",
@@ -178,12 +200,7 @@ fn run() -> io::Result<bool> {
             "repo-checkup only supports the hosted gate",
         ));
     }
-    let pages = python()
-        .args(["-m", "careerbrew.report", "enabled"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
+    let pages = report("enabled", &[]).unwrap_or(false);
     let logs = tempfile::tempdir()?;
     let mut ok = true;
     let sections = [
@@ -277,12 +294,16 @@ fn run() -> io::Result<bool> {
         .stderr(Stdio::null())
         .status();
     if pages {
-        let rendered = Command::new("bash")
-            .args(["scripts/report-html.sh", "careerbrew checkup"])
-            .arg(logs.path())
-            .args([".metrics/checkup.html", if ok { "0" } else { "1" }])
-            .status();
-        if rendered.is_ok_and(|s| s.success()) {
+        let rendered = report(
+            "html",
+            &[
+                "careerbrew checkup".as_ref(),
+                logs.path().as_os_str(),
+                ".metrics/checkup.html".as_ref(),
+                (if ok { "0" } else { "1" }).as_ref(),
+            ],
+        );
+        if rendered.unwrap_or(false) {
             return Ok(ok);
         }
         eprintln!("checkup: could not write the run page; the section text follows");
