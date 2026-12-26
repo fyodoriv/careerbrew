@@ -493,7 +493,7 @@ fn source(item: &Canon, origin: &str) -> Option<Source> {
 
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
 /// for no path text, or authors that Python cannot ask (a number, a date).
-/// A map with a key that is not text stops later, at the cache name.
+/// Also None for a map with a key that is not text: it has no cache name.
 fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
@@ -536,6 +536,9 @@ fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
         Some(Canon::Map(pairs)) => Authors::Keys(pairs.clone()),
         Some(_) => return None,
     };
+    // The cache name needs a text key in every map. Said here, before any
+    // source has run a command or sent a request.
+    careerbrew_vault::helpers::digest(&[authors.key()]).ok()?;
     Some(GitSource {
         origin: origin.to_owned(),
         repo,

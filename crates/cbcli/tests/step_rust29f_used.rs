@@ -818,17 +818,87 @@ fn a_start_with_an_odd_git_source_is_like_python() {
     std::fs::remove_dir_all(&relative).unwrap();
 }
 
+/// A map key that is not text in a later source hands over before the
+/// earlier `gh` source runs its command, so Python does not run it twice.
+#[test]
+fn an_author_map_with_a_number_key_hands_over_before_any_command() {
+    strict(NOW);
+    for (id, sources) in [
+        (
+            "rust29f-used-git-number-key",
+            "sources:\n- {kind: gh}\n- {kind: git, path: ~/sample-repo, authors: {1: x}}\n",
+        ),
+        (
+            "rust29f-used-git-listed-number-key",
+            "sources:\n- {kind: gh}\n- {kind: git, path: ~/sample-repo, authors: [{1: x}]}\n",
+        ),
+    ] {
+        let mut h = odd_git(id, sources);
+        fake_tools(
+            &mut h,
+            &[
+                ("gh", "echo \"$*\" >> \"$HOME/tool-calls\"; echo '[]'"),
+                ("git", "echo \"$*\" >> \"$HOME/tool-calls\"; exit 1"),
+            ],
+        );
+        assert_refused_unwritten(&h, &["work", "collect"], id);
+        let calls = std::fs::read_to_string(h.home.join("tool-calls")).unwrap_or_default();
+        assert!(calls.is_empty(), "{id}: {calls}");
+    }
+}
+
+/// The cache file of a map as `authors` has Python's name. The comparisons
+/// of a start mask that name, and the path here is relative, so the name
+/// holds no temporary folder.
+#[test]
+fn a_git_author_map_names_its_cache_like_python() {
+    strict(NOW);
+    let place = crate::common::repo().join("target/rust29f-map-git");
+    let _ = std::fs::remove_dir_all(&place);
+    let h = odd_git(
+        "rust29f-used-git-map-name",
+        "sources:\n- {kind: git, path: target/rust29f-map-git/sample-repo, authors: {sample@example.invalid: yes, other: [1]}}\n",
+    );
+    std::fs::create_dir_all(&place).unwrap();
+    crate::common::copy_tree(&h.home.join("sample-repo"), &place.join("sample-repo"));
+    let names = |side: &Side| {
+        let got = observe(&h, &["work", "collect"], side);
+        let mut names: Vec<String> = std::fs::read_dir(h.data.join("cache"))
+            .unwrap_or_else(|error| panic!("{error}: {got:?}"))
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        serde_json::json!(names)
+    };
+    let want = oracle::answer(
+        "cache-name/rust29f-used-git-map-name",
+        serde_json::json!(["work", "collect"]),
+        || names(&Side::Python),
+    );
+    assert_eq!(names(&Side::Native), want);
+    std::fs::remove_dir_all(&place).unwrap();
+}
+
 /// A repository read through another user's home folder. `daemon` has a home
 /// that every user may pass through on Linux, so the path leads on to `/tmp`.
 /// On a Mac that home is closed, so the test ends there.
 #[test]
 fn a_start_reads_a_repository_through_a_users_home_like_python() {
     if std::env::consts::OS != "linux" {
+        eprintln!("not run: only Linux lets a test pass through the home of daemon");
         return;
     }
     strict(NOW);
     const PLACE: &str = "/tmp/careerbrew-rust29f-user-repo";
+    /// Removes the fixed folder, also when the test fails.
+    struct Cleared;
+    impl Drop for Cleared {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(PLACE);
+        }
+    }
     let _ = std::fs::remove_dir_all(PLACE);
+    let _cleared = Cleared;
     let h = odd_git(
         "rust29f-used-git-user-repo",
         "sources:\n- {kind: git, path: ~daemon/../../tmp/careerbrew-rust29f-user-repo}\n",
@@ -843,7 +913,6 @@ fn a_start_reads_a_repository_through_a_users_home_like_python() {
             .any(|line| line.starts_with("work/evidence.jsonl")),
         "{got:?}"
     );
-    std::fs::remove_dir_all(PLACE).unwrap();
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.
