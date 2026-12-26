@@ -906,27 +906,75 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// What only Python can send is handed over before any request: `ureq`
-/// would change these addresses, and Python reads the digits of this port.
+/// What only Python can send is handed over before any request: Python reads
+/// the digits of this port.
 #[test]
 fn a_shape_only_python_sends_hands_over_before_any_request() {
-    for (reference, setting) in [
-        ("http://pages.example.net/{plan}", "http://{}"),
-        ("http://pages.example.net/a/../plan", "http://{}"),
-        ("http://pages.example.net/a^b", "http://{}"),
-        ("http://pages.example.net/a`b", "http://{}"),
-        (
-            "http://pages.example.net/plan",
-            "http://127.0.0.1:\u{668}\u{660}",
-        ),
-    ] {
-        let (address, asked) = proxy(|_| PAGE);
-        let home = with_saved("url", "http://pages.example.net/added", reference);
-        let setting = setting.replace("{}", address.trim_start_matches("http://"));
-        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &setting)], &["checkup"]);
-        assert_eq!(code, 64, "{reference} {setting}: {out}{err}");
-        assert!(asked.lock().unwrap().is_empty(), "{reference} {setting}");
-    }
+    let (_, asked) = proxy(|_| PAGE);
+    let home = with_source("url", "http://pages.example.net/plan");
+    let env = [("http_proxy", "http://127.0.0.1:\u{668}\u{660}")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+}
+
+/// An address `ureq` would change is sent as `urllib` sends it: straight to
+/// its host, and to a proxy with its fragment.
+#[test]
+fn an_address_ureq_would_change_is_sent_as_it_is() {
+    let path = "/a/../b/./{x}^`|\"<>%2e?q='y'";
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}{path}#part"),
+    );
+    assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
+    let want = format!("get {path} http/1.1\nhost: {server}\n").to_ascii_lowercase();
+    assert!(
+        asked.lock().unwrap()[0].starts_with(&want),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        "http://pages.example.net/a/../{x}#part",
+    );
+    let setting = format!("http://{server}");
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        "refreshed: 1 note(s)"
+    );
+    assert!(
+        asked.lock().unwrap()[0]
+            .starts_with("get http://pages.example.net/a/../{x}#part http/1.1\n"),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+}
+
+/// An `https://` one asks the proxy for a tunnel to its host.
+#[test]
+fn an_https_address_ureq_would_change_asks_for_a_tunnel() {
+    let (server, asked) = head_proxy(&["HTTP/1.1 502 Bad Gateway\r\n\r\n"]);
+    let home = with_saved(
+        "url",
+        "https://pages.example.net/added",
+        "https://pages.example.net/{plan}",
+    );
+    let setting = format!("http://{server}");
+    assert_eq!(
+        said(&home, &[("https_proxy", &setting)]),
+        "url could not be read (URLError)"
+    );
+    assert!(
+        asked.lock().unwrap()[0].starts_with("connect pages.example.net:443 http/1.1\n"),
+        "{:?}",
+        asked.lock().unwrap()
+    );
 }
 
 /// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
@@ -966,6 +1014,55 @@ fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
     assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
+/// A changed address whose host `urllib` would decode stays with Python.
+#[test]
+fn a_changed_address_with_an_encoded_host_hands_over_before_any_request() {
+    for address in [
+        "http://%70ages.example.net/{plan}",
+        "http://b\u{fc}cher.example.net/{plan}",
+    ] {
+        let (server, asked) = proxy(|_| PAGE);
+        let home = with_saved("url", "http://pages.example.net/added", address);
+        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &server)], &["checkup"]);
+        assert_eq!(code, 64, "{address}: {out}{err}");
+        assert!(asked.lock().unwrap().is_empty(), "{address}");
+    }
+}
+
+/// A connector's changed address is sent as written too.
+#[test]
+fn a_connector_address_ureq_would_change_is_sent_as_it_is() {
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_source("url", "http://127.0.0.1:9/plan");
+    jira(&home, &format!("http://{server}/{{site}}"));
+    home.run_with(NOW, &[("SYNTH_TOKEN", "synthetic")], &["checkup"]);
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked[0].starts_with("get /{site}/rest/api/3/myself http/1.1\n"),
+        "{asked:?}"
+    );
+}
+
+/// The next address of a redirect is sent as `urllib` writes it.
+#[test]
+fn a_redirect_target_is_not_encoded_again() {
+    let (server, asked) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: /{next} page\r\nContent-Length: 0\r\n\r\n",
+        HELLO,
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}/{{plan}}"),
+    );
+    assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked[1].starts_with("get /{next}%20page http/1.1\n"),
+        "{asked:?}"
+    );
+}
+
 /// A setting that names no server is a row of the run.
 #[test]
 fn a_proxy_setting_that_names_no_server_is_recorded() {
@@ -994,11 +1091,11 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
 /// sends anything.
 #[test]
 fn a_connector_only_python_sends_hands_over_before_any_request() {
-    let (address, asked) = proxy(|_| PAGE);
+    let (_, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
-    jira(&home, "http://jira.example.invalid/{site}");
+    jira(&home, "http://jira.example.invalid");
     let env = [
-        ("http_proxy", address.as_str()),
+        ("http_proxy", "http://127.0.0.1:\u{668}\u{660}"),
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);

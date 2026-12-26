@@ -321,7 +321,7 @@ fn open_with_a_first_lookup(home: &Home, fails: u32, first: &str) -> (ExitStatus
 /// Runs `open` over an old server while the first `lsof` runs `first`. Python
 /// gives a lookup 10 s, then asks again and replaces the server. A `hung` old
 /// server is the tracked one and answers nothing.
-fn open_replaces_the_old_server_after(first: &str, hung: bool) {
+fn open_replaces_the_old_server_after(first: &str, hung: bool, fails: u32) {
     let real = real_lsof();
     let port = free_port();
     let other = web_home(port);
@@ -348,9 +348,6 @@ fn open_replaces_the_old_server_after(first: &str, hung: bool) {
             .success());
     }
     let _leftovers = Leftovers(home.data.clone(), port, home.base.join("asked"));
-    // A tracked server that hangs is also looked up while its pings are tried,
-    // before the lookup that decides what to stop.
-    let fails = if hung { 6 } else { 1 };
     let (status, said) = open_with_a_first_lookup(&home, fails, first);
     assert!(status.success(), "{said}");
     assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
@@ -378,7 +375,7 @@ fn open_replaces_the_old_server_after(first: &str, hung: bool) {
 /// #2323: a lookup that never answers gets a time limit and a second try.
 #[test]
 fn open_outlasts_a_listener_lookup_that_hangs() {
-    open_replaces_the_old_server_after("exec sleep 60", false);
+    open_replaces_the_old_server_after("exec sleep 60", false, 1);
 }
 
 /// #2323: the limit also holds when a child of the lookup keeps its output open.
@@ -386,19 +383,21 @@ fn open_outlasts_a_listener_lookup_that_hangs() {
 fn open_outlasts_a_lookup_whose_child_keeps_the_pipe() {
     let asked = "\"${0%/bin/lsof}/asked\"";
     let first = format!("sleep 60 &\necho $! > {asked}\nexit 0");
-    open_replaces_the_old_server_after(&first, false);
+    open_replaces_the_old_server_after(&first, false, 1);
 }
 
 /// #2323: a lookup that fails is asked again while the port stays taken.
 #[test]
 fn open_retries_a_listener_lookup_that_fails() {
-    open_replaces_the_old_server_after("exit 1", false);
+    open_replaces_the_old_server_after("exit 1", false, 1);
 }
 
 /// #2323: the second try replaces a tracked server that no longer answers.
 #[test]
 fn open_retries_and_replaces_a_tracked_server_that_hangs() {
-    open_replaces_the_old_server_after("exit 1", true);
+    // A tracked server that hangs is also looked up while its pings are tried,
+    // before the lookup that decides what to stop.
+    open_replaces_the_old_server_after("exit 1", true, 6);
 }
 
 /// #2323: the second try names a program that is not a careerbrew server.
@@ -414,4 +413,16 @@ fn open_retries_and_names_a_program_that_is_not_careerbrew() {
         std::process::id()
     );
     assert!(said.contains(&want), "{said}");
+}
+
+/// #2398: the lookup of this user's own processes can fail alone. It is asked
+/// again, so the old server is still replaced.
+#[test]
+fn open_retries_an_owner_lookup_that_fails() {
+    // Every run reaches this script, and only the first `-u` run fails.
+    let first = format!(
+        "case \" $* \" in *' -u '*) [ -e \"${{0%/bin/lsof}}/owner\" ] || {{ : >\"${{0%/bin/lsof}}/owner\"; exit 1; }} ;; esac\nexec {} \"$@\"",
+        real_lsof()
+    );
+    open_replaces_the_old_server_after(&first, false, u32::MAX);
 }
