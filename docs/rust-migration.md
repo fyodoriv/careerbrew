@@ -101,6 +101,22 @@ same result at recording only.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record the init and release suite (#2247)
+
+`step_rust07` replays recorded answers. Its release tests compare signed data
+with placeholders for values that each run makes new.
+
+**Hypothesis.** The recorder keeps the same proof for this suite.
+
+**Measurement.** `part=record-steps` for the suite, then the hosted
+`native-cli-replay` job.
+
+**Success.** 1 more suite replays with 0 live Python starts.
+
+**Pivot.** Keep the suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in

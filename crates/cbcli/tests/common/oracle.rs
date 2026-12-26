@@ -319,7 +319,11 @@ pub fn prepare_setup(setup: &Setup) -> Home {
             common::python_setup(home, scenario);
         }
         for args in scenario.cli {
-            if let ["plugin", "add", source] = **args {
+            // A source under the synthetic home falls to the native install.
+            if let Some(source) = match **args {
+                ["plugin", "add", source] if !source.starts_with('~') => Some(source),
+                _ => None,
+            } {
                 // Python stores an absolute checkout path. Keep the installed
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");
