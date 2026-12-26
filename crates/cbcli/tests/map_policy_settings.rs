@@ -115,6 +115,22 @@ fn a_corporate_checkup_fails_the_cloud_step_on_a_synced_backup_target() {
 }
 
 #[test]
+fn a_hosted_route_marked_private_is_not_used_on_corporate() {
+    let routes = "routes:\n- {name: paid, provider: anthropic, base_url: 'https://api.example.com/v1', model: m, private_data: true}\n- {name: local, provider: ollama, base_url: 'http://localhost:11434/v1', model: m, private_data: true}\n";
+    let home = Home::new(&[CORPORATE, ("config/models.yaml", routes)]);
+    // No other test of this program reads the process environment.
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    careerbrew_voice::models::set_config_dir(Some(home.data.join("config")));
+    let allowed = || -> Vec<String> {
+        let routes = careerbrew_voice::models::allowed_routes("business").unwrap();
+        routes.into_iter().map(|route| route.name).collect()
+    };
+    assert_eq!(allowed(), ["local"]);
+    home.write("machine.yaml", "role: personal\n");
+    assert_eq!(allowed(), ["paid", "local"]);
+}
+
+#[test]
 fn a_corporate_plugin_new_exports_nothing_and_pair_init_says_so() {
     let home = Home::new(&[QUIET, CORPORATE]);
     let folder = home.base.join("globex");
@@ -291,6 +307,11 @@ fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
     home.ok(NOW, &["init"]);
     home.ok(NOW, &["machine", "set", "corporate"]);
     assert!(readiness(&home, "a company plugin is installed").starts_with("FAIL"));
+    let profile = home.read("profile.yaml");
+    home.write("profile.yaml", "name: Sam\n\"remote_preference\": remote\n");
+    assert!(readiness(&home, "job-hunt fields").starts_with("FAIL"));
+    home.write("profile.yaml", &profile);
+    assert!(readiness(&home, "job-hunt fields").starts_with("ok"));
     let (_, out) = said(&home, &[], &["machine", "ready"]);
     for row in out.lines().filter(|line| line.starts_with("FAIL")) {
         assert!(row.contains("  -> "), "a failed check names its fix: {row}");
