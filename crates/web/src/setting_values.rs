@@ -92,6 +92,10 @@ fn steps(raw: &str) -> Checked {
     let raw = if raw.trim_start_matches(py_space).starts_with('[') {
         match careerbrew_vault::json_yaml::json_read(raw) {
             Ok(value) => value,
+            // Python refuses it too: broken text, or deeper than any step list.
+            Err(_) if !careerbrew_vault::json_yaml::is_python_json(raw) => {
+                return Checked::Refused("the JSON list does not parse, or nests too deep".into())
+            }
             Err(_) => return Checked::Unknown,
         }
     } else {

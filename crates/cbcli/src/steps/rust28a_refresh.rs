@@ -439,6 +439,11 @@ pub(super) fn plan(
         if done.contains(&source) {
             continue;
         }
+        // Another step may have checked it since the list was read (#2286).
+        let checked = load_projects(&store, &ctx.root).and_then(|now| checked_at(&now, &stale));
+        if checked.is_some_and(|at| at.get(..10) == Some(today.as_str())) {
+            continue;
+        }
         let got = match job {
             Ok(job) => send(job, &stale.kind, since),
             Err(reason) => Err(reason),

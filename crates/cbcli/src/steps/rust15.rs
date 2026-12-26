@@ -2122,6 +2122,22 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     })
 }
 
+/// Python's message when the configured steps cannot make a plan: a bad
+/// field, or steps that wait for each other or for one that never ends.
+fn staging_fault(ctx: &Ctx) -> Option<String> {
+    let installed = plan_plugins(ctx)?;
+    let settings = pin_clock(&ctx.root)?;
+    let configured = settings.get("work_steps").cloned();
+    let configured = configured.unwrap_or_else(|| Value::Array(Vec::new()));
+    let timeout = settings.get("work_step_timeout").and_then(Value::as_i64);
+    let sets = plugin_steps(&installed);
+    careerbrew_workday::steps::declared(&ctx.root, &configured, &sets, timeout.unwrap_or(30))
+        .and_then(|found| careerbrew_workday::stages::build(&found, &Default::default()))
+        .err()
+        .filter(|error| error.class == "StepError")
+        .map(|error| error.message.to_string())
+}
+
 /// Each plugin's `work_steps`, under the origin Python gives them.
 pub(super) fn plugin_steps(installed: &[Installed]) -> Vec<(String, Value)> {
     installed
@@ -2597,17 +2613,20 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
+    // An item without its prefix gets Python's message from `status::update`.
     let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
-    if !handled.iter().all(|item| prefixed(item)) {
-        return blame("--handled value is not");
-    }
-    if !handled.iter().all(|item| handled_ok(item)) {
+    if !handled
+        .iter()
+        .all(|item| !prefixed(item) || handled_ok(item))
+    {
         return blame("--handled value holds a space");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx, true, false)?;
+    let Some(plan) = writable_plan(ctx, true, false) else {
+        return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));
+    };
     plan_locks_ready(root, &plan)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
     let name = careerbrew_workday::steps::normalize(raw_step).ok()?;

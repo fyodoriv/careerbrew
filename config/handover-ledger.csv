@@ -572,7 +572,7 @@ GET /api/time-saved,"Time saved cannot be counted, so check settings.yaml and lo
 POST /api/actions/*,"The careerbrew program beside the web server cannot start, so reinstall careerbrew.",crates/web/src/actions_run.rs::post,state,refuse,
 POST /api/actions/*,"The action stopped before it finished, so check what it changed before you run it again.",crates/web/src/actions_run.rs::post,state,refuse,
 POST /api/config,"A hand-made request sends a decimal, list or object, so send the setting key and value as text.",crates/web/src/views.rs::config_post,rare,refuse,
-POST /api/config,"A hand-typed work_steps JSON list does not parse, so correct it and save it again.",crates/web/src/views.rs::config_post,rare,refuse,
+POST /api/config,"A hand-typed work_steps JSON list does not parse, so correct it and save it again.",crates/web/src/views.rs::config_post,rare,done,#2088
 day.sessions-page,"The sessions page cannot be built or saved, so check settings.yaml, the day folder, out/reports and installed plugins with careerbrew data show.",crates/cbcli/src/steps/rust28e2.rs::run,rare,refuse,
 day.sessions-page,"input: holds a control character, a repeated key or an unreadable number, so remove it and retry.",crates/cbcli/src/steps/rust28e2.rs::run,rare,refuse,
 metrics.field,"The field report cannot be built, so check settings.yaml, logs/events.jsonl, field-salt and out/field.json with careerbrew data show.",crates/cbcli/src/steps/rust28e.rs::run,rare,refuse,
@@ -761,10 +761,10 @@ work.focus,"Show the focus page in the home of the browser tests, which reads on
 start,"Start the app in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#2167
 watcher,"Run one watch cycle in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/watch_loop.rs::watch_once,normal,port,#2167
 day.inbox,List the inbox when the feed holds an event with a stored agent review.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
-config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, so correct it and set it again.",crates/cbcli/src/steps/rust05.rs::config_set,rare,refuse,
+config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, so correct it and set it again.",crates/cbcli/src/steps/rust05.rs::config_set,rare,done,#2088
 day.run;day.update,"A work step holds a bad field, or steps wait for each other or for one that never ends, so correct work_steps or the plugin manifest.",crates/cbcli/src/steps/rust15.rs::day_update;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,rare,refuse,
 day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
-day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
+day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2088
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a first `day watch once` of a day with no tasks next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,port,#1835
 start,"A later start of a day next to a project file, with its log saved and no new result.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835

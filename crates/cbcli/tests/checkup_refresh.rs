@@ -262,6 +262,52 @@ fn a_change_made_while_a_source_is_read_is_kept() {
 }
 
 #[test]
+fn a_source_another_step_checks_during_the_run_is_not_read_again() {
+    use std::io::Write;
+    let (home, answers) = stale_repo("[]");
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", "repo", "acme/other"],
+    );
+    // The first answer is a pipe, so the other step runs during the first read.
+    let folder = std::path::Path::new(&answers).join("api.github.com");
+    let pipe = folder.join("repos_acme_billing_pulls.json");
+    std::fs::remove_file(&pipe).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    std::fs::write(folder.join("repos_acme_other_pulls.json"), "[]").unwrap();
+    let env = [
+        ("CAREERBREW_HTTP_FIXTURES", answers.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut answer = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
+            home.ok(
+                NOW,
+                &[
+                    "work",
+                    "project",
+                    "check",
+                    "billing",
+                    "acme/other",
+                    "--status",
+                    "checked by another step",
+                ],
+            );
+            answer.write_all(b"[]").unwrap();
+        });
+        home.run_with(NOW, &env, &["checkup"])
+    });
+    assert!(out.contains("refreshed 1"), "exit {code}: {out}{err}");
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[1]["status"], "checked by another step", "{rows:?}");
+}
+
+#[test]
 fn a_secret_backend_the_policy_forbids_sends_no_request() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
