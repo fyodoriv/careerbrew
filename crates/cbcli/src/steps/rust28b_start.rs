@@ -688,6 +688,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if step_file.is_some() {
                 std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
             }
+            crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
             let stdout = if json {
                 format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
             } else {
@@ -717,6 +718,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if step_file.is_some() {
         std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
     }
+    crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

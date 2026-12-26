@@ -427,6 +427,8 @@ How the two sides are compared:
 
 - Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
 - A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
+- The tree compare reads names and bytes, not file modes.
+- Python gets the built binary (`CAREERBREW_NATIVE_BIN`): its due-check lines come from there.
 - When Rust answers, its events must be those of Python.
 - A damage reaches values below the top level. It also covers files that the good home does not hold, and raw empty or garbage bytes for a sealed record.
 - First the good home runs undamaged. A difference there fails the command as one row with file `-`.
@@ -14213,6 +14215,14 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+A hand-over writes nothing (#2262):
+
+- `day start` and `day run` make the `plugins/` folder only past their last hand-over, the check of the sign-in ask included.
+- `day log` and `day end` stop on an `ics` calendar whose `me` is a number, when its local file parses as a calendar.
+  `day end` of an ended day reads no calendar, as in Python.
+  Python stops there with exit 1; native exits 2 (`day log`: 1).
+- A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
 ## A watcher turn learns the sent updates (#1835)
 

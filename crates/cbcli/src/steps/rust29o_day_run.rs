@@ -1033,6 +1033,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         }
         text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
         plan_locks_ready(root, &plan)?;
+        crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
         *started = true;
         plan_locks(root, &plan)?;
         return crate::steps::said(
@@ -1242,6 +1243,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // Read the live sessions only after the sent update and projects have
     // been read under the two snapshot locks.
     plan_locks_ready(root, &plan)?;
+    crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
     let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
         let live = careerbrew_sessions::sessions::load(root)?;

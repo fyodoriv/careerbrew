@@ -2218,9 +2218,7 @@ pub(super) fn step_source(
         Ok(_) => return None,
         Err(_) => repo.join(".claude/commands"),
     };
-    // `plugins.plugins_dir()` makes its folder.
     let plugins = root.join("plugins");
-    std::fs::create_dir_all(&plugins).ok()?;
     let copies = [
         careerbrew_setup::resolved(&plugins),
         careerbrew_setup::resolved(&commands),
@@ -2229,6 +2227,20 @@ pub(super) fn step_source(
         return Some(None);
     }
     Some(super::rust28b::start::toplevel(&real))
+}
+
+/// `plugins.plugins_dir()` makes its folder when `start._copies` reads it
+/// for a step's file. Call this only past the last hand-over: a command that
+/// hands over writes nothing.
+pub(super) fn make_copies_dir(root: &Path, steps: &[Value]) -> Option<()> {
+    let asked = steps.iter().any(|step| {
+        let from = step.get("from").and_then(Value::as_str).unwrap_or("");
+        !from.starts_with("plugin:") && step.get("path").and_then(Value::as_str).is_some()
+    });
+    if asked {
+        std::fs::create_dir_all(root.join("plugins")).ok()?;
+    }
+    Some(())
 }
 
 /// `machine.role()` is `personal`: no file, no `role` key, or that word.
@@ -2357,6 +2369,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
     plan_locks_ready(root, &plan)?;
+    make_copies_dir(root, &plan.steps)?;
     if plan_locks(root, &plan).is_none() {
         return Some(day_write_recovery());
     }
