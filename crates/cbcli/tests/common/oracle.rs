@@ -66,8 +66,7 @@ fn read() -> Value {
     suite
 }
 
-fn record(key: &str, mut value: Value) {
-    value["signed"] = SIGNED.with_borrow(|l| l.iter().map(|x| format!("{key}{x}")).collect());
+fn record(key: &str, value: Value) {
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()
