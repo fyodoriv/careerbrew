@@ -184,6 +184,13 @@ fn stale_sources(
     Some(notes)
 }
 
+/// No installed plugin limits the hosts: there is none, or each one only
+/// adds redaction terms.
+pub(super) fn open_hosts(ctx: &Ctx) -> bool {
+    use careerbrew_setup::redaction::{installed, terms_only};
+    !ctx.plugins_present() || installed().is_some_and(|all| all.iter().all(terms_only))
+}
+
 /// The five stalest sources, one housekeeping line each.
 fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> Option<Vec<String>> {
     Some(
@@ -504,7 +511,7 @@ fn save<T>(
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
         }
-        Some(file) => housekeeping(&file, now, !ctx.plugins_present())?,
+        Some(file) => housekeeping(&file, now, open_hosts(ctx))?,
         None => Vec::new(),
     };
     // Python's log names no checks from a list that cannot be read.
