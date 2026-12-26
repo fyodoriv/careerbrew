@@ -203,6 +203,36 @@ fn a_new_upstream_feature_is_drift_without_python() {
         assert!(out.contains(&format!("unmapped  {feature}")), "{out}");
     }
     assert!(!out.contains("mode:_onboarding"), "{out}");
+    // A dropped mode would show as stale; a README is no mode.
+    for line in out.lines().filter(|line| line.starts_with("stale")) {
+        assert!(
+            !line.ends_with("mode:onboarding") && !line.ends_with("mode:eu"),
+            "{out}"
+        );
+    }
+    for absent in ["interview/README", "lang:interview", "lang:regional"] {
+        assert!(!out.contains(absent), "{out}");
+    }
+    // As Python: `~` is the home folder, and an empty value is no checkout,
+    // also inside one.
+    let coverage = |dir: &str| {
+        checkout
+            .command(BIN)
+            .current_dir(checkout.path("career-ops"))
+            .env("CAREERBREW_NATIVE_REPO", repo())
+            .args(["ops", "coverage", &format!("--checkout={dir}")])
+            .output()
+            .unwrap()
+    };
+    let tilde = coverage("~/../career-ops");
+    assert_eq!(tilde.status.code(), Some(1), "{tilde:?}");
+    assert_eq!(String::from_utf8_lossy(&tilde.stdout), out);
+    let empty = coverage("");
+    assert!(
+        !String::from_utf8_lossy(&empty.stdout).contains("planted"),
+        "{empty:?}"
+    );
+    assert_ne!(empty.status.code(), Some(64), "{empty:?}");
     assert!(!checkout.path("home/interpreter-calls").exists());
 }
 

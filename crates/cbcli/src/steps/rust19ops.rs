@@ -983,10 +983,15 @@ fn coverage(
     config: &Path,
     mapping: &serde_json::Map<String, Value>,
 ) -> Option<Outcome> {
-    let listed: Vec<String> = match args.text("checkout") {
+    // As Python: an empty value is no checkout, and `~` is expanded.
+    let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
+    let listed: Vec<String> = match checkout {
         // Writing the lock from a checkout still belongs to Python.
         Some(_) if args.flag("write_lock") => return None,
-        Some(dir) => upstream_features(Path::new(dir))?,
+        Some(dir) => {
+            let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
+            upstream_features(Path::new(&dir))?
+        }
         None if args.flag("write_lock") => {
             return Some(out("error: --write-lock needs --checkout\n".into(), 2))
         }
