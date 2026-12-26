@@ -1450,6 +1450,52 @@ fn a_work_turn_writes_the_weekly_numbers_like_python() {
     same_turn(&h, "rust29f-weekly-again");
 }
 
+/// Weekly numbers over kept evidence rows that all lack a time: Python's
+/// review raises on them, so the week's file has no KEEP share.
+#[test]
+fn a_work_turn_writes_the_weekly_numbers_over_untimed_evidence_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-weekly-untimed",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/evidence.jsonl", UNTIMED),
+            (
+                "metrics-share.json",
+                "{\"machine_id\": \"0123456789abcdef\"}",
+            ),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "weekly-untimed");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events.iter().any(|e| e.contains("metrics.weekly.skip")),
+        "{:?}",
+        turn.events
+    );
+    assert!(out.join("weekly-2026-W49.json").is_file());
+}
+
+const UNTIMED: &str = r#"{"id": "e1", "kind": "review", "origin": "user", "source": "github", "tags": ["ownership"], "title": "Resolved a sample incident"}
+{"id": "e2", "kind": "review", "origin": "user", "source": "github", "tags": [], "title": "Reviewed a sample change"}
+"#;
+
 /// The watcher's turn in a home with tasks re-plans after a ladder change,
 /// with the full planner.
 #[test]
