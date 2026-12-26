@@ -13571,7 +13571,7 @@ A personal feed rule can start with an unmatched opening bracket. It matches the
 A single Slack or PagerDuty connector with an environment reference and the default API can ingest into an existing feed.
 The CLI checks the stored rows, policy, batch and team inputs before starting the pull.
 It uses the live source declaration, tracks promises from new rows and runs project memory sync.
-Known difference (#2599): the native sync reads a changed memory file under `work/.projects.yaml.lock`, because it writes `projects.yaml` there, so it can leave that empty lock file where Python leaves none.
+Known difference (#2599): when the native sync imports a changed memory file, it loads and saves `projects.yaml` under `work/.projects.yaml.lock`, and can leave that empty lock file behind. Python's sync step does not create the project lock file.
 Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
 Once a pull starts, an error ends that attempt without another pull.
 
