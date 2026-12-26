@@ -1323,7 +1323,8 @@ fn standup_report(
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let rows_path = ctx.root.join("work/standup.json");
     let saved = match inputs.get("rows") {
-        Some(data) => standup::parse_rows(data, &stamp)?,
+        Some(data) => standup::parse_rows(data, &stamp)
+            .or_else(|| crate::handover::blame("The --rows input cannot be used"))?,
         None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
     };
     let rows = saved["rows"].as_array();
@@ -1342,8 +1343,12 @@ fn standup_report(
     let notes_path = ctx.root.join("work/standup-notes.json");
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
     let window = when::iso(&w.range.start);
+    if save_notes && rows.is_none() {
+        return crate::handover::blame("No standup rows are saved yet");
+    }
     let notes = if save_notes {
-        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
+        standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)
+            .or_else(|| crate::handover::blame("A --talk, --extra or --proof input is refused"))?
     } else if current["window"] == window {
         current.clone()
     } else {

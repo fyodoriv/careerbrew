@@ -48,6 +48,7 @@ use std::time::Duration;
 mod start;
 pub(in crate::steps) use start::evidence_source;
 pub use start::run_watcher;
+pub use start::suggestion_popup;
 pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
