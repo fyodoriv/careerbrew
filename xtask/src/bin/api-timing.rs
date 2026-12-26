@@ -229,8 +229,8 @@ impl Seed {
     }
 
     fn cli(&self, args: &[&str]) -> Result<()> {
-        let mut cmd = self.command(".venv/bin/python");
-        cmd.args(["-m", "careerbrew"]).args(args);
+        let mut cmd = self.command("target/release/careerbrew-native");
+        cmd.args(args);
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }

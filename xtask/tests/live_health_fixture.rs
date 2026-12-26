@@ -17,8 +17,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_live-health-fixture");
 const LIMIT: Duration = Duration::from_secs(15);
 const APP: &str = r#"#!/bin/sh
 set -eu
-[ "$1 $2 $3 $4" = "-I -B -m careerbrew" ]
-shift 4
+[ "$CAREERBREW_NATIVE_PYTHON" = off ]
 [ "$CAREERBREW_LLM" = off ] && [ "$CAREERBREW_EVENTS" = off ] && [ "$CAREERBREW_NOTIFY" = off ]
 [ -z "${CAREERBREW_NOW:-}" ] && [ -z "${UNRELATED_PARENT_VARIABLE:-}" ]
 [ -d "$HOME" ]
@@ -42,7 +41,7 @@ esac
 "#;
 
 fn fixture(base: &Path) -> Command {
-    let cli = base.join(".venv/bin/python");
+    let cli = base.join("target/release/careerbrew-native");
     fs::create_dir_all(cli.parent().unwrap()).unwrap();
     fs::create_dir(base.join("scratch")).unwrap();
     fs::write(&cli, APP).unwrap();

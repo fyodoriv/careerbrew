@@ -72,6 +72,8 @@ fn isolate(world: &Path) -> Result<()> {
         ("LC_ALL", "C"),
         ("TZ", "America/New_York"),
         ("CAREERBREW_NOW", NOW),
+        // No Python: a command or a route that hands over fails here.
+        ("CAREERBREW_NATIVE_PYTHON", "off"),
         ("CAREERBREW_TEST_OWNER", "1"),
         ("CAREERBREW_ENCRYPT", "on"),
         ("CAREERBREW_LLM", "off"),
@@ -87,10 +89,9 @@ fn isolate(world: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The release program of this checkout (scripts/build-native.sh).
 fn app() -> Command {
-    let mut cmd = Command::new(".venv/bin/python");
-    cmd.args(["-I", "-B", "-m", "careerbrew"]);
-    cmd
+    Command::new("target/release/careerbrew-native")
 }
 
 fn seed(world: &Path) -> Result<()> {

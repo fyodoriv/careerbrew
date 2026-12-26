@@ -38,9 +38,8 @@ fn timezone(instant: DateTime<Utc>) -> String {
 }
 
 fn app(root: &Path) -> Command {
-    let mut cmd = Command::new(".venv/bin/python");
-    cmd.args(["-I", "-B", "-m", "careerbrew"])
-        .env_clear()
+    let mut cmd = Command::new("target/release/careerbrew-native");
+    cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("LANG", "C")
         .env("LC_ALL", "C")
@@ -49,7 +48,8 @@ fn app(root: &Path) -> Command {
         .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_POSTHOG_KEY", "")
         .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
-        .env("CAREERBREW_NATIVE", "off")
+        // No Python: a command or a route that hands over fails here.
+        .env("CAREERBREW_NATIVE_PYTHON", "off")
         .stdin(Stdio::null())
         .stdout(Stdio::null());
     for (key, name) in [

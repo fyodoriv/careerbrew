@@ -469,7 +469,14 @@ raw and displayed drafts saved by the app before starting the server.
 The browser test requests Day log, Today and Day log again before it takes
 a snapshot. It checks the learned omission and restores the line in the
 editor. All records and the server token belong to this story invocation.
-The ordinary app still provides the CLI preview and web server.
+The release program (`target/release/careerbrew-native`) still provides the CLI preview and web server.
+
+### Seed and server helpers without Python (#2463)
+
+`pm-cut-seed`, `live-health-fixture` and the commands of `api-timing` run the release program.
+The first two set `CAREERBREW_NATIVE_PYTHON=off`, so a command or a route that hands over fails the run.
+Build the program first: `scripts/build-native.sh`.
+The check of the US-59 seed with the real program is `xtask/tests/pm_cut_seed_app.rs`.
 
 ### Browser fixture timeouts (#303)
 

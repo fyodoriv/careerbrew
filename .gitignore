@@ -683,6 +683,7 @@ __pycache__/
 !/xtask/tests/portable_hooks.rs
 !/xtask/tests/pm_proof.rs
 !/xtask/tests/live_health_fixture.rs
+!/xtask/tests/pm_cut_seed_app.rs
 !/xtask/tests/unit_isolation.rs
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
