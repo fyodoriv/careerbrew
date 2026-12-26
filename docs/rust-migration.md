@@ -13956,8 +13956,18 @@ This also holds for a later start of the day. Before, that start said "refreshed
 Two damaged states stop the start with their fix and write nothing: a `day/watch.json` that Python cannot read, and a `day/watch.lock` folder.
 Python cannot read a cut file, a non-empty value that is no map, or a `version` that `int()` rejects.
 An empty value such as `[]`, `0` or `false` reads as off and is served.
-Another odd `version` or `pid`, such as `"2"`, uses Python.
-A second web token in `day/web.json` still stops the native start; Python starts there, so that port is open (#1835).
+A `version` that is number text, such as `"2"`, is served, as Python's `int()` reads it.
+Another odd `version` or `pid` uses Python.
+A token in `day/web.json` next to the stored one is not read, as in Python.
+A server that this start launches rewrites the file with no token.
+
+Pre-registration for these two inputs (#1835):
+
+- Hypothesis: a text watcher version and a second web token need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28j step_rust29f_used step_rust28a"`.
+- Success: 0 differences from Python in the new cases.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 - Hypothesis: the first start of a day in a home with tasks needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_used`.

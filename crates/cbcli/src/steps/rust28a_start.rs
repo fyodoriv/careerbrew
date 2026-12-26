@@ -1017,8 +1017,10 @@ fn get_pair<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 }
 
 /// `watch.read_state()`: `{"state": "off"}` for a missing or falsy file,
-/// and the version 2 keys filled in. None for a shape this port does not
-/// read (a truthy value that is no map, an odd `version` or `pid`).
+/// and the version 2 keys filled in. A `version` may be a number or number
+/// text, which stays as saved unless the fill-in replaces it. None for a
+/// shape this port does not read (a truthy value that is no map, another
+/// `version`, an odd `pid`).
 fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let value = store
         .read_json(&root.join("day/watch.json"), Canon::Null, false)
@@ -1039,6 +1041,7 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let version = match get_pair(&pairs, "version") {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+        Some(Canon::Str(text)) => token::py_int(text)?,
         Some(_) => return None,
     };
     match get_pair(&pairs, "pid") {
@@ -1306,11 +1309,8 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         _ => return None,
     };
     let stored = token::stored_token(vault);
-    // With no token stored, `running_url` settles one first, as `open` does:
-    // an old per-run token here is adopted and a tracked server gets one.
-    if stored.is_some() && get_pair(&pairs, "token").is_some() {
-        return None;
-    }
+    // A token here counts only while none is stored: `running_url` then
+    // settles one first, as `open` does, and adopts it.
     let number = |name: &str| -> Option<i64> {
         match get_pair(&pairs, name) {
             None | Some(Canon::Null) => Some(0),

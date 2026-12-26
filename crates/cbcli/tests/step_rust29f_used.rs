@@ -428,15 +428,32 @@ fn a_start_with_an_empty_watch_value_is_like_python() {
     }
 }
 
-/// Python starts with these, and this port does not read them.
+/// Python reads the version with `int()`, so number text starts too. Text
+/// below 2 gets the version 2 keys; other text stays as saved.
 #[test]
-fn a_start_with_an_odd_watch_state_goes_to_python() {
+fn a_start_with_a_text_watch_version_is_like_python() {
     strict(NOW);
     for (id, value) in [
         (
             "rust29f-watch-version-text",
             r#"{"state":"on","version":"2"}"#,
         ),
+        (
+            "rust29f-watch-version-old-text",
+            r#"{"state":"off","version":" 1 "}"#,
+        ),
+    ] {
+        let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
+        let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
+        same(&h, &["start", "--no-web"], true, id);
+    }
+}
+
+/// Python starts with these, and this port does not read them.
+#[test]
+fn a_start_with_an_odd_watch_state_goes_to_python() {
+    strict(NOW);
+    for (id, value) in [
         ("rust29f-watch-pid-text", r#"{"state":"off","pid":"123"}"#),
         ("rust29f-watch-pid-zero", r#"{"state":"off","pid":0}"#),
     ] {

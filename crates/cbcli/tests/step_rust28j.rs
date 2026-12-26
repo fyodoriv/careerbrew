@@ -96,6 +96,20 @@ fn tracked(port: u16) -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// A token in `day/web.json` next to the stored one is not read and stays.
+#[test]
+fn start_with_a_second_web_token_reuses_the_app_like_python() {
+    strict(NOW);
+    let port = fake_web();
+    let mut files = tracked(port);
+    files[2].1 = leak(format!(
+        "{{\n  \"pid\": 1,\n  \"port\": {port},\n  \"token\": \"synthetic_old_token_0123456789\"\n}}"
+    ));
+    let h = home("rust28j-second-token", port, files);
+    let args = &["start", "--no-watch", "--no-refresh"];
+    assert_same(&h, args, true, "second web token");
+}
+
 /// `observe`, with `day/watch.lock` held by this test process while the
 /// command runs: to `watch.running()` a watcher is running.
 fn observe_locked(home: &Home, args: &[&str], side: &Side) -> Observed {
