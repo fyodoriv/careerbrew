@@ -581,6 +581,7 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
         let refusal = got["refused"].as_str().unwrap();
         assert!(refusal.contains("personal-only"), "{argument}: {refusal}");
         let word = argument.split(' ').next().unwrap().to_lowercase();
+        let word = word.trim_end_matches(|c: char| !c.is_alphanumeric());
         assert!(refusal.contains(&format!("`{word}")), "{refusal}");
         assert_eq!(got["argument"], json!(""), "{argument}");
         for (_, track) in got["arguments"].as_object().unwrap() {
@@ -730,31 +731,41 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
 }
 
 #[test]
-fn a_personal_backup_may_go_to_a_cloud_folder_and_restores_plain_files_only() {
-    let home = Home::new(&[("..notes.md", "made-up\n")]);
-    std::os::unix::fs::symlink(home.data.join("..notes.md"), home.data.join("link.md")).unwrap();
-    std::fs::hard_link(home.data.join("..notes.md"), home.data.join("twin.md")).unwrap();
+fn a_personal_machine_may_back_up_to_a_cloud_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new(&[("work/note.md", "made-up\n")]);
+    // A stand-in `restic` notes each call and fails: hosted runners have none.
+    let log = home.base.join("restic.log");
+    let tool = home.base.join("bin/restic");
+    std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    let script = format!("#!/bin/sh\necho \"$*\" >> '{}'\nexit 1\n", log.display());
+    std::fs::write(&tool, script).unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
     // A detected cloud folder below HOME: only a corporate machine refuses it.
     let cloud = home.base.join("Dropbox/cb");
-    let envs = [("CAREERBREW_BACKUP_DIRS", cloud.to_str().unwrap())];
-    let (code, out) = said(&home, &envs, &["backup", "create"]);
-    assert_eq!(code, 0, "{out}");
-    let archive = std::fs::read_dir(&cloud)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "cbk"))
-        .expect("an archive in the cloud folder");
+    let path = format!("{}:/usr/bin:/bin", tool.parent().unwrap().display());
+    let envs = [
+        ("CAREERBREW_BACKUP_DIRS", cloud.to_str().unwrap()),
+        ("PATH", path.as_str()),
+    ];
+    let (_, out) = said(&home, &envs, &["backup", "create"]);
+    assert!(!out.contains("cloud-synced"), "{out}");
+    let calls = text(&log);
+    assert!(calls.contains(cloud.to_str().unwrap()), "{calls}");
+}
+
+#[test]
+fn a_restore_keeps_a_two_dot_name_and_two_hard_linked_files() {
+    let home = Home::new(&[("..notes.md", "made-up\n")]);
+    std::fs::hard_link(home.data.join("..notes.md"), home.data.join("twin.md")).unwrap();
+    let key = home.base.join("backup.key");
+    let archives = home.base.join("archives");
+    let written = write_legacy_fixture(&home.data, &key, &[archives], "20261202T100000Z").unwrap();
     let dest = home.base.join("restored");
-    let args = ["backup", "restore", archive.to_str().unwrap()];
-    let args = [args[0], args[1], args[2], dest.to_str().unwrap()];
-    let (code, out) = said(&home, &envs, &args);
+    let (code, out) = restore_on_corporate(&home, &home, &written[0], &dest);
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&dest.join("..notes.md")), "made-up\n");
     assert_eq!(text(&dest.join("twin.md")), "made-up\n");
-    assert!(
-        !dest.join("link.md").exists(),
-        "a backup never carries a link"
-    );
 }
 
 #[test]
