@@ -6,12 +6,50 @@ mod oracle;
 #[path = "common/seed.rs"]
 mod seed;
 
-use common::{strict, Setup};
+use common::{observe_current, strict, Setup, Side};
 use oracle::compare_live;
 use seed::prepare_setup;
 
 const CHECK: &[&str] = &["day", "check", "--json"];
 const UPDATE: &[&str] = &["day", "update", "/careerbrew", "--status", "running"];
+
+#[test]
+fn day_verify_preserves_unicode_and_control_characters_in_arguments() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "verify-text",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let file = h.home.join("café\u{1b}");
+    std::fs::write(&file, "").unwrap();
+    let verify = format!("/bin/test -f '{}'", file.display());
+    let verify = serde_json::to_string(&verify).unwrap();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("timezone: Etc/UTC\nwork_steps: [{{step: /a, verify: {verify}}}]\n"),
+    )
+    .unwrap();
+
+    let check = observe_current(&h, CHECK, &Side::Native);
+    assert_eq!(check.code, Some(0), "{check:?}");
+
+    let done = observe_current(
+        &h,
+        &["day", "update", "/a", "--status", "done"],
+        &Side::Native,
+    );
+    assert_eq!(done.code, Some(0), "{done:?}");
+    let saved = std::fs::read_to_string(h.data.join("day/work-2026-11-20.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    let row = saved["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["step"] == "/a")
+        .unwrap();
+    assert_eq!(row["verify"], "pass");
+}
 
 #[test]
 fn invalid_plugin_steps_leave_the_manifest_error_to_python() {

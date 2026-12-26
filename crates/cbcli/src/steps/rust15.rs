@@ -1619,7 +1619,7 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             "step" | "about" => value.is_string(),
             "verify" | "timeout" if opts.step_errors || value.is_null() => true,
             "verify" => value.as_str().is_some_and(|verify| {
-                verify.is_empty() || super::rust28b::day::rest::probe_ok(verify).is_some()
+                verify.is_empty() || careerbrew_vault::cli::editor_argv(verify).is_ok()
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
@@ -2704,7 +2704,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 "US-100",
             ));
         }
-        super::rust28b::day::rest::probe_ok(command)?;
+        careerbrew_vault::cli::editor_argv(command).ok()?;
         Some(command)
     } else {
         None

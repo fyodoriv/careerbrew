@@ -2,6 +2,7 @@
 
 use crate::{field, step_error, text, Result};
 use careerbrew_policy::approvals::py_repr;
+use careerbrew_policy::text::strip;
 use careerbrew_vault::cli::editor_argv;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -81,7 +82,7 @@ fn strings(value: Option<&Value>, field_name: &str, where_: &str) -> Result<Vec<
 }
 
 fn check_verify(verify: &str, where_: &str) -> Result<()> {
-    if verify.trim().is_empty() {
+    if strip(verify).is_empty() {
         return Err(step_error(format!(
             "{where_}: `verify` must be a command, such as `careerbrew feed check`"
         )));
@@ -297,7 +298,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
         "long_running": long_running,
         "operator_turn": operator_turn,
         "uses": uses,
-        "verify": fields.get("verify").and_then(Value::as_str).unwrap_or("").trim(),
+        "verify": strip(fields.get("verify").and_then(Value::as_str).unwrap_or("")),
         "timeout": timeout,
         "about": about.trim(),
         "cycle": "",

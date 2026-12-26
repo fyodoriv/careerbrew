@@ -928,6 +928,28 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
     Run { all, tried, found }
 }
 
+/// Compare all copies of one file without taking a share of the nightly matrix.
+pub fn differences_for_file(home: &Home, case: &Case, file: &str) -> Vec<Difference> {
+    let _reopen = Reopen(home);
+    let argv = args(home, case);
+    let path = home.data.join(file);
+    let (text, seal) = source(home, &path);
+    damages(file, text.as_deref(), seal)
+        .into_iter()
+        .filter_map(|(label, copy)| {
+            let (outcome, python, rust) = differs(home, &words(&argv), &path, &copy, seal)?;
+            Some(Difference {
+                command: case.name,
+                file: file.to_owned(),
+                damage: label,
+                outcome,
+                python,
+                rust,
+            })
+        })
+        .collect()
+}
+
 /// Python answers the damaged copy as it answers the good home.
 pub const SAME_AS_GOOD: &str = "a double that ignores the damage passes";
 

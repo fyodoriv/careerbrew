@@ -60,6 +60,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 const BATCH: usize = 500;
+const POLICY_UNREADABLE: &str =
+    "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)";
 const BACKLOG: usize = 2000;
 pub(super) const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 
@@ -124,6 +126,10 @@ fn company(
     let enable = name == "telemetry.on";
     let read_only = dry || status;
     let policy_failure = |sent| {
+        // `telemetry send` reports a refusal and succeeds, as Python does.
+        if name == "telemetry.send" {
+            return stopped(sent, POLICY_UNREADABLE).ok().flatten();
+        }
         let code = if status {
             0
         } else if enable {
