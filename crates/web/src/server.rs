@@ -1506,6 +1506,8 @@ pub fn serve_one(state: &State, stream: TcpStream) {
     };
     let mut reader = BufReader::new(read_half);
     let mut stream = stream;
+    // Forget a row named by an earlier request on this thread.
+    crate::blame::take();
     let req = match http::read_request(&mut reader) {
         Ok(Some(req)) => req,
         Ok(None) | Err(http::ReadError::Closed) => return,
@@ -1579,6 +1581,12 @@ pub fn serve_one(state: &State, stream: TcpStream) {
 fn no_python(method: &str, path: &str, sent: bool) -> String {
     if method != "GET" && !sent {
         return WRITE_REFUSED.to_owned();
+    }
+    let named = crate::blame::take()
+        .filter(|_| method == "GET")
+        .and_then(|part| crate::refusal::named(&format!("GET {path}"), part));
+    if let Some(sentence) = named {
+        return format!("{NO_PYTHON}. {sentence}");
     }
     let causes = match method {
         "GET" => crate::refusal::sentences(&format!("GET {path}"), "webroute"),
