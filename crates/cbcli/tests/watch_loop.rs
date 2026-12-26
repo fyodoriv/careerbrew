@@ -1571,8 +1571,8 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
             ("CAREERBREW_RELOAD_PRECHECK", "true"),
         ],
     );
-    let note = "{\"id\": \"note:after\", \"at\": \"2026-12-03T09:30:00\", \"kind\": \"note\", \
-                \"title\": \"Synthetic note\", \"tags\": []}\n";
+    let note = "{\"id\": \"note:after\", \"at\": \"2026-12-03T09:30:00-05:00\", \
+                \"kind\": \"note\", \"title\": \"Synthetic note\"}\n";
     home.write("work/evidence.jsonl", note);
     fs::write(code.join("a.py"), "a = 1\n").unwrap();
     watcher.signal("-USR1");
