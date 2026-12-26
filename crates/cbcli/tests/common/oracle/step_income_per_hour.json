@@ -1,5 +1,356 @@
 {
   "cases": {
+    "a_baseline_reading_with_no_value_is_named#0": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-no-value",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 70 52cf1c504a7dfd37",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "error: 'value'\n"
+      },
+      "served": true,
+      "start": "d196d79d8e4e5eee04e57d48df2f074277f53bd157d6e672025f007224aabaa6"
+    },
+    "a_baseline_reading_with_no_value_is_named#1": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-no-value",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 70 52cf1c504a7dfd37",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "error: 'value'\n"
+      },
+      "served": true,
+      "start": "eaf9fa68d1879fbea70a255a29d15dfc069846718fadf194d6bb28872ee27ccd"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#0": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 83 302c0d23cee21163",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
+      },
+      "served": true,
+      "start": "57d3387cb4f509bc9fc8a974f5fd82792402fb6921e653bb87957b3291e3fc97"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#1": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 83 302c0d23cee21163",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": null, \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "2fbc6575e60487a05f05dd237764ec6d6f703f60cb7fb9a26e6c4214f36dbef9"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#10": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-true",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 83 c8e9c1d45e39b382",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better; +0.0% against the baseline\n1.00\n"
+      },
+      "served": true,
+      "start": "4fc62a789f7c9fd30af1a88be644a9294679f941bdc460431b6fd7252dca0e23"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#11": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-true",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 83 c8e9c1d45e39b382",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": true, \"change_pct\": 0.0, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "9ef609de97f96d9b0156b1490a5eb8f61e07a577a8d81436cfda3d07589ca23e"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#2": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 81 f819e108a2a0b876",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
+      },
+      "served": true,
+      "start": "fbe420ba88e68032424f930fb022f9de848ae8ea2387a07ccfe2caeb2c73e1d3"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#3": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 81 f819e108a2a0b876",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": \"\", \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "be811b230b75a6c488abea4acff929689c58f668d1cd668b05ec71aff221f870"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#4": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 81 b2b2d7f5d81ddaf6",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
+      },
+      "served": true,
+      "start": "e8155cb447e184f371ece3ed94e4149aed89ba7dcb6d82cf9b6dd7426cba302e"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#5": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 81 b2b2d7f5d81ddaf6",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": [], \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "d2e0fef0af322235da00f0cf5655f75ea8f459c553056849e8a6b35ddfb9d1db"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#6": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 81 4fa533ed58e32276",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
+      },
+      "served": true,
+      "start": "871d22177682d28559c34a88297b1cbd5721527f8ba4cf78da1bb6b73ee7317d"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#7": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 81 4fa533ed58e32276",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": {}, \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "67904481170f8b0a000ffc799c748470d8e2b34ffda295cd1b831fd3d9dcf50b"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#8": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-base-false",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 84 d4211ac0deb32c29",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
+      },
+      "served": true,
+      "start": "f05a2013ff9d23ef0051ae5edca23001b7c32eae24689099a9f2bcaf7993f1a0"
+    },
+    "a_false_baseline_value_is_printed_with_no_change#9": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-base-false",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 84 d4211ac0deb32c29",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": false, \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "15751d5c18c993d8703b73b070f42e0bc2603863527759724f60d390fe9eae8f"
+    },
+    "a_file_that_cannot_be_read_as_text_is_answered#0": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-not-utf8",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "jobs/preferences-2027.yaml 24 256680b569e6a5b7"
+        ],
+        "stdout": "error: 'utf-8' codec can't decode byte 0xff in position 22: invalid start byte\n"
+      },
+      "served": true,
+      "start": "ceb5dbba5e4b974e7e7bc55131082af14a367ae6d41ba501aeda1a8c2b06e823"
+    },
     "a_form_the_reader_refuses_is_handed_over#0": {
       "args": [
         "jobs",
@@ -20,6 +371,135 @@
       },
       "served": false,
       "start": "5b639be3ac132f8a8c6cdf385a2c9524746063a87fd31327a3c4800932799923"
+    },
+    "a_huge_integer_is_read_as_float_does#0": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-ten-to-400",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 447 5739fbce7f637c51"
+        ],
+        "stdout": "error: current_pay_cad_year must be a number\n"
+      },
+      "served": true,
+      "start": "41a0f6c26df72491c295fd83d6f04f7eb5f5aeefa6ac68f2891c7affebfe6495"
+    },
+    "a_huge_integer_is_read_as_float_does#1": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-ten-to-400",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 447 5739fbce7f637c51"
+        ],
+        "stdout": "error: current_pay_cad_year must be a number\n"
+      },
+      "served": true,
+      "start": "9276f405e0c316dd37d307b1d5e5aa4583a3d1fa7da03eb6e7055e9905a561ab"
+    },
+    "a_huge_integer_is_read_as_float_does#2": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-pay-two-to-60",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 65 57e26eebe17ff24e"
+        ],
+        "stdout": "error: current_pay_cad_year must be between 0 and 1e+08\n"
+      },
+      "served": true,
+      "start": "5ac3b1ccca0fdb52c5fa26b3421e60e469cadf8a17267dd518bb2d62ed9cc7b9"
+    },
+    "a_huge_integer_is_read_as_float_does#3": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-pay-two-to-60",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 65 57e26eebe17ff24e"
+        ],
+        "stdout": "error: current_pay_cad_year must be between 0 and 1e+08\n"
+      },
+      "served": true,
+      "start": "d98523deb75c111d300e44cf21ced24c6a93acf51c6423987ff89905180479e0"
+    },
+    "a_huge_integer_is_read_as_float_does#4": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-hours-two-to-60",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 66 d674aa4ec28ea22d"
+        ],
+        "stdout": "error: current_hours_week must be between 0 and 168\n"
+      },
+      "served": true,
+      "start": "e6b335911c334328aa2ed6206dfd6eaa903338259e282b9e429610ee672d2477"
+    },
+    "a_huge_integer_is_read_as_float_does#5": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-hours-two-to-60",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 66 d674aa4ec28ea22d"
+        ],
+        "stdout": "error: current_hours_week must be between 0 and 168\n"
+      },
+      "served": true,
+      "start": "41ee26f051b1ae3ad2df7e6c320bb11152d0f4e874f6ef108919aba79ef68368"
     },
     "a_missing_preferences_file_names_the_file#0": {
       "args": [

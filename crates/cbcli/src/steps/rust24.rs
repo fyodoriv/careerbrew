@@ -6692,6 +6692,9 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
     if !off.is_empty() {
         return Some(off.to_owned());
     }
+    if plugin_sink_named() == Some(true) {
+        return Some(SINK_SET.to_owned());
+    }
     if let Some(why) = refusal {
         return Some(why.to_owned());
     }
@@ -6718,10 +6721,14 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
         if careerbrew_sources::http::host_allowed(&host, hosts.as_deref()) {
             String::new()
         } else {
-            format!("the plugin policy allowed_hosts does not list {host}")
+            format!("{UNLISTED_HOST}{host}")
         },
     )
 }
+
+const UNLISTED_HOST: &str = "the plugin policy allowed_hosts does not list ";
+const UNREADABLE_SINK: &str =
+    "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)";
 
 fn telemetry_host(endpoint: &str) -> Option<String> {
     let host = careerbrew_sources::http::parse_url(endpoint).ok()?.host;
@@ -6833,7 +6840,7 @@ const UNLISTED_COLLECTOR: &str =
 
 /// `_destination_block`: a corporate machine may still use its own,
 /// non-PostHog collector, when the plugin policy lists that exact host.
-fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+pub(super) fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let refusal = posthog_refusal(ctx)?;
     if refusal != Some(CORPORATE_POSTHOG_REFUSAL) || posthog_destination("CAREERBREW_TELEMETRY_URL")
     {
@@ -7450,6 +7457,69 @@ fn record_week(
     patch("week_recorded", week)
 }
 
+/// Python's `telemetry.brief()`: the checkup's one line. It writes nothing:
+/// no install id, no consent time and no log row. An agent may publish the
+/// line, so it holds no host name and no free text of a record. None: a record
+/// that Python reads another way.
+pub(super) fn brief_line(ctx: &Ctx) -> Option<String> {
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?;
+    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    if telemetry_env_off()?.is_empty() && plugin_sink_named().is_none() {
+        return Some(format!("telemetry: off ({UNREADABLE_SINK})"));
+    }
+    let refusal = destination_refusal(ctx)?;
+    // A yes with no time yet is still a yes, and nothing is pending before one.
+    let timeless = matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || timeless, settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
+    let mut why = telemetry_blocked(refusal, consent)?;
+    let on = why.is_empty() && {
+        let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
+        if from_env {
+            telemetry_key()?.0
+        } else {
+            telemetry_keychain_key()?.0
+        }
+    };
+    if why.is_empty() {
+        why = if on { "on" } else { TELEMETRY_NO_KEY }.to_owned();
+    }
+    if why.starts_with(UNLISTED_HOST) {
+        why = format!("{UNLISTED_HOST}the telemetry host");
+    }
+    match get(&state, "offset") {
+        None | Some(Canon::Int(_) | Canon::Bool(_)) => {}
+        Some(value) if !truthy(value) => {}
+        Some(_) => return None,
+    }
+    let waiting = match get(&state, "install_id") {
+        Some(Canon::Str(id)) if !id.is_empty() => {
+            let log = ctx.root.join("logs").join("events.jsonl");
+            pending_events(&state, &log, id)?.0.len()
+        }
+        Some(value) if truthy(value) => return None,
+        _ => 0,
+    };
+    let last = match get(&state, "last_send_day") {
+        Some(Canon::Str(day)) if is_day(day) => day.as_str(),
+        Some(value) if truthy(value) => "unknown",
+        _ => "never",
+    };
+    Some(format!(
+        "telemetry: {} ({why}); answer: {consent}; pending: {waiting} event(s); last send: {last}",
+        if on { "on" } else { "off" }
+    ))
+}
+
+/// True for a day written as `2026-01-31`.
+fn is_day(text: &str) -> bool {
+    text.len() == 10 && chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok()
+}
+
 /// `telemetry status`. It writes a random install id when none is saved.
 /// Refuses when Python would write a consent time, parse an endpoint
 /// override, or count pending events from the log, its own
@@ -7869,6 +7939,12 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
 
 pub(super) const CORPORATE_POSTHOG_REFUSAL: &str = "PostHog is disabled on corporate machines";
 
+/// PyYAML reads the text, and its top mapping names `role` more than once.
+fn repeated_role(text: &str) -> bool {
+    careerbrew_vault::pyyaml_read::read(text).is_ok()
+        && careerbrew_vault::json_yaml::top_key_count(text, "role") > 1
+}
+
 /// The outer None hands uncertain YAML to Python. Only an absent file
 /// or an explicit personal role permits PostHog.
 pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
@@ -7896,6 +7972,8 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let docs = match strict_documents(text) {
         Ok(docs) => docs,
         Err(_) if yaml_error_line(text).is_some() => return Some(Some(UNREADABLE)),
+        // Two `role` keys never grant a role, in either order.
+        Err(_) if repeated_role(text) => return Some(Some(NO_ROLE)),
         Err(_) => return None,
     };
     let fields = match docs.as_slice() {
