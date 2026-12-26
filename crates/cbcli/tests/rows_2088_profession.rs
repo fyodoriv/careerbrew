@@ -321,6 +321,10 @@ fn nothing_private_is_sent() {
         &format!("name: CANARY-PERSON-7Q\nsensitive: [{EMPLOYER}, PROJECTZEBRA]\nskills: {{typescript: 4}}\n"),
     );
     home.inputs("education: bachelor\ncurrent_base: 123457\npay_floor: 98765\nhours_week: 7\n");
+    home.write(
+        "data/jobs/preferences-2027.yaml",
+        "current_pay_cad_year: 123457\nnote: PROJECTZEBRA\n",
+    );
     let private = [
         "canary",
         "projectzebra",
@@ -543,12 +547,12 @@ fn pay_and_currency() {
     // Each pay value keeps its own currency, and a missing one is named.
     let home = Home::new();
     home.write(
-        "data/jobs/preferences.yaml",
+        "data/jobs/preferences-2027.yaml",
         "current_pay_cad_year: 125000\n",
     );
     home.inputs("currency: USD\n");
     assert_eq!(verdict(&home.check())["pay"]["total"]["current"], 100_000);
-    fs::remove_file(home.path("data/jobs/preferences.yaml")).unwrap();
+    fs::remove_file(home.path("data/jobs/preferences-2027.yaml")).unwrap();
     let named = "Your pay has no currency, so it was read as CAD";
     for (inputs, is_named) in [
         ("pay_floor: 100000\n", true),
