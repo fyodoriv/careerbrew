@@ -54,15 +54,22 @@ const KEEP_PER_RUN: usize = 20;
 
 /// `report._clean`: whitespace folded, redacted, cut to 300 characters.
 fn clean_text(text: &str, terms: &[String]) -> Json {
-    let joined = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+    // Python's `str.split()`: its whitespace, not only the ASCII one.
+    let joined = text
+        .split(careerbrew_policy::text::is_space)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let red = careerbrew_policy::outputs::redact(&joined, terms);
     Json::Str(red.chars().take(300).collect())
 }
 
-/// `say` once per line: each printed line redacted on its own.
-fn say_lines(text: &str, terms: &[String]) -> String {
-    text.lines()
-        .map(|line| careerbrew_policy::outputs::redact(line, terms) + "\n")
+/// Python's `say` calls: each text redacted as one, so a line break inside
+/// it cannot split a private term.
+fn say_all(texts: &[String], terms: &[String]) -> String {
+    texts
+        .iter()
+        .map(|text| careerbrew_policy::outputs::redact(text, terms) + "\n")
         .collect()
 }
 const AGAIN: &str = "careerbrew machine ready";
@@ -379,21 +386,20 @@ pub(super) fn finish_checks(
     root_text: &str,
 ) -> std::io::Result<Option<Outcome>> {
     let reports = reports_folder(ctx);
-    let mut lines = String::new();
+    let mut lines: Vec<String> = Vec::new();
     let (mut done, mut blockers, mut next) = (Vec::new(), Vec::new(), Vec::new());
     for (n, row) in rows.iter().enumerate() {
         let good = row.ok;
         let check = row.label.clone();
         let fix = row.fix.clone();
         let id = format!("check-{}", n + 1);
-        lines.push_str(if good { checks.pass } else { "FAIL" });
-        lines.push_str("  ");
-        lines.push_str(&check);
+        let mark = if good { checks.pass } else { "FAIL" };
+        let mut line = format!("{mark}  {check}");
         if !fix.is_empty() {
-            lines.push_str("  -> ");
-            lines.push_str(&fix);
+            line.push_str("  -> ");
+            line.push_str(&fix);
         }
-        lines.push('\n');
+        lines.push(line);
         if good {
             done.push(Item {
                 id,
@@ -432,8 +438,7 @@ pub(super) fn finish_checks(
     let total = rows.len();
     let bad = blockers.len();
     let headline = checks.headline.clone();
-    lines.push_str(&headline);
-    lines.push('\n');
+    lines.push(headline.clone());
     let code = i32::from(bad > 0);
 
     // Python's `paths.data_root()` keeps the folder private.
@@ -442,7 +447,7 @@ pub(super) fn finish_checks(
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
     );
     if !pages {
-        return Ok(printable(say_lines(&lines, checks.terms)).and_then(|text| ok(text, code)));
+        return Ok(printable(say_all(&lines, checks.terms)).and_then(|text| ok(text, code)));
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
@@ -466,14 +471,17 @@ pub(super) fn finish_checks(
     };
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
-    let Some(stdout) = printable(say_lines(
-        &format!(
-            "page: {page_path}\n{}: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
-            checks.run,
-            done.len(),
-            next.len(),
-            next[0].command
-        ),
+    let Some(stdout) = printable(say_all(
+        &[
+            format!("page: {page_path}"),
+            format!(
+                "{}: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)",
+                checks.run,
+                done.len(),
+                next.len(),
+                next[0].command
+            ),
+        ],
         checks.terms,
     )) else { return Ok(None); };
     let run = Run {
