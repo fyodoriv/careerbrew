@@ -13,6 +13,7 @@ const CONNECTORS: (&str, &str) = (
     "work/connectors.yaml",
     "connectors:\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n- {kind: pagerduty, token: 'env:CB_TEST_TOKEN'}\n",
 );
+const PAGERDUTY: &str = "connectors:\n- {kind: pagerduty, token: 'env:CB_TEST_TOKEN'}\n";
 const RECORDED: &[(&str, &str)] = &[
     (
         "slack.com/api_auth.test.json",
@@ -55,8 +56,10 @@ fn home(id: &str, files: &[(&'static str, &'static str)]) -> Home {
 
 /// A home whose Slack and PagerDuty connectors read the recorded answers.
 fn connected(id: &str, files: &[(&'static str, &'static str)]) -> Home {
-    let mut all = vec![CONNECTORS];
-    all.extend_from_slice(files);
+    let mut all = files.to_vec();
+    if !all.iter().any(|(rel, _)| *rel == CONNECTORS.0) {
+        all.push(CONNECTORS);
+    }
     let mut h = home(id, &all);
     let dir = h._dir.path().join("fixtures");
     for (rel, text) in RECORDED {
@@ -109,7 +112,7 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
 
 #[test]
 fn a_day_log_runs_beside_the_live_feed_records() {
-    let h = home(
+    let mut h = home(
         "2088-daylog-live",
         &[
             (
@@ -122,6 +125,8 @@ fn a_day_log_runs_beside_the_live_feed_records() {
             ("work/feed/feed-cycle.json", "{}\n"),
         ],
     );
+    // `day log` reads this checkout's knowledge files.
+    native_checkout(&mut h);
     assert_same(&h, &["day", "log"], true, "day log with live records");
     assert!(text(&h, "day/log-2026-10-21.md").contains("Fixed the checkout retry"));
 }
@@ -150,7 +155,7 @@ fn a_collect_judges_by_the_owner_rules() {
         &[
             (
                 "work/feed-rules.yaml",
-                "rules:\n  - {name: home, when: {text: [dentist], actor: other}, personal: true}\n  - {name: search, when: {source: pagerduty, title: '*search*', status: resolved}, evidence: false}\n  - {name: mates, when: {team: true}, personal: true}\n  - {name: 0, when: , triage: fyi}\n",
+                "rules:\n  - {name: home, when: {text: [dentist], actor: other}, personal: true}\n  - {name: search, when: {source: pagerduty, title: '*search*', status: resolved}, evidence: false}\n  - {name: mates, when: {team: true}, personal: true}\n  - {name: 0, when: , personal: false}\n",
             ),
             ("work/team.yaml", "team:\n- {name: Sam, chat: U0SAM}\n"),
         ],
@@ -162,6 +167,7 @@ fn a_collect_judges_by_the_owner_rules() {
         assert!(!evidence.contains(gone), "{gone}: {evidence}");
     }
     assert!(evidence.contains("pagerduty:R1ACK"), "{evidence}");
+    assert!(evidence.contains("1792591200.000100"), "{evidence}");
 }
 
 #[test]
@@ -197,7 +203,10 @@ fn a_bad_rules_file_is_named_with_the_fix() {
     for (case, rules) in cases {
         let h = connected(
             &format!("2088-pull-{case}"),
-            &[("work/feed-rules.yaml", rules)],
+            &[
+                ("work/connectors.yaml", PAGERDUTY),
+                ("work/feed-rules.yaml", rules),
+            ],
         );
         assert_same(&h, &["work", "feed", "pull"], true, case);
         assert!(!h.data.join("work/feed/events.jsonl").exists(), "{case}");
