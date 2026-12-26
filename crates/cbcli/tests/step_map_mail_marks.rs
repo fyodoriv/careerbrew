@@ -173,6 +173,8 @@ fn graph_follows_each_full_link_up_to_five_pages() {
         let out = scan(&graph_account(port));
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), pages.min(5), "{out}");
+        let inbox = "/v1.0/me/mailFolders/inbox/messages?";
+        assert!(seen[0].0.starts_with(inbox), "{}", seen[0].0);
         for (page, (target, _)) in seen.iter().enumerate().skip(1) {
             assert_eq!(target, &format!("/v1.0/next?$skiptoken=page%2B{page}"));
         }
@@ -180,6 +182,16 @@ fn graph_follows_each_full_link_up_to_five_pages() {
         assert!(out.contains("interview=1"), "{out}");
         assert_eq!(out.contains("test inbox (cut at 500)"), cut, "{out}");
     }
+}
+
+#[test]
+fn graph_reports_an_account_error_for_a_next_link_to_another_origin() {
+    let (port, seen) = serve(
+        |_, _, _| json!({"value": [], "@odata.nextLink": "https://another.example.com/messages"}),
+    );
+    let out = scan(&graph_account(port));
+    assert_eq!(seen.lock().unwrap().len(), 1, "{out}");
+    assert!(out.contains("account error test inbox"), "{out}");
 }
 
 #[test]
@@ -240,11 +252,15 @@ fn jmap_advances_by_ids_when_the_server_pages_are_smaller() {
 }
 
 /// A mailbox with `count` messages. Returns the port and the ids fetched.
-fn imap(count: usize) -> (u16, Arc<Mutex<Vec<usize>>>) {
+type Log<T> = Arc<Mutex<Vec<T>>>;
+
+fn imap(count: usize) -> (u16, Log<usize>, Log<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let fetched = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&fetched);
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let actions = Arc::clone(&opened);
     std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         let mut reader = BufReader::new(stream.try_clone().unwrap());
@@ -257,6 +273,7 @@ fn imap(count: usize) -> (u16, Arc<Mutex<Vec<usize>>>) {
             let (tag, command) = line.trim_end().split_once(' ').unwrap();
             let mut words = command.split_whitespace();
             let action = words.next().unwrap().to_ascii_uppercase();
+            actions.lock().unwrap().push(action.clone());
             let reply = match action.as_str() {
                 "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n".to_owned(),
                 "SEARCH" => {
@@ -278,18 +295,22 @@ fn imap(count: usize) -> (u16, Arc<Mutex<Vec<usize>>>) {
             }
         }
     });
-    (port, fetched)
+    (port, fetched, opened)
 }
 
 #[test]
 fn imap_reads_the_newest_two_hundred_and_says_when_it_cut() {
     for count in [200, 201] {
-        let (port, fetched) = imap(count);
+        let (port, fetched, actions) = imap(count);
         let out = scan(&format!(
             "{{kind: imap, name: test inbox, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SYNTHETIC_TOKEN', password: 'env:SYNTHETIC_TOKEN'}}"
         ));
         let want: Vec<usize> = (count - 199..=count).collect();
         assert_eq!(*fetched.lock().unwrap(), want, "{out}");
+        // EXAMINE opens a mailbox read-only; SELECT does not.
+        let actions = actions.lock().unwrap();
+        assert!(actions.iter().any(|a| a == "EXAMINE"), "{actions:?}");
+        assert!(!actions.iter().any(|a| a == "SELECT"), "{actions:?}");
         assert_eq!(
             out.contains("test inbox (cut at 200)"),
             count > 200,
@@ -384,7 +405,26 @@ fn not_an_ask_and_done_close_an_ask_and_ask_opens_it_again() {
     assert!(is_open(&home, "slack:C1:0"));
     let bad = home.run(&["work", "feed", "mark", "slack:C1:0", "maybe"]);
     assert_eq!(bad.status.code(), Some(2), "{bad:?}");
+    let refused = inside(&home, |root| {
+        careerbrew_feed::feed::mark_ask(root, "slack:C1:0", "maybe")
+    });
+    let why = refused.unwrap_err().message;
+    assert!(
+        why.contains("an ask is marked not-ask, done, or ask"),
+        "{why}"
+    );
     assert!(is_open(&home, "slack:C1:0"));
+}
+
+#[test]
+fn reopening_an_ask_drops_the_mark_and_its_time() {
+    let home = asks_home();
+    mark(&home, "slack:C1:0", "not-ask");
+    assert_eq!(row(&home, "slack:C1:0")["ask_mark"], "not-ask");
+    mark(&home, "slack:C1:0", "ask");
+    let reopened = row(&home, "slack:C1:0");
+    assert!(reopened.get("ask_mark").is_none(), "{reopened}");
+    assert!(reopened.get("ask_marked_at").is_none(), "{reopened}");
 }
 
 #[test]
@@ -489,6 +529,23 @@ fn an_accepted_rule_goes_first_and_keeps_the_owners_rules_and_comments() {
         ["not-ask-channel-release-bot", "wide"],
         "{rules}"
     );
+
+    let home = three_marks();
+    home.put(
+        "work/feed-rules.yaml",
+        "# my rules: keep this note\nrules:\n  # pages are noise\n  - when: {source: pagerduty}\n    triage: noise\n",
+    );
+    accept(&home);
+    let rules = home.read("work/feed-rules.yaml");
+    assert!(
+        rules.contains("# pages are noise") && !rules.contains("rule-"),
+        "{rules}"
+    );
+    assert_eq!(
+        rule_names(&rules),
+        ["not-ask-channel-release-bot"],
+        "{rules}"
+    );
 }
 
 #[test]
@@ -514,17 +571,32 @@ fn three_personal_marks_from_one_sender_propose_a_personal_rule() {
 
 #[test]
 fn dismissed_ask_notices_count_as_not_an_ask() {
-    let home = asks_home();
-    let notices: Vec<Value> = (0..3)
-        .map(|n| json!({"key": format!("feed:slack:C1:{n}"), "refs": [format!("slack:C1:{n}")], "status": "dismissed"}))
-        .collect();
-    let found = proposals(&home, &notices);
-    assert_eq!(found.len(), 1);
-    assert_eq!(
-        (found[0].value.as_str(), found[0].count),
-        ("release-bot", 3)
-    );
-    assert!(proposals(&home, &notices[..2]).is_empty());
+    for (dismissed, proposed) in [(2, 0), (3, 1)] {
+        let home = asks_home();
+        let notices: Vec<Value> = (0..dismissed)
+            .map(|n| {
+                json!({"id": format!("n-{n}"), "key": format!("feed:slack:C1:{n}"),
+                    "refs": [format!("slack:C1:{n}")], "kind": "mention", "sub": "mention",
+                    "status": "dismissed"})
+            })
+            .collect();
+        let saved = json!({"items": notices, "popups": []}).to_string();
+        home.put("day/notifications.json", &saved);
+        let out = home.ok(&["day", "inbox"]);
+        let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+        let items = inbox["items"].as_array().unwrap();
+        let rules: Vec<&Value> = items
+            .iter()
+            .filter(|item| item["kind"] == "feed-rule")
+            .collect();
+        assert_eq!(rules.len(), proposed, "{out}{inbox}");
+        for item in rules {
+            assert_eq!(
+                item["text"],
+                "Treat slack messages from #release-bot as fyi, not asks"
+            );
+        }
+    }
 }
 
 #[test]
@@ -834,7 +906,7 @@ fn a_sessions_steps_are_agent_events_under_its_project() {
 
 #[test]
 fn the_session_list_is_the_main_sessions_one_view() {
-    let home = sessions_home(false);
+    let home = sessions_home(true);
     open(&home, "billing", "sess-v");
     on(&home, "work agent event bot working --session sess-v", 0);
     on(
@@ -844,6 +916,7 @@ fn the_session_list_is_the_main_sessions_one_view() {
     );
     on(&home, "work session ask sess-v Send? --recheck true", 0);
     let row = &listed(&home, NINE)[0];
+    assert_eq!(row["claims"][0]["resource"], DRAFT, "{row}");
     assert_eq!(row["state"], "live");
     assert_eq!(row["activity"]["status"], "running");
     assert_eq!(row["activity"]["events"], 1);
@@ -939,12 +1012,19 @@ fn session_questions_land_in_the_one_batched_ask() {
     );
     on(&home, &ask, 0);
     std::fs::remove_file(&marker).unwrap();
+    on(&home, "day question add /careerbrew A~main-session~ask", 0);
     let got = json_of(&home, NINE, "day question recheck --json");
-    for (key, step) in [("ask", "session:sess-q"), ("dropped", "session:sess-r")] {
-        let rows = got[key].as_array().unwrap();
-        let steps: Vec<&str> = rows.iter().filter_map(|q| q["step"].as_str()).collect();
-        assert_eq!(steps, [step], "{got}");
-    }
+    let steps = |key: &str| -> Vec<&str> {
+        let rows = got[key].as_array().unwrap().iter();
+        let mut steps: Vec<&str> = rows.filter_map(|q| q["step"].as_str()).collect();
+        steps.sort_unstable();
+        steps
+    };
+    assert_eq!(steps("ask"), ["/careerbrew", "session:sess-q"], "{got}");
+    assert_eq!(steps("dropped"), ["session:sess-r"], "{got}");
+    let saved: Value = serde_json::from_str(&home.read("day/work-2026-10-28.json")).unwrap();
+    assert_eq!(saved["questions"][0]["step"], "session:sess-q", "{saved}");
+    assert_eq!(saved["questions"][0]["source"], "agent", "{saved}");
 }
 
 #[test]
@@ -957,6 +1037,7 @@ fn a_session_ask_keeps_the_day_files_other_keys() {
     );
     let day = || -> Value { serde_json::from_str(&home.read("day/work-2026-10-28.json")).unwrap() };
     let before = day();
+    assert!(!before["rows"].as_object().unwrap().is_empty(), "{before}");
     open(&home, "billing", "sess-k");
     on(&home, "work session ask sess-k kept? --recheck true", 0);
     let after = day();
@@ -1033,7 +1114,8 @@ fn projects_handoffs_and_claims_show_only_when_business_may_show() {
             assert!(reads || !named, "{list}: {out}");
         }
         let raw = std::fs::read(home.path("work/sessions.json")).unwrap();
-        assert!(!String::from_utf8_lossy(&raw).contains(CANARY));
+        let raw = String::from_utf8_lossy(&raw);
+        assert!(!raw.contains(CANARY) && !raw.contains("billing"), "{raw}");
         if reads {
             let row = &listed(&home, NINE)[0];
             assert_eq!(row["project"], "billing");
