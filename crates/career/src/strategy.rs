@@ -1021,3 +1021,35 @@ pub fn prepare(
         path,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::career_ops::report_files;
+
+    #[test]
+    fn a_report_gives_its_number_company_role_link_and_score() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/career-ops");
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("career-ops/reports");
+        std::fs::create_dir_all(&folder).unwrap();
+        for entry in std::fs::read_dir(fixture.join("reports")).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), folder.join(entry.file_name())).unwrap();
+        }
+        // No number, then no company: neither is a report.
+        std::fs::write(folder.join("notes.md"), "# Evaluation: A — B\n").unwrap();
+        std::fs::write(folder.join("004-x.md"), "**Score:** N/A\n").unwrap();
+        let rows = reports(root.path(), report_files(root.path()).unwrap()).unwrap();
+        let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["1", "2", "3"]);
+        let first = &rows[0];
+        assert_eq!(first.company, "Example Shop");
+        assert_eq!(first.title, "Staff Engineer");
+        assert_eq!(
+            first.url,
+            "https://jobs.example.com/example-shop/staff-engineer"
+        );
+        assert_eq!(first.want, Some(92.0));
+    }
+}

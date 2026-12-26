@@ -1173,4 +1173,30 @@ mod tests {
         });
         assert!(gone, "the script's own child outlived the stopped run");
     }
+
+    #[test]
+    fn coverage_reports_a_new_feature_a_dropped_one_and_a_skip_without_a_reason() {
+        let config = tempfile::tempdir().unwrap();
+        let listed = "# release\nscript:new\nscript:scan\nscript:star\n";
+        std::fs::write(config.path().join("career-ops-features.txt"), listed).unwrap();
+        let mapping = serde_json::json!({
+            "script:scan": {"via": "run"},
+            "script:star": {"via": "skip"},
+            "script:dropped": {"via": "run"},
+        });
+        let registry = crate::registry::Registry::load().unwrap();
+        let args = crate::args::parse(&registry, "ops.coverage", &["--json".to_owned()]).unwrap();
+        let got = coverage(&args, config.path(), mapping.as_object().unwrap()).unwrap();
+        assert_eq!(got.code, 1);
+        let got: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "total": 3, "mapped": 2, "reachable": 1,
+                "unmapped": ["script:new"],
+                "stale": ["script:dropped"],
+                "invalid": ["script:star"],
+            })
+        );
+    }
 }
