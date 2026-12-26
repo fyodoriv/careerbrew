@@ -332,6 +332,8 @@ fn with_opening_off_nothing_is_fetched() {
         assert_eq!(entry["by"], "cycle", "{entry}");
         assert_eq!(entry["reason"], careerbrew_live::listen::LINKS_OFF);
     }
+    let pending = home.ok(&["work", "feed", "links", "--pending"]);
+    assert!(pending.contains(&format!("chat:{ASK}")), "{pending}");
 }
 
 #[test]
@@ -383,7 +385,10 @@ fn a_link_that_cannot_be_read_gives_a_reason_and_the_cycle_goes_on() {
     assert_eq!(record["status"], "ok");
     let entry = home.row(ASK)["research"][0].clone();
     assert_eq!(entry["opened"], false, "{entry}");
-    assert!(!entry["reason"].as_str().unwrap().is_empty(), "{entry}");
+    assert_eq!(
+        entry["reason"], "url could not be read (FileNotFoundError)",
+        "{entry}"
+    );
     assert!(has(&record, ASK, "reply draft saved"));
 }
 
@@ -440,6 +445,8 @@ fn an_event_joins_its_project_and_the_change_is_recorded_once() {
     let updates = home.updates();
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert!(updates[0].contains("please review"), "{updates:?}");
+    let projects = home.read("data/work/projects.yaml");
+    assert!(projects.contains("kind: project"), "{projects}");
     home.again();
     assert_eq!(home.cycle()["followups"], json!([]));
     assert_eq!(home.updates().len(), 1);
@@ -525,6 +532,11 @@ fn the_report_has_one_line_for_each_goal_of_today() {
         assert!(out.contains(want), "{want}: {out}");
     }
     assert!(!out.contains("Dee Moss"), "{out}");
+    let named = careerbrew_live::listen::goal_line(rollout, true);
+    assert_eq!(
+        named,
+        "goal api-rollout: 1 moved (your actions today), 2 other update(s); waits: 1 on you, 1 on Dee Moss"
+    );
 }
 
 #[test]
@@ -575,6 +587,7 @@ fn a_bad_link_between_two_good_events_fails_alone() {
     }
     assert!(!record.to_string().contains("[draft"), "{record}");
     let updates = home.updates().len();
+    assert_eq!(updates, 1);
     home.again();
     assert_eq!(home.cycle()["followups"], json!([]));
     assert_eq!(home.updates().len(), updates);
@@ -584,11 +597,14 @@ fn a_bad_link_between_two_good_events_fails_alone() {
 fn a_failed_follow_up_is_named_and_the_cycle_still_counts_it() {
     let home = Home::new();
     home.put("data/work/live/review-sessions.json", "{");
+    // The goal lines break too, and the cycle still finishes.
+    home.put("data/goals.yaml", "{");
     let record = home.cycle();
     assert_eq!(record["status"], "ok");
+    assert_eq!(record["goals"], json!([]));
     assert_eq!(record["n"], 1);
     let last = actions(&record, REVIEW).pop().unwrap();
-    assert!(last.starts_with("failed: "), "{last}");
+    assert_eq!(last, "failed: StoreError");
     assert!(has(&record, ASK, "reply draft saved"), "{record}");
     home.again();
     assert_eq!(home.cycle()["followups"], json!([]));

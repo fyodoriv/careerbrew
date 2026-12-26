@@ -171,6 +171,14 @@ impl Terminal {
     }
 
     fn finish(mut self) -> (i32, String) {
+        let start = Instant::now();
+        while self.child.try_wait().unwrap().is_none() {
+            if start.elapsed() > Duration::from_secs(60) {
+                let _ = self.child.kill();
+                panic!("the command did not end: {}", self.text());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let code = self.child.wait().unwrap().code().unwrap();
         self.reading.join().unwrap();
         let text = String::from_utf8_lossy(&self.seen.lock().unwrap()).replace("\r\n", "\n");
@@ -317,7 +325,7 @@ fn timed_code(interval: u32, expires: u32) -> String {
 #[test]
 fn the_poll_waits_while_pending_and_slows_down_when_asked() {
     let home = Home::new();
-    home.tenant("slow", &timed_code(2, 60), PENDING);
+    home.tenant("slow", &timed_code(4, 60), PENDING);
     let token = format!("http/{LOGIN}/slow_oauth2_v2.0_token.json");
     let done = home.read(&format!(
         "http/{LOGIN}/organizations_oauth2_v2.0_token.json"
@@ -327,15 +335,16 @@ fn the_poll_waits_while_pending_and_slows_down_when_asked() {
     let start = Instant::now();
     let run = home.terminal(&args);
     run.wait_for("SYNTH789");
-    // The polls come at 0 s (pending), 2 s (slow down) and 9 s (done).
-    std::thread::sleep(Duration::from_millis(1000));
+    // The polls come at 0 s (pending), 4 s (slow down) and 13 s (done). With
+    // no slow down, the third poll comes at 8 s.
+    std::thread::sleep(Duration::from_secs(2));
     home.swap(&token, r#"{"error": "slow_down"}"#);
-    std::thread::sleep(Duration::from_millis(3000));
+    std::thread::sleep(Duration::from_secs(4));
     home.swap(&token, &done);
     let (code, out) = run.finish();
     assert_eq!(code, 0, "{out}");
     let took = start.elapsed();
-    assert!(took >= Duration::from_secs(8), "it did not slow: {took:?}");
+    assert!(took >= Duration::from_secs(11), "it did not slow: {took:?}");
 }
 
 #[test]
@@ -453,6 +462,9 @@ fn a_manual_token_still_works_by_reference() {
 #[test]
 fn the_sign_in_code_never_prints_to_a_pipe() {
     let home = Home::new();
+    // With no recorded device code, a request for one would fail with exit 1.
+    let code = format!("http/{LOGIN}/organizations_oauth2_v2.0_devicecode.json");
+    std::fs::remove_file(home.path(&code)).unwrap();
     let out = home.piped(&CONNECT);
     let text = said(&out);
     assert_eq!(out.status.code(), Some(3), "{text}");
