@@ -325,6 +325,10 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     sources:
       - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/SYN 1', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: repo, ref: 'https://git.example.org/demo/syn thetic', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/Задача-1', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/café', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: 'https://git.example.org/demo/.github/naïve', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/a café', checked_at: '2026-11-18T12:00:00+00:00'}
 "#,
     );
     let mut spaced = home(
@@ -335,6 +339,7 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     with_env(&mut spaced, "CB_SYNTHETIC_TOKEN", "synthetic");
     let (unsent, _) = compare_live(&spaced, &SINCE, true, "a link with a space");
     assert!(unsent.stdout.contains("(InvalidURL)"), "{unsent:?}");
+    assert!(unsent.stdout.contains("(UnicodeEncodeError)"), "{unsent:?}");
 
     // `urllib` drops the fragment before it looks for a space.
     const FRAGMENT: &str = r#"projects:
@@ -342,6 +347,9 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     sources:
       - {kind: doc, ref: 'https://example.com/shared/plan?tab=1#my part', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: doc, ref: 'https://example.com/document/u/0/synthetic#my part', checked_at: '2026-11-18'}
+      - {kind: chat, ref: 'https://chat.example.com/messages/канал', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/shared/plan?tab=1#раздел', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: 'https://git.example.org/demo/.github', checked_at: '2026-11-18T12:00:00+00:00'}
 "#;
     let files: &'static [(&'static str, &'static str)] = Box::leak(
         [
@@ -362,6 +370,41 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     let (read, _) = compare_live(&fragment, &SINCE, true, "a space after the fragment sign");
     assert!(read.stdout.contains("1 change(s)"), "{read:?}");
     assert!(!read.stdout.contains("InvalidURL"), "{read:?}");
+}
+
+/// The host rule comes before `http.client`: a link it cannot send says the
+/// refused connector host, not the class of the send error.
+#[test]
+fn a_refused_connector_host_is_said_before_a_link_that_cannot_be_sent() {
+    strict(NOW);
+    const POLICY: (&str, &str) = (
+        "plugins/demo-hosts/careerbrew-plugin.yaml",
+        "name: demo-hosts\nversion: '1'\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: [example.com]\n",
+    );
+    const LOCK: (&str, &str) = (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo-hosts":{"name":"demo-hosts","version":"1","origin":"plugin:demo-hosts"}}}"#,
+    );
+    const REFUSED: (&str, &str) = (
+        "work/projects.yaml",
+        r#"projects:
+  alpha:
+    sources:
+      - {kind: tracker, ref: 'https://example.com/issues/SYN 1', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/café', checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+    );
+    let mut h = home(
+        "h1835d-since-host",
+        &[],
+        &[PLAIN, ZONE, LOCK, POLICY, REFUSED, CONNECTORS],
+    );
+    with_env(&mut h, "CB_SYNTHETIC_TOKEN", "synthetic");
+    let (refused, _) = compare_live(&h, &SINCE, true, "a refused connector host");
+    assert!(refused.stdout.contains("allowed_hosts"), "{refused:?}");
+    for class in ["InvalidURL", "UnicodeEncodeError"] {
+        assert!(!refused.stdout.contains(class), "{refused:?}");
+    }
 }
 
 /// `http.client` sends the path and query of the URL as they are, up to the
@@ -388,7 +431,7 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
             String::from_utf8(request).unwrap()
         });
         careerbrew_sources::transport::Transport::Network { deadline: None }
-            .get_json(
+            .get_json_as_urllib(
                 &format!("http://127.0.0.1:{port}{target}"),
                 &[
                     ("Content-Type", "application/json".to_owned()),
@@ -402,7 +445,7 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
 
     // Every printable mark that is not handed over, in the path and the query.
     let target =
-        "/issue/https://example.com//a'b!$&()*+,-:;=@[]_|~%20%zz?x=/y!$()*+,-:;=@[]_|~?&a=%2F";
+        "/issue/https://example.com//a'b!$&()*+,-:;=@[]_|~%20%zz/.github/..x/x../a%2eb?x=/y!$()*+,-:;=@[]_|~/./..?&a=%2F";
     assert!(!rewritten(target), "{target}");
     let request = send(target);
     assert!(
@@ -428,6 +471,8 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
         "/a`b",
         "/a/./b",
         "/a/%2e%2e/b",
+        "/a/..",
+        "/a/.%2E/b",
         "/a\\b",
         "/a?x='b",
     ] {

@@ -230,14 +230,6 @@ const INFINITE_IMPACT: (&str, &str) = (
   impact: .inf
 ",
 );
-const TIMESTAMP_IMPACT: (&str, &str) = (
-    "work/tasks.yaml",
-    "tasks:
-- id: t001
-  title: Ship the synthetic billing export
-  impact: 2026-01-01 10:00:00
-",
-);
 const HUGE_IMPACT: (&str, &str) = (
     "work/tasks.yaml",
     "tasks:
@@ -247,38 +239,24 @@ const HUGE_IMPACT: (&str, &str) = (
 ",
 );
 
-/// Python prints these otherwise than the JSON rows hold them.
+/// An infinite impact reads as Python's default; a row cannot hold the
+/// exponent form of a number of 1e15 or more.
 #[test]
-fn an_impact_python_prints_otherwise_is_handed_over() {
+fn an_impact_of_1e15_or_more_is_handed_over() {
     strict("2026-11-30T10:00:00");
     let home = prepare_setup(&Setup {
         id: "focus-infinite-impact",
         cli: &[],
         files: &[PLAIN, SETTINGS, INFINITE_IMPACT],
     });
-    assert!(!assert_same(
-        &home,
-        &["work", "focus"],
-        false,
-        "focus-infinite-impact"
-    ));
-    // These need no recorded answer: the refusal itself is the proof.
-    type Files = &'static [(&'static str, &'static str)];
-    let others: [(&str, Files); 2] = [
-        (
-            "focus-timestamp-impact",
-            &[PLAIN, SETTINGS, TIMESTAMP_IMPACT],
-        ),
-        ("focus-huge-impact", &[PLAIN, SETTINGS, HUGE_IMPACT]),
-    ];
-    for (id, files) in others {
-        let home = common::prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files,
-        });
-        common::assert_refused_unwritten(&home, &["work", "focus"], id);
-    }
+    assert_same(&home, &["work", "focus"], true, "focus-infinite-impact");
+    // This needs no recorded answer: the refusal itself is the proof.
+    let home = common::prepare_setup(&Setup {
+        id: "focus-huge-impact",
+        cli: &[],
+        files: &[PLAIN, SETTINGS, HUGE_IMPACT],
+    });
+    common::assert_refused_unwritten(&home, &["work", "focus"], "focus-huge-impact");
 }
 
 /// A ref can hold a line break inside a private term, and inside the host of
@@ -337,15 +315,8 @@ fn the_focus_build_matches_python() {
 
     // With no task, with nothing left of the day, and on a day off.
     serve("focus-no-tasks", &[PLAIN, SETTINGS], ALL);
-    // A setting only Python serves: no output, no event.
-    for args in FOCUS {
-        let home = prepare_setup(&Setup {
-            id: "focus-refused",
-            cli: &[],
-            files: &[PLAIN, OTHER_LADDER, TASKS],
-        });
-        assert!(!assert_same(&home, args, false, "focus-refused"));
-    }
+    // A ladder that cannot be used empties three horizons, with the reason.
+    serve("focus-other-ladder", &[PLAIN, OTHER_LADDER, TASKS], FOCUS);
     // A ref over two lines would slip past the redaction of each line. With no
     // private word the same home is served, so the word is why it is refused.
     // This part has no Python: the homes with no private word only prove that

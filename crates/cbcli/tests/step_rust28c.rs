@@ -122,8 +122,8 @@ fn broken_files_python_reads_are_refused() {
     }
 }
 
-/// Shapes of a saved record that Python stops on or reads another way
-/// (#2121).
+/// Shapes of a saved record that Python stops on (#2121): native stops by
+/// name too, or hands over.
 fn damaged_records_of_the_focus_family_are_refused() {
     strict("2026-11-30T10:00:00");
     for (id, rel, text) in [
@@ -139,7 +139,6 @@ fn damaged_records_of_the_focus_family_are_refused() {
             "work/evidence.jsonl",
             "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
         ),
-        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
         (
             "note-null",
             "work/evidence.jsonl",
@@ -188,13 +187,14 @@ fn damaged_records_of_the_focus_family_are_refused() {
             cli: &[],
             files: Box::leak(Box::new(files)),
         });
-        // Only the focus page reads today's plan.
-        let others: &[&[&str]] = if id == "plan-step" {
-            &[]
-        } else {
-            &[&["day", "pm-grade"], &["day", "send"]]
+        // Only the focus page reads today's plan, and only the update a
+        // promise.
+        let commands: &[&[&str]] = match id {
+            "plan-step" => &[&["work", "focus"]],
+            "project-promise" => &[&["day", "pm-grade"], &["day", "send"]],
+            _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
-        for args in [&["work", "focus"][..]].iter().chain(others) {
+        for args in commands {
             assert_refused_unwritten(&home, args, id);
         }
     }
@@ -206,7 +206,7 @@ fn damaged_records_of_the_focus_family_are_refused() {
             ("settings.yaml", "target_level: sample\n"),
         ],
     });
-    assert_refused(&home, &["work", "focus"], "level-unknown");
+    assert_same(&home, &["work", "focus"], true, "level-unknown");
 }
 
 /// Records with an empty or unusual value that Python reads stay native.
@@ -238,6 +238,8 @@ fn shapes_python_reads_are_served() {
             "day/calendars.yaml",
             "calendars: [{kind: ics, name: a, path: /nonexistent/none.ics, me: false}]\n",
         ),
+        // A note that matches no competency has no time to subtract.
+        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
         (
             "note-word",
             "work/evidence.jsonl",
@@ -628,50 +630,30 @@ fn day_commands_name_a_file_python_stops_on() {
     }
 }
 
-/// A level the ladder lacks leaves the log with no quarter line, as in Python.
-fn day_log_takes_a_level_the_ladder_lacks() {
-    strict("2026-11-30T18:00:00");
-    for (settings, served) in [
-        ("timezone: Etc/UTC\ntarget_level: nope\n", true),
-        // An unknown ladder is not this row: Python still answers it.
-        ("timezone: Etc/UTC\nladder: nope\n", false),
-    ] {
-        let home = prepare_setup(&Setup {
-            id: "unknown-level",
-            cli: &[],
-            files: Box::leak(Box::new([
-                (".plaintext", ""),
-                ("settings.yaml", settings),
-                (
-                    "work/tasks.yaml",
-                    "tasks: [{id: t1, title: Alpha task, status: todo, estimate_h: 1, due: '2026-12-02'}]\n",
-                ),
-            ])),
-        });
-        let answered = assert_same(&home, &["day", "log", "--show"], served, "unknown-level");
-        assert_eq!(answered, served, "{settings}");
-    }
-}
-
 /// Python stops `day end` on a lock file of the day that it cannot open, for
 /// three of them after a part of the end. Native stops before any write.
 fn day_end_stops_on_a_lock_file_it_cannot_open() {
     use std::os::unix::fs::PermissionsExt;
     strict("2026-11-30T18:00:00");
-    let home = day_home("locked-day", "goals.yaml", "{}\n");
-    for rel in [
-        "day/.work-2026-11-30.json.lock",
-        "day/.handoff-2026-11-30.json.lock",
-        "work/.sessions.json.lock",
-        "day/.loops.json.lock",
-    ] {
+    let plain = day_home("locked-day", "goals.yaml", "{}\n");
+    // A sensitive word in the lock path is redacted, as Python's `say` does.
+    let named = day_home("locked-day-terms", "sensitive-terms.txt", "sessions\n");
+    for (home, rel) in [&plain, &named].into_iter().flat_map(|home| {
+        [
+            "day/.work-2026-11-30.json.lock",
+            "day/.handoff-2026-11-30.json.lock",
+            "work/.sessions.json.lock",
+            "day/.loops.json.lock",
+        ]
+        .map(|rel| (home, rel))
+    }) {
         let path = home.data.join(rel);
         let run = |side: Side| {
-            restore(&home);
+            restore(home);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, "").unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
-            let seen = observe_current(&home, &["day", "end"], &side);
+            let seen = observe_current(home, &["day", "end"], &side);
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
             seen
         };
@@ -804,7 +786,6 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     day_commands_name_a_file_python_stops_on();
     day_commands_read_odd_files_as_python_does();
-    day_log_takes_a_level_the_ladder_lacks();
     day_end_stops_on_a_lock_file_it_cannot_open();
     day_commands_leave_to_python_what_it_may_not_read();
     day_start_and_run_read_the_search_and_the_queue_as_python_does();

@@ -421,7 +421,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             return Some(stop);
         }
         if let Some(error) = crate::steps::rust28c::day_lock_error(root, &day)? {
-            return Some(crate::steps::rust16::out(format!("error: {error}\n"), 2));
+            // Python logs the error, and `say` redacts the path in it.
+            let mut stop = crate::steps::rust14::cli_error(ctx, "day.end", "permissionerror", "");
+            stop.stdout = super::say_text(&format!("error: {error}"), &terms);
+            return Some(stop);
         }
         // `day log` words this refusal itself; the end hands it to Python.
         let log = root.join(format!("day/log-{day}.md"));

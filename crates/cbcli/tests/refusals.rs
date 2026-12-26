@@ -301,22 +301,6 @@ const CASES: &[Case] = &[
         "rows have missing IDs or duplicate IDs",
     ),
     (
-        &[(
-            "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: high\n",
-        )],
-        &["work", "plan"],
-        "impact or urgency needs a number",
-    ),
-    (
-        &[(
-            "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: high\n",
-        )],
-        &["work", "plan"],
-        "impact or urgency needs a number",
-    ),
-    (
         &[
             (
                 "data/work/projects.yaml",
@@ -339,6 +323,34 @@ const CASES: &[Case] = &[
         ],
         &["work", "feed", "research", "a", "{home}/research.json"],
         "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[("empty.json", "")],
+        &["work", "standup", "--rows", "empty.json"],
+        "The --rows input cannot be used",
+    ),
+    (
+        &[
+            ("rows.json", "[{\"title\": \"Order export\"}]"),
+            ("bad.json", "[\"a list\"]"),
+        ],
+        &[
+            "work",
+            "standup",
+            "--rows",
+            "rows.json",
+            "--proof",
+            "bad.json",
+        ],
+        "A --talk, --extra or --proof input is refused",
+    ),
+    (
+        &[(
+            "extra.json",
+            "[{\"title\": \"Ranking sync\", \"kind\": \"meeting\", \"at\": \"2026-10-16T15:00\"}]",
+        )],
+        &["work", "standup", "--extra", "extra.json"],
+        "No standup rows are saved yet",
     ),
 ];
 

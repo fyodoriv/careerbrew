@@ -54,7 +54,10 @@ fn rows_of(store: &Store<'_>, path: &Path) -> Option<Vec<Value>> {
 
 /// The feed-rule proposals: from the marks, the dismissed ask notices and
 /// the rules the owner has.
-fn feed_rules(store: &Store<'_>, root: &Path, events: &[Value]) -> Option<Vec<(String, Pairs)>> {
+fn feed_rules(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
+    let saved = store
+        .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
+        .ok()?;
     let notices = store
         .read_json(&root.join("day/notifications.json"), Canon::Null, false)
         .ok()?;
@@ -62,7 +65,7 @@ fn feed_rules(store: &Store<'_>, root: &Path, events: &[Value]) -> Option<Vec<(S
     let notices = notices["items"].as_array().cloned().unwrap_or_default();
     let mut rules = careerbrew_feed::feed::rules(root).ok()?;
     rules.retain(|rule| rule["builtin"] == Value::Bool(false));
-    careerbrew_feed::feed::rule_proposals(events, &notices, &rules)
+    careerbrew_feed::feed::rule_proposals(&super::rule_places(&saved), &notices, &rules)
         .iter()
         .map(|found| inbox::feed_rule_item(found).ok())
         .collect()
@@ -373,7 +376,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     fresh.extend(planned);
-    fresh.extend(feed_rules(store, root, &events)?);
+    fresh.extend(feed_rules(store, root)?);
     let (proposals, saved_refs, has_projects) = super::project_sources(store, root)?;
     let refs = has_projects.then_some(&saved_refs);
     fresh.extend(proposals);

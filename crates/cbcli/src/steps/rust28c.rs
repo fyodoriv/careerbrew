@@ -204,9 +204,19 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
-    let planned = (name == "work.focus").then_some(today.as_str());
-    if !inputs::readable(&store, &ctx.root, planned) {
-        return None;
+    let (page, story) = match name {
+        "work.focus" => (inputs::Page::Focus, "US-88"),
+        "day.send" => (inputs::Page::Send, "US-59"),
+        _ => (inputs::Page::Grade, "US-88"),
+    };
+    match inputs::stops_on(&store, &ctx.root, &today, page) {
+        Some(inputs::Unread::Stop(rel, code)) => {
+            args.accept(&["again"]); // Nothing is sent.
+            let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
+            return super::said(super::rust16::out(line, code), &terms, super::Said::One);
+        }
+        Some(inputs::Unread::Python) => return None,
+        None => {}
     }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
@@ -325,22 +335,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let log = ctx.root.join(format!("day/log-{day}.md"));
         store.read_text(&log, None, false).ok()?;
     }
-    // A level the ladder does not have gives another focus page in Python.
-    if focus {
-        let ladders = crate::steps::rust18::ladders()?;
-        let (ladder, _) = cfg.inputs.promotion_target();
-        let lacking = ladders.get(ladder).is_some_and(|found| {
-            let levels = found.get("levels").and_then(Value::as_array);
-            !levels.is_some_and(|levels| levels.iter().any(|level| *level == cfg.level))
-        });
-        if lacking {
-            return None;
-        }
-    }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
-    let home = home(&ctx.root, day, true, true, &|rel| {
-        (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
+    let home = home(
+        &ctx.root,
+        day,
+        true,
+        true,
+        &|rel| {
+            (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
@@ -364,10 +367,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // A plugin that may set the title or the hours (team settings)
             // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
-    });
+        },
+        true,
+        false,
+    );
     // Asked before either draft is built, so a hand-over writes nothing.
     let impact = sender && holds_impact(&store, &ctx.root);
-    let Some(home) = home else {
+    // Only the focus page needs no questions. Decided before the planner, which
+    // may fetch a calendar.
+    let Some(home) = home.filter(|home| focus || home.questions.is_some()) else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
         }
@@ -411,7 +419,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, &home.questions);
+    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     let saved = store
         .read_text(&ctx.root.join(&draft_rel), None, false)
         .ok()?
@@ -1122,7 +1130,8 @@ struct Home {
     plan: Plan,
     files: Files,
     /// The inbox's open questions, in the order the day log lists them.
-    questions: Vec<String>,
+    /// None: the inbox cannot be read, which stops only a command that lists them.
+    questions: Option<Vec<String>>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
     /// The stored title of each kept gate and study block, by id.
@@ -1384,9 +1393,10 @@ pub(super) fn after_work_hours(ctx: &Ctx) -> Option<bool> {
     Some((end - now).div_euclid(60_000_000) <= 0)
 }
 
-/// The shapes the app writes in the files `day next`, `plan`, `log` and `end`
-/// read (#1995). Python stops, or answers in another way, on other shapes, so
-/// those homes stay with it. Call it before the first write.
+/// The shapes the app writes in the files the replan of `changes` plans from
+/// (#1995). Python stops, or answers in another way, on other shapes, so those
+/// homes stay with it. Call it before the first write. `planner.build` never
+/// opens the sessions, inbox, handoff or shown-PM files, so they are not here.
 pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
@@ -1454,25 +1464,6 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
         })
     })
     .then_some(())?;
-    // A file with no `sessions` list is not one the app wrote.
-    ok(json("work/sessions.json"), &|data| {
-        data.get("sessions").is_some_and(Value::is_array)
-    })
-    .then_some(())?;
-    ok(json("day/inbox.json"), &|data| {
-        list_of(data.get("items"), &|item| {
-            item.is_object() && item.get("data").is_none_or(Value::is_object)
-        })
-    })
-    .then_some(())?;
-    ok(json(&format!("day/handoff-{day}.json")), &|data| {
-        data.is_object()
-            && data.get("items").is_some()
-            && list_of(data.get("items"), &|item| {
-                item.get("id").is_some_and(Value::is_string)
-            })
-    })
-    .then_some(())?;
     ok(json(&format!("day/plan-{day}.json")), &|data| {
         list_of(data.get("schedule"), &|row| {
             let titled = row.get("title").is_some_and(Value::is_string);
@@ -1485,7 +1476,6 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
         })
     })
     .then_some(())?;
-    ok(json(&format!("day/pm-shown-{day}.json")), &|_| true).then_some(())?;
     if root.join(careerbrew_projects::checks::FILE).exists() {
         careerbrew_projects::checks::list(root, day.parse().ok()?).ok()?;
     }
@@ -1535,6 +1525,8 @@ fn home(
     allow_tasks: bool,
     wide: bool,
     extra: &dyn Fn(&str) -> bool,
+    reads_plan: bool,
+    replan: bool,
 ) -> Option<Home> {
     if !root.exists() {
         return Some(Home {
@@ -1544,14 +1536,14 @@ fn home(
                 metrics: false,
                 yesterday: false,
             },
-            questions: Vec::new(),
+            questions: Some(Vec::new()),
             study_ends: Vec::new(),
             block_titles: Vec::new(),
         });
     }
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
-    walk(root, root, &mut files, skip_plugins)?;
+    walk(root, root, &mut files, skip_plugins, replan)?;
     python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
@@ -1560,7 +1552,8 @@ fn home(
     let mut inbox = false;
     let prior = day.plus(-1).to_string();
     for rel in files {
-        let size = std::fs::symlink_metadata(root.join(&rel)).ok()?.len();
+        // `walk` let in only the links a replan may write.
+        let size = std::fs::metadata(root.join(&rel)).ok()?.len();
         // An empty lock file holds no data (`work/feed/.lock`,
         // `.settings.yaml.lock`, `day/.pm-sent-<day>.lock`, ...).
         let empty_lock = size == 0 && rel.ends_with(".lock");
@@ -1580,7 +1573,7 @@ fn home(
             continue;
         }
         if rel == "day/inbox.json" {
-            inbox = true;
+            inbox = !replan;
             continue;
         }
         if rel == format!("day/log-{day}.md") || rel == format!("day/pm-shown-{day}.json") {
@@ -1606,11 +1599,12 @@ fn home(
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
-        real::questions(&ctx.store(), root, wide)?
+        real::questions(&ctx.store(), root, wide)
     } else {
-        Vec::new()
+        Some(Vec::new())
     };
-    if !kept {
+    // `day plan` builds anew and never reads the plan it replaces.
+    if !kept || !reads_plan {
         return Some(Home {
             plan: Plan::Missing,
             files: Files {
@@ -1624,10 +1618,23 @@ fn home(
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
-    let pairs = match ctx.store().read_json(&path, Canon::Null, false).ok()? {
-        Canon::Map(pairs) => pairs,
-        Canon::List(items) if items.is_empty() => Vec::new(),
-        _ => return None,
+    let saved = ctx.store().read_json(&path, Canon::Null, false).ok()?;
+    // `next_step` builds the plan again when the saved one is empty.
+    if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&saved))) {
+        return Some(Home {
+            plan: Plan::Missing,
+            files: Files {
+                tasks,
+                metrics,
+                yesterday,
+            },
+            questions,
+            study_ends: Vec::new(),
+            block_titles: Vec::new(),
+        });
+    }
+    let Canon::Map(pairs) = saved else {
+        return None;
     };
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
@@ -1795,6 +1802,21 @@ pub(super) fn task_plan_with(
     date: Option<&str>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<TaskPlan> {
+    build_task_plan(ctx, date, also, false)
+}
+
+/// Today's plan for the replan of `changes`: it takes linked outputs and
+/// reads no inbox.
+pub(super) fn replan_task_plan(ctx: &Ctx, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
+    build_task_plan(ctx, None, also, true)
+}
+
+fn build_task_plan(
+    ctx: &Ctx,
+    date: Option<&str>,
+    also: &dyn Fn(&str) -> bool,
+    replan: bool,
+) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
         super::unowned::utf8_stdout() && !super::unowned::knowledge_changed()
@@ -1841,23 +1863,31 @@ pub(super) fn task_plan_with(
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
-    let home = home(root, clock.day, true, true, &|rel| {
-        rel == ".plaintext"
-            || rel == PROJECTS
-            || rel == GOALS
-            || rel == meetings::FILE
-            || matches!(
-                rel,
-                "work/sources.yaml"
-                    | "work/connectors.yaml"
-                    | "work/feed/events.jsonl"
-                    | "work/feed/originals.jsonl"
-            )
-            || planner_records(rel)
-            || output_terms_file(rel)
-            || rel == format!("day/{0}.jsonl", clock.day)
-            || also(rel)
-    })?;
+    let home = home(
+        root,
+        clock.day,
+        true,
+        true,
+        &|rel| {
+            rel == ".plaintext"
+                || rel == PROJECTS
+                || rel == GOALS
+                || rel == meetings::FILE
+                || matches!(
+                    rel,
+                    "work/sources.yaml"
+                        | "work/connectors.yaml"
+                        | "work/feed/events.jsonl"
+                        | "work/feed/originals.jsonl"
+                )
+                || planner_records(rel)
+                || output_terms_file(rel)
+                || rel == format!("day/{0}.jsonl", clock.day)
+                || also(rel)
+        },
+        false,
+        replan,
+    )?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
     let built = planner.build(day, clock.now);
@@ -2104,23 +2134,31 @@ pub(super) fn next_step(
     today.remote_calendars = true;
     today.refresh_outlook = true;
     let result_file = format!("day/{}.jsonl", today.day);
-    let home = home(&ctx.root, today.day, true, true, &|rel| {
-        rel == ".plaintext"
-            || rel == PROJECTS
-            || rel == GOALS
-            || rel == meetings::FILE
-            || rel == result_file
-            || matches!(
-                rel,
-                "work/sources.yaml"
-                    | "work/connectors.yaml"
-                    | "work/feed/events.jsonl"
-                    | "work/feed/originals.jsonl"
-            )
-            || planner_records(rel)
-            || output_terms_file(rel)
-            || also(rel)
-    })?;
+    let home = home(
+        &ctx.root,
+        today.day,
+        true,
+        true,
+        &|rel| {
+            rel == ".plaintext"
+                || rel == PROJECTS
+                || rel == GOALS
+                || rel == meetings::FILE
+                || rel == result_file
+                || matches!(
+                    rel,
+                    "work/sources.yaml"
+                        | "work/connectors.yaml"
+                        | "work/feed/events.jsonl"
+                        | "work/feed/originals.jsonl"
+                )
+                || planner_records(rel)
+                || output_terms_file(rel)
+                || also(rel)
+        },
+        true,
+        false,
+    )?;
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(
@@ -2417,7 +2455,8 @@ fn focus_writes(
             Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
         };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
-        if current == Canon::Null {
+        // Missing, or an empty value that `next_step` builds over.
+        if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
             store.write_json_if_changed(&path, &canon).ok()?;
@@ -2514,7 +2553,7 @@ fn focus_tasks(
         month,
         "No task is due within 31 days or bigger than a day.",
     );
-    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(planner)?;
+    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(&ctx.root, planner)?;
     let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone());
     line("This quarter", quarter, &quarter_empty);
     line("This year", parts.year_first.clone(), &year_empty);
@@ -2594,7 +2633,13 @@ pub(super) fn folder_as_record(dir: &Path) -> bool {
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
 /// or an unreadable folder.
-fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
+fn walk(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<String>,
+    skip_plugins: bool,
+    replan: bool,
+) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         // Another writer's temp file holds no data yet, and may be gone next.
@@ -2605,14 +2650,20 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> O
         {
             continue;
         }
-        let meta = std::fs::symlink_metadata(&path).ok()?;
+        let mut meta = std::fs::symlink_metadata(&path).ok()?;
+        if replan && meta.is_symlink() {
+            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            if super::rust16::linked_output(rel) {
+                meta = std::fs::metadata(&path).ok()?;
+            }
+        }
         if meta.is_dir() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
             if super::rust15::day_input(rel) && folder_as_record(&path) {
                 return None;
             }
             if !skip_plugins || path != root.join("plugins") {
-                walk(root, &path, out, skip_plugins)?;
+                walk(root, &path, out, skip_plugins, replan)?;
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
@@ -3148,10 +3199,11 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
-    let home = home(&ctx.root, day_plan.day, true, false, extra)?;
+    let home = home(&ctx.root, day_plan.day, true, false, extra, true, false)?;
+    home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
-    let log = day_log(&planner, &day_plan, &parts, &home.questions);
+    let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);
     Some(SavedLog {
         day_plan,
         parts,
