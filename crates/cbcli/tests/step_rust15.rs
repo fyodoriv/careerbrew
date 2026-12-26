@@ -1619,6 +1619,146 @@ fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty(
     }
 }
 
+/// Settings work steps with the optional fields, and both spellings of one
+/// (#2346). No command of a field runs.
+#[test]
+fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
+    strict(NOW);
+    for (label, fields) in [
+        ("cycle", "cycle: touch ran"),
+        ("empty cycle field", "cycle: null"),
+        ("review ask cycle", "review_ask_cycle: touch ran"),
+        ("watch list", "watch: [feed:chat, 'file:a']"),
+        ("watch text", "watch: feed:chat"),
+        ("operator turn", "operatorTurn: true"),
+        ("snake operator turn", "operator_turn: true"),
+        (
+            "camel then snake",
+            "operatorTurn: true, operator_turn: false",
+        ),
+        (
+            "snake then camel",
+            "operator_turn: false, operatorTurn: true",
+        ),
+        ("long then snake", "longRunning: true, long_running: false"),
+        ("snake then long", "long_running: false, longRunning: true"),
+        (
+            "later long spelling with operator turn",
+            "long_running: false, longRunning: true, operatorTurn: true",
+        ),
+        ("bad cycle and watch", "cycle: 5, watch: [chat]"),
+        ("bad watch", "watch: [chat]"),
+    ] {
+        let text = format!("timezone: Etc/UTC\nwork_steps: [{{step: /one, {fields}}}]\n");
+        let home = prepare_setup(&Setup {
+            id: "work-day-step-fields",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("settings.yaml", &*Box::leak(text.into_boxed_str())),
+            ])),
+        });
+        for argv in [
+            &["day", "check", "--json"][..],
+            &["day", "update", "/one", "--status", "running"][..],
+            &["day", "check"][..],
+        ] {
+            assert_same(&home, argv, true, label);
+        }
+    }
+}
+
+/// Python crashes on a refused installed plugin, so no plan exists to port.
+/// The native program names the repair and writes no record (#2353).
+#[test]
+fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
+    strict(NOW);
+    for (role, plugin) in [
+        (
+            "role: personal\n",
+            ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+        ),
+        (
+            "role: corporate\nlabel: synthetic\n",
+            ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+        ),
+        // The lock names a plugin whose folder is gone.
+        ("role: personal\n", ("plugins/.keep", "")),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "work-day-refused-plugin",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("machine.yaml", role),
+                (
+                    "plugins.lock.json",
+                    "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+                ),
+                plugin,
+            ])),
+        });
+        for argv in [
+            &["day", "run"][..],
+            &["day", "run", "--json"][..],
+            &["day", "start"][..],
+        ] {
+            let records = |mut rows: Vec<String>| {
+                rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
+                rows.sort();
+                rows
+            };
+            let python = observe(&home, argv, &Side::Python);
+            assert_ne!(python.code, Some(0), "{role} {argv:?}: {python:?}");
+            let native = observe(&home, argv, &Side::Native);
+            assert_eq!(native.code, Some(2), "{role} {argv:?}: {native:?}");
+            assert!(
+                native.stdout.contains("careerbrew plugin remove"),
+                "{native:?}"
+            );
+            assert_eq!(
+                records(native.files),
+                records(python.files),
+                "{argv:?} wrote"
+            );
+        }
+    }
+}
+
+/// Python's shlex keeps a backslash in single quotes, and its limits count
+/// characters. A plugin that passes there is not refused (#2353).
+#[test]
+fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
+    strict(NOW);
+    let manifest = format!(
+        "name: steps-co\nversion: '1'\nwork_steps:\n- step: /one\n  verify: grep 'x\\' notes\n- step: /two\n  verify: test {long}\n  scope: [{wide}]\n",
+        long = "\u{e9}".repeat(300),
+        wide = "\u{e9}".repeat(150),
+    );
+    let home = prepare_setup(&Setup {
+        id: "work-day-accepted-plugin",
+        cli: &[],
+        files: Box::leak(Box::new([
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                "{\"plugins\": {\"steps-co\": {\"name\": \"steps-co\", \"version\": \"1\", \"origin\": \"plugin:steps-co\"}}}",
+            ),
+            (
+                "plugins/steps-co/careerbrew-plugin.yaml",
+                &*Box::leak(manifest.into_boxed_str()),
+            ),
+        ])),
+    });
+    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        let python = observe(&home, argv, &Side::Python);
+        assert_eq!(python.code, Some(0), "{argv:?}: {python:?}");
+        assert_same(&home, argv, false, "a plugin Python accepts");
+        let native = observe(&home, argv, &Side::Native);
+        assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
+    }
+}
+
 /// Negative control: two statuses leave different day files and lines, so
 /// the comparison would see a wrong write.
 #[test]
