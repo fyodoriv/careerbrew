@@ -6,8 +6,10 @@
 web_api_start() {
   [ -z "${WEB_API_PID:-}" ] || return 0
   WEB_API_PORT="$(story_data port)"
-  # A story's pinned past clock would date the sign-in token as expired: the server runs on the real one.
-  HOME="$CAREERBREW_CLIENT_HOME" env -u CAREERBREW_NOW "$NATIVE" serve --port "$WEB_API_PORT" >"$SCRATCH/web-api.log" 2>&1 &
+  # Most stories only need the wall clock. Dated reports need the story clock too.
+  local clock=(-u CAREERBREW_NOW)
+  if [ "${1:-}" = --story-clock ]; then clock=("CAREERBREW_NOW=$CAREERBREW_NOW"); fi
+  HOME="$CAREERBREW_CLIENT_HOME" env "${clock[@]}" "$NATIVE" serve --port "$WEB_API_PORT" >"$SCRATCH/web-api.log" 2>&1 &
   WEB_API_PID=$!
   local _
   for _ in $(seq 1 200); do

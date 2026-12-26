@@ -87,11 +87,6 @@ embedded,tests/e2e/us-09-promo.sh,"python3 - ""$gaps"" <<'PY' || fail ""gaps sor
 embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, verify: ""sh -c 'echo synthetic-verify-output; exit 3'""}",rust-27
 embedded,tests/e2e/us-101-live-listening.sh,"""$ROOT/.venv/bin/python"" - ""$SCRATCH/inbox/chat.json"" <<'PYTHON'",rust-27
 embedded,tests/e2e/us-101-live-listening.sh,"""$ROOT/.venv/bin/python"" - ""$SCRATCH/inbox/chat.json"" <<'PYTHON' #2",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"first=""$(python3 -c 'import json,sys; print(next(iter(json.load(sys.stdin))))' <<<""$plan"")""",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"sed_warning=""$(python3 -c 'import json,sys; rows=json.load(sys.stdin)[""start_of_day""][""preflight""]; r=next(x for x in rows if x[""check""] == ""sed""); print(r[""ok""], r[""status""])' <<<""$plan"")""",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"stages=""$(python3 -c 'import json,sys; p=json.load(sys.stdin); s={x[""step""]: x[""stage""] for x in p[""steps""]}; print(len(p[""start_of_day""][""questions""]), s[""/synthetic-review""] > s[""/synthetic-notes""])' <<<""$plan"")""",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"uv run python - ""$CAREERBREW_CLAUDE_CONFIG"" <<'MCP_PROOF'",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"uv run python - ""$CAREERBREW_CLAUDE_CONFIG"" <<'MCP_SETTINGS'",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"""$ROOT/.venv/bin/python"" -c ""import fcntl,sys,time; f=open(sys.argv[1],'a+'); fcntl.flock(f,fcntl.LOCK_EX); open(sys.argv[2],'w').close(); time.sleep(20)"" \",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27

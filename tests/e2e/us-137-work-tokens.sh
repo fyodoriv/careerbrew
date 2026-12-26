@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # US-137: the tokens a /work day used, counted from local agent chats. All made up.
 source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/web-api.sh"
+trap 'web_api_stop; rm -rf "$SCRATCH"' EXIT
 export CAREERBREW_NOW=2026-11-02T18:00
 unset CLAUDE_CONFIG_DIR CODEX_HOME
 native_build || fail "careerbrew-native did not build"
@@ -42,8 +44,11 @@ for role in personal corporate; do
   expect "$out" "around 2026-11-02: no data" "$role: no days around the change yet"
   json="$(cb work tokens --json)"
   expect "$json" '"median_new_tokens":330' "$role: the median"
-  # the web app runs the action in Python, which asks the same program
-  web="$(CAREERBREW_NATIVE=off cb work tokens --json)"
+  # Start a fresh server per role so it reads this home and the same dated chats.
+  web_api_start --story-clock
+  web="$(web_api POST /api/actions/work.tokens '{"values":{"json":true}}' |
+    jq -er 'select(.exit == 0) | .output')" || fail "$role: work.tokens web action failed"
+  web_api_stop
   expect "$web" '"median_new_tokens":330' "$role: the web app gets the same count"
   for answer in "$out" "$json" "$web"; do refute "$answer" "zebrafinch" "$role: no chat text in an answer"; done
 

@@ -9,10 +9,9 @@ cb init >/dev/null
 #    a read that writes nothing, and the corporate refusal.
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_more 2>&1)" || { echo "$out"; fail "command center tests"; }
 # Timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal.
+# the_command_center_cases calls broken_switch_views with 200,000 opening brackets.
+# It requires the exact broken-file message, separately from the object depth limit (#2552).
 expect_tests "$out" the_command_center_cases the_command_center_reads_the_latest_news_as_text_without_writing
-# Issue #2552: the native program names its own limit for a deeply nested file, so Python's test stays.
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_job_search_center.py -k deeply_nested 2>&1)" || { echo "$out"; fail "a deeply nested job-switch file"; }
-expect "$out" " passed" "a deeply nested job-switch file is a broken file, not a server error"
 # 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_jobs 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
 # A new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested.

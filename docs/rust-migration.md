@@ -14629,7 +14629,7 @@ A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` print
 On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
 A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
 `scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
-US-117 still runs one Python test, for the deeply nested job-switch file (#2552).
+US-117 checks the deeply nested array with the native command center suite. The object limit is a separate case (#2552).
 The nightly run also counts the story files that pass with no `python3` and no `uv` ([`ci.md`](ci.md), "Stories without Python").
 
 ## A watcher turn learns the sent updates (#1835)
