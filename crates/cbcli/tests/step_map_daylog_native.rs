@@ -425,3 +425,32 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     let goals = text(&h, "goals.yaml");
     assert!(goals.contains("kind: promotion"), "{goals}");
 }
+
+/// `test_day_sessions_page.py`: a run page with no blocker and no table still
+/// has its three sections.
+#[test]
+fn a_page_without_blockers_or_tables_keeps_its_three_sections() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("data")).unwrap();
+    std::fs::write(dir.path().join("data/.plaintext"), "").unwrap();
+    std::fs::write(dir.path().join("run.log"), "## docs\nall good\n").unwrap();
+    let output = Command::new(common::BIN)
+        .args(["__report-html", "html", "Quiet run", "run.log", "page.html"])
+        .current_dir(dir.path())
+        .env_clear()
+        .env("HOME", dir.path().join("home"))
+        .env("CAREERBREW_HOME", dir.path().join("data"))
+        .env("DO_NOT_TRACK", "1")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let page = std::fs::read_to_string(dir.path().join("page.html")).unwrap();
+    for want in [
+        "href=\"#h-blockers\">Blockers (0)",
+        "href=\"#h-next\">Next (",
+        "href=\"#h-done\">Done (",
+        "No blockers.",
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+}
