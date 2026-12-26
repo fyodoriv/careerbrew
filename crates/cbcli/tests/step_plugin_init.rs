@@ -1050,48 +1050,6 @@ fn refresh_redeploys_an_owned_local_command() {
     same_as_python(&h, &["plugin", "refresh"], run);
 }
 
-/// Without the right key or a readable lock, `plugin remove` changes nothing.
-#[test]
-fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
-    for case in ["missing key", "wrong key", "damaged lock"] {
-        let h = home();
-        install_acme(&h, "", &[]);
-        let saved = h._dir.path().join("snap");
-        // Start each invocation without the successful install's events.
-        let _ = std::fs::remove_file(saved.join("data/logs/events.jsonl"));
-        let live = h.home.parent().unwrap();
-        let key = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
-        let lock = saved.join("data/plugins.lock.json");
-        assert!(sealed(&lock), "{case}");
-        match case {
-            "missing key" => std::fs::remove_file(&key).unwrap(),
-            "wrong key" => std::fs::write(&key, format!("{}=\n", "A".repeat(43))).unwrap(),
-            _ => {
-                let mut bytes = std::fs::read(&lock).unwrap();
-                bytes.truncate(bytes.len() / 2);
-                std::fs::write(&lock, bytes).unwrap();
-            }
-        }
-        let before = std::fs::read(&lock).unwrap();
-        common::assert_refused_unwritten(&h, &["plugin", "remove", "acme"], case);
-        if case == "missing key" {
-            for args in [
-                &["plugin", "refresh"][..],
-                &["plugin", "update", "acme", "v2"],
-                &["settings", "team", "crew"],
-            ] {
-                common::assert_refused_unwritten(&h, args, case);
-            }
-        }
-        assert!(!assert_same(&h, &["plugin", "remove", "acme"], false, case));
-        assert_eq!(
-            std::fs::read(h.data.join("plugins.lock.json")).unwrap(),
-            before
-        );
-        assert!(h.data.join("plugins/acme").is_dir(), "{case}");
-    }
-}
-
 /// A home with one installed command plugin and its own command folder.
 fn command_home() -> Home {
     let mut h = home();

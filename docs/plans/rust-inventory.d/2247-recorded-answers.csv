@@ -3,5 +3,3 @@ crates/cbcli/tests/day_start_live.rs,keep-native,rust-00,day start cases that st
 crates/cbcli/tests/work_day_live.rs,keep-native,rust-00,work day cases with a file write time or a random port that still compare with live Python (#2247)
 crates/cbcli/tests/plugin_init_live.rs,keep-native,rust-00,plugin cases with a signed release or Git times or a terminal that still compare with live Python (#2247)
 crates/cbcli/tests/plugin_init_native.rs,keep-native,rust-00,Linux only plugin lock and size limit cases of the native binary (#2247)
-crates/cbcli/tests/rust16_live.rs,keep-native,rust-00,watch loop cases with a Python child that still compare with live Python (#2247)
-crates/cbcli/tests/rust16_native.rs,keep-native,rust-00,Linux only promise lock case of the native binary (#2247)

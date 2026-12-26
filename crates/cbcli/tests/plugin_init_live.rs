@@ -3,6 +3,7 @@
 //! commit id on each run, a Git source has commit times, the token prompt
 //! needs a terminal, and a refused clone prints a random folder name, or a
 //! line that is cut at a length which that name changes.
+//! A home whose sealed lock no key opens has new cipher bytes on each run.
 mod common;
 #[path = "python_need/home.rs"]
 mod signed_home;
@@ -371,4 +372,74 @@ fn a_file_as_a_source_gets_the_clone_error() {
     let (native, python) = (outcome(&Side::Native), outcome(&Side::Python));
     assert_eq!(native.1, python.1);
     assert_same_until_the_cut(&native.0, &python.0, "error: '");
+}
+
+/// Plants a plugin `acme` outside the data root and installs it.
+fn install_acme(h: &Home, extra: &str, files: &[(&str, &str)]) {
+    let folder = h._dir.path().join("snap").join("home").join("acme");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        format!("name: acme\nversion: '1'\n{extra}"),
+    )
+    .unwrap();
+    for (name, text) in files {
+        let path = folder.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let source = h.home.join("acme").to_str().unwrap().to_owned();
+    prepare(h, &["plugin", "add", &source]);
+}
+
+fn sealed(path: &std::path::Path) -> bool {
+    let bytes = std::fs::read(path).unwrap();
+    bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n")
+}
+
+/// Without the right key or a readable lock, `plugin remove` changes nothing.
+#[test]
+fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
+    for case in ["missing key", "wrong key", "damaged lock"] {
+        let h = home();
+        install_acme(&h, "", &[]);
+        let saved = h._dir.path().join("snap");
+        // Start each invocation without the successful install's events.
+        std::fs::remove_file(saved.join("data/logs/events.jsonl")).unwrap();
+        let live = h.home.parent().unwrap();
+        let key = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
+        let lock = saved.join("data/plugins.lock.json");
+        assert!(sealed(&lock), "{case}");
+        match case {
+            "missing key" => std::fs::remove_file(&key).unwrap(),
+            "wrong key" => std::fs::write(&key, format!("{}=\n", "A".repeat(43))).unwrap(),
+            _ => {
+                let mut bytes = std::fs::read(&lock).unwrap();
+                bytes.truncate(bytes.len() / 2);
+                std::fs::write(&lock, bytes).unwrap();
+            }
+        }
+        let before = std::fs::read(&lock).unwrap();
+        common::assert_refused_unwritten(&h, &["plugin", "remove", "acme"], case);
+        if case == "missing key" {
+            for args in [
+                &["plugin", "refresh"][..],
+                &["plugin", "update", "acme", "v2"],
+                &["settings", "team", "crew"],
+            ] {
+                common::assert_refused_unwritten(&h, args, case);
+            }
+        }
+        assert!(!common::assert_same(
+            &h,
+            &["plugin", "remove", "acme"],
+            false,
+            case
+        ));
+        assert_eq!(
+            std::fs::read(h.data.join("plugins.lock.json")).unwrap(),
+            before
+        );
+        assert!(h.data.join("plugins/acme").is_dir(), "{case}");
+    }
 }

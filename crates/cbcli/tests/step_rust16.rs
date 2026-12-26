@@ -16,82 +16,11 @@
 //! synthetic home and compares stdout, exit code, data-root files (with
 //! content digests for plaintext) and event rows. The sealed work suite
 //! also decrypts the records and compares their contents.
-//! Python answers are recorded (#2247).
 mod common;
-#[path = "common/oracle.rs"]
-mod oracle;
 #[path = "python_need/used.rs"]
 mod used;
 
-#[path = "common/terminal.rs"]
-mod terminal;
-
 use common::*;
-use oracle::{assert_same, compare_live};
-use serde_json::{json, Value};
-use std::cell::Cell;
-use terminal::assert_same_tty;
-
-// Python answers are recorded (#2247). Only the pinned recorder starts Python
-// and the console script. A replay runs the native binary.
-
-// Set while a closure records its Python side, so that the calls inside it
-// run directly and take no case of their own.
-thread_local!(static PROBING: Cell<bool> = const { Cell::new(false) });
-
-/// The observation in the form that a recording holds.
-fn normal(seen: &Observed) -> Observed {
-    oracle::observed(oracle::result(seen))
-}
-
-/// Records what `run` gets from Python. A replay reads it back.
-fn python_side(home: &Home, args: &[&str], run: impl FnOnce() -> Value) -> Value {
-    let key = oracle::next_case();
-    oracle::answer(&key, json!([oracle::start(home, args), args]), || {
-        PROBING.set(true);
-        let value = run();
-        PROBING.set(false);
-        value
-    })
-}
-
-fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
-    let run = |side| normal(&common::observe_current(home, args, side));
-    match side {
-        Side::Native => run(side),
-        // The console script hands a served command to the binary.
-        Side::Console if !oracle::recording() => run(&Side::Native),
-        Side::Python | Side::Console if PROBING.get() => run(side),
-        Side::Console => run(side),
-        Side::Python => oracle::observed(python_side(home, args, || {
-            oracle::result(&common::observe_current(home, args, side))
-        })),
-    }
-}
-
-fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
-    restore(home);
-    observe_current(home, args, side)
-}
-
-fn prepare_setup(setup: &Setup) -> Home {
-    let mut home = oracle::prepare_setup(setup);
-    // A recording runs Python from a pinned tree. Name the built checkout, so
-    // the native binary and the console script share its knowledge folder.
-    home.aliases.push((repo().display().to_string(), "<repo>"));
-    native_checkout(&mut home);
-    // A recorded plugin install keeps `<repo>` for the checkout. Name it
-    // again, so the commands after it can read the plugin's source.
-    let lock = home.data.join("plugins.lock.json");
-    if let Ok(text) = std::fs::read_to_string(&lock) {
-        if text.contains("<repo>") {
-            let checkout = repo().display().to_string();
-            std::fs::write(&lock, text.replace("<repo>", &checkout)).unwrap();
-            keep(&home);
-        }
-    }
-    home
-}
 
 const NOW: &str = "2026-11-20T09:00:00";
 
@@ -759,12 +688,9 @@ fn day_loop_end_stops_a_live_watcher_like_python() {
             serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap()
         };
         let loops = load(&home.data.join("day/loops.json"));
-        (got.stdout.clone(), loops, load(&watch))
+        (got.stdout, loops, load(&watch))
     };
-    let want = python_side(&home, &["day", "loop", "end"], || {
-        json!(measure(Side::Python))
-    });
-    assert_eq!(json!(measure(Side::Native)), want);
+    assert_eq!(measure(Side::Native), measure(Side::Python));
 }
 
 #[test]
@@ -959,16 +885,10 @@ fn day_loop_dispatch_matches_python() {
             for row in &mut got.events {
                 *row = duration.replace_all(row, "<seconds>").into_owned();
             }
-            (oracle::result(&got), saved)
+            (got, saved)
         };
-        let python = python_side(&home, &["day", "loop", action], || {
-            json!(measure(Side::Python))
-        });
-        assert_eq!(
-            json!(measure(Side::Native)),
-            python,
-            "{action}, JSON={json}"
-        );
+        let python = measure(Side::Python);
+        assert_eq!(measure(Side::Native), python, "{action}, JSON={json}");
     }
 }
 
@@ -1009,6 +929,265 @@ fn finish_test_watch_run(
 
 fn stop_test_watch_run(state: &std::path::Path) -> bool {
     finish_test_watch_run(state, 1, "2026-11-20T09:00+00:00", || {})
+}
+
+fn watch_interpreter(home: &mut Home, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let wrapper = home._dir.path().join("watch-interpreter");
+    std::fs::write(&wrapper, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    with_env(home, "CAREERBREW_NATIVE_PYTHON", wrapper.to_str().unwrap());
+    with_env(
+        home,
+        "CB_TEST_PYTHON",
+        repo().join(".venv/bin/python").to_str().unwrap(),
+    );
+}
+
+#[test]
+fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
+    use chrono::{Timelike, Utc};
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    let offset_hours = 12 - Utc::now().hour() as i32;
+    let offset = chrono::FixedOffset::east_opt(offset_hours * 3600).unwrap();
+    let zone = if offset_hours == 0 {
+        "Etc/UTC".to_owned()
+    } else {
+        format!("Etc/GMT{:+}", -offset_hours)
+    };
+    let day = Utc::now().with_timezone(&offset).date_naive();
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$3 $4" >> "$CAREERBREW_HOME/clock-child"
+exec "$CB_TEST_PYTHON" "$@""#,
+    );
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    std::fs::write(
+        home.data.join("day/loops.json"),
+        format!(r#"{{"next_at":"{day}T11:00"}}"#),
+    )
+    .unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+/bin/date +%s >> "$CAREERBREW_HOME/cycle-start"
+/bin/sleep 2
+mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
+"#;
+    let cycle = home._dir.path().join("move-wrap");
+    std::fs::write(&cycle, script.replace("PLACEHOLDER", &day.to_string())).unwrap();
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        format!(
+            "timezone: {zone}\nwork_end: '18:00'\nwork_wrap_minutes: 180\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
+            cycle.display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("moved-wrap"),
+        r#"{"wrap_control":{"at":"11:59","hold":false}}"#,
+    )
+    .unwrap();
+    let got = observe_configured(
+        &home,
+        &["day", "loop", "catch-up", "--json"],
+        &Side::Native,
+        |cmd| {
+            cmd.env_remove("CAREERBREW_NOW");
+        },
+    );
+    assert_eq!(got.code, Some(1), "{got:?}");
+    let result: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    let result = &result["pass"];
+    assert_eq!(result["wrap_up"]["started"], true);
+    assert_eq!(result["wrap_up"]["phase"], "wrap-up");
+    let cycle_stamps = std::fs::read_to_string(home.data.join("cycle-start")).unwrap();
+    let started = cycle_stamps.trim().parse::<i64>().unwrap();
+    let tick = std::fs::read_to_string(home.data.join("clock-child")).unwrap();
+    let tick =
+        chrono::DateTime::parse_from_rfc3339(tick.trim().strip_prefix("tick ").unwrap()).unwrap();
+    assert!(
+        tick.timestamp() >= started + 2,
+        "the tick used the pre-cycle clock"
+    );
+    let next = result["next_at"].as_str().unwrap();
+    let (minute, offset) = next.split_at(16);
+    let next = chrono::DateTime::parse_from_rfc3339(&format!("{minute}:00{offset}")).unwrap();
+    assert!(next >= tick + chrono::Duration::seconds(55));
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["catchup"]["status"], "done");
+}
+
+#[test]
+fn day_loop_resumes_after_the_last_native_pass_when_the_feed_starts() {
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$*" > "$CAREERBREW_HOME/resume-child"
+printf 'watch loop ended after %s pass(es)\n' "$4""#,
+    );
+    restore(&home);
+    let root = home.data.clone();
+    let stop = std::thread::spawn(move || {
+        finish_test_watch_run(
+            &root.join("day/loops.json"),
+            1,
+            "2026-11-19T09:00+00:00",
+            || {
+                std::fs::write(root.join("work/live/state.json"), r#"{"running":true}"#).unwrap();
+            },
+        )
+    });
+    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    assert!(stop.join().unwrap());
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, "watch loop ended after 1 pass(es)\n");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("resume-child")).unwrap(),
+        "-m careerbrew.workday.watch resume 1\n"
+    );
+    assert_eq!(
+        got.events
+            .iter()
+            .filter(|row| row.contains("workday.loop"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn day_loop_real_python_continues_after_a_change_it_cannot_run() {
+    strict(NOW);
+    const STEPS: &str = r#"timezone: Etc/UTC
+work_steps:
+  - step: /check-backend
+    cycle: /bin/sh -c 'if [ -f "$CAREERBREW_HOME/resume-child" ]; then echo python; else echo rust; fi >> "$CAREERBREW_HOME/cycle-backends"'
+"#;
+    let mut home = prepare_setup(&Setup {
+        id: "resume-bare-hour",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
+    });
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$*" > "$CAREERBREW_HOME/resume-child"
+exec "$CB_TEST_PYTHON" "$@""#,
+    );
+    restore(&home);
+    let root = home.data.clone();
+    let stop = std::thread::spawn(move || {
+        let state = root.join("day/loops.json");
+        let native_pass = finish_test_watch_run(&state, 1, "2026-11-19T09:00+00:00", || {
+            std::fs::write(
+                root.join("settings.yaml"),
+                format!("{STEPS}work_end: '18'\n"),
+            )
+            .unwrap();
+        });
+        let resumed_pass = finish_test_watch_run(&state, 2, "2026-11-20T09:00+00:00", || {});
+        native_pass && resumed_pass
+    });
+    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    assert!(stop.join().unwrap(), "{got:?}");
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("resume-child")).unwrap(),
+        "-m careerbrew.workday.watch resume 1\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-backends")).unwrap(),
+        "rust\npython\n"
+    );
+}
+
+#[test]
+fn day_loop_saves_a_finished_cycle_when_the_new_clock_refuses() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "clock-refusal-after-cycle",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-01T08:00"}"#),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T09:00:00");
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$3" >> "$CAREERBREW_HOME/clock-child"
+exec "$CB_TEST_PYTHON" "$@""#,
+    );
+    restore(&home);
+    let step = r#"work_steps:
+  - step: /move-zone
+    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
+    watch: [file:~/synthetic-watch-input]
+"#;
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        format!("timezone: Etc/UTC\n{step}"),
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("new-clock.yaml"),
+        format!("timezone: America/New_York\n{step}"),
+    )
+    .unwrap();
+    let caught = observe_current(&home, &["day", "loop", "catch-up", "--json"], &Side::Native);
+    assert_eq!(caught.code, Some(1), "{caught:?}");
+    let caught: serde_json::Value = serde_json::from_str(&caught.stdout).unwrap();
+    assert_eq!(caught["pass"]["steps"][0]["result"], "ok");
+    assert_eq!(caught["pass"]["wrap_up"]["phase"], "work");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["last"]["at"], "2026-11-01T09:00-05:00");
+    assert!(saved["inputs"]["/move-zone"].is_string());
+    assert_eq!(saved["catchup"]["status"], "done");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("clock-child")).unwrap(),
+        "tick\n"
+    );
+
+    let following = observe_current(&home, &["day", "loop", "pass"], &Side::Python);
+    assert!(
+        following.stdout.contains("/move-zone unchanged"),
+        "{following:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "once\n"
+    );
+}
+
+#[test]
+fn day_loop_python_resume_keeps_an_end_marker() {
+    strict(NOW);
+    const ENDED: &str = "2026-11-20T09:00+00:00";
+    let home = prepare_setup(&Setup {
+        id: "resume-ended",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"ended":"2026-11-20T09:00+00:00"}"#),
+        ],
+    });
+    let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+    base(&mut cmd, &home);
+    let done = cmd
+        .args(["-m", "careerbrew.workday.watch", "resume", "4"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(done.stdout, b"watch loop ended after 4 pass(es)\n");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["ended"], ENDED);
+    assert_eq!(saved["passes"], serde_json::json!([]));
 }
 
 #[test]
@@ -1144,10 +1323,7 @@ fn assert_due_wrap(
         saved[0] = day_record;
         (first, repeat, saved, once)
     };
-    let want = python_side(&home, &["day", "loop", "pass", "--json"], || {
-        json!(measure(Side::Python))
-    });
-    assert_eq!(json!(measure(Side::Native)), want);
+    assert_eq!(measure(Side::Native), measure(Side::Python));
 }
 
 #[test]
@@ -1239,6 +1415,11 @@ fn day_loop_ends_a_wrapped_day_while_the_live_feed_runs() {
 }
 
 #[test]
+fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
+    assert_clock_end(ClockEndHome::ConfiguredCycle);
+}
+
+#[test]
 fn day_loop_ends_a_wrapped_day_with_a_growth_goal() {
     assert_clock_end(ClockEndHome::GrowGoal);
 }
@@ -1291,7 +1472,7 @@ fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
     });
     with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
     for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
-        let (got, _) = compare_live(&home, args, true, "a first end with a grow goal");
+        let (got, _) = common::compare_live(&home, args, true, "a first end with a grow goal");
         assert!(got
             .files
             .iter()
@@ -1308,7 +1489,7 @@ fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
     std::fs::remove_dir_all(&snap).unwrap();
     common::copy_tree(live, &snap);
     for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
-        let (got, _) = compare_live(&home, args, true, "a repeated end with a grow goal");
+        let (got, _) = common::compare_live(&home, args, true, "a repeated end with a grow goal");
         assert!(got.events.iter().any(|row| row.contains("growth.day")));
     }
 }
@@ -1319,6 +1500,7 @@ enum ClockEndHome {
     Empty,
     RunningWatcher,
     RunningFeed,
+    ConfiguredCycle,
 }
 
 /// A stand-in watcher loop: it holds the loop file's lock and ends on SIGTERM.
@@ -1376,6 +1558,15 @@ fn assert_clock_end(fixture: ClockEndHome) {
             std::fs::write(data.join("work/tasks.yaml"), GROW_TASKS).unwrap();
         }
         ClockEndHome::RunningFeed => {}
+        ClockEndHome::ConfiguredCycle => {
+            // A watch cycle is supported by the pass, but the end planner
+            // does not accept a cycle in its work step settings.
+            std::fs::write(
+                home._dir.path().join("snap/data/settings.yaml"),
+                "timezone: Etc/UTC\nrun_pages: false\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+            )
+            .unwrap();
+        }
     }
     if fixture == ClockEndHome::RunningFeed {
         let work = home._dir.path().join("snap/data/work");
@@ -1424,8 +1615,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
         if let Some(looping) = looping {
             assert_signalled(looping);
         }
-        let output: serde_json::Value =
-            serde_json::from_str(&got.stdout).unwrap_or_else(|e| panic!("{e}: {got:?}"));
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
         // A running feed reports what its cycle found; a stopped one is failed.
         if fixture != ClockEndHome::RunningFeed {
             assert_eq!(got.code, Some(1), "{got:?}");
@@ -1482,10 +1672,7 @@ fn assert_clock_end(fixture: ClockEndHome) {
             growth,
         )
     };
-    let want = python_side(&home, &["day", "loop", "pass", "--json"], || {
-        json!(measure(Side::Python))
-    });
-    assert_eq!(json!(measure(Side::Native)), want);
+    assert_eq!(measure(Side::Native), measure(Side::Python));
 }
 
 #[test]
@@ -1595,8 +1782,7 @@ fn a_late_pass_that_refreshed_a_sign_in_never_hands_over() {
                 let log = saved("day/log-2026-11-20.md");
                 (got.code, pm, log, saved("day/handoff-2026-11-20.json"))
             };
-            let want = python_side(&home, args, || json!(measure(Side::Python)));
-            assert_eq!(json!(measure(Side::Native)), want, "{action}");
+            assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
         }
     }
 }
@@ -1632,10 +1818,7 @@ fn day_loop_ends_a_due_day_with_default_settings_like_python() {
                 saved("day/log-2026-11-20.md"),
             )
         };
-        let want = python_side(&home, &["day", "loop", action], || {
-            json!(measure(Side::Python))
-        });
-        assert_eq!(json!(measure(Side::Native)), want, "{action}");
+        assert_eq!(measure(Side::Native), measure(Side::Python), "{action}");
     }
 }
 
@@ -1685,11 +1868,11 @@ fn day_loop_busy_pass_matches_python() {
             let _holder = careerbrew_workexec::watch::try_pass_lock(&home.data)
                 .unwrap()
                 .unwrap();
-            oracle::result(&observe_current(&home, args, &side))
+            observe_current(&home, args, &side)
         };
-        let expected = python_side(&home, args, || json!(busy(Side::Python)));
-        assert_eq!(expected["code"], 0);
-        assert!(expected["stdout"].as_str().unwrap().contains("skipped"));
+        let expected = busy(Side::Python);
+        assert_eq!(expected.code, Some(0));
+        assert!(expected.stdout.contains("skipped"));
         assert_eq!(busy(Side::Native), expected);
         assert_eq!(busy(Side::Console), expected);
     }
@@ -1719,10 +1902,10 @@ fn day_loop_busy_pass_matches_python_with_a_plugin_grant() {
         let _holder = careerbrew_workexec::watch::try_pass_lock(&home.data)
             .unwrap()
             .unwrap();
-        oracle::result(&observe_current(&home, &args, &side))
+        observe_current(&home, &args, &side)
     };
-    let expected = python_side(&home, &args, || json!(busy(Side::Python)));
-    assert!(expected["stdout"].as_str().unwrap().contains("skipped"));
+    let expected = busy(Side::Python);
+    assert!(expected.stdout.contains("skipped"));
     assert_eq!(busy(Side::Native), expected);
     assert_eq!(busy(Side::Console), expected);
 }
@@ -2479,28 +2662,65 @@ fn work_promise_add_handles_a_space_at_the_title_and_recipient_limits() {
     assert_eq!(promise["promise"]["to"], format!("{} ", "y".repeat(79)));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn adding_a_promise_checks_its_parent_after_the_project_lock() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = home.data.join("work/projects.yaml");
+    let lock = careerbrew_vault::lock::lock_path(&projects);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args([
+            "work",
+            "promise",
+            "add",
+            "Synthetic review",
+            "--parent",
+            "new-parent",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let fd = format!("/proc/{}/fd", child.id());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !std::fs::read_dir(&fd).is_ok_and(|mut files| {
+        files.any(|entry| {
+            entry
+                .ok()
+                .and_then(|entry| std::fs::read_link(entry.path()).ok())
+                .as_ref()
+                == Some(&lock)
+        })
+    }) {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the promise writer did not open the project lock");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::fs::write(
+        &projects,
+        format!("{PROJECTS_YAML}  new-parent:\n    title: New parent\n"),
+    )
+    .unwrap();
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(std::fs::read_to_string(projects)
+        .unwrap()
+        .contains("    parent: new-parent"));
+}
+
 fn add_run(home: &Home, args: &[&str], side: &Side) -> (Observed, String, Vec<String>) {
-    let run = || {
-        let got = normal(&common::observe(home, args, side));
-        (got, masked_projects(home), identities(home))
-    };
-    if matches!(side, Side::Python) {
-        let saved = python_side(home, args, || {
-            let (got, text, ids) = run();
-            json!([oracle::result(&got), text, ids])
-        });
-        return (
-            oracle::observed(saved[0].clone()),
-            serde_json::from_value(saved[1].clone()).unwrap(),
-            serde_json::from_value(saved[2].clone()).unwrap(),
-        );
-    }
-    if matches!(side, Side::Console) && !oracle::recording() {
-        restore(home);
-        let got = observe_current(home, args, side);
-        return (got, masked_projects(home), identities(home));
-    }
-    run()
+    let got = observe(home, args, side);
+    (got, masked_projects(home), identities(home))
 }
 
 /// Each file's name (its digest differs where a random id was written).
@@ -3473,22 +3693,20 @@ fn plugin_inbox_groups_use_inherited_priorities_and_business_visibility() {
         format!("{manifest}\nsettings_defaults:\n  project_priority: ['alpha=*release*']\npolicy:\n  agent_may_read_business: true\n"),
     )
     .unwrap();
-    let group = python_side(&home, &["day", "inbox", "group"], || {
-        common::restore(&home);
-        let mut probe = Command::new(common::repo().join(".venv/bin/python"));
-        common::base(&mut probe, &home);
-        let result = probe
+    common::restore(&home);
+    let mut probe = Command::new(common::repo().join(".venv/bin/python"));
+    common::base(&mut probe, &home);
+    let result = probe
         .args([
             "-c",
             "from careerbrew.day import inbox; group, = inbox.view()['groups']; assert (group['project'], group['priority'], group['count']) == ('alpha', 1, 3), group; print(group['id'])",
         ])
         .output()
         .unwrap();
-        assert!(result.status.success(), "{result:?}");
-        json!(String::from_utf8_lossy(&result.stdout).trim())
-    });
-    let group = group.as_str().unwrap();
-    assert!(group.starts_with("grp-"), "{group}");
+    assert!(result.status.success(), "{result:?}");
+    let group = String::from_utf8_lossy(&result.stdout);
+    let group = group.trim();
+    assert!(group.starts_with("grp-"), "{result:?}");
     assert_same(
         &home,
         &["day", "inbox"],
@@ -3814,13 +4032,11 @@ fn day_handoff_encrypted_changes_match_after_decryption() {
             assert!(bytes.starts_with(careerbrew_vault::MAGIC));
             let key = std::fs::read_to_string(&home.key).unwrap();
             let plain = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
-            (oracle::result(&result), plain)
+            (result, plain)
         };
-        let expected = python_side(&home, args, || json!(run(&Side::Python)));
-        assert_eq!(json!(run(&Side::Native)), expected);
-        if oracle::recording() {
-            assert_eq!(json!(run(&Side::Console)), expected);
-        }
+        let expected = run(&Side::Python);
+        assert_eq!(run(&Side::Native), expected);
+        assert_eq!(run(&Side::Console), expected);
     }
 }
 
@@ -4742,7 +4958,7 @@ fn a_plugin_that_grants_business_reading_shows_handoff_promises() {
         files: PROMISES.files,
     });
     let args = &["day", "handoff", "show", "--today", "--json"];
-    let (want, _) = compare_live(&home, args, true, "handoff with policy grant");
+    let (want, _) = common::compare_live(&home, args, true, "handoff with policy grant");
     assert!(want.stdout.contains("Send the synthetic report"));
     assert_same(
         &home,
@@ -5426,7 +5642,7 @@ fn owner_goal_edits_preserve_the_nearer_plan() {
                 assert_eq!(seen.code, Some(0), "{args:?} {seen:?}");
                 assert!(seen.stdout.contains("Today re-planned:"));
                 assert!(home.data.join("day/plan-2026-12-07.json").is_file());
-                oracle::result(&seen)
+                seen
             })
             .collect::<Vec<_>>()
     };
@@ -5434,15 +5650,10 @@ fn owner_goal_edits_preserve_the_nearer_plan() {
                  expected: &[(&str, &str, Option<&str>)],
                  history: &[&str],
                  message: &str| {
-        let python = python_side(&home, steps.last().unwrap(), || {
-            json!(run(&Side::Python, steps))
-        });
-        if oracle::recording() {
-            assert_eq!(json!(run(&Side::Console, steps)), python);
-        }
-        assert_eq!(json!(run(&Side::Native, steps)), python);
-        let last = python.as_array().unwrap().last().unwrap();
-        assert!(last["stdout"].as_str().unwrap().contains(message));
+        let python = run(&Side::Python, steps);
+        assert_eq!(run(&Side::Console, steps), python);
+        assert_eq!(run(&Side::Native, steps), python);
+        assert!(python.last().unwrap().stdout.contains(message));
         let raw = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
         let saved = careerbrew_setup::value::from_canon(
             &careerbrew_vault::json_yaml::yaml_read(&raw).unwrap(),
@@ -5575,13 +5786,11 @@ fn owner_goal_and_plan_stay_sealed() {
             assert!(bytes.starts_with(careerbrew_vault::MAGIC));
             careerbrew_vault::open(Some(&key), &bytes).unwrap()
         });
-        (oracle::result(&seen), files)
+        (seen, files)
     };
-    let python = python_side(&home, &["goals-set"], || json!(run(&Side::Python)));
-    assert_eq!(json!(run(&Side::Native)), python);
-    if oracle::recording() {
-        assert_eq!(json!(run(&Side::Console)), python);
-    }
+    let python = run(&Side::Python);
+    assert_eq!(run(&Side::Native), python);
+    assert_eq!(run(&Side::Console), python);
 }
 
 fn assert_goal_lock_held(root: &std::path::Path) {
@@ -5735,16 +5944,11 @@ fn long_term_goals_stay_sealed() {
         assert_eq!(seen.code, Some(0));
         let bytes = std::fs::read(home.data.join("goals.yaml")).unwrap();
         assert!(bytes.starts_with(careerbrew_vault::MAGIC));
-        (
-            oracle::result(&seen),
-            careerbrew_vault::open(Some(&key), &bytes).unwrap(),
-        )
+        (seen, careerbrew_vault::open(Some(&key), &bytes).unwrap())
     };
-    let python = python_side(&home, &["add-long-term"], || json!(run(&Side::Python)));
-    assert_eq!(json!(run(&Side::Native)), python);
-    if oracle::recording() {
-        assert_eq!(json!(run(&Side::Console)), python);
-    }
+    let python = run(&Side::Python);
+    assert_eq!(run(&Side::Native), python);
+    assert_eq!(run(&Side::Console), python);
 }
 
 #[test]
