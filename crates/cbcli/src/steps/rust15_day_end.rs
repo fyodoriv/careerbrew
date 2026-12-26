@@ -49,6 +49,7 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
         || dated("work-", ".json")
         || dated(".work-", ".json.lock")
         || dated("log-", ".md")
+        || dated("pm-", ".md")
         || dated("pm-shown-", ".json")
         || dated(".pm-shown-", ".json.lock")
         || dated("handoff-", ".json")
@@ -434,6 +435,17 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    // An edited PM draft becomes the end's output. One the end cannot read
+    // goes to Python here, before the first write.
+    let draft = root.join(format!(
+        "day/pm-{}.md",
+        crate::steps::rust28c::wall_day(wall)
+    ));
+    if std::fs::symlink_metadata(&draft).is_ok()
+        && !read_as_python(&store.read_text(&draft, None, false).ok()??)
+    {
+        return None;
+    }
     let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
     let layers = if ctx.plugins_present() {
         if !team_settings_ok(ctx)? {
