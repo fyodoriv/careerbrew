@@ -253,7 +253,7 @@ def test_the_daily_refresh_rebuilds_and_the_day_still_starts(checkout, monkeypat
 
     def repair_detail(argv, cwd):
         seen.append(argv[-1])
-        return real(argv, cwd) if argv[-1] == "scripts/build-native.sh" else (True, "")
+        return real(argv, cwd) if argv[-1] == "scripts/native-program.sh" else (True, "")
 
     monkeypatch.setattr(paths, "REPO_ROOT", checkout)
     monkeypatch.setattr(start, "checkouts", lambda declared, **kwargs: [{"top": str(checkout), "for": ["careerbrew"], "duplicate_of": ""}])
@@ -265,7 +265,7 @@ def test_the_daily_refresh_rebuilds_and_the_day_still_starts(checkout, monkeypat
     monkeypatch.setattr(self_update, "repair_detail", repair_detail)
     got = self_update.run()
     assert got["ok"], got
-    assert seen[:2] == ["sync", "scripts/build-native.sh"] and len(seen) == 4, "the later repairs still run"
+    assert seen[:2] == ["sync", "scripts/native-program.sh"] and len(seen) == 4, "the later repairs still run"
     repair = got["repairs"][1]
     assert repair["check"] == "native program"
     assert repair["ok"] == (rust == "pinned")

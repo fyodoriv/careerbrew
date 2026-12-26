@@ -322,7 +322,7 @@ esac"#;
             "exit 0"
         };
         let build = format!(
-            "[ \"$1\" = scripts/build-native.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\n{outcome}"
+            "[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\n{outcome}"
         );
         fake_tools(&mut h, &[("git", git), ("uv", "exit 0"), ("bash", &build)]);
         let bin = h._dir.path().join("launcher-bin");
