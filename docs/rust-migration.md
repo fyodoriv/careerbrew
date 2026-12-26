@@ -15169,10 +15169,12 @@ Other forms that the new reader refuses still go to Python.
 
 Setup prints the Node install command before it starts a build that needs Node.
 When the legacy package or uv is absent, setup installs the native launcher.
-A learning replay uses the tested repository's interpreter from `--python PATH` for both start and measure.
-Without it, a replay that needs to run tests prints the option and exits before cloning.
+Setup reinstalls legacy launchers whose shebangs point to a former checkout.
+Replay start and measure use `--python PATH` when supplied, then try the Careerbrew checkout's interpreter and `python3` on PATH.
+If no interpreter is available, a replay that needs to run tests prints the option and exits before cloning.
 
 The native work-day loop reads the clock again after each cycle.
+It resolves wrap-up, work end, and the next pass in the local zone at their scheduled times.
 It can finish a newly due wrap-up, read a bare work-end hour such as `18`, and keep running if a live source disappears.
 Once it has recorded a pass, it handles the next pass or clock transition in Rust.
 If the current inputs cannot be prepared, it stops with the native watch error.

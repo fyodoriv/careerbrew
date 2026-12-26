@@ -24,8 +24,29 @@ struct Prepared {
 pub(super) const DAMAGED_DAY: &str =
     "a saved day, handoff or session record cannot be read, so restore it from a good backup.";
 
+pub(super) fn schedule(root: &Path, pin: Option<&str>) -> end::Schedule {
+    let at = now();
+    if pin.is_some_and(|pin| careerbrew_vault::clock::aware_at(pin).is_some()) {
+        at.into()
+    } else {
+        end::Schedule::local(at, careerbrew_tutor::local_zone(root))
+    }
+}
+
+fn refresh_clock(ctx: &Ctx, pin: Option<&str>) -> Option<()> {
+    restore_now(pin);
+    // A cycle in a marked debug test home can advance the pinned clock.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("CAREERBREW_TEST_WATCH_CLOCK").is_some() && ctx.test_owner() {
+        if let Ok(value) = std::fs::read_to_string(ctx.root.join("watch-clock")) {
+            restore_now(Some(value.trim()));
+        }
+    }
+    pin_local_clock(&ctx.root)
+}
+
 /// A damaged record or a special path, refused before the pass writes.
-fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
+fn refusal(ctx: &Ctx, settings: &Value, pin: Option<&str>) -> Option<&'static str> {
     let state = careerbrew_setup::value::from_canon(&read_loop_store(&ctx.root)?);
     let odd_passes = state["passes"]
         .as_array()
@@ -38,14 +59,14 @@ fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
             "the saved loop record is damaged, so restore day/loops.json from a good backup.",
         );
     }
-    let at = now();
-    let day = at.date_naive();
+    let schedule = schedule(&ctx.root, pin);
+    let day = schedule.at.date_naive();
     if records_readable(&ctx.root, day, false) == Some(false) {
         return Some(DAMAGED_DAY);
     }
     // The other two records are read only when a wrap-up is due.
-    let due = end::times(&ctx.root, at).is_ok_and(|(wrap, _)| at >= wrap)
-        && matches!(end::phase(&ctx.root, at), Ok(phase) if !matches!(phase, "held" | "ended"))
+    let due = end::times(&ctx.root, schedule).is_ok_and(|(wrap, _)| schedule.reached(wrap))
+        && matches!(end::phase(&ctx.root, schedule), Ok(phase) if !matches!(phase, "held" | "ended"))
         && careerbrew_workexec::day_data(&ctx.root, day)
             .is_ok_and(|data| !careerbrew_projects::truthy(data.get("wrapup")));
     if due && records_readable(&ctx.root, day, true) == Some(false) {
@@ -73,7 +94,11 @@ fn refusal(ctx: &Ctx, settings: &Value) -> Option<&'static str> {
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
 /// None hands over. `Err` is a final refusal.
-fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, Outcome>> {
+fn prepare(
+    ctx: &Ctx,
+    settings: &Value,
+    pin: Option<&str>,
+) -> Option<std::result::Result<Prepared, Outcome>> {
     let root = ctx.root.as_path();
     let state = read_loop_store(root)?;
     let state = careerbrew_setup::value::from_canon(&state);
@@ -87,18 +112,19 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
         return None;
     }
     check_wrap_clock(root, settings, false)?;
-    let at = now();
+    let schedule = schedule(root, pin);
+    let at = schedule.at;
     let day = at.date_naive();
     let data = careerbrew_workexec::day_data(root, day).ok()?;
-    let phase = end::phase(root, at).ok()?;
-    let (wrap, close) = end::times(root, at).ok()?;
+    let phase = end::phase(root, schedule).ok()?;
+    let (wrap, close) = end::times(root, schedule).ok()?;
     let mut also_ends = false;
     if !matches!(phase, "held" | "ended") {
         let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
-        if at >= wrap && !wrapped {
+        if schedule.reached(wrap) && !wrapped {
             Wrap::prepare(ctx, at)?;
             // Past the end time the same pass also ends the day.
-            also_ends = at >= close;
+            also_ends = schedule.reached(close);
         }
     }
     let live = feed(ctx)?;
@@ -163,7 +189,7 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
         .to_string();
     // Last: this check can refresh a sign-in, so nothing after it may hand over.
     if also_ends {
-        let ready = clock_end_ready(ctx, pages(settings))?;
+        let ready = clock_end_ready(ctx, pages(settings), schedule)?;
         if ready.code != 0 {
             return Some(Err(ready));
         }
@@ -252,16 +278,15 @@ impl Prepared {
             restart,
             watch::PassFinish {
                 wall: &mut || {
-                    restore_now(pin);
-                    if pin_local_clock(root).is_some() {
-                        return now();
+                    if refresh_clock(ctx, pin).is_some() {
+                        return schedule(root, pin);
                     }
                     // A cycle can change the clock settings. Keep its receipt
                     // using the last known clock plus the measured time.
                     let elapsed = chrono::Duration::from_std(start.elapsed()).unwrap_or_default();
                     let at = started_at + elapsed;
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
-                    at
+                    at.into()
                 },
                 tick: &mut || tick(ctx, pin),
                 review: Some(&mut |step, seconds| {
@@ -278,21 +303,21 @@ impl Prepared {
 /// pass lock and finish only the due transition.
 fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
     let root = ctx.root.as_path();
-    restore_now(pin);
     let settings = zone_settings(root).ok_or_else(unavailable)?;
-    pin_local_clock(root).ok_or_else(unavailable)?;
-    let at = now();
-    match end::tick(root, at, true) {
+    refresh_clock(ctx, pin).ok_or_else(unavailable)?;
+    let schedule = schedule(root, pin);
+    let at = schedule.at;
+    match end::tick(root, schedule, true) {
         Err(error) if error.class == "NotPorted" => {}
         result => return result,
     }
 
-    let (starts, ends) = end::times(root, at)?;
-    if at < ends {
+    let (starts, ends) = end::times(root, schedule)?;
+    if !schedule.reached(ends) {
         let wrap = Wrap::prepare(ctx, at).ok_or_else(unavailable)?;
-        return match wrap.start(root, at, starts)? {
+        return match wrap.start(root, schedule, starts)? {
             Some(result) => Ok(result),
-            None => end::tick(root, at, true),
+            None => end::tick(root, schedule, true),
         };
     }
 
@@ -300,14 +325,14 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
     let needs_wrap = !careerbrew_projects::truthy(day.get("wrapup"));
     let started = std::cell::RefCell::new(None);
     let first = || {
-        let result =
-            Wrap::prepare(ctx, at).and_then(|wrap| wrap.start(root, at, starts).ok().flatten());
+        let result = Wrap::prepare(ctx, at)
+            .and_then(|wrap| wrap.start(root, schedule, starts).ok().flatten());
         let ok = result.is_some();
         *started.borrow_mut() = result;
         ok
     };
     let first: Option<&dyn Fn() -> bool> = needs_wrap.then_some(&first);
-    let result = clock_end(ctx, pages(&settings), first).ok_or_else(unavailable)?;
+    let result = clock_end(ctx, pages(&settings), schedule, first).ok_or_else(unavailable)?;
     if result.code != 0 {
         return Err(unavailable());
     }
@@ -332,17 +357,19 @@ pub(super) fn run(
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let action = args.text("action")?;
-    if let Some(message) = refusal(ctx, settings) {
+    if let Some(message) = refusal(ctx, settings, pin) {
         let failed = fail(message, "US-103");
         return Some(out(say_text(failed.stdout.trim_end(), terms), 2));
     }
-    let prepared = match prepare(ctx, settings)? {
+    let prepared = match prepare(ctx, settings, pin)? {
         Ok(prepared) => prepared,
         Err(stop) => return Some(stop),
     };
     let result = match action {
         "pass" => prepared.pass(ctx, pin, true),
-        "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
+        "catch-up" => {
+            watch::catch_up_at(root, schedule(root, pin), || prepared.pass(ctx, pin, false))
+        }
         "run" => watch::run_with(
             root,
             |_| {
@@ -360,7 +387,7 @@ pub(super) fn run(
                     add_team_hours(ctx, &mut settings)?;
                     Some(settings)
                 });
-                match settings.and_then(|settings| prepare(ctx, &settings)) {
+                match settings.and_then(|settings| prepare(ctx, &settings, pin)) {
                     Some(Ok(next)) => next.pass(ctx, pin, false),
                     Some(Err(_)) | None => Err(unavailable()),
                 }

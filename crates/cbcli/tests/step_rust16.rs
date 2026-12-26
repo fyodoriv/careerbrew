@@ -938,75 +938,57 @@ fn native_watch_checkout(home: &mut Home) {
     with_env(home, "CAREERBREW_NATIVE_PYTHON", "");
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
-    use chrono::{Timelike, Utc};
-    strict(NOW);
+    strict("2026-11-20T11:59:59");
     let mut home = prepare_setup(&PLAIN);
-    let offset_hours = 12 - Utc::now().hour() as i32;
-    let offset = chrono::FixedOffset::east_opt(offset_hours * 3600).unwrap();
-    let zone = if offset_hours == 0 {
-        "Etc/UTC".to_owned()
-    } else {
-        format!("Etc/GMT{:+}", -offset_hours)
-    };
-    let day = Utc::now().with_timezone(&offset).date_naive();
     native_watch_checkout(&mut home);
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    with_env(&mut home, "CAREERBREW_TEST_WATCH_CLOCK", "1");
     restore(&home);
+    mark_test_owner(&home.data);
     std::fs::create_dir_all(home.data.join("day")).unwrap();
     std::fs::write(
         home.data.join("day/loops.json"),
-        format!(r#"{{"next_at":"{day}T11:00"}}"#),
+        r#"{"next_at":"2026-11-20T11:00"}"#,
     )
     .unwrap();
     let script = r#"#!/bin/sh
 set -eu
-/bin/date +%s >> "$CAREERBREW_HOME/cycle-start"
-/bin/sleep 2
-mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
+mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-2026-11-20.json"
+printf "%s\n" "2026-11-20T12:00:01" > "$CAREERBREW_HOME/watch-clock"
 "#;
     let cycle = home._dir.path().join("move-wrap");
-    std::fs::write(&cycle, script.replace("PLACEHOLDER", &day.to_string())).unwrap();
+    std::fs::write(&cycle, script).unwrap();
     std::fs::write(
         home.data.join("settings.yaml"),
         format!(
-            "timezone: {zone}\nwork_end: '18:00'\nwork_wrap_minutes: 180\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
+            "timezone: Etc/UTC\nwork_end: '18:00'\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
             cycle.display()
         ),
     )
     .unwrap();
     std::fs::write(
         home.data.join("moved-wrap"),
-        r#"{"wrap_control":{"at":"11:59","hold":false}}"#,
+        r#"{"wrap_control":{"at":"12:00","hold":false}}"#,
     )
     .unwrap();
-    let got = observe_configured(
-        &home,
-        &["day", "loop", "catch-up", "--json"],
-        &Side::Native,
-        |cmd| {
-            cmd.env_remove("CAREERBREW_NOW");
-        },
-    );
+    let got = observe_current(&home, &["day", "loop", "catch-up", "--json"], &Side::Native);
     assert_eq!(got.code, Some(1), "{got:?}");
     let result: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
-    let result = &result["pass"];
-    assert_eq!(result["wrap_up"]["started"], true);
-    assert_eq!(result["wrap_up"]["phase"], "wrap-up");
-    let cycle_stamps = std::fs::read_to_string(home.data.join("cycle-start")).unwrap();
-    let started = cycle_stamps.trim().parse::<i64>().unwrap();
-    let handoff = std::fs::read_to_string(home.data.join(format!("day/work-{day}.json"))).unwrap();
-    let handoff: serde_json::Value = serde_json::from_str(&handoff).unwrap();
-    let wrapped = handoff["wrapup"]["at"].as_str().unwrap();
-    let (minute, offset) = wrapped.split_at(16);
-    let wrap_at = chrono::DateTime::parse_from_rfc3339(&format!("{minute}:00{offset}")).unwrap();
-    assert!(wrap_at.timestamp() + 59 >= started + 2);
-    let next = result["next_at"].as_str().unwrap();
-    let (minute, offset) = next.split_at(16);
-    let next = chrono::DateTime::parse_from_rfc3339(&format!("{minute}:00{offset}")).unwrap();
-    assert!(next >= wrap_at + chrono::Duration::seconds(55));
+    let pass = &result["pass"];
+    assert_eq!(pass["steps"][0]["result"], "ok");
+    assert_eq!(pass["wrap_up"]["started"], true);
+    assert_eq!(pass["wrap_up"]["phase"], "wrap-up");
+    assert_eq!(pass["next_at"], "2026-11-20T12:02+00:00");
+    let handoff: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/work-2026-11-20.json")).unwrap())
+            .unwrap();
+    assert_eq!(handoff["wrapup"]["at"], "2026-11-20T12:00+00:00");
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["last"]["at"], "2026-11-20T12:00+00:00");
     assert_eq!(saved["catchup"]["status"], "done");
 }
 
@@ -1088,16 +1070,25 @@ work_steps:
 
 #[test]
 fn day_loop_saves_the_cycle_across_a_change_to_a_dst_zone() {
+    for (pin, receipt) in [
+        ("2026-11-01T00:30:00", "2026-11-01T00:30-04:00"),
+        ("2026-11-01T09:00:00", "2026-11-01T09:00-05:00"),
+    ] {
+        check_watch_zone_change(pin, receipt);
+    }
+}
+
+fn check_watch_zone_change(pin: &str, receipt: &str) {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "clock-refusal-after-cycle",
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("day/loops.json", r#"{"next_at":"2026-11-01T08:00"}"#),
+            ("day/loops.json", r#"{"next_at":"2026-11-01T00:00"}"#),
         ],
     });
-    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T09:00:00");
+    with_env(&mut home, "CAREERBREW_NOW", pin);
     native_watch_checkout(&mut home);
     restore(&home);
     let step = r#"work_steps:
@@ -1122,14 +1113,18 @@ fn day_loop_saves_the_cycle_across_a_change_to_a_dst_zone() {
     assert_eq!(caught["pass"]["wrap_up"]["phase"], "work");
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
-    assert_eq!(saved["last"]["at"], "2026-11-01T09:00-05:00");
+    assert_eq!(saved["last"]["at"], receipt);
     assert!(saved["inputs"]["/move-zone"].is_string());
     assert_eq!(saved["catchup"]["status"], "done");
     assert_eq!(
         caught["pass"]["wrap_up"]["wrap_at"],
         "2026-11-01T17:00-05:00"
     );
-    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T09:00:00-05:00");
+    assert_eq!(
+        caught["pass"]["wrap_up"]["end_at"],
+        "2026-11-01T17:30-05:00"
+    );
+    with_env(&mut home, "CAREERBREW_NOW", receipt);
     let following = observe_current(&home, &["day", "loop", "pass"], &Side::Native);
     assert!(
         following.stdout.contains("/move-zone unchanged"),

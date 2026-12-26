@@ -5,6 +5,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::ffi::OsStr;
 use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -134,7 +135,21 @@ fn hide_ours(process: &mut Command) {
     process.env_remove("PYTHONHOME");
 }
 
-/// Select the interpreter of the repository whose tests will run.
+fn executable_python(path: PathBuf) -> Option<String> {
+    let meta = path.metadata().ok()?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    // The replay runs in a clone. Keep the symlink name so a venv can
+    // find its own pyvenv.cfg.
+    std::path::absolute(path)
+        .ok()?
+        .into_os_string()
+        .into_string()
+        .ok()
+}
+
+/// Select an explicit interpreter, the Careerbrew checkout's, or Python on PATH.
 pub fn test_python(supplied: Option<&str>) -> Result<String> {
     supplied
         .filter(|python| !python.is_empty())
@@ -144,6 +159,11 @@ pub fn test_python(supplied: Option<&str>) -> Result<String> {
             std::env::var("CAREERBREW_RUST12_PYTHON")
                 .ok()
                 .filter(|python| !python.is_empty())
+        })
+        .or_else(|| executable_python(careerbrew_vault::checkout::root().join(".venv/bin/python")))
+        .or_else(|| {
+            std::env::split_paths(&std::env::var_os("PATH")?)
+                .find_map(|dir| executable_python(dir.join("python3")))
         })
         .ok_or_else(|| {
             error(

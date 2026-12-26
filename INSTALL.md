@@ -179,6 +179,7 @@ scripts/check.sh fast                             # the fast gate: lint, types, 
 
 On a Mac without Node, run `brew install node`, then rerun setup.
 Setup installs the native launcher when the checkout has no Python package or uv is absent.
+When the legacy launcher still points to a former checkout, setup reinstalls it.
 
 Setup retains an existing Git hook path and names `hooks/pre-commit` as this
 repository's entry point. It does not verify that the retained hook calls it.

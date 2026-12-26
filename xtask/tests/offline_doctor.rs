@@ -503,6 +503,30 @@ fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
 }
 
 #[test]
+fn setup_repairs_legacy_launchers_after_a_move() {
+    let dir = installed();
+    let root = dir.path();
+    fs::remove_file(root.join("Cargo.toml")).unwrap();
+    stub(&root.join(DOCTOR), "exit 0");
+    stub(&root.join("scripts/install-launcher.sh"), r#"[ "$#" = 0 ]"#);
+    stub(&root.join("bin/uv"), r#"printf 'uv %s\n' "$*" >> calls"#);
+    let bin = root.join(".venv/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let pytest = bin.join("pytest");
+    fs::write(&pytest, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
+    let (out, calls) = run_script(root, "scripts/setup.sh", &[], 0);
+    assert!(
+        out.contains("venv scripts point at an old folder: reinstalling"),
+        "{out}"
+    );
+    assert_eq!(calls, "uv sync\nuv sync --reinstall\n");
+
+    fs::write(pytest, format!("#!{}\n", bin.join("python").display())).unwrap();
+    let (_, calls) = run_script(root, "scripts/setup.sh", &[], 0);
+    assert_eq!(calls, "uv sync\n");
+}
+
+#[test]
 fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
     let dir = installed();
     let root = dir.path();

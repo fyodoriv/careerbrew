@@ -10,7 +10,7 @@ use crate::{
     day_data, day_relative, emit, error, field, iso_auto, iso_day, iso_minutes, now, setting_int,
     setting_text, text, value_error, with_day_lock, write_json, Result,
 };
-use chrono::{DateTime, Duration, FixedOffset, NaiveTime};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDateTime, NaiveTime, Offset, TimeZone};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -48,12 +48,51 @@ fn clock_time(value: &str) -> Result<NaiveTime> {
     }
 }
 
-fn combine(at: DateTime<FixedOffset>, clock: NaiveTime) -> DateTime<FixedOffset> {
-    at.date_naive()
-        .and_time(clock)
-        .and_local_timezone(*at.offset())
-        .single()
-        .expect("fixed offset")
+/// The watch pass's instant and the zone used by its schedule.
+#[derive(Clone, Copy)]
+pub struct Schedule {
+    pub at: DateTime<FixedOffset>,
+    zone: Option<chrono_tz::Tz>,
+}
+
+impl From<DateTime<FixedOffset>> for Schedule {
+    fn from(at: DateTime<FixedOffset>) -> Self {
+        Self { at, zone: None }
+    }
+}
+
+impl Schedule {
+    pub fn local(at: DateTime<FixedOffset>, zone: chrono_tz::Tz) -> Self {
+        Self {
+            at,
+            zone: Some(zone),
+        }
+    }
+
+    pub fn reached(self, scheduled: DateTime<FixedOffset>) -> bool {
+        self.at.naive_local() >= scheduled.naive_local()
+    }
+
+    pub(crate) fn resolve(self, wall: NaiveDateTime) -> Result<DateTime<FixedOffset>> {
+        let offset = if let Some(zone) = self.zone {
+            // Python's fold=0 uses the first occurrence or the pre-gap offset.
+            zone.offset_from_local_datetime(&wall)
+                .earliest()
+                .or_else(|| {
+                    chrono_tz::GapInfo::new(&wall, &zone)?
+                        .begin
+                        .map(|(_, offset)| offset)
+                })
+                .ok_or_else(|| value_error("cannot resolve the work schedule in this time zone"))?
+                .fix()
+        } else {
+            *self.at.offset()
+        };
+        offset
+            .from_local_datetime(&wall)
+            .single()
+            .ok_or_else(|| value_error("work schedule is out of range"))
+    }
 }
 
 /// A saved work clock overrides the selected team's validated defaults.
@@ -102,14 +141,18 @@ fn wrap_minutes(root: &Path) -> Result<i64> {
 
 fn window(
     root: &Path,
-    at: DateTime<FixedOffset>,
+    schedule: Schedule,
     control: &Value,
 ) -> Result<(DateTime<FixedOffset>, DateTime<FixedOffset>)> {
     let wrap = wrap_minutes(root)?;
     let chosen = text(field(control, "at"));
+    let day = schedule.at.date_naive();
     if !chosen.is_empty() {
-        let wrap_at = combine(at, clock_time(&chosen)?);
-        return Ok((wrap_at, wrap_at + Duration::minutes(wrap)));
+        let wrap_at = day.and_time(clock_time(&chosen)?);
+        return Ok((
+            schedule.resolve(wrap_at)?,
+            schedule.resolve(wrap_at + Duration::minutes(wrap))?,
+        ));
     }
     let end = match inherited_clock(root, "work_end")? {
         Some(value) => value
@@ -118,21 +161,27 @@ fn window(
             .to_owned(),
         None => setting_text(root, "work_end", "17:30")?,
     };
-    let end_at = combine(at, clock_time(&end)?);
-    Ok((end_at - Duration::minutes(wrap), end_at))
+    let end_at = day.and_time(clock_time(&end)?);
+    Ok((
+        schedule.resolve(end_at - Duration::minutes(wrap))?,
+        schedule.resolve(end_at)?,
+    ))
 }
 
 /// (wrap-up start, work end) for the day of `at`, in `at`'s time zone.
 pub fn times(
     root: &Path,
-    at: DateTime<FixedOffset>,
+    schedule: impl Into<Schedule>,
 ) -> Result<(DateTime<FixedOffset>, DateTime<FixedOffset>)> {
-    let data = day_data(root, at.date_naive())?;
-    window(root, at, &control_of(&data))
+    let schedule = schedule.into();
+    let data = day_data(root, schedule.at.date_naive())?;
+    window(root, schedule, &control_of(&data))
 }
 
 /// `work`, `wrap-up`, `held` or `ended` for the day of `at`.
-pub fn phase(root: &Path, at: DateTime<FixedOffset>) -> Result<&'static str> {
+pub fn phase(root: &Path, schedule: impl Into<Schedule>) -> Result<&'static str> {
+    let schedule = schedule.into();
+    let at = schedule.at;
     let data = day_data(root, at.date_naive())?;
     if truthy(field(&data, "end")) {
         return Ok("ended");
@@ -141,7 +190,7 @@ pub fn phase(root: &Path, at: DateTime<FixedOffset>) -> Result<&'static str> {
         return Ok("held");
     }
     Ok(
-        if truthy(field(&data, "wrapup")) || at >= times(root, at)?.0 {
+        if truthy(field(&data, "wrapup")) || schedule.reached(times(root, schedule)?.0) {
             "wrap-up"
         } else {
             "work"
@@ -225,9 +274,11 @@ pub(crate) fn control_inner(
 }
 
 /// The clock check each watch pass makes. Before wrap-up, held or ended, it changes nothing.
-pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Value> {
+pub fn tick(root: &Path, schedule: impl Into<Schedule>, auto_end: bool) -> Result<Value> {
+    let schedule = schedule.into();
+    let at = schedule.at;
     let day = at.date_naive();
-    let (wrap_at, end_at) = times(root, at)?;
+    let (wrap_at, end_at) = times(root, schedule)?;
     let mut out = json!({
         "phase": "work", "wrap_at": iso_minutes(&wrap_at), "end_at": iso_minutes(&end_at),
         "started": false, "reminded": "", "ended": false,
@@ -241,7 +292,7 @@ pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Va
         out["phase"] = json!("held");
         return Ok(out);
     }
-    if at < wrap_at {
+    if !schedule.reached(wrap_at) {
         return Ok(out);
     }
     // Python's `_put(only_if_missing=True, respect_hold=True, clock_at=at)`, decided under the day lock.
@@ -250,18 +301,18 @@ pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Va
         if truthy(field(&control_of(&data), "hold")) {
             return Ok(false);
         }
-        let (wrap_at, _) = window(root, at, &control_of(&data))?;
-        Ok(at >= wrap_at && !truthy(field(&data, "wrapup")))
+        let (wrap_at, _) = window(root, schedule, &control_of(&data))?;
+        Ok(schedule.reached(wrap_at) && !truthy(field(&data, "wrapup")))
     })?;
-    let (_, end_at) = times(root, at)?;
-    if would_start || (auto_end && at >= end_at) {
+    let (_, end_at) = times(root, schedule)?;
+    if would_start || (auto_end && schedule.reached(end_at)) {
         return Err(error(
             "NotPorted",
             "starting wrap-up or ending the day writes rust-17 handoff and day-log records",
         ));
     }
-    let (wrap_at, end_at) = times(root, at)?;
-    out["phase"] = json!(phase(root, at)?);
+    let (wrap_at, end_at) = times(root, schedule)?;
+    out["phase"] = json!(phase(root, schedule)?);
     out["wrap_at"] = json!(iso_minutes(&wrap_at));
     out["end_at"] = json!(iso_minutes(&end_at));
     Ok(out)
@@ -272,19 +323,21 @@ pub fn tick(root: &Path, at: DateTime<FixedOffset>, auto_end: bool) -> Result<Va
 /// by `day wrap` to change them.
 pub fn save_wrap(
     root: &Path,
-    at: DateTime<FixedOffset>,
+    schedule: impl Into<Schedule>,
     expected_start: DateTime<FixedOffset>,
     completed: Option<(&str, &Value)>,
 ) -> Result<bool> {
+    let schedule = schedule.into();
+    let at = schedule.at;
     let day = at.date_naive();
     with_day_lock(root, day, || {
         let data = day_data(root, day)?;
         let control = control_of(&data);
-        let (starts, _) = window(root, at, &control)?;
+        let (starts, _) = window(root, schedule, &control)?;
         if truthy(field(&data, "end"))
             || truthy(field(&control, "hold"))
-            || starts != expected_start
-            || at < starts
+            || starts.naive_local() != expected_start.naive_local()
+            || !schedule.reached(starts)
         {
             return Ok(false);
         }
@@ -315,7 +368,9 @@ pub fn save_wrap(
 
 /// End by clock only after the wrap has been written. The day lock keeps a
 /// simultaneous owner end or hold authoritative.
-pub fn claim_clock_end(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
+pub fn claim_clock_end(root: &Path, schedule: impl Into<Schedule>) -> Result<bool> {
+    let schedule = schedule.into();
+    let at = schedule.at;
     let day = at.date_naive();
     with_day_lock(root, day, || {
         let data = day_data(root, day)?;
@@ -323,7 +378,7 @@ pub fn claim_clock_end(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
         if truthy(field(&data, "end"))
             || !truthy(field(&data, "wrapup"))
             || truthy(field(&control, "hold"))
-            || at < window(root, at, &control)?.1
+            || !schedule.reached(window(root, schedule, &control)?.1)
         {
             return Ok(false);
         }

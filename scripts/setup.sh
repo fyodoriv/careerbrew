@@ -36,7 +36,18 @@ else
       npm ci 2>/dev/null || npm install
     fi
   fi
-  if [ "$legacy_python" = 1 ]; then uv sync; fi
+  if [ "$legacy_python" = 1 ]; then
+    uv sync
+    # A moved checkout can keep console scripts with absolute shebangs.
+    if [ -f .venv/bin/pytest ]; then
+      IFS= read -r launcher < .venv/bin/pytest || true
+      shebang_dir="$(cd "$(dirname "${launcher#\#!}")" 2>/dev/null && pwd -P || true)"
+      if [ "$shebang_dir" != "$(cd .venv/bin && pwd -P)" ]; then
+        echo "venv scripts point at an old folder: reinstalling"
+        uv sync --reinstall
+      fi
+    fi
+  fi
   if [ -f Cargo.toml ]; then PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch; fi
   # Rebuild each Rust crate that ships, so a pulled Rust change reaches this machine.
   # The list and the crate files in docs/rust-crates.d stay in step (xtask/tests/rust_layout.rs).
