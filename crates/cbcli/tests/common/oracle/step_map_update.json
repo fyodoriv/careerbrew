@@ -22,7 +22,7 @@
         "stdout": "{\"ok\": true, \"updated\": true, \"changed_files\": [\"<repo>/commands/work.md\"], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"fast-forwarded\", \"before\": \"111111111111\", \"after\": \"222222222222\", \"behind\": 2, \"for\": [\"careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": true}, {\"check\": \"plugins\", \"ok\": true}]}\n"
       },
       "served": true,
-      "start": "4b1450390e9ce482f95b3c504a4c4bca4bcc603edb22b45dfa79ec3b8a9a0fd9"
+      "start": "4d4ed5be3d10da9e63269adfbbaab0ac92faffd20f8beaac36c8724bd3f6eaf8"
     },
     "update_repairs_run_in_order_and_refusals_run_none#0": {
       "args": [
@@ -47,7 +47,7 @@
         "stdout": "{\"ok\": true, \"updated\": true, \"changed_files\": [\"<repo>/commands/work.md\"], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"fast-forwarded\", \"before\": \"111111111111\", \"after\": \"222222222222\", \"behind\": 2, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": true}, {\"check\": \"plugins\", \"ok\": true}, {\"check\": \"agent commands\", \"ok\": true}]}\n"
       },
       "served": true,
-      "start": "c4bd6906dcaad327c78a72a4ef8bd1a4d971dd4333dc64bfef754aaeb829839e"
+      "start": "68e051ec2184be06604cb1dff04080aba6dac188961ea077f7756b06b22b5a5c"
     },
     "update_repairs_run_in_order_and_refusals_run_none#1": {
       "args": [
@@ -72,7 +72,7 @@
         "stdout": "{\"ok\": true, \"updated\": true, \"changed_files\": [\"<repo>/commands/work.md\"], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"fast-forwarded\", \"before\": \"111111111111\", \"after\": \"222222222222\", \"behind\": 2, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": true}, {\"check\": \"plugins\", \"ok\": true}]}\n"
       },
       "served": true,
-      "start": "4dbffdd86d71b538811254acc09954741749d6182d28ab68cddf109f1ec3539b"
+      "start": "03282dfe37110d61214c8cc966a2d397ecc67b2c30a0eb02a9a88ea2a91171c6"
     },
     "update_repairs_run_in_order_and_refusals_run_none#2": {
       "args": [
@@ -96,7 +96,7 @@
         "stdout": "{\"ok\": false, \"updated\": false, \"changed_files\": [], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"local changes\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 2, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": []}\n"
       },
       "served": true,
-      "start": "70f93c902aabc2c42cb1014676a36a78f5bf761a0cac7979e5db6c2a36dd02cc"
+      "start": "a911fafff3e2ea689cad190f28fba42408f0b66a689954814f8d2179ef12a8ab"
     },
     "update_repairs_run_in_order_and_refusals_run_none#3": {
       "args": [
@@ -120,7 +120,7 @@
         "stdout": "{\"ok\": false, \"updated\": false, \"changed_files\": [], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": false, \"detail\": \"exit code 0\\nlauncher not ready\"}]}\n"
       },
       "served": true,
-      "start": "7d92ceae57d1c7bdb7f934b5551124034e009db97aa7d8dc45b5363676475b68"
+      "start": "8cfce9ae826c3fcaaf7e4a39f35fcbfe918c004f7526a19fc1c97f4744736e16"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

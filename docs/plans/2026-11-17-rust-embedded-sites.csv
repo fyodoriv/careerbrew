@@ -229,11 +229,15 @@ workflow-run,.github/workflows/public-readiness.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: gh workflow run release-program.yml --repo ""$GITHUB_REPOSITORY"" --ref main -f tag=""$TAG""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
+workflow-run,.github/workflows/release-program.yml,"run: |",rust-27
+workflow-run,.github/workflows/release-program.yml,"run: | #2",rust-27
+workflow-run,.github/workflows/release-program.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
@@ -241,6 +245,7 @@ workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures
 workflow-run,.github/workflows/visual-pictures.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,"run: bash scripts/build-native.sh && cargo build --locked -p careerbrew-xtask --bin web-seed",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright test live-source-health.spec.ts --grep ""both views expire"" --reporter=list",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27

@@ -3856,6 +3856,9 @@ fn planner_home(
             || rel == "sensitive-terms.txt"
             // No plan reads the saved standup.
             || rel == "work/standup.json"
+            // `machine set` writes it at install. The planner takes only the role from
+            // it, so a damaged file still refuses, as Python fails on it (#2251).
+            || (rel == "machine.yaml" && readable_mapping(root, &rel))
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -3868,6 +3871,12 @@ fn planner_home(
         }
     }
     Some(())
+}
+
+/// An empty file, or one mapping.
+fn readable_mapping(root: &Path, rel: &str) -> bool {
+    careerbrew_projects::read_yaml(root, rel, Value::Null)
+        .is_ok_and(|data| data.is_null() || data.is_object())
 }
 
 /// What both commands read before the day: the store, the local now and
@@ -4150,6 +4159,16 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
         })
 }
 
+/// True in a home that the short answers below know. The full planner reads
+/// the others: a home with no task list, but with an earlier plan or day log.
+fn short_home(ctx: &Ctx, day: &str) -> Option<bool> {
+    let root = ctx.root.as_path();
+    let plan = format!("day/plan-{day}.json");
+    let plugins = planner_plugins(ctx)?;
+    let extra = |rel: &str| plugins && plugin_file(rel);
+    Some(planner_home(root, root, &plan, false, &extra).is_some())
+}
+
 /// `day next`: "Work hours are over" from a minute before work end, else
 /// "<n> min free and nothing fits" (building and saving today's empty plan
 /// first when there is none): the only answers `next_step` gives in a
@@ -4172,14 +4191,15 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
             0,
         ));
     }
-    if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
+    if has_planner_inputs(ctx)
+        || ctx.root.join(format!("day/{today}.jsonl")).exists()
+        || !short_home(ctx, &today.to_string())?
+    {
         return super::rust28c::task_next(ctx);
     }
     let plan = plan_ctx(ctx, false)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -4227,7 +4247,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
         return Some(stop);
     }
-    if has_planner_inputs(ctx) {
+    if has_planner_inputs(ctx) || !short_home(ctx, &day)? {
         let super::rust28c::TaskPlan {
             day,
             record,
@@ -4323,8 +4343,6 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
-    let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;

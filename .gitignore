@@ -332,6 +332,7 @@ __pycache__/
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/map_policy_settings.rs
 !/crates/cbcli/tests/map_workday.rs
+!/crates/cbcli/tests/map_2088_339.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
 !/crates/cbcli/tests/rows_2088_profession.rs
@@ -478,6 +479,7 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/bin/story-data.rs
+!/xtask/src/bin/web-seed.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
@@ -786,6 +788,10 @@ __pycache__/
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
 !/crates/cbcli/tests/seal_sync_notes.rs
+# The ready program (#2251)
+!/crates/cbcli/tests/ready_program.rs
+!/crates/vault/src/checkout.rs
+!/docs/plans/rust-inventory.d/2251-ready-program.csv
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs

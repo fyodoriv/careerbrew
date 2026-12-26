@@ -4025,10 +4025,7 @@ fn cards_repo() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .ok(),
+        Err(_) => careerbrew_vault::checkout::program().canonicalize().ok(),
     }
 }
 
@@ -7134,9 +7131,10 @@ fn send_of(
             Some(why) => return stop(why),
             None => return fail("OSError"),
         }
-        let posted = transport
-            .within(wait)
-            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        let posted =
+            transport
+                .within(wait)
+                .post_collector(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
             return fail(if error.status.is_some() {
                 "HTTPError"

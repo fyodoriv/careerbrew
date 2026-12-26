@@ -261,6 +261,7 @@ The ticket source prints a single synthetic record. The MCP peer replays the pin
 | `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the five macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
+| `release-program` | `ubuntu-24.04`, `macos-15` | dispatched by `release-on-need` after a release, or by hand: adds the ready program to the release (see "The ready program") |
 
 ### Native gate step runner (#303)
 
@@ -801,6 +802,15 @@ workflow for publication.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/release.sh` and `tests/unit/test_version.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### The ready program
+
+After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
+That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
+`scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
+A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
+The workflow runs only when it is dispatched, so no pull request job uses macOS.
+A newer release cancels an unfinished older build (macOS slot rule); start it again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+
 ## Record step answers on Linux
 
 Push the test changes to a branch. Keep the pull request in draft.
@@ -865,8 +875,8 @@ Keep every rule when you change a workflow.
 - Use only the standard runners `ubuntu-24.04` and `macos-15`. Never a larger runner.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
-- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
-- Never upload logs or traces. Only one manual job may upload artifacts.
+- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need` and the `upload` job of `release-program`, plus `actions: write` on `release-on-need` to start it, `issues: write` on `career-ops drift`).
+- Never upload logs or traces. Only two jobs may upload artifacts: the manual step recorder, and the build job of `release-program.yml`, which hands the program and its checksum to the upload job for one day.
   The [step recorder](#record-step-answers-on-linux) in `ci.yml` uploads
   changed synthetic answers only.
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
@@ -1691,7 +1701,7 @@ deletions take the count from 539 to 537.
 ### Upload and oracle pin guards (#303)
 
 `xtask/tests/repo_controls.rs` holds two guards.
-`only_manual_step_recording_can_upload` fails when any workflow but `ci.yml` uploads an artifact, or when the step recorder gains a trigger, a permission or a file pattern.
+`only_step_recording_and_the_release_program_can_upload` fails when another workflow uploads an artifact, when the release build uploads other files, or when the step recorder gains a trigger, a permission or a file pattern.
 `oracle_pins_match_each_reader` fails when the `yaml`, `step` or `release` recorder and its reader name different commits.
 
 #### Shared test environment guards (#303)
