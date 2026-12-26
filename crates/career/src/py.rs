@@ -29,6 +29,32 @@ pub fn strip_chars<'a>(value: &'a str, chars: &str) -> &'a str {
     text::strip_chars(value, chars)
 }
 
+/// `float(str)`: Python's spaces around it, `_` between two digits, and the
+/// decimal digits of every script. None where Python raises `ValueError`.
+pub fn float(value: &str) -> Option<f64> {
+    let digits: Vec<char> = text::strip(value)
+        .chars()
+        .map(|c| {
+            if c.is_ascii() || !text::is_decimal(c) {
+                return c;
+            }
+            // Every set of Unicode decimal digits runs from zero to nine.
+            let mut first = u32::from(c);
+            while char::from_u32(first - 1).is_some_and(text::is_decimal) {
+                first -= 1;
+            }
+            char::from(b'0' + ((u32::from(c) - first) % 10) as u8)
+        })
+        .collect();
+    let digit = |i: usize| digits.get(i).is_some_and(char::is_ascii_digit);
+    let grouped = digits
+        .iter()
+        .enumerate()
+        .all(|(i, &c)| c != '_' || (i > 0 && digit(i - 1) && digit(i + 1)));
+    let plain: String = digits.iter().filter(|&&c| c != '_').collect();
+    grouped.then(|| plain.parse().ok()).flatten()
+}
+
 /// `repr(str)`.
 pub fn repr(value: &str) -> String {
     careerbrew_policy::approvals::py_repr(value)
