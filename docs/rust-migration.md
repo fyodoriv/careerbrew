@@ -7535,9 +7535,16 @@ function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
 `Python internal: <reason>` in a proof line for a test of an implementation
 detail that leaves with Python. A reviewer checks the assertion and the reason.
-For a detail deliberately omitted from a native test, add a separate line
+For a detail omitted from the required behaviour, add a separate line
 for the same file and function with `not carried over: <reason>` in the
 third column. The reason must be nonempty. This line does not count as proof.
+
+For #2276, keep each Python file until its native fixes land on main and a
+second, independent audit checks every assertion in that file. A sample cannot
+clear a file for deletion. When Python checks that a refusal opens no file,
+observe file opens in the native test too. An error alone cannot prove that
+the program refused before reading. Keep files with callers and retire at most
+10 Python files per pull request.
 
 The unassigned #2088 rows include the native Dashboard 404 and the interview
 blank-name usage error, including when the caller passes display options.
@@ -7597,53 +7604,6 @@ Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
-
-#### Retire covered Python tests (#2276)
-
-- **Hypothesis**: Removing duplicate tests leaves the same behaviour checked by Rust.
-- **Measurement**: Run `git ls-files '*.py' | wc -l`, compare 30 random
-  proof rows with the assertions in both languages and check hosted Linux CI.
-- **Success**: At least 60 fewer files than the original 392 across all batches,
-  at most 2 wrong rows in 30 and a green hosted gate.
-- **Pivot**: If more than 2 rows are wrong, delete nothing and report the gaps.
-  Keep any file with a disputed proof or a caller outside normal pytest collection.
-- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
-
-**Audit result (26 December 2026).** Keep the Python files. At least 3 of
-30 random rows in the [proof file at the audited revision](https://github.com/fyodoriv/careerbrew/blob/ad8f142cf00aac630705da1024d8e155e2f71572/docs/plans/unit-test-proofs.csv)
-missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
-313, 378, 402, 524, 738, 768, 817, 852, 904, 923, 950, 1086, 1408, 1444,
-1450, 1586, 1593, 1597, 1599, 1708, 1761 and 2060.
-
-| Proof line | What the native test could miss |
-|---|---|
-| 950 | `six_companies_take_two_calls` supplies a token. It cannot catch an authorization header sent when no token was supplied. |
-| 1586 | `declared_own_sources_resolve_without_mirrors_and_do_not_widen` checks that lookup returns no path. The resolver could still read the undeclared sibling before returning. |
-| 1593 | `a_linked_folder_cannot_leave_the_declared_source` rejects the linked folder. Even the companion test for a changed link checks only the error. A read of the target before rejection would go undetected. |
-
-Before retrying, check the request headers without a token and observe which
-files the resolver opens. Repeat the sample against the updated proofs.
-
-**Review of the first three audit groups (#2276).** Classify each missing
-assertion before changing a proof. A needs a native test of the result,
-saved data, owner policy or privacy boundary. B drops a detail of the old
-check. C describes a Python implementation detail.
-
-| Group | A | B | C | Total |
-|---|---:|---:|---:|---:|
-| Watcher, signals, day end, sources, job search, mail and proof pack | 32 | 0 | 3 | 35 |
-| Actions, Indie, sign-in, links, quiet projects, learning, clocks and corrections | 16 | 5 | 0 | 21 |
-| Cache, work steps, profile, Levels, backup and public cards | 6 | 4 | 0 | 10 |
-| Total | 54 | 9 | 3 | 66 |
-
-- **Hypothesis**: A separate reason for a dropped detail lets reviewers see
-  what was omitted without giving an unproved function a covered verdict.
-- **Measurement**: Run `cargo xtask check-unit-test-map` in hosted checks and
-  the proof checker tests in the hosted `xtask` part.
-- **Success**: All 9 omissions have a reason and a companion proof. Accept
-  0 empty reasons and 0 covered functions supported only by an omission.
-- **Pivot**: If 1 omission can replace a proof, keep the file partly covered.
-- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
 #### Developer tool parity
 
