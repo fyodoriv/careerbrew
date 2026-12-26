@@ -3,6 +3,8 @@
 //! `web-seed <fixtures folder>`; `tests/e2e/web-seed-and-serve.sh` sets the
 //! environment, runs this, then serves. Each step is one `careerbrew` command,
 //! run by the release program. A missing build or failed step stops the seed.
+//! A hand-over (exit 64) is a failed step too, so this program notes no
+//! hand-over for the story runner.
 //! The command census supplies its own Cargo-built binary with
 //! `CAREERBREW_WEB_SEED_TEST_BIN` and requires every step to finish natively.
 

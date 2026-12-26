@@ -76,6 +76,19 @@ can follow.
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
+### Stories without Python
+
+The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
+```
+
+- In that pass a stand-in takes the place of `python3` and `uv`: on PATH, in `.venv`, and over each interpreter in the runner's folders, so a full path is refused too.
+- A story that tried to start Python, or that was handed over (listed or not), never counts, also when it drops the exit status.
+- It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
+- Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
+
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.

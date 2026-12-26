@@ -211,6 +211,7 @@ impl Seed {
             "CAREERBREW_WEB_BIN",
             "CAREERBREW_WEB_SEED_BIN",
             "CI",
+            // `E2E_HANDOVERS` stays out: web-seed fails on a hand-over and notes none.
         ] {
             if let Some(value) = env::var_os(key) {
                 cmd.env(key, value);

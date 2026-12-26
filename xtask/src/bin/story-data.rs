@@ -4,10 +4,13 @@
 //! `story-data cat <file>` prints a data file decrypted (nothing when it is
 //! missing). `write <file>` saves standard input. `has <term>` exits 0 when a
 //! data file holds the term once decrypted, else 1. `port` prints a free port.
-//! `field <name>` prints one field of the JSON object on standard input.
+//! `field <name>` prints one field of the JSON object on standard input: a string as it is, any other
+//! value on one line with the key order and spacing of Python's `json.dumps`.
 //! `<file>` is relative to `CAREERBREW_HOME`, whose key is `CAREERBREW_KEY_FILE`.
 
 use careerbrew_vault::bulk;
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::json_yaml::{json_compact_python, json_read};
 use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
 use std::io::{Read, Write};
@@ -35,12 +38,16 @@ fn run(args: &[&str]) -> Result<bool, String> {
             println!("{}", socket.local_addr().map_err(|e| e.to_string())?.port());
         }
         ["field", name] => {
-            let row: serde_json::Value =
-                serde_json::from_str(&input()?).map_err(|e| e.to_string())?;
-            match &row[*name] {
-                serde_json::Value::Null => println!(),
-                serde_json::Value::String(text) => println!("{text}"),
-                value => println!("{value}"),
+            let Canon::Map(rows) = json_read(&input()?)? else {
+                return Err("field needs a JSON object".into());
+            };
+            let found = rows
+                .into_iter()
+                .find(|(key, _)| matches!(key, Canon::Str(key) if key == name));
+            match found.map(|(_, value)| value) {
+                None | Some(Canon::Null) => println!(),
+                Some(Canon::Str(text)) => println!("{text}"),
+                Some(value) => println!("{}", ordered(&value)?),
             }
         }
         // Every file holds the empty term: a leak check with an unset variable would pass.
@@ -87,6 +94,28 @@ fn run(args: &[&str]) -> Result<bool, String> {
         _ => return Err("usage: story-data cat|write|has <value> | port | field <name>".into()),
     }
     Ok(true)
+}
+
+/// Python's `json.dumps` without `sort_keys`: the vault's writers sort map keys.
+fn ordered(value: &Canon) -> Result<String, String> {
+    Ok(match value {
+        Canon::Map(rows) => {
+            let mut parts = Vec::new();
+            for (key, value) in rows {
+                parts.push(format!(
+                    "{}: {}",
+                    json_compact_python(key)?,
+                    ordered(value)?
+                ));
+            }
+            format!("{{{}}}", parts.join(", "))
+        }
+        Canon::List(items) => {
+            let parts: Result<Vec<_>, _> = items.iter().map(ordered).collect();
+            format!("[{}]", parts?.join(", "))
+        }
+        other => json_compact_python(other)?,
+    })
 }
 
 fn variable(name: &str) -> Result<PathBuf, String> {

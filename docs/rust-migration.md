@@ -14712,6 +14712,15 @@ The data helpers, the free port and the web app pid use `xtask/src/bin/story-dat
 - **Pivot**: more than 10 stories fail because a handler still needs Python.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
 
+The command center, web API, fast view and web sign-in stories run the native tests named in `docs/plans/unit-test-map.csv` in place of pytest.
+The cases that those rows still list as unproven are covered by the Python unit job until it goes.
+A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
+On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
+A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
+`scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
+US-117 checks the deeply nested array with the native command center suite. The object limit is a separate case (#2552).
+The nightly run also counts the story files that pass with no `python3` and no `uv` ([`ci.md`](ci.md), "Stories without Python").
+
 ## A watcher turn learns the sent updates (#1835)
 
 A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.
@@ -15287,3 +15296,49 @@ recovery step. Neither message includes the sheet link.
 A blocked redirect records `connectorerror`. The policy error on stdout masks
 sensitive host names. The recovery hint on stderr omits the host entirely.
 The importer stops before connecting to that host and does not repeat the fetch.
+
+## Story helpers for US-104 through US-138 (#2246)
+
+The inventory at cd9d6dcf3 lists 16 command pairs across seven stories.
+US-135 shares the growth helpers with two of them.
+The first pass checks behavior. The second measures which product commands still need Python.
+
+- **Hypothesis**: Replacing the helper processes in seven listed stories and the shared lesson story will preserve all eight outcomes without starting Python for fixture setup or assertions.
+- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-late-stories -f part=e2e -f no_python=true -f suites="us-104-question-records us-106-end-of-day us-107-project-sessions us-116-job-search-measure us-133-corporate-growth us-135-ai-lesson-lane us-136-growth-privacy us-138-work-check"`
+- **Success**: 8 stories pass the standard run and 0 helper calls require Python. Count product handovers separately in the second pass.
+- **Pivot**: If 2 or more stories fail, revisit the shared helpers before converting more stories.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
+
+Comments above the late stories in `tests/e2e/handovers.tsv` name the closest ledger input for each scenario.
+The third column keeps the exact reason the runner compares.
+A command can print several possible causes or none.
+A matching row marked `done` describes an input to recheck if the story still starts Python.
+It does not establish why that invocation returned 64.
+
+- US-104 exercises an unclosed quote as well as valid question records.
+- US-106 uses a custom end time, reminders, a checkout path, rechecks and a held wrap-up.
+- US-107 reads a scheduled plan after a project handoff and again with sent promises.
+  The story calls the native PM renderer with no edits or ranked projects so the three titles must come from the promises.
+- US-116 checks the ambiguous `jobs search` spelling. No ledger row names it.
+- US-133 and US-136 run and end a day with a growth goal.
+  They also deliberately select a missing binary to verify the fallback message or its privacy.
+  US-136 tries a personal goal on a work machine.
+- US-138 installs a plugin with `provides.checks`, outside the keys accepted by `watch_served`.
+  It uses the signed-in server for checks and actions. The owner sees pending text there while terminal output still hides sensitive terms.
+
+## Self-update, job search and token counts without Python (#2246)
+
+US-102 started a Python wrapper twice, US-117 ran one pytest case and US-137 forced a rollback for each machine role.
+
+- **Hypothesis**: Native self-update, the existing deep-array proof and a real web action will let three more stories run without Python while preserving the original assertions.
+- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-start-search-tokens -f part=e2e -f no_python=true -f suites="us-102-work-day-start us-117-job-search-center us-137-work-tokens"`
+- **Success**: 3 of 3 stories pass both runs with 0 Python starts.
+- **Pivot**: If 1 story loses an assertion or still starts Python, trace that invocation before retiring the old route.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
+
+US-102 uses a separate test home for the updater so local plugin refresh cannot hide a missing child command.
+The scratch checkout includes a project manifest and a fake dependency tool that only records its arguments.
+The repair browser fixture starts the native program in the same process group its cleanup checks observe.
+US-102 and US-117 request the standalone server from the shared browser launcher.
+This mode disables the Python handler and leaves the other stories' server selection unchanged.
+US-137 posts the token report action to a fresh server for each role with the same pinned date as the CLI.

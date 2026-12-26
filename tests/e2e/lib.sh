@@ -10,7 +10,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # Never the Keychain key, never the real endpoint: no test sends telemetry (US-89).
 export CAREERBREW_POSTHOG_KEY="" CAREERBREW_POSTHOG_PERSONAL_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
 export CAREERBREW_HOME="$SCRATCH/data" CAREERBREW_LLM=off CAREERBREW_EVENTS=on
-export CAREERBREW_PUBLIC_CARDS="${CAREERBREW_PUBLIC_CARDS:-$SCRATCH/public-cards}"
+export CAREERBREW_PUBLIC_CARDS="$SCRATCH/public-cards"  # a story can publish cards: never into an inherited folder
 export CAREERBREW_KEY_FILE="$SCRATCH/key/backup.key" CAREERBREW_BACKUP_DIRS="$SCRATCH/backups" CAREERBREW_PAIR_KEY_FILE="$SCRATCH/key/pair.key"
 export CAREERBREW_COMMANDS_DIR="$SCRATCH/commands"
 # Plugin command deployment is an external integration: never touch owner config in a story.
@@ -36,11 +36,42 @@ CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
 # cb runs the native program (#2246). Python starts only when the program hands a command over
 # (exit 64), when a story chooses another route (CAREERBREW_NATIVE, another CAREERBREW_NATIVE_BIN,
-# CAREERBREW_ROUTE_*), or, off CI, when there is no release build. Each start is noted in
-# $E2E_PYTHON_STARTS (scripts/e2e.sh).
+# CAREERBREW_ROUTE_*), or, off CI, when there is no release build. Under scripts/e2e.sh each start is
+# noted in $E2E_PYTHON_STARTS and each hand-over in $E2E_HANDOVERS, one file for each story. The
+# runner fails a story on a hand-over that tests/e2e/handovers.tsv does not hold, also when the story
+# drops the exit status. Both paths are only ever files of the runner's own scratch folder.
 NATIVE="$ROOT/target/release/careerbrew-native"
+unset E2E_PYTHON_STARTS E2E_HANDOVERS
+if [ -n "${E2E_LOGS:-}" ] && [ -f "$E2E_LOGS/.e2e-runner" ] && [ ! -L "$E2E_LOGS/.e2e-runner" ]; then
+  export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
+  E2E_HANDOVERS="$E2E_LOGS/$(basename "$0" .sh).handovers"
+  export E2E_HANDOVERS
+fi
 python_start() { # python_start <by> <command words>
-  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\n' "$(basename "$0" .sh)" "$*" >> "$E2E_PYTHON_STARTS"
+  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\t%s\n' "$(basename "$0" .sh)" "$*" "${E2E_WHY:-}" >> "$E2E_PYTHON_STARTS"
+}
+# The invocation without its values: the command words and flag names.
+shape_of() {
+  local word out=""
+  for word in "$@"; do
+    case "$word" in
+      --*) word="${word%%=*}"; [[ $word =~ ^--[a-z][a-z-]*$ ]] || continue ;;
+      *) [[ $word =~ ^[a-z][a-z-]*$ ]] || continue ;;
+    esac
+    out+="${out:+ }$word"
+  done
+  printf '%s\n' "${out:-start}"
+}
+# Why the program handed over: the one sentence of config/handover-ledger.csv that it named.
+why_of() {
+  if grep -q '^refused: possible causes' "$1"; then echo "possible causes"; return; fi
+  local sentence
+  sentence="$(sed -n 's/^refused: - //p' "$1" | head -1)"
+  echo "${sentence:-no sentence}"
+}
+handed_over() { # handed_over <why> <command words>
+  local why="$1"; shift
+  [ -z "${E2E_HANDOVERS:-}" ] || printf '%s\t%s\n' "$(shape_of "$@")" "$why" >> "$E2E_HANDOVERS"
 }
 python_cb() {
   python_start "${1:-start}" "${2:-}"
@@ -54,6 +85,7 @@ story_python() {
     {
       printf '#!/bin/sh\n'
       printf '[ -z "${E2E_PYTHON_STARTS:-}" ] || printf '\''%s\\t%%s by-itself\\n'\'' "$E2E_STARTED_BY" >> "$E2E_PYTHON_STARTS"\n' "$(basename "$0" .sh)"
+      printf '[ -z "${E2E_HANDOVERS:-}" ] || printf '\''%%s\\tby itself\\n'\'' "$E2E_STARTED_BY" >> "$E2E_HANDOVERS"\n'
       printf 'exec "%s" "$@"\n' "$ROOT/.venv/bin/python"
     } > "$stand_in"
     chmod +x "$stand_in"
@@ -84,11 +116,11 @@ cb() {
       else
         HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
       fi
-      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      if [ "$status" = 64 ]; then handed_over streamed "$@"; python_cb "$@"; return; fi
       return "$status" ;;
     serve\ *|"ops run"|"ops install")
       HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
-      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      if [ "$status" = 64 ]; then handed_over streamed "$@"; python_cb "$@"; return; fi
       return "$status" ;;
   esac
   local errors piped=""
@@ -101,6 +133,9 @@ cb() {
     HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
   fi
   if [ "$status" = 64 ]; then
+    local E2E_WHY
+    E2E_WHY="$(why_of "$errors")"
+    handed_over "$E2E_WHY" "$@"
     rm -f "$errors"
     status=0
     if [ -n "$piped" ]; then python_cb "$@" < "$piped" || status=$?; else python_cb "$@" || status=$?; fi
@@ -266,16 +301,15 @@ growth_tasks() { # made-up tasks: 1 of 4 finished hours is AI work, one AI task 
   cb work task "Tidy the build notes" --hours 1 >/dev/null
 }
 # the plan /work reads each time: only its `growth` key
-growth() { cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["growth"]))'; }
+growth() { cb day run --json | story_data field growth; }
 growth_course() { # answers the four agent platform topics in the reading course and prints what it says (made-up guides, no network)
   local guides="$SCRATCH/guides" repos dir concept
-  "$ROOT/.venv/bin/python" -c '
-import pathlib, re, sys
-for cited in set(re.findall(r"repo:([^:\s]+):\d+", pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))):
-    path = pathlib.Path(sys.argv[2]) / cited
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("A made-up line.\n" * 2000, encoding="utf-8")
-' "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" "$guides"
+  # Each guide that a concept cites, as a made-up file long enough for every cited line.
+  grep -oE 'repo:[^:[:space:]]+:[0-9]+' "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" |
+    sed -E 's/^repo:(.*):[0-9]+$/\1/' | sort -u | while IFS= read -r cited; do
+    mkdir -p "$guides/$(dirname "$cited")"
+    printf 'A made-up line.\n%.0s' {1..2000} > "$guides/$cited"
+  done
   repos=()
   for dir in "$guides"/*; do repos+=(--repo "$dir"); done
   cb learn start ai-engineering "${repos[@]}" >/dev/null
