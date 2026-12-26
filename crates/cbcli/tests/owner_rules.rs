@@ -81,14 +81,13 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
     let vault = Context::from_env().unwrap();
     let companies = interview::companies(&vault, &base).unwrap();
     let ids: Vec<&str> = companies.iter().map(|(id, _)| id.as_str()).collect();
-    for id in ["amazon", "datadog", "gitlab", "google", "stripe"] {
-        assert!(ids.contains(&id), "{id}: {ids:?}");
-    }
+    assert_eq!(ids, ["amazon", "datadog", "gitlab", "google", "stripe"]);
+    assert_eq!(interview::patterns(&vault, &base).unwrap().companies, 5);
     let count = |step: &[(Canon, Canon)], key: &str| match interview::get(step, key) {
         Some(Canon::List(items)) => items.len(),
         _ => 0,
     };
-    let guide = |name: &str| {
+    let guide = |name: &str, flags: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
             .current_dir(repo)
@@ -98,6 +97,7 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
             .env("CAREERBREW_EVENTS", "off")
             .args(["interview", name, "--show"])
+            .args(flags)
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");
@@ -110,7 +110,7 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             assert!(count(step, "tips") >= 3, "{id}: {step:?}");
             assert!(count(step, "traps") >= 3, "{id}: {step:?}");
         }
-        let text = guide(id);
+        let text = guide(id, &[]);
         let (body, sources) = text.split_once("## Sources").expect("a source list");
         assert!(!body.contains("https://"), "{id}: a link outside the list");
         let links: Vec<&str> = sources
@@ -123,18 +123,150 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             "{id}: {links:?}"
         );
     }
-    assert!(guide("stripe").contains("Loop checked: "));
-    // Names match whatever the case; the default loop depends on the level.
-    for (name, found) in [("DATADOG", true), ("GitLab", true), ("nobody", false)] {
-        let hit = interview::find_company(&companies, name).unwrap();
-        assert_eq!(hit.is_some(), found, "{name}");
+    assert!(guide("stripe", &[]).contains("Loop checked: "));
+    let unknown = "Nobody Inc";
+    let ctx = Ctx::from_env(repo, Seams::synthetic(repo).unwrap()).unwrap();
+    let focus = goals::focus(&ctx, Some(&json!({"kind":"interview","company":unknown}))).unwrap();
+    assert!(focus["why"].as_str().unwrap().contains("shared default"));
+    let cited = guide(unknown, &[]);
+    let uncited = guide(unknown, &["--no-sources"]);
+    let marker = regex::Regex::new(r" \[\d+(,\d+)*\]$").unwrap();
+    for advice in [
+        "Prepare a specific answer to 'Why this company?'.",
+        "Giving a specific salary number or your pay history early.",
+    ] {
+        assert!(
+            cited
+                .lines()
+                .any(|line| line.contains(advice) && marker.is_match(line)),
+            "{advice}"
+        );
+        assert!(
+            uncited
+                .lines()
+                .any(|line| line.contains(advice) && !marker.is_match(line)),
+            "{advice}"
+        );
     }
+    let detail = careerbrew_web::jobs_views::read(
+        &vault,
+        &repo.join("web/dist"),
+        "/api/interviews/Nobody%20Inc",
+    )
+    .expect("native interview detail")
+    .unwrap();
+    let detail: Value = serde_json::from_str(&careerbrew_web::json::dumps(&detail)).unwrap();
+    assert_eq!(
+        detail["source_list"]["handbook-gitlab-candidate-handbook-scree"]["title"],
+        "GitLab Candidate Handbook (Screening Call)"
+    );
+    // Names match whatever the case; the default loop depends on the level.
+    for (query, key, value) in [("DATADOG", "name", "Datadog"), ("GitLab", "id", "gitlab")] {
+        let hit = interview::find_company(&companies, query).unwrap().unwrap();
+        assert_eq!(interview::get(hit, key), Some(&Canon::Str(value.into())));
+    }
+    assert!(interview::find_company(&companies, "nobody")
+        .unwrap()
+        .is_none());
     for (level, design) in [(3, true), (1, false)] {
         let (_, known, steps) = interview::loop_for(&vault, &base, "Nobody Inc", level).unwrap();
         let has = steps.iter().any(|step| {
             matches!(interview::get(step, "id"), Some(Canon::Str(id)) if id == "system-design")
         });
         assert!(!known && has == design, "level {level}");
+    }
+}
+
+#[test]
+fn interview_knowledge_separates_the_base_and_extra_folders() {
+    let f = fixture();
+    root_in(&f.home, "interview-data");
+    let ctx = Context::from_env().unwrap();
+    let base = f.home.join("knowledge");
+    let steps = f.repo.join("knowledge/interview/steps.yaml");
+    fs::create_dir_all(base.join("interview")).unwrap();
+    fs::copy(steps, base.join("interview/steps.yaml")).unwrap();
+    for (dir, company, source) in [
+        ("companies", "base-co", "base"),
+        ("companies-extra", "batch-co", "batch"),
+    ] {
+        fs::create_dir(base.join(dir)).unwrap();
+        fs::write(base.join(dir).join(format!("{company}.yaml")), format!("id: {company}\nname: {company}\ncomplete: true\nloop: [{{step: behavioral, sources: [{source}]}}]\nsources: [{source}]\n")).unwrap();
+    }
+    for (file, id) in [("sources.yaml", "base"), ("sources-extra.yaml", "batch")] {
+        fs::write(
+            base.join(file),
+            format!("sources:\n  {id}: {{title: {id}, url: 'https://example.com/{id}'}}\n"),
+        )
+        .unwrap();
+    }
+    let ids = || {
+        interview::companies(&ctx, &base)
+            .unwrap()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+    };
+    let detail = |id: &str| {
+        let got = careerbrew_web::jobs_views::read(
+            &ctx,
+            &f.home.join("web/dist"),
+            &format!("/api/interviews/{id}"),
+        )
+        .expect("native interview detail")
+        .unwrap();
+        serde_json::from_str::<Value>(&careerbrew_web::json::dumps(&got)).unwrap()
+    };
+    assert_eq!(ids(), ["base-co"]);
+    assert_eq!(detail("base-co")["source_list"]["base"]["title"], "base");
+    assert_eq!(detail("batch-co")["known"], false);
+    env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "1");
+    let mut found = ids();
+    found.sort();
+    assert_eq!(found, ["base-co", "batch-co"]);
+    let batch = detail("batch-co");
+    assert_eq!(batch["known"], true);
+    assert_eq!(batch["company"], "batch-co");
+    assert_eq!(batch["loop"][0]["company_sources"], json!(["batch"]));
+    assert_eq!(batch["source_list"]["batch"]["title"], "batch");
+    assert_eq!(detail("base-co")["source_list"]["base"]["title"], "base");
+}
+
+#[test]
+fn base_interview_research_cites_each_company_round_and_tip() {
+    let f = fixture();
+    root_in(&f.home, "research");
+    let data = interview::yaml_map(
+        &Context::from_env().unwrap(),
+        &f.repo.join("knowledge/research/interview-research.yaml"),
+    )
+    .unwrap();
+    let Canon::Map(meta) = interview::get(&data, "meta").unwrap() else {
+        panic!("research metadata")
+    };
+    assert_eq!(
+        interview::get(meta, "researched_on"),
+        Some(&Canon::Str("2026-10-18".into()))
+    );
+    let Canon::Map(companies) = interview::get(&data, "companies").unwrap() else {
+        panic!("researched companies")
+    };
+    assert!(!companies.is_empty());
+    for (id, company) in companies {
+        let Canon::Map(company) = company else {
+            panic!("{id:?}: company record")
+        };
+        let rounds = interview::maps(interview::get(company, "loop")).unwrap();
+        let tips = interview::maps(interview::get(company, "company_tips")).unwrap();
+        assert!(!rounds.is_empty(), "{id:?}");
+        for item in rounds.into_iter().chain(tips) {
+            assert!(
+                !interview::texts(interview::get(item, "sources"))
+                    .unwrap()
+                    .is_empty(),
+                "{id:?}: {item:?}"
+            );
+        }
     }
 }
 

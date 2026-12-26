@@ -40,6 +40,79 @@ fn json_file(root: &Path, file: &str) -> Value {
     serde_json::from_slice(&fs::read(root.join(file)).unwrap()).unwrap()
 }
 
+#[test]
+fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
+    common::strict_here(NOW);
+    let mut h = oracle::prepare_setup(&Setup {
+        id: "prep-alias",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-2088-interview"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    common::native_checkout(&mut h);
+    let names = ["Orbit Test Inc", "Orbit Test, Inc.", "orbit.test LLC", "OT"];
+    for name in names {
+        let args = ["interview", name, "--show"];
+        oracle::job_case(&h, &args, true, name);
+        let seen = common::observe(&h, &args, &Side::Native);
+        assert_eq!(seen.code, Some(0));
+        assert!(
+            seen.stdout.contains("# Interview loop: Orbit Test"),
+            "{seen:?}"
+        );
+    }
+    let run = |side| {
+        let first = json_out(common::observe(
+            &h,
+            &[
+                "prep",
+                "check",
+                "Orbit Test",
+                "--yes",
+                "logistics",
+                "--json",
+            ],
+            &side,
+        ));
+        let again = json_out(common::observe_current(
+            &h,
+            &["prep", "check", "OT", "--json"],
+            &side,
+        ));
+        json!([first, again, json_file(&h.data, "prep/orbit-test.json")])
+    };
+    let expected = oracle::answer(
+        "alias-prep",
+        oracle::start(&h, &["prep", "check", "OT"]),
+        || run(Side::Python),
+    );
+    let actual = run(Side::Native);
+    assert_eq!(actual, expected);
+    let gaps = actual[0]["gaps"].as_array().unwrap();
+    let ids = gaps
+        .iter()
+        .map(|gap| gap["id"].as_str().unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(ids.len(), gaps.len());
+    let automatic = gaps
+        .iter()
+        .filter(|gap| gap["auto"] == true)
+        .map(|gap| gap["id"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        automatic,
+        [
+            "coding-onsite:readiness",
+            "behavioral:readiness",
+            "behavioral:stories"
+        ]
+    );
+    assert_eq!(
+        actual[1]["trend"],
+        json!([actual[0]["score"], actual[0]["score"]])
+    );
+    assert_eq!(actual[2]["runs"][1]["answers"]["logistics"], true);
+}
+
 fn unconfirmed_answers(prep: &Value) -> String {
     prep["gaps"]
         .as_array()

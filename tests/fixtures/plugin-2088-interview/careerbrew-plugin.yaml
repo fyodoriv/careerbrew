@@ -1,0 +1,6 @@
+name: synthetic-interview-loops
+version: 1.0.0
+requires: ">=0.1.0"
+description: Synthetic interview loops for prep history parity.
+provides:
+  knowledge: company-orbit.yaml
