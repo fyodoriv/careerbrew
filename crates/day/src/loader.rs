@@ -131,6 +131,9 @@ pub enum Plan {
     /// A non-empty map: `next_step` reads it and builds none. It holds the
     /// task ids of its schedule.
     Kept(Vec<String>, Vec<Option<String>>),
+    /// A plan that Python stops on when it reads it. The day log then gives
+    /// no advice and leaves the file.
+    Unusable,
 }
 
 /// One field of a JSON object.
@@ -822,9 +825,9 @@ pub fn planner_with_sources(
         Default::default()
     };
     let mut tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
-        plan::tasks_from_rows(rows)?
+        plan::tasks_from_rows_keeping(rows, day_plan.keeps_due)?
     } else if files.tasks {
-        plan::load(root)?
+        plan::load(root, day_plan.keeps_due)?
     } else {
         Vec::new()
     };
@@ -951,6 +954,8 @@ pub struct DayPlan {
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// The saved `due` texts, other than `YYYY-MM-DD`, to plan with.
+    pub keeps_due: fn(&str) -> bool,
 }
 
 impl DayPlan {
@@ -970,6 +975,7 @@ impl DayPlan {
             interview_loops: None,
             calendar_snapshot: None,
             outlook_refresh_started: None,
+            keeps_due: |_| false,
         }
     }
 }

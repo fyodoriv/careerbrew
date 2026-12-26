@@ -20,6 +20,15 @@ its licence applies to that code: remove the allow line and decide again.
 If you ship a binary that links `fernet`, say where its source is
 (crates.io). S10 fails again when one of them changes its licence.
 
+`libyaml-safer` 0.3.0 (Rust) has an allow line because its manifest has no
+`license` field. It names a file, `LICENSE-MIT`, and that file in the package
+holds the MIT licence text: use, change and sale are free, and copies keep the
+notice. S10 reads the field only, so it calls the licence unknown.
+
+| Package | Ecosystem | Licence | Why it is acceptable |
+|---|---|---|---|
+| `libyaml-safer` 0.3.0 | Rust | MIT (in `LICENSE-MIT`, no manifest field) | An unmodified crate. MIT is permissive. |
+
 One more package has an allow line because its metadata does not name one
 licence. `python-dateutil` says "BSD License" and "Apache Software License".
 Its licence file gives Apache-2.0 for new work and the 3-clause BSD licence
