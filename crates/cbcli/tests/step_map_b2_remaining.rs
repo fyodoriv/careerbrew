@@ -628,6 +628,33 @@ fn proof_pack_keeps_accomplishment_text_in_the_page_and_out_of_summary_labels() 
 }
 
 #[test]
+fn a_blocked_proof_pack_leaves_no_report() {
+    common::strict("2026-10-25T12:00:00Z");
+    let home = common::prepare_setup(&common::Setup {
+        id: "map-b2-pack-refused",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("profile.yaml", "sensitive: ['2026-09-01']\n"),
+            ("work/evidence.jsonl", concat!(
+                "{\"id\":\"note:synthetic\",\"kind\":\"note\",\"title\":\"Reduced parser latency\",",
+                "\"at\":\"2026-09-01\",\"tags\":[\"impact\"],\"origin\":\"user\"}\n"
+            )),
+        ],
+    });
+    let reports = home.data.join("out/reports");
+    for since in ["yesterday", "2026-13-01", "2026-9-1"] {
+        let out = cli(&home, &["work", "linkedin", "--pack", "--since", since], 2);
+        assert!(out.contains("date") || out.contains("YYYY-MM-DD"), "{out}");
+        assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
+    }
+    let out = cli(&home, &["work", "linkedin", "--pack"], 2);
+    assert!(out.contains("proof pack blocked"), "{out}");
+    assert!(!out.contains("2026-09-01"), "{out}");
+    assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
+}
+
+#[test]
 fn plugin_install_rejects_bad_manifests_and_duplicate_ladders_and_detects_tampering() {
     let home = common::prepare_setup(&common::Setup {
         id: "map-b2-plugin-integrity",

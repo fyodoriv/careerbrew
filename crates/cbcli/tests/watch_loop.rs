@@ -1018,7 +1018,7 @@ fn a_code_change_reloads_only_when_the_check_passes() {
             ],
         );
         let pid = home.state()["pid"].clone();
-        fs::write(code.join("b.py"), "b = 2\n").unwrap();
+        fs::write(code.join("a.py"), "a = 200\n").unwrap();
         watcher.signal("-USR1");
         until("the reload", || {
             let state = home.state();
@@ -1063,9 +1063,7 @@ fn a_reload_signal_during_a_turn_is_not_lost() {
     fs::remove_file(home.dir.path().join("hold")).unwrap();
     // Without the signal the next pass would be 600 s away.
     until("the reload", || {
-        home.events()
-            .iter()
-            .any(|event| event["event"] == "day.watch.reload" && event["status"] == "ok")
+        home.state()["reloads"] == 1 && reloaded(&home)
     });
 }
 
@@ -1203,9 +1201,10 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let home = held();
     let mut first = start(&home, &[]);
     until("the Python turn", || home.python_starts().len() == 1);
+    let stale_pid = home.state()["pid"].clone();
     first.0.kill().unwrap();
     first.0.wait().unwrap();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    assert_eq!(home.state()["pid"], stale_pid);
     let mut second = Watcher(
         home.command(&["__day-watch"])
             .stdout(Stdio::null())
@@ -1223,8 +1222,16 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
     let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
     until("the turn frees the lock", || lock.try_lock().is_ok());
     lock.unlock().unwrap();
-    home.write("day/watch.json", "{\"state\": \"paused\"}");
-    start(&home, &[]);
+    assert_eq!(home.state()["pid"], stale_pid);
+    let restarted = home.run(&["day", "watch", "on"]);
+    assert!(restarted.status.success(), "{restarted:?}");
+    let pid = home.state()["pid"].as_u64().unwrap();
+    assert_ne!(Value::from(pid), stale_pid);
+    let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
+    assert!(stopped.unwrap().success());
+    until("the restarted watcher stops", || {
+        home.state()["pid"].is_null()
+    });
 }
 
 #[test]
