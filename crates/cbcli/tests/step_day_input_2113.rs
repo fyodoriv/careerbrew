@@ -46,8 +46,12 @@ fn day_check_and_update_match_python_on_invalid_steps() {
         let h = prepare_setup(&Setup {
             id,
             cli: &[],
-            files: &[(".plaintext", ""), ("settings.yaml", settings)],
+            files: &[(".plaintext", "")],
         });
+        let snapshot = h.home.parent().unwrap().with_file_name("snap").join("data");
+        for root in [&h.data, &snapshot] {
+            std::fs::write(root.join("settings.yaml"), settings).unwrap();
+        }
         for args in [CHECK, UPDATE] {
             let (got, served) = compare_live(&h, args, true, id);
             assert!(served);
