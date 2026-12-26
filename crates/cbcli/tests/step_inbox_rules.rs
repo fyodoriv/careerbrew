@@ -5,7 +5,7 @@ mod common;
 mod oracle;
 
 use common::*;
-use oracle::{assert_refused, assert_same, prepare_setup, require_refusal};
+use oracle::{assert_same, prepare_setup, require_refusal};
 
 const NOW: &str = "2026-10-21T16:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
