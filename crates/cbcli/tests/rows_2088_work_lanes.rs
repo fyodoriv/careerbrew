@@ -123,7 +123,7 @@ impl Home {
     }
 
     fn next(&self) -> Value {
-        self.send("GET", "/api/teach", "")
+        self.send("GET", "/api/teach", "")["step"].clone()
     }
 
     /// What the web app sends for a step: done right, but for the drill the
