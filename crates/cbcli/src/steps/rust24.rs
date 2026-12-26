@@ -4385,7 +4385,14 @@ fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     plain_rows(&rows)?;
-    publish_write(args, ctx, &store, &rows, file)
+    let mut outcome = publish_write(args, ctx, &store, &rows, file)?;
+    if careerbrew_tutor::public::application_log_unreadable(&ctx.root) {
+        outcome.stderr.insert_str(
+            0,
+            "Warning: application log unreadable. Skipped the applied-company check.\n",
+        );
+    }
+    Some(outcome)
 }
 
 // ---------- wave 7: work project add errors ----------
@@ -7874,7 +7881,7 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     };
     let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     // PyYAML and yaml-rust2 disagree on which characters end a comment.
-    if text.contains("<<") || text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
+    if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return None;
     }
     // The ordinary store reader keeps the last duplicate. Require a

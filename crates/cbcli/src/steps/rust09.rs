@@ -1347,31 +1347,10 @@ pub(super) mod populated {
                 )?)
             });
             // Like promises.track_safely, a failed follow-up cannot retry ingest.
-            let emit = |mut fields: Vec<(&str, Canon)>| {
-                fields.insert(0, ("action", Canon::Str("track".into())));
-                careerbrew_feed::emit(self.0, "work.promise", fields)
-            };
-            let failed = |class: &str| {
-                vec![
-                    ("status", Canon::Str("error".into())),
-                    ("error", Canon::Str(class.into())),
-                    ("story", Canon::Str("us-99".into())),
-                ]
-            };
-            let tracked = match result {
-                Ok(tracked) => tracked,
-                Err(error) => return emit(failed(error.class)),
-            };
-            if !tracked.made.is_empty() {
-                emit(vec![
-                    ("status", Canon::Str("ok".into())),
-                    ("count", Canon::Int(tracked.made.len().into())),
-                ])?;
-            }
-            if tracked.failed > 0 {
-                let mut fields = failed("ProjectError");
-                fields.insert(1, ("count", Canon::Int(tracked.failed.into())));
-                emit(fields)?;
+            for fields in
+                careerbrew_projects::promises::log_rows(result.as_ref().map_err(|e| e.class))
+            {
+                careerbrew_feed::emit(self.0, "work.promise", fields)?;
             }
             Ok(())
         }

@@ -976,8 +976,7 @@ fn day_inbox_in_a_used_home_matches_python() {
 }
 
 /// The browser-test home (#2165): a Slack connector and three settings that
-/// the inbox never reads. A Jira or GitHub connector adds links, so those
-/// stay with Python.
+/// the inbox never reads. An entry with no kind stays with Python.
 #[test]
 fn day_inbox_ignores_connectors_that_give_no_links() {
     strict(NOW);
@@ -997,21 +996,216 @@ fn day_inbox_ignores_connectors_that_give_no_links() {
         ],
     });
     assert_same(&slack, &["day", "inbox"], true, "day.inbox slack connector");
-    for (id, text) in [
-        ("inbox-jira-connector", "connectors:\n- {kind: jira}\n"),
-        ("inbox-github-connector", "connectors:\n- {kind: github}\n"),
-        ("inbox-gh-connector", "connectors:\n- {kind: gh}\n"),
-        ("inbox-kindless-connector", "connectors:\n- {token: x}\n"),
-    ] {
-        let files: &'static [(&'static str, &'static str)] =
-            Box::leak(Box::new([PLAIN, ("work/connectors.yaml", text)]));
-        let home = prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
+        id: "inbox-kindless-connector",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", "connectors:\n- {token: x}\n"),
+        ],
+    });
+    common::assert_refused_unwritten(&home, &["day", "inbox"], "inbox-kindless-connector");
+}
+
+/// The entry that `connect jira` writes, for a site that `fixtures` answers.
+const JIRA_CONNECTOR: &str = "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA', email: you@example.invalid}\n";
+const CONNECTOR_TICKET: (&str, &str) = (
+    "fixtures/jira.example.invalid/rest_api_3_search_jql.json",
+    r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "Synthetic ticket"}}]}"#,
+);
+const OTHER_TICKET: (&str, &str) = (
+    "fixtures/other.example.invalid/rest_api_3_search_jql.json",
+    r#"{"issues": [{"key": "XYZ-1", "fields": {"summary": "Other ticket"}}]}"#,
+);
+
+/// A Jira or GitHub connector is read as the Jira source is (#2517).
+#[test]
+fn day_inbox_reads_jira_and_github_connectors() {
+    strict(NOW);
+    const CONNECTORS: (&str, &str) = ("work/connectors.yaml", JIRA_CONNECTOR);
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 11] = [
+        (
+            "inbox-connector-tickets",
+            vec![PLAIN, CONNECTORS, CONNECTOR_TICKET],
+        ),
+        // No recorded answer for the address: a Jira connector that is down
+        // gives no ticket.
+        (
+            "inbox-connector-down",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'http://127.0.0.1:1', token: 'env:SYNTH_JIRA'}\n",
+                ),
+            ],
+        ),
+        // Python gets no ticket and carries on: no address, no token, or a
+        // token that does not resolve.
+        (
+            "inbox-jira",
+            vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
+        ),
+        (
+            "inbox-connector-no-base",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, token: 'env:SYNTH_JIRA'}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-connector-no-token",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid'}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-connector-secret-missing",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:CB_SYNTH_ABSENT'}\n",
+                ),
+                CONNECTOR_TICKET,
+            ],
+        ),
+        (
+            "inbox-source-secret-missing",
+            vec![
+                PLAIN,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:CB_SYNTH_ABSENT'}\n",
+                ),
+                CONNECTOR_TICKET,
+            ],
+        ),
+        // A token that is not a reference: no ticket and no `secret.missing`.
+        (
+            "inbox-connector-literal-token",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'not-a-reference'}\n",
+                ),
+                CONNECTOR_TICKET,
+            ],
+        ),
+        // The source is asked, not the connector.
+        (
+            "inbox-source-before-connector",
+            vec![
+                PLAIN,
+                CONNECTORS,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'https://other.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+                ),
+                CONNECTOR_TICKET,
+                OTHER_TICKET,
+            ],
+        ),
+        (
+            "inbox-github-connector",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: github, token: 'env:CB_SYNTHETIC', api: 'https://api.github.com', user: you}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-gh-connector",
+            vec![PLAIN, ("work/connectors.yaml", "connectors:\n- {kind: gh}\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
-        common::assert_refused_unwritten(&home, &["day", "inbox"], id);
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let fixtures = home.data.join("fixtures");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_HTTP_FIXTURES",
+            fixtures.to_str().unwrap(),
+        );
+        assert_same(&home, &["day", "inbox"], true, id);
+        if id == "inbox-connector-tickets" {
+            assert_same_tty(&home, &["day", "inbox"], id);
+        }
     }
+}
+
+/// One `day inbox` asks a Jira connector for assigned tickets one time.
+#[test]
+fn day_inbox_asks_a_jira_connector_once() {
+    use std::io::{Read, Write};
+    strict(NOW);
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = asked.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut head = Vec::new();
+            let mut part = [0; 1024];
+            while !head.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut part).unwrap() {
+                    0 => break,
+                    read => head.extend_from_slice(&part[..read]),
+                }
+            }
+            let head = String::from_utf8_lossy(&head);
+            let line = head.lines().next().unwrap_or_default().to_owned();
+            assert!(head.contains("Basic NzpzeW50aGV0aWM="), "{head}");
+            seen.lock().unwrap().push(line);
+            let body =
+                r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "Synthetic ticket"}}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    let connector: &'static str = Box::leak(
+        format!("connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', email: 7, token: 'env:SYNTH_JIRA'}}\n")
+            .into_boxed_str(),
+    );
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(Box::new([PLAIN, ("work/connectors.yaml", connector)]));
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-connector-once",
+        cli: &[],
+        files,
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let got = common::observe(&home, &["day", "inbox"], &common::Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert!(saved.contains("ABC-7"), "{saved}");
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(
+        asked[0].starts_with("GET /rest/api/3/search/jql?jql=assignee"),
+        "{asked:?}"
+    );
 }
 
 const LONG_TERM: &[(&str, &str)] = &[
@@ -1383,7 +1577,7 @@ fn day_inbox_expires_done_asks_as_the_setting_says() {
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -1402,11 +1596,6 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
                 PLAIN,
                 ("goals.yaml", "queue:\n- {id: g, date: 2026-01-05}\n"),
             ],
-        ),
-        // A home Jira source gives assigned tickets.
-        (
-            "inbox-jira",
-            vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
         ),
         // An unknown level raises `LadderError` in Python.
         (
@@ -3139,7 +3328,11 @@ fn feed_transcript_names_what_is_wrong() {
         "feed_tool_sources: a=b\n",
         "feed_tool_sources: [chat]\n",
     ] {
-        assert_one_sentence(&home, &args, want, || put("settings.yaml", text));
+        let key = format!("named/settings/{text}");
+        let input = serde_json::json!([NOW, text]);
+        named_where_python_stops(&home, &args, &key, input, want, &|| {
+            put("settings.yaml", text)
+        });
     }
     for text in ["team: 5\n", "team: [\n", "- one\n"] {
         assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
@@ -3163,9 +3356,13 @@ fn feed_transcript_names_what_is_wrong() {
         "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
         let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
-        assert_one_sentence(&home, &args, &want, || {
-            std::fs::write(file, format!("{CALL}{line}")).unwrap();
-        });
+        let key = format!("named/line/{line}");
+        let input = serde_json::json!([NOW, line]);
+        let damage = || std::fs::write(file, format!("{CALL}{line}")).unwrap();
+        named_where_python_stops(&home, &args, &key, input, &want, &damage);
+        // Python reports a bad `--since` first.
+        let late = [&args[..], &["--since", "soon"]].concat();
+        assert_hands_over_damaged(&home, &late, "bad since and a damaged line", damage);
     }
 }
 
@@ -3202,9 +3399,16 @@ fn feed_transcript_names_a_damaged_reply() {
         });
     }
     // Plain text, and a good saved-output file, stay native and match Python.
-    for (n, content) in ["no events: NaN", "Full output saved to: saved.txt"]
-        .into_iter()
-        .enumerate()
+    // Python counts characters, so this reply of under 2000 of them and over
+    // 2000 bytes still names its saved file (#2484).
+    let wide = format!("{} Full output saved to: saved.txt", "é".repeat(1500));
+    for (n, content) in [
+        "no events: NaN",
+        "Full output saved to: saved.txt",
+        wide.as_str(),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let run = |side: &Side| {
             restore(&home);
@@ -3258,6 +3462,14 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
             Some("feed_tool_sources: ''\n"),
         ),
         ("sensible-schema", format!("{CALL}{SCHEMA}\n"), None, None),
+        // A cut emoji in a line that stores nothing: text, an unmapped tool
+        // result, and a key Python never reads (#2380).
+        (
+            "sensible-cut-emoji",
+            format!("{CALL}{CUT}\n{{\"note\":\"\\udc00 \\ud83d\\ude00\"}}\n"),
+            None,
+            None,
+        ),
     ] {
         let run = |side: &Side| {
             restore(&home);
@@ -3278,6 +3490,30 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
         );
         assert_eq!(run(&Side::Native), want, "{key}");
     }
+}
+
+/// Native names the damage in one sentence, and Python stops on the same home.
+fn named_where_python_stops(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    want: &str,
+    damage: &dyn Fn(),
+) {
+    assert_one_sentence(home, args, want, damage);
+    let stops = oracle::answer(key, input, || {
+        restore(home);
+        damage();
+        let mut cmd = common::python(home, args);
+        cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        serde_json::json!(
+            !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+        )
+    });
+    assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
 }
 
 /// Python reads this input, so native writes nothing and hands it over: the
@@ -3321,7 +3557,6 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
     for (key, line) in [
         ("line-nan", r#"{"n":NaN}"#),
-        ("line-cut-emoji", r#"{"note":"\ud83d"}"#),
         ("line-unmapped-block-type", block),
         ("reply-large-number", big),
     ] {
@@ -3359,6 +3594,10 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             put(name, &text);
         });
     }
+    // A cut emoji in a reply that would be stored is Python's.
+    assert_hands_over_damaged(&home, &args, "cut emoji in a reply", || {
+        std::fs::write(file, CALL.replace("Synthetic", "Synthetic \\ud83d")).unwrap();
+    });
     // Python stops on this one, and says it.
     assert_hands_over_damaged(&home, &args, "original with a number time", || {
         std::fs::write(file, CALL).unwrap();
@@ -3385,6 +3624,9 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
         put("work/feed/feed-cycle.json", "[1]");
     });
 }
+
+/// An agent message and another tool's result, each with half an emoji.
+const CUT: &str = r#"{"type":"user","message":{"content":[{"type":"text","text":"\ud83d"},{"type":"tool_result","tool_use_id":"other","content":"cut \ud83d"}]}}"#;
 
 /// The control: good files are served with the same answer.
 #[test]
