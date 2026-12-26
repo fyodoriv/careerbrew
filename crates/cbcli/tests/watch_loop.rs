@@ -857,9 +857,11 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
 
     let busy = Home::new();
     busy.write("work/tasks.yaml", "tasks: []\n");
+    // A task list takes the work turn, with no project file (#2456).
     let out = busy.run(&["day", "watch", "once"]);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    assert!(!busy.data().join("day/cursors.json").exists());
+    assert!(out.status.success(), "{out:?}");
+    assert!(busy.python_starts().is_empty());
+    assert_eq!(busy.cycles(), 1);
 }
 
 #[test]
