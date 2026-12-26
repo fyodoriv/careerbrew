@@ -382,6 +382,8 @@ and focus (#2166), and `start` with the watcher (#2167).
 `notify check`, `notify list` and `work live status` now run in Rust there: a
 stamp may end in `Z`, and a saved standup dates the row review. `work focus`
 stays open in #2166.
+The standup report drops an evidence or feed time with no digit, as Python
+drops a time it cannot read (#1835).
 
 **The `day` commands in that home (#2165).** Four things sent them to Python.
 Notification and speech settings: only the watcher, `notify` and voice practice read them.

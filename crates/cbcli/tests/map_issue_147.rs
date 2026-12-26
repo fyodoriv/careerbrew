@@ -363,17 +363,13 @@ fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
         }
     }
     let id = group["id"].as_str().unwrap();
-    let (status, body) = post(
-        &home,
+    // The plugin grants business reading, and the web decision hands over
+    // there, so the CLI's accept all carries the facts.
+    let said = home.ok(
         JIRA_NOW,
-        &format!("/api/inbox-group/{id}/accept"),
-        &json!({"yes":true,"ids":group["ids"]}),
+        &["day", "accept-all", id, "--yes", "--count", "3"],
     );
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        body["result"],
-        json!({"group":id,"action":"accept","kind":"source","decided":3,"failed":[],"left":0})
-    );
+    assert!(said.contains(&format!("{id}: 3 accepted")), "{said}");
     let ledger = home.read("work/projects.yaml");
     let ledger = careerbrew_vault::json_yaml::yaml_read(&ledger).unwrap();
     let ledger = careerbrew_setup::value::from_canon(&ledger);
@@ -664,7 +660,12 @@ fn the_checklist_marks_steps_from_data_and_hides_when_asked() {
         (&json!(0), &json!(6), &json!(true)),
         "{first}"
     );
-    home.ok(NOW, &["work", "task", "Synthetic first task"]);
+    // The owner's own task, as Python's `priorities.add`; the switch counts
+    // only beside the fixture's empty marker.
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    let owner = [("CAREERBREW_TEST_OWNER", "1")];
+    let (code, out, err) = home.run_with(NOW, &owner, &["work", "task", "Synthetic first task"]);
+    assert_eq!(code, 0, "{out}{err}");
     home.ok(NOW, &["config", "set", "pm_slack", "#syn-updates"]);
     let steps = checklist();
     let done: Vec<&str> = steps["steps"]
