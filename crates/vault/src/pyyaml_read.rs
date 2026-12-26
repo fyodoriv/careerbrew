@@ -136,9 +136,8 @@ fn explicit_flow_key(text: &str) -> bool {
     let mut scanner = Scanner::new();
     scanner.set_input_string(&mut input);
     let mut flow = 0_usize;
-    while let Ok(token) = scanner.scan() {
+    for token in scanner.map_while(Result::ok) {
         match token.data {
-            TokenData::StreamEnd => break,
             TokenData::FlowSequenceStart | TokenData::FlowMappingStart => flow += 1,
             TokenData::FlowSequenceEnd | TokenData::FlowMappingEnd => {
                 flow = flow.saturating_sub(1);
