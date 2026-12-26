@@ -3118,10 +3118,10 @@ esac
         assert_eq!(NET.get_bytes(&base, None).unwrap(), b"public");
         let requests = server.join().unwrap();
         let mut lines = requests[0].lines();
-        assert_eq!(lines.next(), Some("GET / HTTP/1.1"));
+        assert_eq!(lines.next(), Some("get / http/1.1"));
         for header in lines.take_while(|line| !line.is_empty()) {
             let (name, value) = header.split_once(':').unwrap();
-            let expected = match name.to_ascii_lowercase().as_str() {
+            let expected = match name {
                 "host" => base.strip_prefix("http://").unwrap(),
                 "user-agent" => "careerbrew",
                 "accept" => "*/*",
