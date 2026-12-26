@@ -25,7 +25,7 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 type Records = Vec<(String, Canon)>;
 
 /// The link's own host, when it and an `allowed_hosts` entry both hold a
-/// character outside host names: no `|` stand-in can match such an entry.
+/// character outside host names: `Reading` cannot read such a host itself.
 fn odd_host(reading: &careerbrew_projects::views::Reading, reference: &str) -> Option<String> {
     let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
     let mut entries = reading.allowed_hosts.iter().flatten();
@@ -103,6 +103,18 @@ pub(super) fn stale_sources(
     every: &[(String, Canon)],
     written: bool,
 ) -> Option<Vec<Stale>> {
+    // Python compares a link's whole host with each `allowed_hosts` entry,
+    // so the entries are spelled as the stand-in host is.
+    let judged = careerbrew_projects::views::Reading {
+        data_root: reading.data_root.clone(),
+        home: reading.home.clone(),
+        now: reading.now,
+        agent_reads: reading.agent_reads.clone(),
+        allowed_hosts: reading
+            .allowed_hosts
+            .as_ref()
+            .map(|hosts| hosts.iter().map(|host| absorb::stand_in(host)).collect()),
+    };
     let mut stale = Vec::new();
     for (name, project) in every {
         let record = plain_map(project)?;
@@ -120,16 +132,13 @@ pub(super) fn stale_sources(
             // The link checks take ASCII only; the host decides them. After
             // the writes a link no check reads counts as stale.
             let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
-            let odd = odd_host(reading, reference);
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
                 None | Some(Canon::Null) => {
                     // A link without a plugin has the built-in rules only.
-                    let why = if let Some(host) = &odd {
-                        Some(reading.host_reason(host, kind))
-                    } else if ctx.plugins_present() || !reference.contains("://") {
-                        reading.unreadable_reason(&ascii, kind)
+                    let why = if ctx.plugins_present() || !reference.contains("://") {
+                        judged.unreadable_reason(&ascii, kind)
                     } else {
                         absorb::no_reader(&ascii)
                     };
@@ -163,11 +172,9 @@ pub(super) fn stale_sources(
                 project: name.clone(),
                 kind: kind.to_owned(),
                 reference: reference.to_owned(),
-                agent: match &odd {
-                    Some(host) => reading.host_reader(host, kind, reference),
-                    None => reading.reader(kind, &ascii),
-                }
-                .or_else(|| written.then_some("you"))?
+                agent: judged
+                    .reader(kind, &ascii)
+                    .or_else(|| written.then_some("you"))?
                     == "agent",
             });
         }
@@ -264,6 +271,8 @@ fn prepare(
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
+            // Python allows and requests such a host by its own rules.
+            None if !absorb::ascii_host(reference) => None,
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),

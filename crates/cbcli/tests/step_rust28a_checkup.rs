@@ -969,3 +969,30 @@ fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
         .collect()
     );
 }
+
+/// A plugin that allows hosts with other characters.
+const HOSTS: (&str, &str) = (
+    "plugins/synth/careerbrew-plugin.yaml",
+    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_hosts: ['b\u{fc}cher.example', 'a~b.example', 'a%2fb.example', 'c%2Fd.example']\n",
+);
+/// Three links those entries allow, and two that they do not.
+const HOST_LINKS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'https://docs.B\u{dc}cher.example/plan'}\n      - {kind: url, ref: 'https://a~b.example/plan'}\n      - {kind: url, ref: 'https://other~b.example/plan'}\n      - {kind: url, ref: 'https://a%2Fb.example/plan'}\n      - {kind: url, ref: 'https://c%2Fd.example/plan'}\n",
+);
+
+#[test]
+fn checkup_matches_an_odd_allowed_host_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-odd-hosts",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            HOSTS,
+            HOST_LINKS,
+        ],
+    );
+    assert_same(&h, &["checkup", "--offline"], true, "odd allowed hosts");
+}

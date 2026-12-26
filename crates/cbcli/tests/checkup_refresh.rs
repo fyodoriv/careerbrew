@@ -1474,10 +1474,18 @@ fn a_look_alike_host_is_not_the_allowed_one() {
     assert_eq!(home.read(LEDGER), saved, "nothing is read or marked");
 }
 
-/// An entry and a host with the same mark are compared as Python does, so the
-/// link is read.
+/// An entry with other characters allows that host, as in Python: the link
+/// is stale.
 #[test]
-fn an_allowed_entry_with_a_mark_is_compared_as_python_does() {
+fn an_allowed_entry_with_other_characters_allows_its_host() {
+    let home = one_host("a~b.example.org", "https://a~b.example.org/x");
+    let out = checkup(&home, &["checkup", "--offline"]);
+    assert!(out.contains("(1 stale;"), "{out}");
+}
+
+/// The reading refresh of such a host sends the page request.
+#[test]
+fn a_marked_host_over_a_plain_proxy_is_read_as_python_does() {
     let (address, asked) = proxy(|_| PAGE);
     let home = one_host("a~b.example.org", "http://a~b.example.org/x");
     let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
@@ -1487,6 +1495,33 @@ fn an_allowed_entry_with_a_mark_is_compared_as_python_does() {
         asked.lock().unwrap()[0],
         "GET http://a~b.example.org/x HTTP/1.1"
     );
+}
+
+/// A reading refresh of a host outside ASCII goes to Python before any
+/// request or write.
+#[test]
+fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
+    let home = one_host(
+        "b\u{fc}cher.example",
+        "https://docs.B\u{dc}cher.example/plan",
+    );
+    let saved = home.read(LEDGER);
+    let (code, out, err) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(home.read(LEDGER), saved);
+}
+
+/// The whole host is made small, after `%` too, and an entry is not.
+#[test]
+fn a_percent_host_is_matched_in_small_letters() {
+    for (allowed, stale) in [
+        ("a%2fb.example.org", "(1 stale;"),
+        ("a%2Fb.example.org", "(0 stale)"),
+    ] {
+        let home = one_host(allowed, "https://a%2Fb.example.org/x");
+        let out = checkup(&home, &["checkup", "--offline"]);
+        assert!(out.contains(stale), "{allowed}: {out}");
+    }
 }
 
 /// A loopback proxy that keeps each whole request head.
