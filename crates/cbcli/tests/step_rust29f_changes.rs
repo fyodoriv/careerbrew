@@ -2523,6 +2523,11 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
         replies(&mut h, FOUND);
         // No cursor is aged: the plugin itself is not a change to note yet.
         if id.ends_with("-collect") {
+            // These hold the wall-clock time, which this comparison does not
+            // mask, and `work collect` does not read them.
+            for name in ["day/cursors.json", "day/watch.json"] {
+                std::fs::remove_file(h.data.join(name)).unwrap();
+            }
             keep(&h);
             oracle::assert_same(&h, &["work", "collect"], false, id);
         } else {
