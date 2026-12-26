@@ -2979,7 +2979,12 @@ fn work_project_show_on_a_terminal_with_a_plugin() {
             ("work/tasks.yaml", SHOWN_TASKS),
         ],
     });
-    install_plugins(&plugin, &[repo().join("tests/fixtures/plugin-acme")]);
+    // The compared listing holds the lock's size, so the lock's source path
+    // must have one length on the recorder and on replay.
+    let source = plugin.home.join("plugin-acme");
+    copy_tree(&repo().join("tests/fixtures/plugin-acme"), &source);
+    keep(&plugin);
+    install_plugins(&plugin, &[source]);
     assert_same_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
 }
 
