@@ -567,11 +567,15 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let terms = ctx.say_terms()?;
         // Every list the text prints must be readable before the first write.
         // The read leaves the clock as the watcher's turn finds it.
-        crate::steps::rust16::keeping_clock(|| text_lists(ctx, &vault, &root, show, &terms))?;
+        let stops = args.flag("no_refresh");
+        crate::steps::rust16::keeping_clock(|| {
+            text_lists(ctx, &vault, &root, (show, &terms), stops)
+        })?;
         Some((show, terms))
     };
     let ready = Ready {
         text,
+        no_refresh: args.flag("no_refresh"),
         handoff,
         root: root.clone(),
         init,
@@ -732,6 +736,7 @@ struct Ready {
     /// Run pages are off: whether the text lines show the business texts,
     /// and the terms each line is redacted with.
     text: Option<(bool, Vec<String>)>,
+    no_refresh: bool,
     handoff: Option<(String, usize)>,
     root: PathBuf,
     init: bool,
@@ -933,18 +938,51 @@ fn begin(
     Ok(link)
 }
 
+/// Where Python's text start fails on a file it cannot read.
+struct ListStop {
+    /// The last line, with no newline.
+    line: String,
+    /// The error class of Python's `cli.error` row.
+    event: &'static str,
+    /// Python fails in `runs.start`, after every line of the text.
+    late: bool,
+}
+
+const BAD_WATCH_STATE: &str =
+    "error: day/watch.json cannot be read, so delete day/watch.json and try again.";
+
 /// What the text of a start reads after its writes: the getting started
-/// line, then `_say_inbox(limit=5)` and `_say_stale_sources()`.
+/// line, then `_say_inbox(limit=5)` and `_say_stale_sources()`. `stops` is
+/// true with `--no-refresh`, where a bad list stops the run as it stops
+/// Python's. A refresh reads and rewrites those files first, so it is not
+/// served.
 fn text_lists(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     root: &Path,
-    show: bool,
-    terms: &[String],
-) -> Option<(String, String)> {
+    (show, terms): (bool, &[String]),
+    stops: bool,
+) -> Option<(String, String, Option<ListStop>)> {
     use careerbrew_day::inbox::{self, cstr};
     use serde_json::Value;
-    let view = careerbrew_web::work_views::get(vault, "/api/checklist")?.ok()?;
+    let Some(Ok(view)) = careerbrew_web::work_views::get(vault, "/api/checklist") else {
+        // The checklist reads the watcher state.
+        let store = vault.store();
+        if !(stops && state_stops_python(&store, root)) {
+            return None;
+        }
+        let json = store.read_json(&root.join("day/watch.json"), Canon::Null, false);
+        let stop = ListStop {
+            line: BAD_WATCH_STATE.to_owned(),
+            event: if json.is_ok() {
+                "attributeerror"
+            } else {
+                "jsondecodeerror"
+            },
+            late: false,
+        };
+        return Some((String::new(), String::new(), Some(stop)));
+    };
     let view: Value = serde_json::from_str(&careerbrew_web::json::dumps(&view)).ok()?;
     let (done, total) = (view["done"].as_i64()?, view["total"].as_i64()?);
     let first = if view["show"].as_bool()? {
@@ -964,10 +1002,38 @@ fn text_lists(
         _ => None,
     };
     let (open, groups, expired) = (list("inbox")?, list("groups")?, list("expired")?);
+    use crate::steps::rust14::get;
     // As `inbox_lines` reads each row.
     open.iter()
         .try_for_each(|item| cstr(item, "id").map(drop))?;
+    let stop = |late| ListStop {
+        line: "error: 'kind'".to_owned(),
+        event: "keyerror",
+        late,
+    };
+    // `_say_inbox` reads the kind of each row it lists when the business texts
+    // are hidden.
+    let cut = open
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| cstr(item, "group").is_none_or(str::is_empty))
+        .take(5)
+        .find(|(_, item)| !show && get(item, "kind").is_none());
+    if let Some((at, _)) = cut {
+        if !stops {
+            return None;
+        }
+        let rows = &open[..at];
+        let lines = super::super::rust13::inbox_lines(rows, groups, None, show, terms, 5)?;
+        return Some((first, lines, Some(stop(false))));
+    }
     let mut lines = super::super::rust13::inbox_lines(open, groups, None, show, terms, 5)?;
+    // `runs.start` reads the kind of every open question. A terminal asks its
+    // telemetry question first, so it is not served there.
+    let unnamed = open
+        .iter()
+        .any(|item| cstr(item, "type") == Some("question") && get(item, "kind").is_none());
+    let late = (unnamed && stops && !ctx.terminal()).then(|| stop(true));
     if !expired.is_empty() {
         lines.push_str(&crate::steps::say_text(
             &format!(
@@ -988,7 +1054,7 @@ fn text_lists(
         terms,
     )?;
     lines.push_str(&stale);
-    Some((first, lines))
+    Some((first, lines, late))
 }
 
 /// `cmd_start` with run pages off: each step's line, up to the telemetry
@@ -999,7 +1065,7 @@ fn text_steps(
     run: &Run,
     link: &str,
     (show, terms): &(bool, Vec<String>),
-) -> Option<String> {
+) -> Option<(String, Option<ListStop>)> {
     let mut out = String::new();
     let count = |name: &str| run.counts.iter().find(|(k, _)| *k == name).map(|(_, n)| *n);
     out.push_str(&early_lines(ready, run));
@@ -1029,12 +1095,13 @@ fn text_steps(
         ));
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let (first, lists) = text_lists(ctx, &vault, &ready.root, *show, terms)?;
+    let (first, lists, stop) =
+        text_lists(ctx, &vault, &ready.root, (*show, terms), ready.no_refresh)?;
     // The lists are redacted by their own `say` calls.
     let mut out = crate::say_lines(&out, terms);
     out.push_str(&first);
     out.push_str(&lists);
-    Some(out)
+    Some((out, stop))
 }
 
 const CHANGE_A_DEFAULT: &str =
@@ -1053,9 +1120,15 @@ fn publish(
     let (mut link, stdout) = if let Some(text) = &ready.text {
         // `report.write` writes no page, so only the lines are left. They
         // hold the link and are redacted once, as a whole.
-        let Some(lines) = text_steps(ctx, ready, run, &link, text) else {
+        let Some((mut lines, stop)) = text_steps(ctx, ready, run, &link, text) else {
             return crash(ctx, "report");
         };
+        if let Some(stop) = stop {
+            if stop.late {
+                lines.push_str(&crate::say_lines(CHANGE_A_DEFAULT, &text.1));
+            }
+            return list_failure(ctx, lines, &stop);
+        }
         (lines, crate::say_lines(CHANGE_A_DEFAULT, &text.1))
     } else {
         (
@@ -1125,6 +1198,26 @@ fn publish(
         stderr: String::new(),
         code: 0,
         emit_event: true,
+    })
+}
+
+/// Python's lines up to the bad file, then its failure. No page, question or
+/// `cli.run` row follows.
+fn list_failure(ctx: &Ctx, lines: String, stop: &ListStop) -> Option<Outcome> {
+    emit_fields(
+        &ctx.root,
+        "cli.error",
+        &[
+            ("command", key(RUN)),
+            ("error", key(stop.event)),
+            ("via", key(ctx.env.caps.via)),
+        ],
+    );
+    Some(Outcome {
+        stdout: format!("{lines}{}\n", stop.line),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
     })
 }
 
