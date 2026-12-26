@@ -2230,3 +2230,30 @@ fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
         assert!(log.is_file(), "{fault}");
     }
 }
+
+/// #2040: as `daylog.build`, a focus plan that cannot be saved drops the
+/// advice and the day log is still written.
+#[test]
+fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    // `day log` and `day pm-grade` save the log on two code paths.
+    for args in [["day", "log"], ["day", "pm-grade"]] {
+        let home = Home::new();
+        let tasks: String = (1..9)
+            .map(|n| format!("- id: t{n}\n  title: Fix {n}\n  status: open\n  source: user\n"))
+            .collect();
+        home.write("work/tasks.yaml", &format!("tasks:\n{tasks}"));
+        // One block: the log passes under it, and the larger plan does not.
+        let script = "trap '' XFSZ; ulimit -f 1; exec \"$0\" \"$@\"";
+        let out = home
+            .command_at(Path::new("/bin/sh"), &["-c", script, BIN, args[0], args[1]])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{args:?}");
+        let data = home.data();
+        assert!(!data.join(format!("day/plan-{today}.json")).exists());
+        let log = fs::read_to_string(data.join(format!("day/log-{today}.md"))).unwrap();
+        assert!(!log.contains("## Focus"), "{args:?}: {log}");
+    }
+}

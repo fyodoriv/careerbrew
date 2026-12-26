@@ -718,19 +718,34 @@ fn save<T>(
     let calendar = &focus_planner.inputs.calendar;
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
     let locked = lock.is_some();
+    let mut focus_failed = "";
     let focused = if unusable {
         Some(())
     } else {
         focus_writes(
-            ctx, &store, &today, calendar, &parts, locked, focus_page, why,
+            ctx,
+            &store,
+            &today,
+            calendar,
+            &parts,
+            locked,
+            focus_page,
+            &mut focus_failed,
         )
     };
-    let written = focused.and_then(|()| {
-        store
-            .write_text_if_changed(&path, &saved.text)
-            .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
-            .ok()
-    });
+    if focused.is_none() {
+        // As Python: a focus plan that cannot be saved drops the advice, not
+        // the log. Another session's plan still stops the save.
+        if focus_failed.is_empty() {
+            return Some(None);
+        }
+        saved.day["advice"] = Value::Array(Vec::new());
+        saved.text = log_view::render(&log_build::log_day(&saved.day));
+    }
+    let written = store
+        .write_text_if_changed(&path, &saved.text)
+        .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+        .ok();
     if written.is_none() {
         return Some(None);
     }
