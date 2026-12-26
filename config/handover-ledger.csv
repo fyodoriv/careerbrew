@@ -938,7 +938,7 @@ work.standup,"--talk, --extra or --proof read from a file before any rows were s
 connect,A literal token value passed as --ref,crates/cbcli/src/steps/rust28c_policy.rs::connect,normal,done,#2440
 plugin.new,"A --dir that already holds files, not written as ./name",crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.standup,"--talk, --extra or --proof read from stdin or a pipe before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
-work.standup,"--talk, --extra or --proof read from a pipe named by a path, before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,rare,port,#2440
+work.standup,"--talk, --extra or --proof read from a pipe named by a path, before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
 plugin.new,A --dir written as ./name that already holds files,crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
