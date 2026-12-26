@@ -490,16 +490,16 @@ fn the_standup_view_dates_the_update_locally_and_counts_the_window_end() {
     }
 }
 
-/// New York leaves daylight time on the start day here, so its local midnight
-/// is 04:00 UTC, not 05:00.
+/// New York leaves daylight time on the start day here, so its 10:00 standup
+/// is 15:00 UTC, not 14:00.
 #[test]
-fn the_standup_window_starts_at_local_midnight_on_a_clock_change_day() {
+fn the_standup_window_starts_at_the_new_local_time_on_a_clock_change_day() {
     let _held = env();
-    let actions = commit("in", "SRCH-12 after midnight", "2026-11-01T04:30:00+00:00")
+    let actions = commit("in", "SRCH-12 after standup", "2026-11-01T15:30:00+00:00")
         + &commit(
             "out",
-            "SRCH-12 before midnight",
-            "2026-11-01T03:30:00+00:00",
+            "SRCH-12 before standup",
+            "2026-11-01T14:30:00+00:00",
         );
     let settings = "timezone: America/New_York\nstandup_days: [6]\n";
     let home = standup(&[
@@ -512,8 +512,8 @@ fn the_standup_window_starts_at_local_midnight_on_a_clock_change_day() {
     let (status, body) = answer.expect("native");
     let text = body.to_string();
     assert_eq!(status, 200, "{text}");
-    assert!(text.contains("SRCH-12 after midnight"), "{text}");
-    assert!(!text.contains("SRCH-12 before midnight"), "{text}");
+    assert!(text.contains("SRCH-12 after standup"), "{text}");
+    assert!(!text.contains("SRCH-12 before standup"), "{text}");
     assert_eq!(work(), before);
 }
 
