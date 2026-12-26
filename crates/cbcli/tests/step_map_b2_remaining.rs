@@ -49,6 +49,13 @@ fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+fn utf16le(text: &str) -> Vec<u8> {
+    [0xff, 0xfe]
+        .into_iter()
+        .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect()
+}
+
 fn scan(home: &common::Home, repo: &Path, staged: bool) -> Command {
     let mut cmd = Command::new(common::BIN);
     common::base(&mut cmd, home);
@@ -168,13 +175,11 @@ fn gitlinks_even_when_ignored_non_utf8_blobs_and_unmerged_entries_fail_closed() 
         &repo,
         &["update-index", "--force-remove", "--", "submodule"],
     );
-    let mut blob = vec![0xff, 0xfe];
-    blob.extend(
-        format!("{TERM}\n{NON_TERM}\n")
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes),
-    );
-    fs::write(repo.join("document.txt"), blob).unwrap();
+    fs::write(
+        repo.join("document.txt"),
+        utf16le(&format!("{TERM}\n{NON_TERM}\n")),
+    )
+    .unwrap();
     git(&repo, &["add", "--", "document.txt"]);
     for staged in [true, false] {
         assert!(result(scan(&home, &repo, staged), 1).contains("scan-incomplete"));
@@ -263,7 +268,25 @@ fn staged_pngs_need_the_snapshot_path_bounded_shape_and_clean_pixels() {
         result(scan(&home, &repo, true), code)
     };
     let clean = png("clean");
-    assert!(staged(&clean, rel, 0).contains("image pixels are not OCR-scanned"));
+    let real = "web/visual/__screenshots__/fixture/real.png";
+    fs::write(repo.join(real), include_bytes!(
+        "../../../web/visual/__screenshots__/us-07-evidence.spec.ts/recent-evidence-desktop-linux.png"
+    )).unwrap();
+    git(&repo, &["add", "--", real]);
+    let admitted = staged(&clean, rel, 0);
+    let notes: Vec<_> = admitted
+        .lines()
+        .filter(|line| line.starts_with("NOTE "))
+        .collect();
+    assert_eq!(notes.len(), 2, "{admitted}");
+    for path in [rel, real] {
+        assert!(
+            notes.iter().any(
+                |line| line.contains(path) && line.contains("image pixels are not OCR-scanned")
+            ),
+            "{admitted}"
+        );
+    }
     assert!(staged(&clean, "arbitrary.png", 1).contains("scan-incomplete"));
     git(
         &repo,
@@ -278,8 +301,10 @@ fn staged_pngs_need_the_snapshot_path_bounded_shape_and_clean_pixels() {
     let mut bad_crc = clean.clone();
     bad_crc[29] ^= 1;
     let trailing = [clean.as_slice(), b"trailing"].concat();
+    let utf16 = utf16le(&format!("{TERM}\n{NON_TERM}\n"));
     for data in [
         TERM.as_bytes(),
+        &utf16,
         &clean[..9],
         &clean[..clean.len() - 1],
         &bad_crc,
@@ -322,6 +347,75 @@ fn jmap_entry(id: &str, sender: &str, subject: &str) -> Value {
            "from": [{"email":sender}], "bodyValues": {"a": {"value":"synthetic body"}}})
 }
 
+fn imap_interview() -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let server = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::WouldBlock
+                        && Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(err) => panic!("IMAP did not connect: {err}"),
+            }
+        };
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        stream.write_all(b"* OK synthetic IMAP ready\r\n").unwrap();
+        loop {
+            let mut request = String::new();
+            assert!(reader.read_line(&mut request).unwrap() > 0);
+            let (tag, command) = request.trim_end().split_once(' ').unwrap();
+            let upper = command.to_ascii_uppercase();
+            let action = upper.split_whitespace().next().unwrap();
+            let reply = match action {
+                "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n".into(),
+                "LOGIN" => String::new(),
+                "EXAMINE" => {
+                    assert!(matches!(upper.as_str(), "EXAMINE INBOX" | "EXAMINE \"INBOX\""));
+                    "* FLAGS (\\Seen)\r\n* 1 EXISTS\r\n".into()
+                }
+                "SEARCH" => "* SEARCH 1\r\n".into(),
+                "FETCH" => {
+                    assert!(
+                        upper.contains("BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)]")
+                    );
+                    let headers = concat!(
+                        "Message-ID: <imap-interview@example.com>\r\n",
+                        "From: Talent <talent@imap.example.com>\r\n",
+                        "Subject: =?utf-8?q?Next_steps=3A_technical_screen?=\r\n",
+                        "Date: Sat, 24 Oct 2026 10:00:00 +0000\r\n\r\n",
+                    );
+                    format!("* 1 FETCH (BODY[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)] {{{}}}\r\n{headers})\r\n", headers.len())
+                }
+                "LOGOUT" => {
+                    let _ = stream
+                        .write_all(format!("* BYE\r\n{tag} OK LOGOUT complete\r\n").as_bytes());
+                    break;
+                }
+                _ => panic!("unexpected IMAP command: {command}"),
+            };
+            stream
+                .write_all(format!("{reply}{tag} OK {action} complete\r\n").as_bytes())
+                .unwrap();
+        }
+    });
+    (port, server)
+}
+
 #[test]
 fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
     for role in ["personal", "corporate"] {
@@ -347,11 +441,19 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             "apiUrl":jmap.url()
         }))])
         .unwrap();
-        let home = mail_home(role, &format!(
+        let imap = (role == "personal").then(imap_interview);
+        let mut accounts = format!(
             "accounts:\n- {{kind: graph, name: work, machine: corporate, api: '{}', token: 'env:SCAN_TOKEN', me: ['me@example.com']}}\n- {{kind: jmap, name: personal, session_url: '{}', token: 'env:SCAN_TOKEN', me: ['me@example.com']}}\n",
             graph.url(), session.url()
-        ));
+        );
+        if let Some((port, _)) = &imap {
+            accounts.push_str(&format!("- {{kind: imap, name: bridge, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SCAN_TOKEN', password: 'env:SCAN_TOKEN'}}\n"));
+        }
+        let home = mail_home(role, &accounts);
         let text = mail_scan(&home);
+        if let Some((_, server)) = imap {
+            server.join().unwrap();
+        }
         let graph_requests = graph.seen();
         assert_eq!(graph_requests.len(), 1);
         let path = &graph_requests[0].path;
@@ -370,14 +472,21 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             assert!(!inbox.exists());
             continue;
         }
-        assert!(text.contains("4 message(s) from 2 account(s)"), "{text}");
+        assert!(text.contains("5 message(s) from 3 account(s)"), "{text}");
         assert!(
-            text.contains("linkedin_alert=1, linkedin_application=1, interview=2, other=0"),
+            text.contains("linkedin_alert=1, linkedin_application=1, interview=3, other=0"),
             "{text}"
         );
-        assert!(text.contains("2 interview or recruiter email(s)"), "{text}");
+        assert!(text.contains("3 interview or recruiter email(s)"), "{text}");
         let saved = fs::read_to_string(inbox).unwrap();
         assert!(saved.contains("graph-interview") && saved.contains("jmap-interview"));
+        let imap = saved
+            .lines()
+            .map(|row| serde_json::from_str::<Value>(row).unwrap())
+            .find(|row| row["id"] == "<imap-interview@example.com>")
+            .expect("IMAP interview is saved");
+        assert_eq!(imap["subject"], "Next steps: technical screen");
+        assert_eq!(imap["sender_domain"], "imap.example.com");
         for excluded in [
             "graph-self",
             "jmap-self",
@@ -542,7 +651,12 @@ fn plugin_install_rejects_bad_manifests_and_duplicate_ladders_and_detects_tamper
     let listed = cli(&home, &["plugin", "list"], 0);
     assert!(listed.contains("exec=False"), "{listed}");
     assert_eq!(policy(&listed)["allowed_routes"], json!(["local"]));
-    assert!(cli(&home, &["ladder", "list"], 0).contains("synthetic-ladder"));
+    let lock: Value =
+        serde_json::from_slice(&fs::read(home.data.join("plugins.lock.json")).unwrap()).unwrap();
+    assert_eq!(lock["plugins"]["sample"]["origin"], "plugin:sample");
+    assert!(cli(&home, &["ladder", "list"], 0).lines().any(|line| line
+        .starts_with("synthetic-ladder ")
+        && line.ends_with("origin=plugin:sample")));
     assert!(cli(&home, &["plugin", "verify"], 0).contains("ok  sample"));
     let draft = home.home.join("draft.md");
     let scan = ["privacy", "scan", "--file", draft.to_str().unwrap()];
@@ -678,10 +792,12 @@ fn a_corporate_profession_check_leaves_the_job_data_absent() {
         "CAREERBREW_CAREER_OPS_DIR",
         checkout.to_str().unwrap(),
     );
+    let empty = home.home.join("corporate-http-fixtures");
+    fs::create_dir(&empty).unwrap();
     common::with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
-        common::repo().join("tests/fixtures/http").to_str().unwrap(),
+        empty.to_str().unwrap(),
     );
     let args = [
         "jobs",
@@ -696,6 +812,31 @@ fn a_corporate_profession_check_leaves_the_job_data_absent() {
         "--meaning",
         "AI engineer=ai engineer@15-2051.00",
     ];
+    #[cfg(target_os = "linux")]
+    let text =
+        {
+            let path = home.home.join("corporate-file-access.log");
+            let mut trace = Command::new("/usr/bin/strace");
+            common::base(&mut trace, &home);
+            trace
+                .args(["-f", "-s", "4096", "-e", "trace=%file,connect", "-o"])
+                .arg(&path)
+                .arg(common::BIN)
+                .args(args);
+            let text = result(trace, 2);
+            let accesses = fs::read_to_string(path).unwrap();
+            // A missing fixture can be handled as an unavailable source. Check the
+            // attempted lookup even when the command later gives the right refusal.
+            assert!(
+                !accesses.contains(empty.to_str().unwrap()),
+                "corporate run looked up an HTTP fixture"
+            );
+        assert!(!accesses.lines().any(|line|
+            line.contains("connect(") && line.contains("sa_family=AF_INET")
+        ), "corporate run tried a network connection");
+            text
+        };
+    #[cfg(not(target_os = "linux"))]
     let text = cli(&home, &args, 2);
     assert!(text.contains("personal-only"), "{text}");
     assert!(!bin.join("request.json").exists());
@@ -704,6 +845,11 @@ fn a_corporate_profession_check_leaves_the_job_data_absent() {
 
     // The same checkout and command reach the public reader in a personal home.
     fs::write(home.data.join("machine.yaml"), "role: personal\n").unwrap();
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        common::repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
     cli(&home, &args, 0);
     assert!(bin.join("request.json").is_file());
     assert_eq!(fs::read_dir(home.data.join("cache")).unwrap().count(), 3);
