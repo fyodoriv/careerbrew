@@ -8,10 +8,8 @@ tests/unit/test_issue_265.py,partly,171 172 178 179 801 844,refuse rows: day.end
 tests/unit/test_issue_267.py,partly,172 178 750,refuse rows: work.live.status plugin.add; proof gap; work live feed not-eligible handover,medium
 tests/unit/test_issue_268.py,partly,903 700 875 907,refuse rows: day.inbox day.handoff work.promise; proof gap; py web promises view,low
 tests/unit/test_issue_330.py,covered,,refuse rows: day.update plugin.refresh; day start --update-only always Python (console.py): self_update.run,high
-tests/unit/test_issue_331.py,covered,844 801 903,refuse rows: day.send day.run work.project; PM learn/send handover helpers,low
 tests/unit/test_issue_339.py,partly,171 172,refuse rows: day.wrap day.end day.loop; proof gap; Python day loop catch-up; web action run in-process (actions.run),medium
 tests/unit/test_issue_389_outcomes.py,partly,903 844 801,refuse rows: day.send day.pm-sent work.promise; proof gap; web action run in-process,low
-tests/unit/test_issue_406.py,partly,171 172 178 179 707 785 750 858,refuse rows: work.standup work.live.status day.watch; proof gap; py web views,medium
 tests/unit/test_issue_408.py,partly,172 178 707 750,refuse rows: work.live.status day.watch; proof gap; Python watcher running loop,medium
 tests/unit/test_issue_423.py,covered,,refuse rows: data.decrypt data.encrypt work.project.memory; work project memory path spellings still Python,medium
 tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
@@ -66,7 +64,6 @@ tests/unit/test_issue_394.py,partly,172,refuse rows: day.question.recheck connec
 tests/unit/test_issue_409.py,partly,,refuse rows: work.session.ask notify.act notify.open; proof gap; Python notify delivery in watch turns,medium
 tests/unit/test_mcp_fix.py,partly,,refuse rows: day.start; day start --update-only always Python (console.py); proof gap; web action in-process,high
 tests/unit/test_pm_send.py,partly,801 844,refuse rows: day.send; proof gap; Python sender on hand-over path; py web pm routes,medium
-tests/unit/test_pm_sent_reconciliation.py,partly,172 178 801 844,refuse rows: day.pm-sent day.send; proof gap; Python learner in watch turns,medium
 tests/unit/test_project_research.py,covered,864 865 866 867 868 869 900,refuse rows: work.project.sync work.project.absorb work.project.source; checkup refresh runs Python research; native proof reuses its constants,medium
 tests/unit/test_project_since.py,covered,864 865 866 867 868 869 900,refuse rows: work.project.source work.project.absorb,medium
 tests/unit/test_work_mode.py,partly,895,refuse rows: day.run day.start goals.set; proof gap (needs product code),medium
@@ -80,7 +77,6 @@ tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exer
 tests/unit/test_interview_prep.py,partly,,refuse rows: prep.check prep.story interview; proof gap; py web interview detail,medium
 tests/unit/test_issue_110.py,partly,858,refuse rows: work.standup config.set; proof gap; py web standup view,medium
 tests/unit/test_issue_147.py,partly,700 875 907,refuse rows: day.inbox day.accept-all day.dismiss-all checklist; proof gap; py web inbox-group route,medium
-tests/unit/test_issue_214_why.py,partly,801 844 701,refuse rows: day.log day.send; proof gap,medium
 tests/unit/test_issue_239.py,partly,856 871 172,refuse rows: day.log day.watch; proof gap,medium
 tests/unit/test_issue_336.py,partly,859 172,refuse rows: day.log day.send; proof gap,medium
 tests/unit/test_issue_373.py,partly,171 172 178 179 801 844,refuse rows: day.send day.pm-grade; handed-over send/pm-grade run the cut projection,high

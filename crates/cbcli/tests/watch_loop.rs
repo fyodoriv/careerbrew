@@ -733,6 +733,10 @@ fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0]["day"], day);
         assert_eq!(saved[0]["body"], body);
+        assert_eq!(
+            careerbrew_day::pm_learn::rules(&home.data(), None).unwrap()["cut"],
+            serde_json::json!([])
+        );
         assert!(saved[0]["edit_rules"]
             .as_array()
             .is_some_and(|rules| !rules.is_empty()));
