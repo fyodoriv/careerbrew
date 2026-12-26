@@ -1,3 +1,5 @@
+//! Migration #2276 compares each retired API assertion with the native response,
+//! the terminal output or the stored row. A refusal must preserve the input.
 //! The other rows of `tests/unit/test_server.py`, proven on a running native
 //! server with no Python (#2088). Synthetic data only.
 
