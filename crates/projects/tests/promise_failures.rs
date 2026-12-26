@@ -21,7 +21,8 @@ fn one_failed_promise_save_keeps_the_others() {
 
     let row = |i: u8| {
         json!({"id": format!("slack:D1:{i}"), "source": "slack", "kind": "dm",
-            "at": format!("2026-11-02T08:0{i}:00Z"), "title": "You wrote in a DM", "actor": "me"})
+            "at": format!("2026-11-02T08:0{i}:00Z"), "title": "You wrote in a DM", "actor": "me",
+            "url": format!("https://slack.example.com/archives/D1/p{i}")})
     };
     let rows = vec![row(1), row(2)];
     let pairs: Vec<(Value, String)> = rows
@@ -47,6 +48,9 @@ fn one_failed_promise_save_keeps_the_others() {
     assert_eq!((calls, tracked.made.len(), tracked.failed), (2, 1, 1));
     let saved = projects::load(&root).unwrap();
     assert_eq!(saved.as_object().unwrap().len(), 1, "{saved}");
-    assert!(saved.get(promises::name_for("slack:D1:2")).is_some());
+    let kept = &saved[promises::name_for("slack:D1:2")];
+    assert_eq!(kept["sources"][0]["reference"], true, "{kept}");
+    // The link is a pointer: never stale, never read.
+    assert!(projects::stale_sources(&root).unwrap().is_empty());
     std::fs::remove_dir_all(base).unwrap();
 }

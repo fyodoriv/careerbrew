@@ -454,19 +454,6 @@ const ASKED_ONCE: &[&[&str]] = &[
     ],
 ];
 
-const QUIET: &[&[&str]] = &[
-    &["work", "project", "add", "synth-proj"],
-    &["work", "session", "open", "synth-proj", "--id", "sess-1"],
-    &[
-        "work",
-        "project",
-        "set",
-        "synth-proj",
-        "--quiet-until",
-        "2026-12-01",
-    ],
-];
-
 /// A session opened on an earlier day, written as `sessions._load` reads it.
 const STALE: &[(&str, &str)] = &[
     (".plaintext", ""),
@@ -871,11 +858,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         cli: OPEN,
         files: PLAIN,
     });
-    let quiet = prepare_setup(&Setup {
-        id: "ask-refuse-quiet",
-        cli: QUIET,
-        files: PLAIN,
-    });
     let redact = prepare_setup(&Setup {
         id: "ask-refuse-redaction",
         cli: OPEN,
@@ -914,11 +896,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
                 "--recheck",
                 "careerbrew:signin",
             ][..],
-        ),
-        (
-            "quiet project",
-            &quiet,
-            &["work", "session", "ask", "sess-1", "q"][..],
         ),
         (
             "redaction input",

@@ -188,7 +188,7 @@ fn hostname(reference: &str) -> Option<String> {
     let mut letters = scheme.bytes();
     if !letters.next()?.is_ascii_alphabetic()
         || !letters.all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b))
-        || !reference.bytes().all(|b| (0x21..0x7f).contains(&b))
+        || !reference.bytes().all(|b| (0x20..0x7f).contains(&b))
     {
         return None;
     }

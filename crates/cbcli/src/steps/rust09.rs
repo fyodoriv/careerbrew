@@ -1305,6 +1305,7 @@ pub(super) mod populated {
     use super::{cli_error, quote, served, work, Canon, Ctx, Outcome};
     use careerbrew_feed::{feed, sources, ComponentProvider, Declaration, Result};
     use careerbrew_live::live::Provider;
+    use careerbrew_vault::atomic::StoreError;
     use serde_json::Value;
     use std::path::Path;
 
@@ -1382,9 +1383,19 @@ pub(super) mod populated {
     }
 
     /// `ready` for `work feed add`: Python keeps the events when the project
-    /// file cannot be read, and logs a `work.promise` error.
+    /// file cannot be loaded, and logs a `work.promise` error.
+    /// Two cases stay with Python, before the first write: YAML that this
+    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and a
+    /// terminal, where Python prints the `added` line before it stops.
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false, false)
+        let allowed = ready_with_plugins(ctx, false, false)?;
+        let context = careerbrew_feed::context().ok()?;
+        let path = ctx.root.join("work/projects.yaml");
+        match context.store().read_yaml(&path, Canon::Null, false) {
+            Ok(Canon::Null | Canon::Map(_)) => Some(allowed),
+            Err(StoreError::Codec(_)) => None,
+            _ => (!allowed).then_some(allowed),
+        }
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {

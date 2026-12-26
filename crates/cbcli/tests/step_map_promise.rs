@@ -188,25 +188,55 @@ fn a_promise_lives_until_it_is_closed_and_bad_input_names_the_fix() {
     );
 }
 
-/// Python keeps the events of an import when the project file cannot be read,
-/// logs a `work.promise` error and leaves the file as it is (#2261).
+/// Python keeps the events of an import when the project file holds no
+/// mapping, logs a `work.promise` error and leaves the file as it is (#2261).
 #[test]
 fn an_unreadable_projects_file_keeps_the_events_and_logs_the_promise_error() {
-    for broken in ["projects: [\n", "- a list\n"] {
+    let broken = "- a list\n";
+    let home = port_home::Home::new(&[
+        ("work/projects.yaml", broken),
+        ("in/events.jsonl", &asked_and_replied()),
+    ]);
+    let file = home.data.join("in/events.jsonl");
+    let out = home.ok(NOW, &["work", "feed", "add", file.to_str().unwrap()]);
+    assert!(out.contains("added 2 event(s)"), "{broken}: {out}");
+    assert_eq!(home.read("work/projects.yaml"), broken);
+    assert_eq!(home.read("work/feed/events.jsonl").lines().count(), 2);
+    let log = home.read("logs/events.jsonl");
+    let failed = log.lines().any(|line| {
+        let row: Value = serde_json::from_str(line).unwrap();
+        row["event"] == "work.promise" && row["status"] == "error" && row["story"] == "us-99"
+    });
+    assert!(failed, "{broken}: {log}");
+}
+
+/// Before the first write, native leaves to Python the YAML it cannot read
+/// (broken, or a `<<` merge key that PyYAML reads), and on a terminal any file
+/// it cannot load: Python prints the `added` line before it stops there.
+#[test]
+fn a_projects_file_that_only_python_can_judge_is_handed_over_before_a_write() {
+    let merged = "base: &base {kind: work}\nprojects:\n  alpha:\n    <<: *base\n    sources: []\n";
+    for (broken, terminal) in [
+        ("projects: [\n", false),
+        (merged, false),
+        ("- a list\n", true),
+    ] {
         let home = port_home::Home::new(&[
             ("work/projects.yaml", broken),
             ("in/events.jsonl", &asked_and_replied()),
         ]);
         let file = home.data.join("in/events.jsonl");
-        let out = home.ok(NOW, &["work", "feed", "add", file.to_str().unwrap()]);
-        assert!(out.contains("added 2 event(s)"), "{broken}: {out}");
+        let args = ["work", "feed", "add", file.to_str().unwrap()];
+        let code = if terminal {
+            home.tty(NOW, &[], &args).0
+        } else {
+            home.run(NOW, &args).0
+        };
+        assert_eq!(code, 64, "{broken}");
         assert_eq!(home.read("work/projects.yaml"), broken);
-        assert_eq!(home.read("work/feed/events.jsonl").lines().count(), 2);
-        let log = home.read("logs/events.jsonl");
-        let failed = log.lines().any(|line| {
-            let row: Value = serde_json::from_str(line).unwrap();
-            row["event"] == "work.promise" && row["status"] == "error" && row["story"] == "us-99"
-        });
-        assert!(failed, "{broken}: {log}");
+        assert!(
+            !home.data.join("work/feed/events.jsonl").exists(),
+            "{broken}"
+        );
     }
 }
