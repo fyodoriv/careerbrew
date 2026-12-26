@@ -823,7 +823,7 @@ day.watch;POST /api/watch/on,A watcher turn that writes the weekly numbers file 
 jobs.levels,Fetch live levels.fyi pay bands for a company,crates/cbcli/src/steps/rust19levels.rs::fetch,normal,done,#2127
 linkedin_mcp.serve,Start the read-only LinkedIn server that Agentfile.yaml runs with Python,Agentfile.yaml,normal,done,#2127
 report.html;checkup.sh,"Write a run page from the repo scripts, which start Python",scripts/report-html.sh;scripts/checkup.sh,normal,done,#2127
-work.plan,"A saved task holds text where impact or urgency needs a number, so fix that value in work/tasks.yaml.",crates/cbcli/src/steps/rust18.rs::work_plan,rare,refuse,
+work.plan,"A saved task holds text where impact or urgency needs a number, so fix that value in work/tasks.yaml.",crates/cbcli/src/steps/rust18.rs::work_plan,rare,done,#2408
 connect,"The Outlook sign-in code shows in your own terminal only, so run careerbrew connect outlook there.",crates/cbcli/src/steps/rust28c_policy.rs::run,state,refuse,
 day.question.add,"The --recheck command has an unclosed quote, so close the quote and add the question again.",crates/cbcli/src/steps/rust28b_day_rest.rs::run,rare,refuse,
 plugin.new,"The plugin folder is inside the data folder, so choose a folder outside it.",crates/cbcli/src/steps/rust28c_plugin.rs::scaffold,state,refuse,

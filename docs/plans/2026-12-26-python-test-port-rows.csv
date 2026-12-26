@@ -23,7 +23,7 @@ tests/unit/test_project_import.py,partly,,refuse rows: work.project.import work.
 tests/unit/test_proof_store.py,partly,,refuse rows: work.proofs.save work.proofs.import; proof gap; non-JSON save file and unreadable index handover,medium
 tests/unit/test_connect_wizard.py,covered,,refuse rows: connect; connect prompts run in Python when native declines before prompting,medium
 tests/unit/test_corporate_exits.py,covered,,refuse rows: sync.export sync.import pair.init plugin.new machine.set checkup; CLI refusals only;  checkup cloud step in Python checkup,low
-tests/unit/test_corporate_ready.py,partly,801,refuse rows: work.plan plugin.add plugin.refresh machine.set machine.ready; proof gap (#2408 text impact),medium
+tests/unit/test_corporate_ready.py,covered,801,refuse rows: plugin.add plugin.refresh machine.set machine.ready,medium
 tests/unit/test_day_sessions_page.py,partly,,refuse rows: day.sessions-page; proof gap; direct Python page builder tests,medium
 tests/unit/test_grader_findings.py,partly,896 844,refuse rows: goals.set jobs.strategy sync.import work.collect plugin.add plugin.remove machine.set; proof gap; legacy writer used as oracle,low
 tests/unit/test_issue_141.py,partly,339 705 784 853 855 871 561,"refuse rows: serve start; proof gap; Python serve (auth, cookie, restart)",medium

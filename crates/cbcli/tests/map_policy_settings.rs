@@ -269,11 +269,68 @@ fn init_on_a_corporate_root_writes_the_work_profile() {
 }
 
 #[test]
-fn a_task_with_text_impact_is_refused_by_name() {
-    let tasks = "tasks:\n- id: t001\n  title: a\n  impact: high\n  urgency: .nan\n  estimate_h: 1\n  competencies: []\n  status: open\n";
-    let home = Home::new(&[QUIET, ("work/tasks.yaml", tasks)]);
-    let plan = ["work", "plan"];
-    ledger_refused(&home, &[], &plan, "impact or urgency needs a number");
+fn old_tasks_with_text_impact_or_nan_urgency_still_rank() {
+    let task = |id: &str, impact: &str, urgency: &str| {
+        format!("- id: {id}\n  title: a\n  impact: {impact}\n  urgency: {urgency}\n  estimate_h: 1\n  competencies: []\n  status: open\n")
+    };
+    let tasks = format!(
+        "tasks:\n{}{}{}",
+        task("t001", "high", ".nan"),
+        task("t002", "3", "3"),
+        task("t003", "' 5 '", "'3'"),
+    );
+    let home = Home::new(&[QUIET, ("work/tasks.yaml", &tasks)]);
+    let out = home.ok(NOW, &["work", "plan"]);
+    let score = |id: &str| -> f64 {
+        let line = out.lines().find(|line| line.contains(id)).expect(id);
+        let after = line.split(" score ").nth(1).expect(line);
+        after.split(' ').next().unwrap().parse().expect(line)
+    };
+    // Text that is no number counts as 3, and text that is one counts as it.
+    assert_eq!(score("t001"), score("t002"), "{out}");
+    assert_eq!(score("t003"), score("t002") + 2.0, "{out}");
+    assert_eq!(home.read("work/tasks.yaml"), tasks);
+}
+
+#[test]
+fn a_plan_reads_every_number_python_reads_and_ties_go_by_id() {
+    let task = |id: &str, impact: &str, estimate: &str| {
+        format!("- id: {id}\n  title: a\n  impact: {impact}\n  urgency: 3\n  estimate_h: {estimate}\n  competencies: []\n  status: open\n")
+    };
+    // Digits of another script, a superscript (no number to `float`), a
+    // Python space, a huge value, a text estimate and two equal scores.
+    let tasks = format!(
+        "tasks:\n{}{}{}{}{}{}",
+        task("t006", "'3'", "1"),
+        task("t005", "'²'", "1"),
+        task("t004", "'４'", "1"),
+        task("t003", "\"\\u30005\"", "1"),
+        task("t002", "'1e16'", "1"),
+        task("t001", "5", "' 4 '"),
+    );
+    let home = Home::new(&[QUIET, ("work/tasks.yaml", &tasks)]);
+    let out = home.ok(NOW, &["work", "plan", "--hours", "20"]);
+    let rows: Vec<(&str, &str)> = out
+        .lines()
+        .filter_map(|line| line.strip_prefix("- "))
+        .map(|line| {
+            let mut words = line.split(' ');
+            let id = words.next().expect(line);
+            (id, words.nth(1).expect(line))
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("t002", "1.0000000000000004e+16"),
+            ("t003", "8.0"),
+            ("t004", "7.0"),
+            ("t005", "6.0"),
+            ("t006", "6.0"),
+            ("t001", "4.0"),
+        ],
+        "{out}"
+    );
     assert_eq!(home.read("work/tasks.yaml"), tasks);
 }
 
