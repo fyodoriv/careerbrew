@@ -1277,6 +1277,281 @@
       "served": true,
       "start": "175489f978e4b2afff32c408afeaf876edb4c4e06f6772070756e7c50039849f"
     },
+    "focus_reads_odd_task_numbers_as_python_does#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "underscore",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 690 1bfdb67af7a9dc11",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 427 aedd573f63363b1c"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "6b9d61ef13963f9610345e5298c7577b09d220a7a394688381539ac853f62812"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#1": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "other-digit",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 693 1bb616fd72fa12dd",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 426 0f5673a585258518"
+        ],
+        "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "02546a95e2e5ec290d97ab0b450261cc68eff0bb173d03e59d3569ab07822b59"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#10": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "estimate-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 461 76bd5d07dbd6320f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 425 12a91744d852d396"
+        ],
+        "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: t001\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "61cfa90107b87287621fe89c2bf17343f944fd64fbb774f826e6eb8c9a0a7769"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#2": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "control",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 694 d94886ff8ca3cff3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 429 684e9b512e3b4c65"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "43b88bd309313ff10ec9891e61fc3db2e1fbf816c5a17281dbea27d9cd6e3635"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#3": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "separator",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 694 cad3f5e8be238b63",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 429 5b72d5478e73224f"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "ddcdbeb24942d088b3eb1df3d24cbeef6a525f065030ac2f234b6f40c558b997"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#4": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "infinity",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 690 ecb3543871f4898e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 426 255402fe2911156f"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "aebc0dbf9a025b58285b96c882dd03f7bdb51cc304a3c5378b4981c4060edc61"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#5": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "nan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 690 e39fe2b529958070",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 426 a7e42bdeebdbe845"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "1e47f961dfbc00cf118f941baaa98e05566d582a8fdef4b5d1d96d22a8540640"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#6": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "timestamp",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 706 46e3dc2f61ed4718",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 441 a730e6dc25745633"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "e4062985322cf0f0f23b5fd5a8e2682e93c81722943a88d8843bc6e103bd455b"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#7": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "urgency-word",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 688 6474fed635b91bd4",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 426 8bbb38f18bf6c68c"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "98014fdfc1800db98ac5940ed7478105ec95ac9ddc0e46a124a4f35ff2845f4c"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#8": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "urgency-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 688 929cb85dec6f763c",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 427 a2088ace74d0ec04"
+        ],
+        "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "40bd276e0babfadbf5596235da25667f26301cefa8948854cbf286ca053a0634"
+    },
+    "focus_reads_odd_task_numbers_as_python_does#9": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "urgency-nan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 688 6474fed635b91bd4",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 426 fd97fae7650c98e1"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "8cfd4630c7352c9147a92218c6e32bfc2bd75e415e6d6d1287c7c74deea337fb"
+    },
     "plugin/h2171-send-shown": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "705e12b4236482bc7c872b07219d0a7a28d510d1b96b227459f067d55290fc73"

@@ -4592,10 +4592,10 @@ fn indie_review_refuses_what_it_cannot_prove() {
         cli: &[],
         files: &[("machine.yaml", "role: corporate\n")],
     });
-    refused(
-        &corporate,
-        &["indie", "review", "--json"],
-        "indie.review corporate",
+    let review: &[&str] = &["indie", "review", "--json"];
+    assert!(
+        assert_same(&corporate, review, true, "indie.review corporate"),
+        "indie.review on a corporate machine handed over"
     );
 }
 

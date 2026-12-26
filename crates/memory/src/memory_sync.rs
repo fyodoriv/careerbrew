@@ -60,24 +60,8 @@ fn key(root: &Path, memory: &str) -> String {
 /// `Path.resolve()` (not strict): the deepest part of the path that exists
 /// resolved, and the rest joined on unchanged.
 fn resolved(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut current = path;
-    loop {
-        if let Ok(found) = current.canonicalize() {
-            let mut out = found;
-            for part in rest.iter().rev() {
-                out.push(part);
-            }
-            return out;
-        }
-        match (current.parent(), current.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name.to_os_string());
-                current = parent;
-            }
-            _ => return path.to_path_buf(),
-        }
-    }
+    // A link to a missing file is followed too, as `Path.resolve()` does.
+    careerbrew_vault::store::resolve(path).unwrap_or_else(|| path.to_path_buf())
 }
 
 /// `str.splitlines(keepends=True)`: the lines of [`splitlines`], each with its end.
@@ -90,8 +74,14 @@ fn keep_ends(text: &str) -> Vec<&str> {
     starts.windows(2).map(|at| &text[at[0]..at[1]]).collect()
 }
 
+/// The store's own test of "inside the data folder", so a file is never
+/// written around it in plain text (#2431).
 fn inside(root: &Path, path: &Path) -> bool {
-    resolved(path).starts_with(resolved(root))
+    use careerbrew_vault::store::on_disk;
+    match (on_disk(root), on_disk(path)) {
+        (Some(root), Some(path)) => path.starts_with(root),
+        _ => true,
+    }
 }
 
 fn read(root: &Path, path: &Path) -> Result<Option<String>> {

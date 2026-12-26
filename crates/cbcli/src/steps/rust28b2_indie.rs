@@ -454,6 +454,8 @@ fn texts_json(items: &[&str]) -> String {
 fn session_start(settings: &Canon) -> Option<Result<String, String>> {
     let setting = |name: &str, default: &str| match get(settings, name) {
         None => Some(default.to_owned()),
+        // `str(None)`: no alias and no effort has that name.
+        Some(Canon::Null) => Some("None".to_owned()),
         Some(Canon::Str(text))
             if !text.contains(['\'', '\\']) && !text.chars().any(char::is_control) =>
         {
@@ -463,6 +465,9 @@ fn session_start(settings: &Canon) -> Option<Result<String, String>> {
     };
     let mut alias = setting("indie_session_model", "opus")?;
     let mut effort = setting("indie_session_effort", "low")?;
+    // The checkout in use, not the folder the program was built in.
+    let config = super::unowned::repo_root()?.join("config");
+    careerbrew_voice::models::set_config_dir(Some(config));
     let known = careerbrew_voice::models::session_models().ok()?;
     let mut warnings = Vec::new();
     if !known.contains_key(&alias) {
@@ -731,9 +736,7 @@ fn get_pair<'a>(map: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 impl RedPrs {
     /// The oldest open pull request of mine with failing checks in `origin`.
     fn number(&self, origin: &str) -> Option<u64> {
-        let shape = regex::Regex::new(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$").ok()?;
-        let repo = shape.captures(origin)?.get(1)?.as_str().to_owned();
-        let query = format!("repo:{repo} is:pr is:open author:@me status:failure sort:created-asc");
+        let (repo, query) = red_query(origin)?;
         let answer = self
             .transport
             .within(std::time::Duration::from_secs(5))
@@ -781,6 +784,14 @@ impl RedPrs {
         }
         None
     }
+}
+
+/// The repo of a GitHub remote, and the search for its failing pull requests.
+fn red_query(origin: &str) -> Option<(String, String)> {
+    let shape = regex::Regex::new(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$").ok()?;
+    let repo = shape.captures(origin)?.get(1)?.as_str().to_owned();
+    let query = format!("repo:{repo} is:pr is:open author:@me status:failure sort:created-asc");
+    Some((repo, query))
 }
 
 /// `indie.next_action`.
@@ -1728,5 +1739,24 @@ fn emit_write(ctx: &Ctx, done: usize, next: usize) {
         .open(logs.join("events.jsonl"))
     {
         let _ = file.write_all(line.as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_red_search_reads_only_my_open_failures_in_the_remote_repo() {
+        for (origin, repo) in [
+            ("git@github.com:example/alpha.git", "example/alpha"),
+            ("https://github.com/example/other.git", "example/other"),
+        ] {
+            let (name, query) = super::red_query(origin).unwrap();
+            assert_eq!(name, repo);
+            assert_eq!(
+                query,
+                format!("repo:{repo} is:pr is:open author:@me status:failure sort:created-asc")
+            );
+        }
+        assert!(super::red_query("https://example.com/example/alpha.git").is_none());
     }
 }

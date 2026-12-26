@@ -133,6 +133,7 @@ jobs:
       os: ubuntu-24.04
       steps: docs leaks format lint handover-ledger rust-fmt rust-inventory
       skip_release: true
+      pr_suites: true
       gitleaks_asset: linux_x64
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 

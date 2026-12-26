@@ -10,13 +10,16 @@ ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
-# `native` is the built or downloaded program. A downloaded one, one the launcher starts, or one on a
-# machine with no uv runs alone (#2251): no uv and no Python checks, and no Rust for a download.
+# `native` is the built or downloaded program; a downloaded one needs no Rust (#2251). The uv and
+# Python checks are skipped only when that program is what runs: there is no uv, or the launcher
+# starts it. With a python launcher or CAREERBREW_NATIVE=off, Python still answers.
 native=target/release/careerbrew-native
 native_only=0 downloaded=0
 if [ -x "$native" ]; then
-  if [ -f "$native.release" ]; then native_only=1 downloaded=1; fi
-  if ! command -v uv >/dev/null 2>&1 || grep -qx 'mode=native' "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew" 2>/dev/null; then native_only=1; fi
+  if [ -f "$native.release" ]; then downloaded=1; fi
+  kill_switch="$(printf %s "${CAREERBREW_NATIVE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  if ! command -v uv >/dev/null 2>&1; then native_only=1
+  elif [ "$kill_switch" != off ] && grep -qx 'mode=native' "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew" 2>/dev/null; then native_only=1; fi
 fi
 
 need git "install git"

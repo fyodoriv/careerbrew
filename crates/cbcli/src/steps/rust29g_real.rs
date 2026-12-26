@@ -206,6 +206,10 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
         .ok()?
     {
         Canon::Map(top) => top,
+        // `inbox.load`: an empty value holds no items.
+        other if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&other))) => {
+            return Some(Vec::new())
+        }
         _ => return None,
     };
     let items = match field(&top, "items") {

@@ -11,11 +11,11 @@
 //! datetimes that share one `tzinfo`.
 //!
 //! `load` refuses (None) any task this port could read differently from
-//! Python: a non-string id or title, a duplicate id, an impact that is not an
-//! integer, a text or null, a non-number urgency, an estimate that is not a
-//! number, a text or null, a text `text_estimate` does not read, a due that is
-//! not `YYYY-MM-DD`, a `competencies` value that is not a list of strings, and
-//! a `source` or `why` that is not a string.
+//! Python: a non-string id or title, a duplicate id, an impact of 1e15 or
+//! more, an urgency that is not a number or a text, an estimate that is not a
+//! number, a text or null, a due that is not `YYYY-MM-DD`, a `competencies`
+//! value that is not a list of strings, and a `source` or `why` that is not a
+//! string.
 //!
 //! Since rust-28l the caller passes `Inputs`: the work hours and days of
 //! `settings.yaml`, yesterday's planned task ids (`load_carry`) and the
@@ -473,29 +473,32 @@ pub struct Planner {
     pub inputs: Inputs,
 }
 
+/// `priorities._num`: `float(value)`, or the default for what `float`
+/// refuses or what is not finite. None for a list, a mapping or a bool, and
+/// for a text of 1e15 or more.
 fn number(value: Option<&Value>, default: f64) -> Option<f64> {
     match value {
         None | Some(Value::Null) => Some(default),
         Some(Value::Number(n)) => n.as_f64().filter(|v| v.is_finite()),
+        Some(Value::String(text)) => Some(finite_or(text, default)).filter(|v| v.abs() < 1e15),
         _ => None,
     }
 }
 
+fn finite_or(text: &str, default: f64) -> f64 {
+    let number = careerbrew_career::py::float(text).filter(|v| v.is_finite());
+    number.unwrap_or(default)
+}
+
 /// `priorities.estimate` of a saved text: `float(text)`, or 1 hour for a
-/// text that is no number or is out of range. None where Rust and Python
-/// read a text differently: `_` between digits, other alphabets' digits and
-/// control characters.
-fn text_estimate(text: &str) -> Option<f64> {
-    let plain = |c: char| c.is_ascii_graphic() || " \t\r\n".contains(c);
-    if text.contains('_') || !text.chars().all(plain) {
-        return None;
-    }
-    let hours = text.trim().parse::<f64>().unwrap_or(1.0);
-    Some(if hours > 0.0 && hours <= MAX_HOURS {
+/// text that is no number or is out of range.
+fn text_estimate(text: &str) -> f64 {
+    let hours = finite_or(text, 1.0);
+    if hours > 0.0 && hours <= MAX_HOURS {
         hours
     } else {
         1.0
-    })
+    }
 }
 
 fn due_shape(text: &str) -> bool {
@@ -508,10 +511,10 @@ fn due_shape(text: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
-/// The text Python prints for each saved `impact` that is a list or a
-/// mapping, by task id: the JSON rows lose the order and the key types of a
-/// mapping. None refuses a value this port cannot print: a float with no
-/// finite value or a timestamp. A home with no readable task file has none.
+/// The text Python prints for each saved `impact` the JSON rows cannot hold,
+/// by task id: the order and key types of a mapping, a number that is not
+/// finite and a time. None refuses a value this port cannot print. A home
+/// with no readable task file has none.
 pub fn impact_texts(root: &Path, store: &Store) -> Option<BTreeMap<String, String>> {
     let saved = store
         .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
@@ -523,17 +526,20 @@ pub fn impact_texts(root: &Path, store: &Store) -> Option<BTreeMap<String, Strin
     let Some(Canon::List(rows)) = field(fields, "tasks") else {
         return Some(texts);
     };
+    let mut keep = |row: &[(Canon, Canon)], text: String| {
+        if let Some(Canon::Str(id)) = field(row, "id") {
+            texts.insert(id.clone(), text);
+        }
+    };
     for row in rows {
         let Canon::Map(row) = row else { continue };
         match field(row, "impact") {
-            Some(Canon::Float(value)) if !value.is_finite() => return None,
-            Some(Canon::DateTime(_)) => return None,
-            Some(value @ (Canon::List(_) | Canon::Map(_))) => {
-                let text = py_repr(value)?;
-                if let Some(Canon::Str(id)) = field(row, "id") {
-                    texts.insert(id.clone(), text);
-                }
+            Some(Canon::Float(value)) if !value.is_finite() => {
+                keep(row, careerbrew_career::py::float_repr(*value));
             }
+            // `str()` of the `datetime` PyYAML makes.
+            Some(Canon::DateTime(at)) => keep(row, at.replacen('T', " ", 1)),
+            Some(value @ (Canon::List(_) | Canon::Map(_))) => keep(row, py_repr(value)?),
             _ => {}
         }
     }
@@ -611,18 +617,11 @@ fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
         // `float` refuses these; `impact_texts` gives the printed text.
         Some(Value::Array(_) | Value::Object(_)) => Some((String::new(), 3.0)),
         Some(Value::Null) => Some(("None".to_string(), 3.0)),
-        // `float` also reads underscores and the digits of other scripts.
-        Some(Value::String(text))
-            if !text.contains(|c: char| {
-                c == '_' || c.is_control() || (c.is_numeric() && !c.is_ascii())
-            }) =>
-        {
-            let number = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
-            // Python prints a score this large with an exponent.
-            let number = number.unwrap_or(3.0);
+        // Python prints a score this large with an exponent.
+        Some(Value::String(text)) => {
+            let number = finite_or(text, 3.0);
             (number.abs() < 1e15).then(|| (text.clone(), number))
         }
-        Some(Value::String(_)) => None,
     }
 }
 
@@ -657,7 +656,7 @@ pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
                     1.0
                 }
             }
-            Some(Value::String(text)) => text_estimate(text)?,
+            Some(Value::String(text)) => text_estimate(text),
             Some(_) => return None,
         };
         let due = match obj.get("due") {

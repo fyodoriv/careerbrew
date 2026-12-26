@@ -199,3 +199,55 @@ fn changed_files_name_their_suites_and_shared_code_names_all() {
         }
     }
 }
+
+fn pr_line(repo: &Path, body: &str) -> (Option<i32>, String, String) {
+    let out = Command::new("bash")
+        .args(["scripts/native-suites.sh", "pr-line"])
+        .current_dir(repo)
+        .env("PR_BODY", body)
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8(out.stdout).unwrap().trim().to_owned(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn the_pull_request_line_names_up_to_five_suites_and_no_line_names_none() {
+    let repo = repo();
+    let repo = repo.path();
+    for body in ["", "## Summary\n\nRun no Suites: here.", "  Suites: parity"] {
+        assert_eq!(pr_line(repo, body), (Some(0), String::new(), String::new()));
+    }
+    // A text written on the web has CRLF lines.
+    let (status, names, _) = pr_line(repo, "## Summary é\r\nSuites: step_demo  parity\r\nmore");
+    assert_eq!((status, names.as_str()), (Some(0), "step_demo parity"));
+}
+
+#[test]
+fn a_bad_pull_request_line_fails_and_runs_nothing_from_the_text() {
+    let repo = repo();
+    let repo = repo.path();
+    for (body, reason) in [
+        ("Suites:", "Name at least one suite"),
+        ("Suites: parity nope", "No test program 'nope'"),
+        ("Suites: $(touch${IFS}ran)", "No test program"),
+        ("Suites: parity; touch ran", "No test program"),
+        ("Suites: ../parity", "No test program '../parity'"),
+        (
+            "Suites: parity\nSuites: parity",
+            "Keep one \"Suites:\" line",
+        ),
+        (
+            "Suites: parity parity parity parity parity parity",
+            "Name at most five suites",
+        ),
+    ] {
+        let (status, names, error) = pr_line(repo, body);
+        assert_eq!((status, names.as_str()), (Some(2), ""), "{body}");
+        assert!(error.contains(reason), "{body}: {error}");
+    }
+    assert!(!repo.join("ran").exists());
+}

@@ -62,6 +62,33 @@ struct Seed {
 }
 
 impl Seed {
+    /// The two switches, read through `env`. A release program that is not the build of the sources in `repo`
+    /// stops the seed: without this, a machine seeds with whatever it built last.
+    fn new(repo: PathBuf, env: impl Fn(&str) -> Option<OsString>) -> Result<Seed, String> {
+        let is = |name: &str, value: &str| env(name).is_some_and(|set| set == value);
+        let python_only = is("CAREERBREW_NATIVE", "off");
+        let native = repo.join("target/release/careerbrew-native");
+        if !python_only && native.is_file() {
+            let check = Command::new("bash")
+                .args(["scripts/build-native.sh", "--check"])
+                .current_dir(&repo)
+                .env_remove("CAREERBREW_NATIVE_BIN")
+                .status()
+                .map_err(|e| format!("scripts/build-native.sh --check did not run: {e}"))?;
+            if !check.success() {
+                return Err(format!(
+                    "{} is not the build of the current sources: run scripts/build-native.sh, then start the seed again",
+                    native.display()
+                ));
+            }
+        }
+        Ok(Seed {
+            on_ci: is("CI", "true"),
+            repo,
+            python_only,
+        })
+    }
+
     fn cb(&self, argv: &[&str]) -> Result<(), String> {
         self.run(argv, "", &[])
     }
@@ -232,11 +259,9 @@ fn seed_reports(home: &Path) -> Result<(), String> {
 
 #[allow(clippy::too_many_lines)] // one list of seed steps, read top to bottom
 fn seed(home: &Path, fix: &Path) -> Result<(), String> {
-    let s = Seed {
-        repo: Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
-        python_only: std::env::var("CAREERBREW_NATIVE").as_deref() == Ok("off"),
-        on_ci: std::env::var("CI").as_deref() == Ok("true"),
-    };
+    let s = Seed::new(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."), |name| {
+        std::env::var_os(name)
+    })?;
     let fail = |e: std::io::Error| e.to_string();
     let fix_text = fix.display().to_string();
     let now = std::env::var("CAREERBREW_NOW").map_err(|_| "CAREERBREW_NOW is not set")?;
@@ -494,6 +519,42 @@ mod tests {
             let state: Value = serde_json::from_str(&seen.unwrap()).unwrap();
             assert_eq!(state["cpu_history"], json!([expected]), "{visual:?}");
         }
+    }
+
+    #[test]
+    fn the_seed_reads_its_two_switches_by_their_names() {
+        // Answers for one exact name only: another name reads as unset.
+        let seed = |name: &'static str, value: &'static str| {
+            let env = move |asked: &str| (asked == name).then(|| OsString::from(value));
+            let seed = Seed::new(PathBuf::from("no-such-repo"), env).unwrap();
+            (seed.python_only, seed.on_ci)
+        };
+        assert_eq!(seed("CAREERBREW_NATIVE", "off"), (true, false));
+        assert_eq!(seed("CI", "true"), (false, true));
+        assert_eq!(seed("CAREERBREW_NATIVE", "on"), (false, false));
+        assert_eq!(seed("CI", "false"), (false, false));
+    }
+
+    #[test]
+    fn a_release_build_of_other_sources_stops_the_seed() {
+        let folder = tempfile::tempdir().unwrap();
+        let repo = folder.path();
+        std::fs::create_dir_all(repo.join("scripts")).unwrap();
+        std::fs::create_dir_all(repo.join("target/release")).unwrap();
+        std::fs::write(repo.join("target/release/careerbrew-native"), "").unwrap();
+        // A stand-in for scripts/build-native.sh: it answers only `--check`.
+        let check = |code: u8| {
+            let text = format!("[ \"$1\" = --check ] || exit 9\nexit {code}\n");
+            std::fs::write(repo.join("scripts/build-native.sh"), text).unwrap();
+        };
+        check(0);
+        assert!(Seed::new(repo.to_path_buf(), |_| None).is_ok());
+        check(1);
+        let fault = Seed::new(repo.to_path_buf(), |_| None).err().unwrap();
+        assert!(fault.contains("run scripts/build-native.sh"), "{fault}");
+        // A seed that runs every step on Python does not use the program.
+        let off = |name: &str| (name == "CAREERBREW_NATIVE").then(|| OsString::from("off"));
+        assert!(Seed::new(repo.to_path_buf(), off).is_ok());
     }
 
     #[test]

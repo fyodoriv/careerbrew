@@ -480,7 +480,7 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     );
     assert_eq!(
         text(&cache["if"]),
-        "${{ inputs.rust_cache && !inputs.cold }}"
+        "${{ (inputs.rust_cache || steps.pr.outputs.suites != '') && !inputs.cold }}"
     );
     assert_eq!(
         cache["with"]["cache-workspace-crates"].as_bool(),
@@ -490,13 +490,74 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     // The CLI test shares use one key; the replay part reads it and saves nothing.
     assert_eq!(
         text(&cache["with"]["key"]),
-        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs') && 'rust-test-cli-nextest-' || \
+        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || steps.pr.outputs.suites != '') && 'rust-test-cli-nextest-' || \
          format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
         text(&cache["with"]["save-if"]),
         "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     );
+}
+
+#[test]
+fn a_draft_job_runs_the_suites_its_pull_request_names() {
+    let flow = workflow(CI);
+    assert_eq!(
+        flow["jobs"]["quick"]["with"]["pr_suites"].as_bool(),
+        Some(true)
+    );
+    // Only the draft job reads the pull request text.
+    for (name, job) in flow["jobs"].as_hash().unwrap() {
+        assert!(
+            text(name) == "quick" || job["with"]["pr_suites"].is_badvalue(),
+            "{name:?}"
+        );
+    }
+    let part = called(text(&flow["jobs"]["quick"]["uses"]));
+    assert_eq!(
+        part["on"]["workflow_call"]["inputs"]["pr_suites"]["default"].as_bool(),
+        Some(false)
+    );
+    assert_eq!(text(&part["permissions"]["contents"]), "read");
+    let job = &part["jobs"]["part"];
+    let read = named_step(job, "id", "pr");
+    assert_eq!(text(&read["if"]), "inputs.pr_suites");
+    assert_eq!(
+        text(&read["env"]["PR_BODY"]),
+        "${{ github.event.pull_request.body }}"
+    );
+    // Untrusted text reaches a shell only as a variable.
+    for step in list(&job["steps"]) {
+        let run = step["run"].as_str().unwrap_or("");
+        assert!(!run.contains("github.event.pull_request"), "{run}");
+        assert!(!run.contains("steps.pr."), "{run}");
+    }
+    let names: Vec<&str> = list(&job["steps"])
+        .iter()
+        .filter_map(|step| step["name"].as_str())
+        .collect();
+    let at = |wanted: &str| names.iter().position(|name| *name == wanted).unwrap();
+    let tests = "Tests of the suites named in the pull request";
+    assert!(at("Suites named in the pull request") < at("Setup (scripts/setup.sh)"));
+    assert!(at("Gate part (scripts/check.sh)") < at(tests));
+    let tests = named_step(job, "name", tests);
+    assert_eq!(text(&tests["if"]), "steps.pr.outputs.suites != ''");
+    assert_eq!(text(&tests["env"]["RUST_TEST_GROUP"]), "cli-nextest");
+    assert_eq!(
+        text(&tests["env"]["NATIVE_SUITES"]),
+        "${{ steps.pr.outputs.suites }}"
+    );
+    for step in [
+        "Install nextest (pinned release, checked SHA-256)",
+        "Require plain replay to refuse on CI",
+        "Replay recorded Rust steps without Python or a virtual environment",
+    ] {
+        let condition = text(&named_step(job, "name", step)["if"]);
+        assert!(
+            condition.contains("steps.pr.outputs.suites != ''"),
+            "{step}"
+        );
+    }
 }
 
 #[test]
@@ -1275,7 +1336,9 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     let gate = position("name", "Gate part (scripts/check.sh)");
 
     assert!(plain < rust && rust < yaml && yaml < gate && gate < steps.len() - 1);
-    let cli_only = Some("inputs.rust_group == 'cli-replay' || inputs.suites != ''");
+    let cli_only = Some(
+        "inputs.rust_group == 'cli-replay' || inputs.suites != '' || steps.pr.outputs.suites != ''",
+    );
     assert_eq!(steps[plain]["if"].as_str(), cli_only);
     assert!(steps[plain]["continue-on-error"].is_badvalue());
     let guard = text(&steps[plain]["run"]);
@@ -1290,7 +1353,9 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         ),
         (
             &steps[yaml],
-            Some("inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter')"),
+            Some(
+                "inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')",
+            ),
             "scripts/yaml-oracle.sh replay",
         ),
     ] {

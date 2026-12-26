@@ -121,6 +121,10 @@ On a machine with no `uv`, the install needs no Python and no Rust:
   macOS on Apple silicon or Linux on x86-64.
 - It checks the SHA-256. A wrong checksum installs nothing from that download. A first install without `uv` then stops; otherwise the install goes on with what you already have.
 - A release that is older than a program you built yourself never replaces it.
+  A program built from a commit that is not on `main` gives way to a release
+  made after the build.
+- A sealed `private/machine.yaml` with no program to read it downloads nothing.
+  On a personal machine run `scripts/install.sh --role personal`.
 - On a corporate machine it downloads only after
   `git -C <DIR> config careerbrew.allowDownload true`
   ([docs/corporate-machine.md](docs/corporate-machine.md)).

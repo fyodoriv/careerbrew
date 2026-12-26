@@ -249,8 +249,14 @@ fn a_direct_pass_records_no_running_adapter() {
     let got: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(got["status"], "ok", "{out}");
     assert_eq!(live::state(fx.root()).unwrap()["running"], json!(false));
-    let (_, watch, _) = fx.run(&["day", "watch", "status", "--json"]);
-    assert!(!watch.contains("live-feed"), "{watch}");
+    let (code, out, err) = fx.run(&["day", "loop", "status", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let status: Value = serde_json::from_str(&out).unwrap();
+    let running = status["running"].as_array().unwrap();
+    assert!(
+        running.iter().all(|row| row["kind"] != "live-feed"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -322,18 +328,30 @@ fn a_quiet_duplicate_completion_is_one_more_cycle_with_no_events() {
 #[test]
 fn a_quiet_completion_publishes_no_standup_again() {
     let fx = setup(PAGES);
-    fx.home.write(
-        "work/standup.json",
-        r#"{"rows":[{"title":"Synthetic outage","aliases":["outage"]}]}"#,
-    );
+    let rows = fx.home.base.join("rows.json");
+    let saved = r#"{"rows":[{"title":"Synthetic outage","aliases":["outage"]}]}"#;
+    std::fs::write(&rows, saved).unwrap();
+    let (code, out, err) = fx.run(&["work", "standup", "--rows", rows.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}{err}");
+    // Each publication stamps its time here.
+    let published = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/live/state.json")).unwrap();
+        state["standup_at"].as_str().map(str::to_owned)
+    };
     fx.ingest(&[page("page-1", "Resolved synthetic outage")]);
-    fx.mark();
-    let saved = fx.home.read("work/standup.json");
+    fx.cycle();
+    let first = published();
+    assert!(first.is_some(), "the first completion publishes");
     let results = fx.today();
+    at("2026-11-05T12:05:00+00:00");
     fx.quiet(&["pagerduty"]);
-    fx.mark();
-    assert_eq!(fx.home.read("work/standup.json"), saved);
+    fx.cycle();
+    assert_eq!(published(), first);
     assert_eq!(fx.today(), results);
+    at("2026-11-05T12:10:00+00:00");
+    fx.ingest(&[page("page-2", "Resolved synthetic outage again")]);
+    fx.cycle();
+    assert_ne!(published(), first, "new matching activity publishes");
 }
 
 #[test]
@@ -679,4 +697,75 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
     let (_, out, err) = fx.run(&["work", "feed", "transcript", session.to_str().unwrap()]);
     assert!(out.contains("chat"), "{out}{err}");
     assert_eq!(fx.mark()["not_stored"], json!(["chat"]));
+}
+
+/// `tests/unit/test_issue_267.py`: the live cycle's evidence verdict and the
+/// feed rows that `work collect` gives the PM draft are the same set.
+#[test]
+fn the_cycle_verdict_and_the_collected_evidence_agree() {
+    let fx = setup(&[]);
+    at("2026-10-25T16:00:00+00:00");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/live");
+    let inbox = fx.home.base.join("inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    let stamp = careerbrew_live::parse_time(&now()).unwrap().timestamp();
+    for name in ["chat.json", "tickets.json"] {
+        std::fs::copy(fixtures.join(name), inbox.join(name)).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(inbox.join(name))
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(stamp as u64))
+            .unwrap();
+    }
+    fx.home.write(
+        "work/feed-rules.yaml",
+        "rules:\n- {name: shipped, when: {source: tickets, actor: me}, evidence: true}\n- {name: all, when: {source: chat}, evidence: true}\n",
+    );
+    let sources = std::fs::read_to_string(fixtures.join("sources.yaml")).unwrap();
+    live::start(
+        fx.root(),
+        &sources.replace("@DIR@", inbox.to_str().unwrap()),
+    )
+    .unwrap();
+    let (code, out, err) = fx.run(&["work", "live", "cycle"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let cycles = fx.home.read("work/live/cycles.jsonl");
+    let record: Value = serde_json::from_str(cycles.lines().last().unwrap()).unwrap();
+    let judged: Vec<&String> = record["verdicts"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, verdict)| *verdict == "evidence")
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(judged, ["tickets:PROJ-7"], "{record}");
+    let (code, out, err) = fx.run(&["work", "collect"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let collected: Vec<Value> = fx
+        .home
+        .read("work/evidence.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()["id"].clone())
+        .collect();
+    assert_eq!(collected, [json!("tickets:PROJ-7")]);
+}
+
+/// `tests/unit/test_issue_408.py`, the running-loop case: a watcher pass on an
+/// unchanged reply reports no failure and moves no cursor.
+#[test]
+fn a_watcher_pass_on_an_unchanged_reply_keeps_the_cursors() {
+    let fx = setup(&[]);
+    let inbox = fx.inbox(r#"{"tickets":[]}"#);
+    fx.start(json!([{"name": "tickets", "kind": "tickets", "required": true, "inbox": inbox}]));
+    assert_eq!(live::cycle(fx.root(), true).unwrap()["status"], "ok");
+    let before = live::state(fx.root()).unwrap();
+    let (code, out, err) = fx.run(&["day", "loop", "pass", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let got: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(got["live"]["status"], "ok", "{out}");
+    let after = live::state(fx.root()).unwrap();
+    for key in ["seen", "cursors", "followed"] {
+        assert_eq!(after[key], before[key], "{key}");
+    }
 }

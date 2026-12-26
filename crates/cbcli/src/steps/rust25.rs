@@ -35,7 +35,8 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, or on a corporate role for `indie`. The watcher and refresh
+//! crash on. A corporate role gets the role refusal of `indie` from `run`
+//! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
 //! company changes, which are only noted.
 //!
@@ -90,6 +91,13 @@ const MAX_SESSION_HOURS: f64 = 12.0;
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python's `machine.guard("indie")` answers before it reads anything else.
+    if name.starts_with("indie.")
+        && ctx.root.is_absolute()
+        && super::rust19::corporate(ctx) == Some(true)
+    {
+        return super::rust19::role_error(ctx, name);
+    }
     // The domain crates panic on a pinned clock they cannot parse; that is a
     // refusal here, and every handler reads its clock before any write.
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
@@ -572,8 +580,8 @@ impl Files<'_> {
         std::fs::create_dir_all(self.root.join(folder)).ok()
     }
 
-    /// `machine.guard("indie")`: a corporate role (or a machine file Python
-    /// could not read the same way) refuses natively.
+    /// `machine.guard("indie")`: None hands over, on a machine file Python
+    /// could not read the same way. `run` already refused a corporate role.
     fn personal(&self) -> Option<()> {
         let info = self.yaml("machine.yaml")?;
         let role = match &info {
@@ -3067,6 +3075,27 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
+/// False when a mapping anywhere in `value` has more than one key.
+fn one_order(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => items.iter().all(one_order),
+        Value::Object(map) => map.len() <= 1 && map.values().all(one_order),
+        _ => true,
+    }
+}
+
+/// Every mapping key in the value is text.
+fn text_keys(value: &Canon) -> bool {
+    match value {
+        Canon::List(items) => items.iter().all(text_keys),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| matches!(key, Canon::Str(_)) && text_keys(value)),
+        _ => true,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -3079,18 +3108,20 @@ fn document_ladder(
 ) -> std::result::Result<serde_json::Value, Option<&'static str>> {
     use careerbrew_setup::value::from_canon;
     use serde_json::{json, Value};
-    // `str(value)`.
-    // A float, a list or a mapping prints in another way here, so Python
-    // keeps it.
+    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
+    // `str(value)`. A mapping of two or more keys loses its order here, and an
+    // empty value counts as no text to Python's `or`, so Python keeps those.
     let said = |value: &Value| match value {
         Value::String(text) => Ok(text.clone()),
         Value::Null => Ok("None".to_owned()),
         Value::Bool(true) => Ok("True".to_owned()),
         Value::Bool(false) => Ok("False".to_owned()),
         Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
+        other if !falsy(other) && one_order(other) => Ok(super::rust19levels::py_str(
+            &careerbrew_setup::value::to_canon(other),
+        )),
         _ => Err(None),
     };
-    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
     // `int` and `float` stop on these.
     let no_number =
         |value: &Value| matches!(value, Value::Null | Value::Array(_) | Value::Object(_));
@@ -3103,6 +3134,21 @@ fn document_ladder(
         let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
         if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
             return Err(None);
+        }
+        // `from_canon` writes every key as text, and Python prints the key
+        // as it is.
+        for (_, value) in pairs.iter().filter(|(key, _)| comps(key)) {
+            let Canon::List(list) = value else { continue };
+            for comp in list {
+                let Canon::Map(fields) = comp else { continue };
+                let printed = |key: &Canon| matches!(key, Canon::Str(key) if ["how_to_close", "descriptions", "examples"].contains(&key.as_str()));
+                if fields
+                    .iter()
+                    .any(|(key, value)| printed(key) && !text_keys(value))
+                {
+                    return Err(None);
+                }
+            }
         }
     }
     let mut data = from_canon(&record.data);
@@ -3247,8 +3293,17 @@ fn prepare_replan(
             record.file
         )));
     }
+    let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
+    let unread = [
+        "work/sessions.json".to_owned(),
+        "day/inbox.json".to_owned(),
+        format!("day/handoff-{today}.json"),
+        format!("day/pm-shown-{today}.json"),
+    ];
     let related = |rel: &str| {
         also(rel)
+            // `planner.build` never opens these.
+            || unread.iter().any(|name| name == rel)
             // `work promo` writes a document and a chart page for each level.
             || (rel.starts_with("out/promo-") && (rel.ends_with(".md") || rel.ends_with(".html")))
             || rel.starts_with("research/pages/")
@@ -3334,7 +3389,6 @@ fn prepare_replan(
         plan
     } else if super::rust16::has_planner_inputs(ctx) {
         // A saved day file that Python stops on is named.
-        let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
         let command = super::rust28c::DayCommand::Plan;
         // None: Python reads the home, or may; it keeps it.
         let stopped = super::rust28c::day_input_stop(ctx, &today, command)??;
@@ -3379,7 +3433,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
     // As `day plan`: a saved file with a shape the app does not write goes to Python.
     let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
     super::rust28c::day_inputs_ok(&ctx.root, &today)?;
-    let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
+    let plan = super::rust28c::replan_task_plan(ctx, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);
     let meetings = data["meetings"].as_array()?.len();
@@ -4098,8 +4152,9 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
-/// An output of a replan: Python reads and writes through a link to a file
-/// or folder of the right kind (#2274).
+/// An output of a replan may be a link to a file or folder of the right kind
+/// (#2274). Python and the native writer treat it alike: a rewrite renames
+/// over a file link, and an append goes into its target.
 pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     match path.metadata() {
         Ok(meta) if directory => meta.is_dir(),
@@ -4184,14 +4239,22 @@ fn prepare_pivots(
     for (path, directory) in [
         ("changes", true),
         ("prep", true),
-        ("changes/snapshot.json", false),
-        ("changes/.events.jsonl.lock", false),
-        ("changes/events.jsonl", false),
         ("prep/stale.json", false),
     ] {
         if !ordinary_output(&files.root.join(path), directory) {
             return None;
         }
+    }
+    // The run's own files may be links: Python reads through them (#1995).
+    if ![
+        "changes/snapshot.json",
+        "changes/.events.jsonl.lock",
+        "changes/events.jsonl",
+    ]
+    .iter()
+    .all(|path| output_ok(&files.root.join(path), false))
+    {
+        return None;
     }
     if store.encryption_enabled() {
         // An encrypted append reads the previous log before rewriting it.

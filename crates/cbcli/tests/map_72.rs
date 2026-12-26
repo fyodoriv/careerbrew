@@ -386,3 +386,46 @@ fn a_plugin_policy_blocks_a_feed_connector() {
         "{out:?}"
     );
 }
+
+#[test]
+fn a_marked_page_leaves_the_day_log() {
+    let h = home(false, &[]);
+    ok(&h, &["work", "feed", "pull"]);
+    ok(&h, &["work", "feed", "cycle", "--require", "pagerduty"]);
+    // The log and its PM lines, with no connector to read and no live
+    // records: the native day log hands a home with them to Python (#2088).
+    let log = || {
+        let _ = fs::remove_file(h.data.join("work/live/state.json"));
+        fs::write(h.data.join("work/connectors.yaml"), r#"{"connectors":[]}"#).unwrap();
+        ok(&h, &["day", "log"]);
+        fs::write(h.data.join("work/connectors.yaml"), CONNECTORS).unwrap();
+        text(&h, "day/log-2026-10-21.md").to_lowercase()
+    };
+    const PAGE: &str = "acknowledged page: checkout latency";
+    let before = log();
+    assert!(before.contains(PAGE), "{before}");
+    ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "personal"]);
+    let marked = log();
+    assert!(!marked.contains(PAGE), "{marked}");
+}
+
+#[test]
+fn the_pagerduty_token_check_names_the_user() {
+    let h = home(false, &[]);
+    let out = ok(&h, &["connect", "pagerduty", "--ref", "env:CB_TEST_TOKEN"]);
+    assert!(
+        out.stdout.contains("pagerduty: token works for Test User"),
+        "{out:?}"
+    );
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+}
+
+#[test]
+fn a_private_calendar_entry_is_personal_and_busy() {
+    let ics = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\nDTSTART:20261021T140000Z\nDTEND:20261021T150000Z\nSUMMARY:Physio\nCLASS:PRIVATE\nEND:VEVENT\nEND:VCALENDAR\n";
+    let day = "2026-10-21".parse().unwrap();
+    let zone = careerbrew_sources::calendar::zone("UTC").unwrap();
+    let events = careerbrew_sources::calendar::parse_ics(ics, day, zone, &[]).unwrap();
+    assert_eq!(events.len(), 1);
+    assert!(events[0].personal && events[0].busy);
+}

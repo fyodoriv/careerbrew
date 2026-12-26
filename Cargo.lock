@@ -506,6 +506,8 @@ dependencies = [
  "mailparse",
  "regex",
  "rrule",
+ "rustls",
+ "rustls-native-certs",
  "serde_json",
  "ureq",
  "url",

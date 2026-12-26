@@ -2248,7 +2248,9 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
 /// field, or steps that wait for each other or for one that never ends.
 fn staging_fault(ctx: &Ctx) -> Option<String> {
     let installed = plan_plugins(ctx)?;
-    let settings = pin_clock(&ctx.root)?;
+    let mut settings = pin_clock(&ctx.root)?;
+    // Without it, a field spelt both ways can print a fault Python has not.
+    keep_later_aliases(&ctx.root, &mut settings)?;
     let configured = settings.get("work_steps").cloned();
     let configured = configured.unwrap_or_else(|| Value::Array(Vec::new()));
     let timeout = settings.get("work_step_timeout").and_then(Value::as_i64);

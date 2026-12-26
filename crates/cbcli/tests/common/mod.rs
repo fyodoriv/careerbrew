@@ -260,6 +260,7 @@ pub fn named_refusal(got: &Observed) -> bool {
             "another account's home folder",
             "careerbrew data edit work/tasks.yaml",
             "cannot be read, so",
+            "has an invalid manifest, so nothing ran",
         ]
         .iter()
         .any(|said| got.stdout.contains(said))
