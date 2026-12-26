@@ -102,7 +102,8 @@ fn work_collect_reads_reports_created_by_a_source() {
             (
                 "plugins/synth/collect.sh",
                 concat!(
-                    "mkdir -p \"$CAREERBREW_HOME/out/reports\"\n",
+                    "set -e\n",
+                    "/bin/mkdir -p \"$CAREERBREW_HOME/out/reports\"\n",
                     "echo '{\"run\":\"work-collect\",\"seq\":7}' > \"$CAREERBREW_HOME/out/reports/work-collect-20261120-090000.json\"\n",
                     "echo '{\"id\":\"a\",\"title\":\"Synthetic design review\"}'\n",
                 ),
