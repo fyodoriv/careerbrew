@@ -582,6 +582,18 @@ fn the_setting_turns_both_directions_off() {
 }
 
 #[test]
+fn a_watcher_turn_reads_the_memory_edit_and_writes_notes_only_with_a_plugin() {
+    let fx = items();
+    fx.append("trackers: PROJ-9\n");
+    fx.run(&["day", "watch", "once"]);
+    assert!(fx.has("billing", "tracker", "PROJ-9"));
+    assert_eq!(notes(&fx.mem), Vec::<String>::new());
+    fx.let_business();
+    fx.run(&["day", "watch", "once"]);
+    assert_eq!(notes(&fx.mem).len(), 4, "{}", fx.text());
+}
+
+#[test]
 fn a_child_gets_its_notes_in_the_parents_file_headed_with_its_name() {
     let fx = ledger();
     assert_eq!(fx.write()["notes"], 2);
