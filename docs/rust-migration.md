@@ -501,7 +501,10 @@ The saved task reader also accepts legacy values that the API would decline for 
 Day plan, Day next, Week and Today display timestamps, lists and mappings through `planner::saved_texts`.
 A value that Python reads and displays is never damage. If it has no calendar date, it adds no urgency.
 The separate port for binary values, sets, nested dates and mappings with equivalent keys remains open in #1995.
-For `minutes_per_day`, the diagnostic reader keeps underscores even in unquoted YAML numbers so the message can explain why to write `30` for `3_0`.
+For `minutes_per_day`, the day reader and study planner use Python integer rules for text.
+Surrounding spaces, one optional sign and single underscores between digits are valid.
+For example, `' +3_0 '` and the YAML number `3_0` both give a 30-minute budget.
+An underscore at either end or two adjacent underscores in text stop planning before any write.
 Inbox proposal ids must be distinct from existing task ids regardless of file order.
 The day watcher checks the plan inputs before each turn. `day watch status` checks the same inputs and shows the repair until the file is fixed.
 

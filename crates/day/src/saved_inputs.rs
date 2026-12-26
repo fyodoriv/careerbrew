@@ -61,7 +61,7 @@ impl Record {
 
 pub fn tasks(store: &Store, root: &Path, reader: Reader) -> Option<String> {
     let record = Record::read(store, root, "work/tasks.yaml")?;
-    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text(), &[])? else {
+    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text())? else {
         return None;
     };
     let Canon::List(rows) = field(&top, "tasks")? else {
@@ -126,7 +126,7 @@ pub fn tasks(store: &Store, root: &Path, reader: Reader) -> Option<String> {
 
 pub fn goals(store: &Store, root: &Path) -> Option<String> {
     let record = Record::read(store, root, "goals.yaml")?;
-    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text(), &["minutes_per_day"])? else {
+    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text())? else {
         return None;
     };
     let (list, rows) = match field(&top, "queue") {
@@ -160,14 +160,17 @@ pub fn goals(store: &Store, root: &Path) -> Option<String> {
                 .parse::<i64>()
                 .map_or(true, |n| n.unsigned_abs() > 1_000_000),
             Some(Canon::Float(n)) => n.abs() > 1_000_000.0,
-            Some(Canon::Str(s)) if s.contains('_') => {
-                return problem(
-                    "minutes_per_day",
-                    "minutes_per_day contains an unsupported underscore",
-                    "write minutes_per_day: 30",
-                );
-            }
-            Some(Canon::Str(s)) => s.trim().parse::<f64>().is_ok_and(|n| n.abs() > 1_000_000.0),
+            Some(Canon::Str(s)) => match careerbrew_projects::views::int_text(s) {
+                Some(n) => n.unsigned_abs() > 1_000_000,
+                None if s.contains('_') => {
+                    return problem(
+                        "minutes_per_day",
+                        "minutes_per_day must be a whole number with underscores only between digits",
+                        "write minutes_per_day: 30",
+                    );
+                }
+                None => s.trim().parse::<f64>().is_ok_and(|n| n.abs() > 1_000_000.0),
+            },
             _ => false,
         };
         if excess {

@@ -3147,12 +3147,18 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
         let ended = observe(&prepared(fields), &["day", "end"], &Side::Native);
         assert_eq!(ended.code, Some(0), "{fields}: {}", ended.stdout);
     }
+    for minutes in ["1_000", "'1_000'"] {
+        let fields = format!("title: Learn, minutes_per_day: {minutes}");
+        for command in ["next", "plan", "log", "end"] {
+            let got = observe(&prepared(&fields), &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(0), "{fields}: {command}: {}", got.stdout);
+        }
+    }
     for fields in [
         "title: true, date: '2026-11-20'",
         "title: null, date: '2026-11-22'",
         "title: Learn, minutes_per_day: 1.0e+19",
         "title: Learn, minutes_per_day: '2000000'",
-        "title: Learn, minutes_per_day: '1_000'",
         "title: Learn, company: .nan",
     ] {
         for command in ["next", "plan", "log", "end"] {
