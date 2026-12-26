@@ -112,6 +112,9 @@ fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
         let (code, out, err) = home.run(NOW, &["report", "latest", "--run", wanted, "--json"]);
         assert_ne!(code, 0, "{wanted}: {out}{err}");
         assert!(!out.contains("root:"), "{out}");
+        // Python's path lookup: a path is no page id, so nothing opens.
+        let (code, out, err) = home.run(NOW, &["open", "--report", wanted]);
+        assert_eq!(code, 1, "{wanted}: {out}{err}");
     }
 }
 
@@ -131,20 +134,53 @@ fn run_pages_off_writes_no_page_and_prints_the_step_text() {
 }
 
 #[test]
-fn a_proof_pack_prints_its_page_path_and_one_summary_line() {
-    let home = initialised();
-    let (_, out, err) = home.run(NOW, &["work", "linkedin", "--pack"]);
-    let lines: Vec<&str> = out.trim().lines().collect();
-    assert_eq!(lines.len(), 2, "{out}{err}");
-    assert!(lines[0].starts_with("page: ") && lines[0].contains("/out/reports/proof-pack-"));
-    assert!(lines[1].starts_with("proof-pack: "), "{out}");
-    assert!(
-        lines[1].contains("proof pack: 0 accomplishment(s)"),
-        "{out}"
-    );
+fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
+    let runs: [(&[&str], &str, &str); 7] = [
+        (&["review"], "review", "metric(s): "),
+        (
+            &["work", "collect"],
+            "work-collect",
+            "evidence: 0 new, 0 total, 0 source error(s)",
+        ),
+        (&["day", "plan"], "day-plan", "plan for 2026-10-19: "),
+        (&["checkup", "--offline"], "checkup", "checkup: "),
+        (
+            &["machine", "ready"],
+            "machine-ready",
+            "corporate readiness: ",
+        ),
+        (
+            &["--no-watch", "--no-web", "--no-refresh"],
+            "start",
+            "for you: ",
+        ),
+        (
+            &["work", "linkedin", "--pack"],
+            "proof-pack",
+            "proof pack: 0 accomplishment(s)",
+        ),
+    ];
+    for (args, run, headline) in runs {
+        let home = initialised();
+        let (_, out, err) = home.run(NOW, args);
+        let lines: Vec<&str> = out.trim().lines().collect();
+        assert_eq!(lines.len(), 2, "{run}: {out}{err}");
+        let page = format!("/out/reports/{run}-");
+        assert!(
+            lines[0].starts_with("page: ") && lines[0].contains(&page),
+            "{out}"
+        );
+        let summary = lines[1].split("; ").next().unwrap();
+        assert!(summary.starts_with(&format!("{run}: ")), "{out}");
+        assert!(summary.contains(headline), "{out}");
+
+        home.ok(NOW, &["config", "set", "run_pages", "false"]);
+        let (_, out, err) = home.run(NOW, args);
+        assert!(!out.contains("page: "), "{run}: {out}");
+        assert!(!out.trim().is_empty(), "{run}: {err}");
+    }
 }
 
-/// One test uses the web front: it sets the environment of this process.
 #[test]
 fn the_report_routes_need_the_token_and_serve_no_other_file() {
     let home = initialised();
@@ -392,6 +428,40 @@ fn checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line() {
         if let Some(id) = state["install_id"].as_str() {
             assert!(!page.contains(id), "{page}");
         }
+    }
+}
+
+/// The skill wiring: `checkup.sh` runs the wrap-up skill's `open-work.sh`.
+#[test]
+fn checkup_sh_runs_the_wrap_up_skills_script_and_lists_its_items() {
+    let checkup = Checkup::new();
+    let skill = checkup.home.base.join("wrap-up/scripts");
+    std::fs::create_dir_all(&skill).unwrap();
+    script(
+        &skill.join("open-work.sh"),
+        "echo \"$PWD\"\nprintf '  %-9s %s\\n' dirty '2 uncommitted or untracked file(s) on main'\nprintf '  %-9s %s\\n' branch 'feat/x: 3 commit(s) not on main'\nprintf '  %-9s %s\\n' pr '#12 ready, checks red, mergeable feat/x: synthetic title'\nexit 1",
+    );
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let summary = checkup.summary();
+    let listed = labelled(&summary, "done", "Listed 3 open work item(s)");
+    assert_eq!(listed["evidence"], "1 dirty, 1 branch, 1 pr");
+    labelled(&summary, "blockers", "3 open work item(s) to finish first");
+    for (label, command) in [
+        (
+            "Continue: branch feat/x: 3 commit(s) not on main",
+            "git switch feat/x",
+        ),
+        (
+            "Continue: pr #12 ready, checks red, mergeable feat/x: synthetic title",
+            "gh pr checkout 12",
+        ),
+        (
+            "Continue: dirty 2 uncommitted or untracked file(s) on main",
+            "git status",
+        ),
+    ] {
+        assert_eq!(labelled(&summary, "next", label)["command"], command);
     }
 }
 
