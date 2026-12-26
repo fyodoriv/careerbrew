@@ -556,6 +556,14 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
         results.contains("2026-01-05T11:00") && results.contains("pivot:companie:"),
         "{out} {results}"
     );
+    let stale = home.read("prep/stale.json");
+    assert!(!stale.is_empty(), "changed company has no stale prep mark");
+    let marks: Value = serde_json::from_str(&stale).unwrap();
+    let marks = marks.as_object().unwrap();
+    assert_eq!(marks.len(), 1);
+    let mark = marks.values().next().unwrap();
+    assert_eq!(mark["reason"], "company changed");
+    assert_eq!(mark["at"], "2026-01-05");
 }
 
 /// A GitHub fetch asks for the days before the pinned day.
