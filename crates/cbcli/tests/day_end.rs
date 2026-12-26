@@ -688,8 +688,9 @@ fn a_calendar_only_python_reads_fails_the_claimed_end() {
     let base = temp.path().canonicalize().unwrap();
     let (case, root, http, _) = signed_in_home(&base);
     std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
     std::fs::write(
-        root.join("work/calendars.yaml"),
+        root.join("day/calendars.yaml"),
         "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_FEED'}\n",
     )
     .unwrap();
@@ -732,8 +733,9 @@ fn a_subscription_behind_a_proxy_hands_over_before_any_write_or_request() {
             std::fs::remove_file(root.join(".plaintext")).unwrap();
             ""
         };
+        std::fs::create_dir_all(root.join("day")).unwrap();
         std::fs::write(
-            root.join("work/calendars.yaml"),
+            root.join("day/calendars.yaml"),
             format!("calendars:\n{first}- {{kind: ics, url: 'env:SYNTHETIC_FEED'}}\n"),
         )
         .unwrap();
