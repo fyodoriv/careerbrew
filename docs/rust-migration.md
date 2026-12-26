@@ -14736,6 +14736,6 @@ The old ledger row is `done`; a narrower `port` row holds the two cases that sti
 
 - Hypothesis: the shared reader makes the guard native for every file except the forms it refuses.
 - Measurement: the hosted `step_web_guard` suite.
-- Success: 0 differences in status from Python in 22 files.
+- Success: 0 differences in status from Python for the 29 `machine.yaml` texts.
 - Pivot: 1 file gets a different role: hand that form over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.

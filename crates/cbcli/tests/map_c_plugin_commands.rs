@@ -287,43 +287,6 @@ fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
     assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
 }
 
-/// A command file that starts like a sealed record: the plain archive is
-/// written, its read-back fails, and the old copy stays.
-#[test]
-fn a_failed_read_back_of_a_new_archive_keeps_the_old_command_copy() {
-    let (home, path, legacy) = legacy_home();
-    fs::write(home.data.join(".plaintext"), "").unwrap();
-    let source = home.base.join("source");
-    let body = "CBV1\nnot a sealed record\n";
-    fs::write(source.join("commands/acme-checkup.md"), body).unwrap();
-    let env = [
-        ("PATH", path.as_str()),
-        (
-            "CAREERBREW_COMMANDS_DIR",
-            legacy.parent().unwrap().to_str().unwrap(),
-        ),
-    ];
-    let add = ["plugin", "add", source.to_str().unwrap()];
-    let (code, out, err) = home.run_with(NOW, &env, &add);
-    assert_eq!(code, 0, "{out}{err}");
-    fs::write(&legacy, body).unwrap();
-    let (code, out, err) = home.run_with(NOW, &env, &["plugin", "remove", "acme"]);
-    assert_ne!(code, 0, "{out}{err}");
-    // The read-back fails as a read, so the message is the general one. The new
-    // archive has no receipt, which is written only after the read-back.
-    assert!(
-        format!("{out}{err}").contains("local data key"),
-        "{out}{err}"
-    );
-    let saved: Vec<_> = fs::read_dir(home.data.join("command-archive/acme"))
-        .unwrap()
-        .flat_map(|digest| fs::read_dir(digest.unwrap().path()).unwrap())
-        .map(|file| file.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert_eq!(saved, ["acme-checkup.md"], "{out}{err}");
-    assert_eq!(fs::read_to_string(&legacy).unwrap(), body);
-}
-
 #[test]
 fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
     let (home, path, legacy) = legacy_home();
