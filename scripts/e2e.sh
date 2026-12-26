@@ -151,6 +151,8 @@ if [ -s "$E2E_PYTHON_STARTS" ]; then
   cut -f1 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
   echo "e2e: commands that started Python"
   cut -f2 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
+  echo "e2e: hand-overs by story, command and reason"
+  sort "$E2E_PYTHON_STARTS" | uniq -c
 fi
 
 failed=()

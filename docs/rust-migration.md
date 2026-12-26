@@ -14604,6 +14604,10 @@ The data helpers, the free port and the web app pid use `xtask/src/bin/story-dat
 - **Pivot**: more than 10 stories fail because a handler still needs Python.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
 
+The command center, web API, fast view and web sign-in stories run the native tests named in `docs/plans/unit-test-map.csv` in place of pytest.
+The cases that those rows still list as unproven are covered by the Python unit job until it goes.
+A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
+
 ## A watcher turn learns the sent updates (#1835)
 
 A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.

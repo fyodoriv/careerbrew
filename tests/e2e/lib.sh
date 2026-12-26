@@ -40,8 +40,11 @@ CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 # $E2E_PYTHON_STARTS (scripts/e2e.sh).
 NATIVE="$ROOT/target/release/careerbrew-native"
 python_start() { # python_start <by> <command words>
-  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\n' "$(basename "$0" .sh)" "$*" >> "$E2E_PYTHON_STARTS"
+  # E2E_WHY: the sentence of the hand-over, which names its row in config/handover-ledger.csv.
+  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\t%s\n' "$(basename "$0" .sh)" "$*" "${E2E_WHY:-}" >> "$E2E_PYTHON_STARTS"
 }
+# The refusal of a hand-over as one line, without its last "native: unsupported" line.
+why_of() { grep -v '^native: unsupported ' "$1" | tr '\t\n' '  ' || true; }
 python_cb() {
   python_start "${1:-start}" "${2:-}"
   if [ -x "$ROOT/.venv/bin/careerbrew" ]; then HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"; else HOME="$CAREERBREW_CLIENT_HOME" uv run --quiet --project "$ROOT" careerbrew "$@"; fi
@@ -101,6 +104,8 @@ cb() {
     HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
   fi
   if [ "$status" = 64 ]; then
+    local E2E_WHY
+    E2E_WHY="$(why_of "$errors")"
     rm -f "$errors"
     status=0
     if [ -n "$piped" ]; then python_cb "$@" < "$piped" || status=$?; else python_cb "$@" || status=$?; fi

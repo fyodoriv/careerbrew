@@ -9,7 +9,7 @@ cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line e2e/signin.spec.ts 2>&1)" || { echo "$out"; fail "browser sign-in across a restart"; }
 expect "$out" "3 passed" "an old tab and a bookmark work after a restart; a cross-site page is refused; rotate-token signs tabs out and the sign-in page signs them in"
 for shot in signin-page signin-bookmark; do [ -s "$CAREERBREW_E2E_OUT/$shot.png" ] || fail "screenshot $shot"; done
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider -rs tests/unit/test_issue_141.py 2>&1)" || { echo "$out"; fail "web token tests"; }
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test web_sign_in --test step_rust28a 2>&1)" || { echo "$out"; fail "web token tests"; }
 expect "$out" " passed" "stable token, cookie attributes, cross-site refusal, rotate, max age, and no token in logs"
 
 # The real CLI on the story's synthetic home: the confirm, the setting, encryption at rest, and content-free events.
@@ -18,7 +18,7 @@ out="$(cb web rotate-token 2>&1)" && fail "rotate-token without --yes must refus
 expect "$out" "rerun with --yes" "rotate-token asks for --yes: it signs out every open tab"
 out="$(cb web rotate-token --yes)"
 expect "$out" "careerbrew open" "rotate-token names the command that signs you in again"
-tok="$(data_cat day/web-token.json | "$ROOT/.venv/bin/python" -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
+tok="$(data_cat day/web-token.json | jq -r .token)"
 [ -n "$tok" ] || fail "a token was made"
 refute "$out" "$tok" "rotate-token never prints the token"
 head -c 5 "$CAREERBREW_HOME/day/web-token.json" | grep -q "CBV1" || fail "the token file is encrypted at rest"
