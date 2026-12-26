@@ -558,7 +558,8 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("day/notifications.json") {
+    if there("day/notifications.json") && !crate::steps::rust13::watch::broken_notices(store, root)
+    {
         let saved = store
             .read_json(&root.join("day/notifications.json"), Canon::Null, false)
             .ok()?;
