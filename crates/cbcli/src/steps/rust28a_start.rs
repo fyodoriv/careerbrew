@@ -503,9 +503,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // turn, so Python, which falls back to UTC, starts its own.
         super::super::rust18::py_now(ctx)?;
         let Some(running) = watch_ready(&store, &root) else {
-            if !pages {
-                return None; // Python prints the steps before the failure.
-            }
+            // With run pages off too: Python fails here after some steps.
             args.accept(&["no_refresh"]); // Nothing starts.
             return stopped_watcher(&store, &root);
         };
@@ -523,7 +521,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 None
             }
             None => {
-                if !pages {
+                // With run pages off only an unreadable `day/web.json` is
+                // refused: Python fails on it. It makes a new token in place
+                // of an unreadable one, and prints that.
+                if !pages && super::broken_web_file(&vault, &root) != Some(super::SAVED_SERVER) {
                     return None;
                 }
                 args.accept(&["no_refresh"]); // Nothing starts.
@@ -1021,6 +1022,12 @@ fn text_steps(
         count("proposals")?,
         count("questions")?
     ));
+    if let Some(item) = run.done.iter().find(|item| item.id == "promises") {
+        out.push_str(&format!(
+            "promises you made: {} (careerbrew work promise list)\n",
+            item.evidence
+        ));
+    }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let (first, lists) = text_lists(ctx, &vault, &ready.root, *show, terms)?;
     // The lists are redacted by their own `say` calls.

@@ -8,7 +8,7 @@
 //! folder).
 
 use crate::json::{self, J};
-use crate::response_cache::Assessment;
+use crate::response_cache::{made_once, Assessment};
 use crate::token;
 use crate::work_views::{make_dirs, mget, read_stored, truthy, unique};
 use careerbrew_career::{promo, py};
@@ -529,14 +529,7 @@ pub(crate) fn ladder_block(
         crate::plan_views::add_task_context(&context, &mut fields, id)?;
         Some(json::obj(fields))
     };
-    // Python's `Build._once("assessment")`.
-    let asm = match assessment.get() {
-        Some(made) => made,
-        None => {
-            let made = promo::assess(&ladder_id, &level, now).ok()?;
-            assessment.get_or_init(|| made)
-        }
-    };
+    let asm = made_once(assessment, || promo::assess(&ladder_id, &level, now).ok())?;
     let company = asm.origin.starts_with("plugin:");
     let number = |value: &Value| careerbrew_day::py_str(value);
 

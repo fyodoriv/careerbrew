@@ -218,11 +218,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(inputs::Unread::Python) => return None,
         None => {}
     }
-    let cfg = if focus_or_grade {
+    let mut cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
     } else {
         planner_settings(ctx, &store, true)?
     };
+    if sender {
+        // Python rates the gaps for the saved ladder and level.
+        cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
+    }
 
     let via = match args.text("via") {
         None => cfg.via,
@@ -387,8 +391,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    // The short draft below prints no impact record; the saved day's does.
-    if impact {
+    // The short draft below prints no impact record and grades only the
+    // built-in ladder at `senior`; the saved day's does both.
+    let other_target =
+        sender && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior");
+    if impact || other_target {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let (planner, sources) = planner_with_sources(
@@ -725,6 +732,7 @@ fn send_saved_day(
     let via = args.text("via").unwrap_or(cfg.via);
     let email = cfg.email.clone();
     let slack = cfg.slack.clone();
+    let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
     let mut bad_impact = false;
     let saved = daylog::save_for_sending(
@@ -752,7 +760,7 @@ fn send_saved_day(
                 via: log.via,
                 to: &log.to,
                 slack_source: false,
-                ladder: ("generic-swe", &level),
+                ladder: (&ladder, &level),
             };
             let workday = |date| daylog::is_workday(&log.work_days, date);
             let draft = pm_report::draft(&ctx.root, &log.day, &settings, &log.ranked, &workday)
@@ -760,7 +768,6 @@ fn send_saved_day(
                 .ok()?;
             let subject = draft.answer["subject"].as_str()?.to_owned();
             let body = draft.answer["body"].as_str()?;
-            let tagged = grade_lines(body)?;
             let text = args
                 .text("text")
                 .filter(|text| !text.is_empty())
@@ -770,7 +777,7 @@ fn send_saved_day(
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
             let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
-            Some((draft, subject, text, checks, ranked, send, tagged))
+            Some((draft, subject, text, checks, ranked, send))
         },
     );
     if bad_impact {
@@ -781,7 +788,7 @@ fn send_saved_day(
             super::Said::One,
         );
     }
-    let Some((_, (draft, subject, text, checks, ranked, send, tagged))) = saved? else {
+    let Some((_, (draft, subject, text, checks, ranked, send))) = saved? else {
         args.accept(&["again"]); // Nothing is sent.
         return super::said(
             super::rust16::fail("could not save the day log for sending", "US-59"),
@@ -796,7 +803,7 @@ fn send_saved_day(
             super::Said::One,
         );
     }
-    grade_event(ctx, &tagged);
+    saved_grade_event(ctx, &draft.answer["ladder"]);
     let refs = pm_checks::unlinked_lines(&text, &ranked);
     let why = draft.answer["why"]
         .as_array()
@@ -1897,6 +1904,8 @@ fn build_task_plan(
     }
     // Standalone plans do not print project source freshness warnings.
     clock.next_step = false;
+    // Python prints an older task's text that is no date and counts no due day.
+    clock.keeps_due = careerbrew_web::day_views::due_is_no_date;
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
@@ -2172,6 +2181,7 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
+    today.keeps_due = careerbrew_web::day_views::due_is_no_date;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,
@@ -2730,6 +2740,32 @@ pub(super) fn plan_event(ctx: &Ctx, meetings: usize, tasks: usize) {
     );
 }
 
+/// The `work.ladder_grade` row of the saved day's grade. A target that the
+/// ladders do not have gives no grade and no row, as in Python.
+fn saved_grade_event(ctx: &Ctx, graded: &Value) {
+    let (Some(lines), Some(coverage)) = (graded["lines"].as_array(), graded["coverage"].as_array())
+    else {
+        return;
+    };
+    let count = |want: &str| {
+        let n = coverage.iter().filter(|r| r["coverage"] == want).count();
+        i64::try_from(n).unwrap_or(i64::MAX)
+    };
+    emit(
+        ctx,
+        "work.ladder_grade",
+        &[
+            (
+                "lines",
+                F::I(i64::try_from(lines.len()).unwrap_or(i64::MAX)),
+            ),
+            ("none", F::I(count("none"))),
+            ("status", F::S("ok")),
+            ("strong", F::I(count("strong"))),
+        ],
+    );
+}
+
 /// The `work.ladder_grade` row of one grade of the draft.
 fn grade_event(ctx: &Ctx, tagged: &[Vec<usize>]) {
     let count = |want: &str| {
@@ -2884,7 +2920,10 @@ fn day_log(
         text.push('\n');
     }
     let advice = parts.advice();
-    if !advice.is_empty() {
+    if advice.is_empty() {
+        // Python joins its lines, so the last section ends with one newline.
+        text.pop();
+    } else {
         text.push_str("## Focus\n\n");
         for line in advice {
             text.push_str(&format!("- {line}\n"));
