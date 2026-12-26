@@ -162,6 +162,20 @@ Each test that signs the startup environment must call `strict(NOW)`
 before preparing its home. Nextest starts a fresh process for each test,
 so a clock set by another test is unavailable.
 
+### Saved project links and checkup output (#1835)
+
+`step_project_link_rows` compares the two link entries with pinned Python.
+The source check selects tracker aliases using the cleaned URL, but sends the
+saved text to the connector. It redacts each complete row, including embedded
+line breaks. Checkup and the two day commands use the bare IPv6 host for
+policy decisions and keep the brackets and port in the request.
+
+- **Hypothesis**: Native checks can handle saved links without repeating a request or write.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_project_link_rows` on hosted Linux against pinned Python answers.
+- **Success**: Both link rows match output, exit codes and saved files with 0 late handovers.
+- **Pivot**: Revisit the parser or output boundary after 1 mismatch or 1 late handover.
+- **Anchor**: issue #1835 (2026)
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
@@ -8766,7 +8780,7 @@ page write that fails after a step ran ends with `error: ...` and exit 1
 `evidence_sources` files after the user's sources, with the plugin's
 origin, and follows the plugins' `agent_may_read_business` policy. Still in
 Python: a plugin evidence source in the online checkup, a plugin step whose
-command is not found, a plugin step to run when stdout is not UTF-8, plugin
+command is not found, plugin
 resource folders, a sealed home with no key file, and the plugin wiring of
 `day start` and `absorb`. Tests: `crates/cbcli/tests/step_rust29a.rs` (no
 Python on the native side; sealed homes, a `.DS_Store` beside the plugin
@@ -13541,12 +13555,14 @@ An `https://` proxy for an `http` address is spoken to over TLS, and an address 
 A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
-Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
-A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
-These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
-Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
+A host with a `%xx` code or a letter outside ASCII is sent as `urllib` sends it (`crates/sources/src/odd_host.rs`): the codes are decoded, the `Host` line is Latin-1, and the socket and a tunnel take the IDNA name.
+Every GET that follows `urllib` (a connector read, a saved link and each redirect of one) goes out by that sender, which reads each `Location` from the first answer, so no request is sent twice.
+`NO_PROXY` and the host are compared in Unicode lower case, as in Python.
+A proxy port in digits of another script is read.
+These go to Python before the first request (#2327): a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+One difference stays (#2327): the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
-The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
+The cases are in `crates/cbcli/tests/checkup_refresh.rs` and, against the running Python, `checkup_odd_host_live.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
 
@@ -14538,14 +14554,11 @@ A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only vo
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
 A checkup that has asked a source ends natively: a collect source that then fails is one source error.
-An IPv6 address in brackets still hands over.
-So does a reading refresh of a host with text outside ASCII, or with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a refresh reads a tracker, chat, repo or doc ref with any characters, and the send refuses what `urllib` cannot send.
 An empty ref and a ref with `#` are read too: as `urllib`, the send drops what follows the last `#`, and a plain proxy gets the whole address.
 A link host and an `allowed_hosts` entry that both hold other characters are compared as Python compares them.
-`checkup` prints project text outside ASCII under a `PYTHONIOENCODING` that names UTF-8.
-It hands over such a home when stdout may not be UTF-8.
+Native checkup always writes UTF-8 and ignores `PYTHONIOENCODING` and `PYTHONUTF8`.
 A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.
@@ -14894,7 +14907,6 @@ These four no longer hand over to Python:
 
 These forms of a saved link still go to Python, before any request:
 
-- A tracker, doc or repo link that holds one of those marks, when the GitHub or Jira API host is outside ASCII or holds `%xx`.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
 - Any link with a control character, or a host outside ASCII.
 - Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.

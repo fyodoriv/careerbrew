@@ -599,25 +599,30 @@ fn checkup_reads_odd_names_under_a_utf8_io_encoding() {
     }
 }
 
-/// Another encoding cannot print every text, so such a name stays with
-/// Python and nothing is written.
+/// Native stdout stays UTF-8 even when Python would escape or reject a name.
 #[test]
-fn checkup_hands_over_odd_names_under_another_io_encoding() {
+fn checkup_ignores_python_stdout_settings() {
     strict(NOW);
-    for (id, value) in [
-        ("rust28a-checkup-io-ascii", "ascii"),
-        ("rust28a-checkup-io-latin", "latin-1"),
-    ] {
-        let mut h = home(
-            id,
-            &[
-                (".plaintext", ""),
-                ("settings.yaml", "timezone: Etc/UTC\n"),
-                ODD_TEXT,
-            ],
-        );
-        with_env(&mut h, "PYTHONIOENCODING", value);
-        assert_refused_unwritten(&h, &["checkup", "--offline"], "io encoding");
+    let h = home("checkup-utf8-name", &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/projects.yaml", "projects:\n  café:\n    sources:\n      - {kind: url, ref: 'https://example.com/page'}\n"),
+    ]);
+    for codec in ["ascii:namereplace", "ascii", "latin-1", ""] {
+        restore(&h);
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("PYTHONIOENCODING", codec)
+            .env("PYTHONUTF8", "0")
+            .env("LC_ALL", "C")
+            .args(["checkup", "--offline"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{codec}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(stdout.contains("stalest: café url"), "{codec}: {stdout}");
+        assert!(h.data.join("checkup.json").is_file());
     }
 }
 
