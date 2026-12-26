@@ -2999,12 +2999,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let tid = cstr(&task, "id")?;
         let title = cstr(&task, "title")?;
         let why = cstr(&task, "why")?;
-        if cstr(&task, "source")? != "agent"
-            || !tid
-                .strip_prefix('t')
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            || !ids.insert(tid.to_owned())
-        {
+        // A saved ID of any form is listed, as Python does; the view for an
+        // agent without a business grant shows only `t` and digits.
+        if cstr(&task, "source")? != "agent" || !ids.insert(tid.to_owned()) {
             return None;
         }
         let (id, item) = inbox::agent_task_item(tid, title, why).ok()?;
