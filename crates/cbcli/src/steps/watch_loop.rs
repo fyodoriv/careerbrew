@@ -655,8 +655,8 @@ fn work_home(ctx: &Ctx) -> Option<bool> {
 /// the loop's plan and next-step notices.
 pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if let Some(problem) = crate::steps::watch_damage::turn(ctx, &vault.store()) {
-        return Some(crate::steps::watch_damage::stop(problem));
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &vault.store()) {
+        return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     let terms = ctx.say_terms()?;
     let examples = super::examples()?;
@@ -812,7 +812,7 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
             None => return python_turn(store, &ctx.root, interval, lock),
         }
     }
-    if let Some(problem) = crate::steps::watch_damage::turn(ctx, store) {
+    if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, store) {
         log(&problem);
         return Some(0);
     }

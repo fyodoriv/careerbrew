@@ -1,10 +1,10 @@
 //! Read-only checks shared by text startup, watcher turns and status.
-use super::rust14::get;
+use crate::steps::rust14::get;
 use careerbrew_vault::{canon::Canon, store::Store};
 use careerbrew_web::watch_input::Record;
 use std::path::Path;
 
-pub(super) fn stop(problem: String) -> crate::Outcome {
+pub(in crate::steps) fn stop(problem: String) -> crate::Outcome {
     crate::Outcome {
         stdout: String::new(),
         stderr: problem + "\n",
@@ -15,7 +15,7 @@ pub(super) fn stop(problem: String) -> crate::Outcome {
 
 const RESTORE: &str = "restore it from a backup";
 
-pub(super) fn lists(store: &Store, root: &Path) -> Option<String> {
+pub(in crate::steps) fn lists(store: &Store, root: &Path) -> Option<String> {
     if let Some(file) = Record::read(store, root, "day/inbox.json") {
         let data = file.json();
         match data.as_ref().and_then(|value| get(value, "items")) {
@@ -97,7 +97,7 @@ pub(super) fn lists(store: &Store, root: &Path) -> Option<String> {
     None
 }
 
-pub(super) fn web(store: &Store, root: &Path) -> Option<String> {
+pub(in crate::steps) fn web(store: &Store, root: &Path) -> Option<String> {
     if let Some(file) = Record::read(store, root, "day/web-token.json") {
         if !matches!(file.json(), Some(Canon::Map(_))) {
             return Some(file.invalid(
@@ -122,7 +122,9 @@ pub(super) fn web(store: &Store, root: &Path) -> Option<String> {
     None
 }
 
-pub(super) fn turn(ctx: &super::Ctx, store: &Store) -> Option<String> {
-    let today = super::rust16::keeping_clock(||super::rust18::py_now(ctx))?.date_naive().to_string();
+pub(in crate::steps) fn turn(ctx: &super::Ctx, store: &Store) -> Option<String> {
+    let today = crate::steps::rust16::keeping_clock(|| crate::steps::rust18::py_now(ctx))?
+        .date_naive()
+        .to_string();
     careerbrew_web::watch_input::turn(store, &ctx.root, &today)
 }

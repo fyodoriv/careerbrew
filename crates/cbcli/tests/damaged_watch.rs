@@ -37,6 +37,15 @@ fn guarded(h: &Home, args: &[&str], expected: &str) {
     fs::write(dist.join("index.html"), "").unwrap();
     let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", proxy.local_addr().unwrap());
+    let bin = h.base.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for name in ["git", "gh", "open", "xdg-open", "osascript", "security"] {
+        let path = bin.join(name);
+        if !path.exists() {
+            std::os::unix::fs::symlink(&hook, path).unwrap()
+        }
+    }
+    let search = format!("{}:/usr/bin:/bin", bin.display());
     let hook = hook.to_str().unwrap();
     let before = snapshot(&h.data);
     let (code, out, err) = h.run_with(
@@ -44,6 +53,7 @@ fn guarded(h: &Home, args: &[&str], expected: &str) {
         &[
             ("CAREERBREW_NATIVE_PYTHON", hook),
             ("BROWSER", hook),
+            ("PATH", &search),
             (
                 "CAREERBREW_WEB_BIN",
                 h.base.join("missing").to_str().unwrap(),
@@ -203,9 +213,12 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     let path = h.data.join(file);
     let backup = fs::read(&path).ok();
     h.write(file, raw);
-    let message = format!(
-        "error: {file}, {place}: {why} (fix: restore it from a backup). Nothing was changed.\n"
-    );
+    let repair = if file == "work/tasks.yaml" && why == "id must be nonempty text" {
+        "give the task a unique text id"
+    } else {
+        "restore it from a backup"
+    };
+    let message = format!("error: {file}, {place}: {why} (fix: {repair}). Nothing was changed.\n");
     guarded(&h, &["day", "watch", "once"], &message);
     guarded(&h, &["day", "watch", "status"], &message);
     if matches!(
@@ -282,13 +295,13 @@ fn a_damaged_turn_and_status_name_the_record_and_resume_after_restore() {
         ),
         (
             "work/tasks.yaml",
-            "tasks:\n- id: 4\n",
+            "tasks:\n- id: 4\n  title: private\n",
             "line 2",
-            "id must be text",
+            "id must be nonempty text",
         ),
         (
             "work/tasks.yaml",
-            "tasks:\n- id: private\n  links: 3\n",
+            "tasks:\n- id: private\n  links: 3\n  title: private\n",
             "line 3",
             "links must be a list of links",
         ),

@@ -476,9 +476,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     if !args.flag("no_refresh") {
-        if let Some(problem) = crate::steps::watch_damage::turn(ctx, &store) {
+        if let Some(problem) = crate::steps::rust23::watch_damage::turn(ctx, &store) {
             args.accept(&["no_watch", "no_web"]);
-            return Some(crate::steps::watch_damage::stop(problem));
+            return Some(crate::steps::rust23::watch_damage::stop(problem));
         }
     }
     // A start takes the settings a watcher turn takes.
@@ -491,7 +491,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // With run pages off a start prints each step as a text line.
     let pages = setting_bool(&saved_settings, "run_pages")?;
     if !pages {
-        use crate::steps::watch_damage;
+        use crate::steps::rust23::watch_damage;
         args.accept(&["no_refresh"]);
         if let Some(problem) = careerbrew_web::watch_acts::state_problem(&vault)
             .or_else(|| watch_damage::lists(&store, &root))
@@ -511,10 +511,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     // Planning may create the work folder. Check a missing launcher first,
     // while allowing an already running server to answer.
-    if !pages && want_web && !super::web_not_built()
-        && super::background_serve_command(ctx,u16::try_from(port).ok()?).is_none()
-        && web_ready(&vault,ctx,port).is_none(){
-        return Some(crate::steps::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into()));
+    if !pages
+        && want_web
+        && !super::web_not_built()
+        && super::background_serve_command(ctx, u16::try_from(port).ok()?).is_none()
+        && web_ready(&vault, ctx, port).is_none()
+    {
+        return Some(crate::steps::rust23::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into()));
     }
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");

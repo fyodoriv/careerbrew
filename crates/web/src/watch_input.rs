@@ -203,7 +203,9 @@ fn notice_error(item: &Canon) -> Option<&'static str> {
 
 fn list_error(field: &str, item: &Canon) -> Option<(&'static str, String)> {
     let (key, why) = match field {
-        "tasks" if !text(get(item, "id")) => ("id", "id must be text"),
+        "tasks" if !matches!(get(item,"id"),Some(Canon::Str(id)) if !id.is_empty()) => {
+            ("id", "id must be nonempty text")
+        }
         "tasks"
             if !match get(item, "links") {
                 None | Some(Canon::Null) => true,
@@ -273,7 +275,12 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
             } else {
                 3
             };
-            return Some(file.invalid(&path[..len], i, key, &why, RESTORE));
+            let repair = if field == "tasks" && key == "id" {
+                "give the task a unique text id"
+            } else {
+                RESTORE
+            };
+            return Some(file.invalid(&path[..len], i, key, &why, repair));
         }
     }
     None
