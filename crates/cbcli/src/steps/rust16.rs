@@ -1304,7 +1304,13 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
             return None;
         }
     }
-    if let Some(message) = damaged_end_store(root) {
+    if let Some((message, read)) = damaged_end_store(root) {
+        // Python reads each store under its lock, so its refusal leaves them.
+        for store in read {
+            let path = root.join(store);
+            std::fs::create_dir_all(path.parent()?).ok()?;
+            careerbrew_vault::lock::with_lock(&path, || ()).ok()?;
+        }
         return super::said(fail(message, "US-103"), terms, Said::One);
     }
     loop_store(root)?;
@@ -1382,16 +1388,21 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
 /// The message of Python's `_load` where `day loop end` surely stops before
 /// its first write: the session store first, then the loop store. A form that
 /// only one of the two readers may take goes on to the checks after this one.
-fn damaged_end_store(root: &Path) -> Option<&'static str> {
-    let sessions = super::rust14::read_json(root, "work/sessions.json")?;
+fn damaged_end_store(root: &Path) -> Option<(&'static str, &'static [&'static str])> {
+    const SESSIONS: &str = "work/sessions.json";
+    const LOOPS: &str = "day/loops.json";
+    let sessions = super::rust14::read_json(root, SESSIONS)?;
     if damaged_sessions(&sessions) {
-        return Some(
+        return Some((
             "saved session records are invalid; repair the session store before continuing",
-        );
+            &[SESSIONS],
+        ));
     }
-    let loops = super::rust14::read_json(root, "day/loops.json")?;
-    damaged_loops(&loops)
-        .then_some("saved loop records are invalid; repair the loop store before continuing")
+    let loops = super::rust14::read_json(root, LOOPS)?;
+    damaged_loops(&loops).then_some((
+        "saved loop records are invalid; repair the loop store before continuing",
+        &[SESSIONS, LOOPS],
+    ))
 }
 
 /// True for a time that `fromisoformat` cannot read: it has no 4-digit year.
