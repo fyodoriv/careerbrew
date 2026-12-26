@@ -336,6 +336,7 @@ pub fn checkup_fixture(h: &mut Home) {
     ));
 }
 
+#[allow(dead_code)]
 pub fn prepare_setup(setup: &Setup) -> Home {
     // A clock pin without an offset takes the machine's zone. The answers
     // must not depend on where they were recorded.

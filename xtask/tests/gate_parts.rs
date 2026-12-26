@@ -1629,7 +1629,20 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
 
 const GUARD: &str = r#"join(".venv/bin/python").is_file()"#;
 
-/// Whether code without spaces asks about a `.venv` path in another form than `GUARD`:
+/// Code with a space only between two words, so a split chain reads as one line.
+fn squeeze(code: &str) -> String {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::new();
+    for token in code.split_whitespace() {
+        if out.ends_with(word) && token.starts_with(word) {
+            out.push(' ');
+        }
+        out.push_str(token);
+    }
+    out
+}
+
+/// Whether squeezed code asks about a `.venv` path in another form than `GUARD`:
 /// a probe on the path itself, or on a variable that holds it.
 fn other_venv_probe(code: &str) -> bool {
     const PROBES: [&str; 5] = [
@@ -1651,12 +1664,12 @@ fn other_venv_probe(code: &str) -> bool {
         }
         let start = code[..at].rfind([';', '{', '}']).map_or(0, |end| end + 1);
         let Some((name, _)) = code[start..at]
-            .strip_prefix("let")
+            .strip_prefix("let ")
             .and_then(|binding| binding.split_once('='))
         else {
             return false;
         };
-        let name = name.strip_prefix("mut").unwrap_or(name);
+        let name = name.strip_prefix("mut ").unwrap_or(name);
         PROBES.iter().any(|probe| {
             let call = format!("{name}{probe}");
             code.match_indices(&call).any(|(found, _)| {
@@ -1669,19 +1682,19 @@ fn other_venv_probe(code: &str) -> bool {
 #[test]
 fn the_guard_rule_sees_the_other_forms_of_the_question() {
     for code in [
-        r#"ifrepo().join(".venv/bin/python").exists(){}"#,
-        r#"ifPath::new(".venv").is_dir(){}"#,
-        r#"letpy=repo().join(".venv/bin/python");ifpy.is_file(){}"#,
-        r#"letmutpy=root.join(".venv/bin/python");letz=1;py.try_exists()"#,
+        r#"if repo().join(".venv/bin/python").exists() {}"#,
+        r#"if Path::new(".venv").is_dir() {}"#,
+        r#"let py = repo().join(".venv/bin/python");\n if py.is_file() {}"#,
+        r#"let mut py = root.join(".venv/bin/python"); let z = 1; py.try_exists()"#,
     ] {
-        assert!(other_venv_probe(code), "{code}");
+        assert!(other_venv_probe(&squeeze(code)), "{code}");
     }
     for code in [
-        r#"ifrepo().join(".venv/bin/python").is_file(){}"#,
-        r#"letdone=Command::new(repo().join(".venv/bin/python")).output();"#,
-        r#"letvenv=repo.join(".venv/bin");copyvenv.exists();"#,
+        r#"if repo()\n .join(".venv/bin/python")\n .is_file() {}"#,
+        r#"let done = Command::new(repo().join(".venv/bin/python")).output();"#,
+        r#"let venv = repo.join(".venv/bin"); copyvenv.exists();"#,
     ] {
-        assert!(!other_venv_probe(code), "{code}");
+        assert!(!other_venv_probe(&squeeze(code)), "{code}");
     }
 }
 
@@ -1701,10 +1714,7 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
     let mut guarded = 0;
     for name in &recorded {
         let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
-        let code: String = fs::read_to_string(path)
-            .unwrap()
-            .split_whitespace()
-            .collect();
+        let code = squeeze(&fs::read_to_string(path).unwrap());
         // Any other question about `.venv` would skip in the replay with no word.
         assert!(
             !other_venv_probe(&code),
@@ -1823,11 +1833,12 @@ fn the_replay_stops_a_suite_at_its_time_limit() {
         )
         .output()
         .unwrap();
+    let said = String::from_utf8_lossy(&done.stdout);
     let error = String::from_utf8_lossy(&done.stderr);
     assert!(!done.status.success(), "{error}");
     assert!(
-        error.contains("step_hang: stopped at the time limit of 2 s"),
-        "{error}"
+        said.contains("step_hang: stopped at the time limit of 2 s"),
+        "{said}{error}"
     );
 }
 
