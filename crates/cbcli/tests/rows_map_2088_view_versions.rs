@@ -93,7 +93,49 @@ fn cached_and_live_views_ignore_skipped_files() {
 
     // A new server has no cached entry that could hide an accidental read.
     let fresh = home.front(NOW);
+    for (path, expected) in paths.iter().zip(&before) {
+        assert_eq!(&get(&fresh, path).0, expected, "{path}");
+    }
+
+    // A view can ignore a parser error and still depend on a valid skipped file.
+    const WATCH_RELOADS: u64 = 791357;
+    const CURSOR_AT: &str = "1987-06-05T04:03:02";
+    const PM_RAW: &str = "Synthetic raw text from skipped PM record";
+    const PM_SHOWN: &str = "Synthetic shown text from skipped PM record";
+    home.write(
+        "day/watch.json",
+        &serde_json::json!({"state": "paused", "version": 2, "reloads": WATCH_RELOADS}).to_string(),
+    );
+    home.write(
+        "day/cursors.json",
+        &serde_json::json!({"mail": {"at": CURSOR_AT, "last_good": CURSOR_AT, "ok": true}})
+            .to_string(),
+    );
+    let pm = serde_json::json!({"raw": PM_RAW, "shown": PM_SHOWN}).to_string();
+    let parsed = home.front(NOW);
+    // Overview may read the skipped watcher state because it is uncached.
+    assert_eq!(
+        get(&parsed, "/api/overview").0["watcher"]["reloads"],
+        WATCH_RELOADS
+    );
+    assert_eq!(get(&state, "/api/changes").0, version);
+    assert_eq!(get(&state, "/api/work").1.as_deref(), Some("hit"));
     for (path, expected) in paths.iter().zip(before) {
-        assert_eq!(get(&fresh, path).0, expected, "{path}");
+        // Day Log can replace this file when it remembers the draft it showed.
+        home.write("day/pm-shown-2026-10-19.json", &pm);
+        let answer = get(&parsed, path).0;
+        let text = answer.to_string();
+        for marker in [
+            WATCH_RELOADS.to_string().as_str(),
+            CURSOR_AT,
+            PM_RAW,
+            PM_SHOWN,
+        ] {
+            assert!(
+                !text.contains(marker),
+                "{path} includes skipped value {marker}"
+            );
+        }
+        assert_eq!(answer, expected, "{path}");
     }
 }
