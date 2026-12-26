@@ -4373,8 +4373,8 @@ impl Prepared {
         }
     }
 
-    /// Save each pivot before advancing the snapshot, so a failed write
-    /// leaves the change available for the next check.
+    /// Save strategy and prep marks before advancing their snapshot, so a
+    /// failed write leaves the company or page change available to retry.
     fn write(
         &self,
         ctx: &Ctx,
@@ -4390,6 +4390,10 @@ impl Prepared {
         let at = &self.at;
         let mut marks = self.marks.clone();
         let mut rows = Vec::new();
+        let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
+        if !marks_first {
+            store.write_text(&snapshot_path, snapshot)?;
+        }
         for Found {
             kind,
             id,
@@ -4400,14 +4404,7 @@ impl Prepared {
         {
             if replans(kind) {
                 if let Some(replan) = self.ladder.as_ref().and_then(|p| p.replan.as_ref()) {
-                    if let Err(class) = replan_once(ctx, &store, replan) {
-                        // A rejected model reply still records a ladder-only
-                        // or plugin-only snapshot, as Python does.
-                        if class.is_some() && !self.found.iter().any(|pivot| rebuilds(pivot.kind)) {
-                            store.write_text(&snapshot_path, snapshot)?;
-                        }
-                        return Err(Stop::Model(class));
-                    }
+                    replan_once(ctx, &store, replan).map_err(Stop::Model)?;
                 }
             }
             // Rebuild even if this change has no company name to mark.
@@ -4431,7 +4428,9 @@ impl Prepared {
                 &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
             ));
         }
-        store.write_text(&snapshot_path, snapshot)?;
+        if marks_first {
+            store.write_text(&snapshot_path, snapshot)?;
+        }
         store.append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)?;
         emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
         Ok(())
@@ -4853,6 +4852,33 @@ fn lock_changes(root: &Path) -> std::io::Result<std::fs::File> {
     careerbrew_vault::lock::acquire_parent(&root.join("changes/snapshot.json"))
 }
 
+/// Planning may still hand over, so leave an absent changes folder alone.
+fn lock_existing_changes(root: &Path) -> std::io::Result<Option<std::fs::File>> {
+    match std::fs::File::open(root.join("changes")) {
+        Ok(directory) => {
+            directory.lock()?;
+            Ok(Some(directory))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The watcher planned a first baseline without a lock. A check may have
+/// written its own baseline meanwhile. Keep it if it did.
+pub(super) fn initialize_snapshot(
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+    snapshot: &str,
+) -> Result<(), careerbrew_vault::atomic::StoreError> {
+    let _lock = lock_changes(root)?;
+    let path = root.join("changes/snapshot.json");
+    if store.read_text(&path, None, false)?.is_none() {
+        store.write_text(&path, snapshot)?;
+    }
+    Ok(())
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
@@ -4946,7 +4972,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
 /// the text to store (written only when they differ), and the pivots of the
 /// changes.
 pub(crate) struct Checked {
-    pub(crate) lock: std::fs::File,
+    pub(crate) lock: Option<std::fs::File>,
     pub(crate) old: Option<String>,
     pub(crate) text: String,
     pub(crate) pivots: Option<Prepared>,
@@ -4968,10 +4994,14 @@ pub(crate) fn snapshot_check(
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
-    let lock = lock_changes(root).ok()?;
+    let lock = lock_existing_changes(root).ok()?;
     let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
-    let old_text = store.read_text(&path, None, false).ok()?;
+    let old_text = if lock.is_some() {
+        store.read_text(&path, None, false).ok()?
+    } else {
+        None
+    };
     let prev = match &old_text {
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,

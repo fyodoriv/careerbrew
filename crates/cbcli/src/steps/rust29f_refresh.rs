@@ -197,8 +197,8 @@ pub(super) struct Refresh {
     sent: Vec<String>,
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
-    /// Held from snapshot planning until the cycle finishes.
-    _changes_lock: Option<std::fs::File>,
+    /// Held from planning until the cycle finishes when the folder exists.
+    changes_lock: Option<std::fs::File>,
     snapshot: Option<String>,
     /// The `changes` pivots: a note per company, a re-plan for a changed
     /// plugin or ladder.
@@ -955,7 +955,7 @@ fn plan_as(
         let snapshot =
             (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked.text);
         let pivots = checked.pivots.filter(|_| snapshot.is_some());
-        (snapshot, pivots, Some(checked.lock))
+        (snapshot, pivots, checked.lock)
     } else {
         (None, None, None)
     };
@@ -1058,7 +1058,7 @@ fn plan_as(
         sent,
         runs,
         cursors,
-        _changes_lock: changes_lock,
+        changes_lock,
         snapshot,
         pivots,
         added,
@@ -1308,15 +1308,17 @@ impl Refresh {
                 }
                 "changes" => {
                     if let Some(snapshot) = &self.snapshot {
-                        std::fs::create_dir_all(root.join("changes")).map_err(|_| "refresh")?;
                         if let Some(pivots) = &self.pivots {
                             match self.record(ctx, pivots, snapshot).ok_or("refresh")? {
                                 Ok(rows) => added += rows,
                                 Err(class) => failed = Some(class),
                             }
-                        } else {
+                        } else if self.changes_lock.is_some() {
                             store
                                 .write_text(&root.join("changes/snapshot.json"), snapshot)
+                                .map_err(|_| "refresh")?;
+                        } else {
+                            crate::steps::rust25::initialize_snapshot(root, store, snapshot)
                                 .map_err(|_| "refresh")?;
                         }
                     }

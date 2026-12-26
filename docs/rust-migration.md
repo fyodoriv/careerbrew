@@ -14134,6 +14134,7 @@ A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
 The watcher and explicit check share a lock from snapshot read through save.
 They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.
+On a first run, the watcher creates the snapshot folder only after it completes its input checks.
 A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
 It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
 A changed plugin set is served only when every installed plugin is terms-only; a removed plugin is the tested case.
