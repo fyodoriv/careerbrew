@@ -1,0 +1,3 @@
+crates/cbcli/tests/step_map_daylog_native.rs,keep-native,rust-00,Unit test map proofs about day log rows (#2088)
+crates/day/tests/upsert_rows.rs,keep-native,rust-00,Unit test map proofs about re-collected rows (#2088)
+crates/day/tests/own_prep.rs,keep-native,rust-00,Unit test map proofs about study blocks (#2088)

@@ -3285,11 +3285,6 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             links
         };
         let errors = graph_messages(&every)?;
-        if errors.iter().any(|error| {
-            error.contains("parents loop:") || error.ends_with("a project cannot be its own parent")
-        }) {
-            return None;
-        }
         if !errors.is_empty() {
             return Some(Change::Error(errors.join("; ")));
         }
