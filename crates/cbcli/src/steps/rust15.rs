@@ -2684,12 +2684,12 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
-    let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
-    if !handled.iter().all(|item| prefixed(item)) {
-        return blame("--handled value is not");
-    }
-    if !handled.iter().all(|item| handled_ok(item)) {
-        return blame("--handled value holds a space");
+    // Python's `$` accepts one final line break, which the update does not.
+    if handled
+        .iter()
+        .any(|item| item.ends_with('\n') && !handled_ok(item))
+    {
+        return blame("--handled value ends");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());

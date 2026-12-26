@@ -1148,6 +1148,18 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .into_iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
+    if streams == 0 && notes_without_rows(args, ctx) {
+        super::rust04::error_row(ctx, "work.standup", "standuperror");
+        return Some(Outcome {
+            stdout: super::say_text(
+                "error: no rows to report on yet (fix: pass them with --rows first)",
+                terms,
+            ),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1206,6 +1218,26 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         code,
         emit_event: false,
     })
+}
+
+/// Python's `save_notes` refuses notes for rows that were never saved. It
+/// reads the files and the window first, so those must pass here too.
+fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
+    let notes: Vec<&str> = ["talk", "extra", "proof"]
+        .into_iter()
+        .filter_map(|key| given(args, key))
+        .collect();
+    given(args, "rows").is_none()
+        && !notes.is_empty()
+        && notes.iter().all(|name| {
+            crate::events::expand_user(name, std::env::var("HOME").ok())
+                .is_some_and(|path| std::fs::read_to_string(path).is_ok())
+        })
+        && assembly::cfg(&ctx.root)
+            .and_then(|cfg| assembly::window(&ctx.root, &cfg))
+            .is_some()
+        && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
+            .is_ok_and(|saved| saved.is_null())
 }
 
 /// Replay a consumed stream only when the native report has written nothing.

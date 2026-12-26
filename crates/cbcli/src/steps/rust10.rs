@@ -1453,6 +1453,17 @@ pub(crate) mod work {
             let Some((_, st)) = load_sessions(&store, &path) else {
                 return damaged_sessions(&store, &path);
             };
+            let open = list(&st, "sessions").iter().any(|s| {
+                matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
+                    && (text(s, "id") == Some(session) || text(s, "project") == Some(session)))
+            });
+            if !open {
+                let message = super::super::rust15::no_session(session)?;
+                let terms = ctx.say_terms()?;
+                let line = format!("error: {message} (breaks US-107)");
+                let line = careerbrew_policy::outputs::redact(&line, &terms);
+                return served(format!("{line}\n"), 2);
+            }
             match live(session, &st, &b.today, &store, &ctx.root)? {
                 Live::Refused(message) => {
                     return served(format!("error: {message} (breaks US-107)\n"), 2)

@@ -301,12 +301,16 @@ pub fn update(
     for item in &update.handled_items {
         let valid = (item.starts_with("checkout:") || item.starts_with("pr:"))
             && item.split_once(':').is_some_and(|(_, rest)| {
-                (1..=200).contains(&rest.chars().count()) && !rest.chars().any(char::is_whitespace)
+                // Python's whitespace also holds the four separators.
+                (1..=200).contains(&rest.chars().count())
+                    && !rest
+                        .chars()
+                        .any(|c| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
             });
         if !valid {
             return Err(value_error(format!(
-                "--handled {:?}: use checkout:<path> or pr:<repo>#<number> (no spaces)",
-                crate::chars(item, 40)
+                "--handled {}: use checkout:<path> or pr:<repo>#<number> (no spaces)",
+                careerbrew_policy::approvals::py_repr(&crate::chars(item, 40))
             )));
         }
     }

@@ -382,6 +382,10 @@ fn serve(args: &[String], env: &Env) -> Outcome {
         Ok(reg) => reg,
         Err(_) => return handover::refuse("registry", "registry"),
     };
+    // Python's parser gives `config` the action `show`.
+    if args == ["config"] {
+        return serve(&["config".into(), "show".into()], env);
+    }
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);
     }
