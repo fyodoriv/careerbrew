@@ -142,7 +142,6 @@ embedded,tests/e2e/us-61-work-feed.sh,"cb day send --via email | head -1 | ""$RO
 embedded,tests/e2e/us-65-standup-report.sh,"""$ROOT/.venv/bin/python"" - ""$page"" <<'PY'",rust-27
 embedded,tests/e2e/us-65-standup-report.sh,"""$ROOT/.venv/bin/python"" -c 'from careerbrew import store",rust-27
 embedded,tests/e2e/us-65-standup-report.sh,"python3 -c 'import json; print(json.dumps({""Order export"": ""x"" * 201}))' > ""$SCRATCH/long.json""",rust-27
-embedded,tests/e2e/us-71-web-sign-in.sh,"tok=""$(data_cat day/web-token.json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""token""])')""",rust-27
 embedded,tests/e2e/us-74-inbox-for-new-users.sh,"web=""$(""$ROOT/.venv/bin/python"" -c 'from careerbrew import server; print(""\n"".join(i.get(""what"", """") for i in server.inbox_view()[""inbox""] if i[""kind""] == ""source""))')""",rust-27
 embedded,tests/e2e/us-77-project-watch.sh,"python3 -c 'import json,sys; d=json.load(sys.stdin); assert [p[""name""] for p in d]==[""billing"",""ledger""], d' <<<""$out"" || fail ""the list is valid JSON""",rust-27
 embedded,tests/e2e/us-80-learn-project.sh,"share=""$(cb learn status toy --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""scheduled_share""])')""",rust-27
