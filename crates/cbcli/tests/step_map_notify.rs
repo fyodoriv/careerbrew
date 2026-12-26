@@ -872,8 +872,13 @@ fn a_watcher_turn_checks_notifications_and_survives_a_failed_check() {
     // A start with `notify_events` set is still Python's, so set it after it.
     let settings = desk.home.read("settings.yaml");
     std::fs::remove_file(desk.home.data.join("settings.yaml")).unwrap();
-    let envs = [("CAREERBREW_NATIVE_REPO", repo)];
-    let (code, out, err) = desk.run(NOW, &envs, &["start", "--no-watch", "--no-web"]);
+    // The start takes the plain environment: no offset in the clock, no pop-ups.
+    let envs = [
+        ("CAREERBREW_NATIVE_REPO", repo),
+        ("CAREERBREW_NOTIFY", "off"),
+    ];
+    let args = ["start", "--no-watch", "--no-web"];
+    let (code, out, err) = desk.home.run_with("2026-10-21T10:00:00", &envs, &args);
     assert_eq!(code, 0, "{out}{err}");
     desk.home.write("settings.yaml", &settings);
     let mut state: Value = serde_json::from_str(&desk.home.read("day/watch.json")).unwrap();
