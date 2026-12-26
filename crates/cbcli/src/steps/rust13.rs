@@ -2079,11 +2079,11 @@ fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
     };
     let cycle = relative(careerbrew_feed::feed::cycle_path(root))?;
     for file in [cycle.as_str(), "work/memory-sync.json"] {
-        if load(store, root, file)?.is_some_and(|value| !value.is_object()) {
+        if load(store, root, file)?.is_some_and(|value| filled(&value) && !value.is_object()) {
             return damaged(file, "does not hold a JSON object");
         }
     }
-    for file in ["live-sources", "feed-rules", "projects"] {
+    for file in ["live-sources", "feed-rules"] {
         load(store, root, &format!("work/{file}.yaml"))?;
     }
     use careerbrew_feed::feed::{events_path, originals_path};
@@ -2194,6 +2194,26 @@ fn python_reads_reply(text: &str) -> bool {
         })
 }
 
+/// The keys `transcript._pick` reads an event's id, time and title from.
+const PICKED_KEYS: [&str; 16] = [
+    "at",
+    "timestamp",
+    "created_at",
+    "createdAt",
+    "created",
+    "time",
+    "date",
+    "ts",
+    "id",
+    "key",
+    "uuid",
+    "title",
+    "subject",
+    "summary",
+    "name",
+    "text",
+];
+
 /// Python tests a `type` value for set membership, which stops on a list or
 /// a map, and calls `.get` on a tool call's `invocation`, `result` and `Ok`.
 fn python_reads_row(row: &serde_json::Value) -> bool {
@@ -2201,11 +2221,17 @@ fn python_reads_row(row: &serde_json::Value) -> bool {
     fn types_hash(value: &Value) -> bool {
         match value {
             Value::Object(map) => map.iter().all(|(key, item)| {
-                !(key == "type" && (item.is_array() || item.is_object())) && types_hash(item)
+                // `datetime.fromtimestamp` stops on a time past `time_t`, and
+                // a large float id or title prints in another form.
+                let large = PICKED_KEYS.contains(&key.as_str())
+                    && item.as_f64().is_some_and(|n| n.abs() >= 9.2e18);
+                !(key == "type" && (item.is_array() || item.is_object()))
+                    && !large
+                    && types_hash(item)
             }),
             Value::Array(items) => items.iter().all(types_hash),
-            // `datetime.fromtimestamp` stops on a time past `time_t`.
-            Value::Number(number) => number.as_f64().is_some_and(|n| n.abs() < 9.2e18),
+            // `1e400` is infinite in Python, and has no `f64` here.
+            Value::Number(number) => number.as_f64().is_some(),
             _ => true,
         }
     }

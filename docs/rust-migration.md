@@ -13950,7 +13950,7 @@ A team file that only Python's YAML reader can read, or that neither reads, is s
 
 ### Damaged learn and feed files (#1995, #2275)
 
-`learn list` and `work feed transcript` answer a damaged file with one sentence on stderr, exit 1, before any write.
+`learn list` and `work feed transcript` answer a damaged file with one sentence on standard output, where Python prints its errors, exit 1, before any write.
 It names the file, the key or line number, what is wrong and the fix.
 `learn list` prints the healthy projects before the damaged one, as Python does.
 
@@ -13961,7 +13961,10 @@ They serve what Python takes and a person or another tool can sensibly leave:
 - a number as a card id or a teammate name;
 - no `confidence` on a pretest or partial answer, and no `level` on a single good answer;
 - a transcript line that is not JSON, also after a U+2028 or form feed break, which is skipped;
-- an empty `feed_tool_sources` text, which maps no tool.
+- an empty `feed_tool_sources` text, which maps no tool;
+- `null` or `0` as the whole of `feed-cycle.json` or `memory-sync.json`;
+- a large number on a transcript line outside an event's id, time and title;
+- a damaged `work/projects.yaml`, which a transcript does not need.
 
 Python read these forms; careerbrew now names them and does not read them:
 
@@ -13973,10 +13976,12 @@ Python read these forms; careerbrew now names them and does not read them:
 | A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
 | YAML that only PyYAML reads | `deck: {<<: *base}` |
 | `NaN`, `1e400` or a lone surrogate on a log or transcript line or in a reply | `{"n": NaN}` |
-| A transcript number of 9.2e18 or more | `{"n": 1e20}` |
+| An event id, time or title of 9.2e18 or more | `{"at": 1e20}` |
 | A teammate value that is a bool or a decimal | `- name: 1.5` |
 | `team` that is a mapping | `team: {sam: 1}` |
 | `feed_keep_days` outside 1 to 365 | `feed_keep_days: 400` |
+
+The damaged-file comparison (`crates/cbcli/tests/broken_inputs.rs`) finds more forms of the same kinds, such as `concept: null` on a log line, and each gets the sentence.
 
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.

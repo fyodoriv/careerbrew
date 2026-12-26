@@ -996,7 +996,7 @@ fn learn_list_reads_a_good_deck_as_python_does() {
     }
 }
 
-/// A damaged file that Python stops on is named on stderr, exit 1, with no
+/// A damaged file that Python stops on is named, exit 1, with no
 /// Python (#1995).
 #[test]
 fn a_damaged_learn_or_feed_file_is_named() {
@@ -1050,8 +1050,8 @@ fn a_damaged_learn_or_feed_file_is_named() {
         cmd.current_dir(&home.data);
         let got = cmd.output().unwrap();
         assert_eq!(got.status.code(), Some(code), "{id}");
-        assert!(got.stdout.is_empty(), "{id}");
-        let line = String::from_utf8_lossy(&got.stderr);
+        assert!(got.stderr.is_empty(), "{id}");
+        let line = String::from_utf8_lossy(&got.stdout);
         if code == 1 {
             assert!(line.starts_with(&format!("error: {file} ")), "{id} {line}");
             let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
@@ -1105,9 +1105,11 @@ fn the_file_python_stops_on_is_named_after_the_healthy_projects() {
     let got = cmd.output().unwrap();
     assert_eq!(got.status.code(), Some(1));
     let stdout = String::from_utf8_lossy(&got.stdout);
-    assert_eq!(stdout, "a: 0/0 mastered, 0 due\n");
-    let line = String::from_utf8_lossy(&got.stderr);
-    assert!(line.starts_with("error: learn/b/log.jsonl "), "{line}");
+    assert!(
+        stdout.starts_with("a: 0/0 mastered, 0 due\nerror: learn/b/log.jsonl "),
+        "{stdout}"
+    );
+    assert!(got.stderr.is_empty());
 }
 
 /// Python reads `settings.yaml` for the clock in the learn commands and stops
