@@ -285,7 +285,7 @@ open;start;changes,Changed cached source set or plan requiring refresh before th
 start,"A start whose refresh replans a promotion in a home with a linked changes or prep folder",crates/cbcli/src/steps/rust28c.rs::prepare_save,state,done,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,done,#1938
 ops.mode;ops.install,"The .career-ops-data marker in the career-ops checkout is a link or a folder, so remove it and run careerbrew ops install.",crates/cbcli/src/steps/rust19ops.rs::dispatch,state,refuse,
-ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path without a trailing slash.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,done,
+ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path without a trailing slash.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,done,#1835
 ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,refuse,
 ops.status,"The timezone setting is not a known zone, so set it again with careerbrew config set timezone.",crates/cbcli/src/steps/rust19ops.rs::dispatch,state,refuse,
 ops.status,"The saved daily scan record is damaged, so remove jobs/daily-scan.json and let the next scan write it.",crates/cbcli/src/steps/rust19ops.rs::daily_scan,state,refuse,
