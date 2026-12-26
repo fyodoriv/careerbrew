@@ -734,6 +734,35 @@ fn a_linked_skill_folder_cannot_leave_the_declared_source() {
     assert_eq!(found("/team:review", &repo).unwrap(), safe);
 }
 
+/// A pointer that moves after the selection and before the body read reads
+/// nothing: the reader resolves it again (the second half of Python's
+/// retarget cases).
+#[test]
+fn a_source_retargeted_before_the_body_read_is_not_read() {
+    use careerbrew_setup::workflow;
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path().canonicalize().unwrap();
+    let repo = root.join("own-repo");
+    let selected = repo.join("commands/team/review.md");
+    put(&selected);
+    put(&repo.join("unselected/review.md"));
+    put(&root.join("outside.md"));
+    let scope = repo.join("commands");
+    assert!(workflow::read(&selected, &repo, Some(&scope)).is_ok());
+
+    // The folder now points at a tree of the checkout that is not selected.
+    std::fs::rename(repo.join("commands/team"), repo.join("commands/kept")).unwrap();
+    std::os::unix::fs::symlink(repo.join("unselected"), repo.join("commands/team")).unwrap();
+    assert!(workflow::read(&selected, &repo, Some(&scope)).is_err());
+
+    // The file itself now points outside the checkout.
+    let kept = repo.join("commands/kept/review.md");
+    assert!(workflow::read(&kept, &repo, None).is_ok());
+    std::fs::remove_file(&kept).unwrap();
+    std::os::unix::fs::symlink(root.join("outside.md"), &kept).unwrap();
+    assert!(workflow::read(&kept, &repo, None).is_err());
+}
+
 #[test]
 fn a_missing_step_has_no_file_and_a_bare_mapping_is_named() {
     let _guard = ENV_LOCK.lock().unwrap();
