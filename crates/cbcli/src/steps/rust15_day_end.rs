@@ -390,9 +390,8 @@ enum EndBy<'a> {
     Clock(Option<&'a dyn Fn() -> bool>),
 }
 
-/// The pass already owns its receipt. When native end declines before saving,
-/// let the caller run just the legacy tick. `first` is a wrap-up that is still
-/// due: it runs after every check and before the end is claimed.
+/// The pass already owns its receipt. `first` is a wrap-up that is still
+/// due. It runs after every check and before the end is claimed.
 pub(in crate::steps) fn clock_end(
     ctx: &Ctx,
     pages: bool,
@@ -500,6 +499,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             ending: true,
             team: true,
             clock_end: by_clock,
+            all_step_fields: by_clock,
             daily: true,
             stamped: true,
             used: true,

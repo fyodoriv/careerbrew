@@ -1721,6 +1721,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         }
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
         "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
+        "work_end" if opts.clock_end => value.as_str().is_some_and(super::rust16::wrap_clock_form),
         "work_start" | "work_end" if opts.used => value.as_str().is_some_and(clock_shape),
         "work_wrap_minutes" if opts.used => value.as_i64().is_some_and(|n| (0..1440).contains(&n)),
         "work_days" if opts.used => value.as_array().is_some_and(|days| {

@@ -1536,11 +1536,11 @@ fn assert_clock_end(fixture: ClockEndHome) {
         }
         ClockEndHome::RunningFeed => {}
         ClockEndHome::ConfiguredCycle => {
-            // A watch cycle is supported by the pass, but the end planner
-            // does not accept a cycle in its work step settings.
+            // Both the cycle and the end run without a checkout Python.
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
             std::fs::write(
                 home._dir.path().join("snap/data/settings.yaml"),
-                "timezone: Etc/UTC\nrun_pages: false\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+                "timezone: Etc/UTC\nrun_pages: false\nwork_end: '09'\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
             )
             .unwrap();
         }
@@ -1592,7 +1592,8 @@ fn assert_clock_end(fixture: ClockEndHome) {
         if let Some(looping) = looping {
             assert_signalled(looping);
         }
-        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        let output: serde_json::Value =
+            serde_json::from_str(&got.stdout).unwrap_or_else(|error| panic!("{error}: {got:?}"));
         // A running feed reports what its cycle found; a stopped one is failed.
         if fixture != ClockEndHome::RunningFeed {
             assert_eq!(got.code, Some(1), "{got:?}");

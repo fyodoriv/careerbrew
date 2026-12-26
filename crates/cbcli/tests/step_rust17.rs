@@ -1702,8 +1702,9 @@ fn learn_replay_check_runs_the_task_command() {
 }
 
 /// A native-only checkout can start a replay with the learner's interpreter.
+/// The test name keeps the key for the recorded project setup.
 #[test]
-fn learn_replay_start_accepts_the_learner_interpreter_without_shipped_python() {
+fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "replay-python",

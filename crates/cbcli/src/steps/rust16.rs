@@ -586,7 +586,7 @@ pub(crate) fn fail(message: &str, story: &str) -> Outcome {
 
 // ---------- day wrap ----------
 
-fn wrap_clock_form(text: &str) -> bool {
+pub(super) fn wrap_clock_form(text: &str) -> bool {
     clock_form(text) || (text.len() == 2 && digits(text.as_bytes()) && text <= "23")
 }
 
