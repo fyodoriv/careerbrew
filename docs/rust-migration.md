@@ -15426,3 +15426,15 @@ It covers unsupported settings or source configuration, run-page redaction, unsu
 - Success: the output, the events and the files equal Python's recorded answers in 3 settings homes, 2 linked homes, 1 read-only home and 1 edited home, and an odd setting hands over.
 - Pivot: 1 difference; then that setting keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+## Promise review in US-110 (#2246)
+
+Playwright starts the release binary on the story's port with Python forwarding disabled for that server.
+It reuses the corrected receipt in the story's synthetic home. A fresh seed would lose the decision the owner needs to review.
+The browser still checks confirmation, reopens the promise and reads both due dates from the signed-in API.
+
+- **Hypothesis**: Starting the Rust server directly will let US-110 reopen a corrected promise without Python. The browser currently starts one Python console script.
+- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-promise-server -f part=e2e -f no_python=true -f suites=us-110-pm-promise-outcomes`
+- **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
+- **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
