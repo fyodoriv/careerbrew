@@ -3306,9 +3306,16 @@ fn ladder_damage(files: &Files, record: &Ladder, ladder: &str, level: &str) -> O
         let text = files
             .vault
             .store()
-            .read_text(&files.root.join(file), None, false)
+            .read_record(&files.root.join(file), false)
             .ok()
-            .flatten();
+            .flatten()
+            .and_then(|(bytes, sealed)| {
+                if sealed {
+                    None
+                } else {
+                    String::from_utf8(bytes).ok()
+                }
+            });
         let place = text
             .and_then(|s| line_of(&s, "yaml", path))
             .map_or_else(|| format!("item 1, key {key}"), |n| format!("line {n}"));
@@ -4992,7 +4999,7 @@ fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
 /// A run that stops before its first write, with one sentence.
 fn stopped(stop: &str, terms: &[String]) -> Outcome {
     if stop.starts_with("error: ") {
-        return super::damaged_stop(stop);
+        return super::rust28c::damaged_stop(stop.to_owned());
     }
     Outcome {
         stdout: String::new(),

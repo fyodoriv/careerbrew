@@ -90,7 +90,7 @@ enum Saved {
 }
 
 fn nested(file: &str) -> Outcome {
-    super::damaged_stop(&careerbrew_vault::damaged::message(
+    super::rust28c::damaged_stop(careerbrew_vault::damaged::message(
         file,
         "item 1, key root",
         "JSON nesting is too deep",

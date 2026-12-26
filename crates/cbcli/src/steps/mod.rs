@@ -144,15 +144,6 @@ fn regular_or_missing(path: &std::path::Path) -> bool {
 }
 
 /// Stop an unsafe operation without dispatching to another writer.
-fn damaged_stop(message: &str) -> Outcome {
-    Outcome {
-        stdout: String::new(),
-        stderr: format!("{message}\n"),
-        code: 1,
-        emit_event: false,
-    }
-}
-
 fn recovery(message: &str) -> Outcome {
     Outcome {
         stdout: format!("error: {message}\n"),

@@ -3387,12 +3387,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             (_, Some(_)) => "line 1".to_owned(),
             _ => "item 1, key rules".to_owned(),
         };
-        return Some(super::rust28c::damaged_stop(careerbrew_vault::damaged::message(
-            file,
-            &place,
-            "invalid rules YAML",
-            "restore it from a backup",
-        )));
+        return Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                file,
+                &place,
+                "invalid rules YAML",
+                "restore it from a backup",
+            ),
+        ));
     };
     if let Some(message) = careerbrew_day::saved_inputs::tasks(
         &store,

@@ -14441,6 +14441,7 @@ Focus, grading and sending stop before writing in the following cases.
 
 ### A promotion replan with linked outputs (#1995)
 
+The watcher logs a damaged planning record once per turn. `day watch status` checks the current file. The next turn retries after a repair.
 A damaged day record stops focus, grading or sending before calendar access or a write. Restore the named file from a backup and retry.
 
 Before writing, `changes` checks for broken links, two outputs pointing at the same file and ladder names with a `..` path component.

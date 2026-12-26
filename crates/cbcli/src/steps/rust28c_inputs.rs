@@ -30,10 +30,16 @@ pub(super) fn damage(
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         let format = rel.rsplit('.').next().unwrap_or("");
         let line = store
-            .read_text(&root.join(rel), None, false)
+            .read_record(&root.join(rel), false)
             .ok()
             .flatten()
-            .and_then(|text| line_of(&text, format, path));
+            .and_then(|(bytes, sealed)| {
+                if sealed {
+                    None
+                } else {
+                    line_of(std::str::from_utf8(&bytes).ok()?, format, path)
+                }
+            });
         let place = line.map_or_else(
             || format!("item {item}, key {key}"),
             |n| format!("line {n}"),
@@ -85,7 +91,7 @@ pub(super) fn damage(
                 let Canon::Str(name) = name else {
                     return Some(problem(rel, &[key], i + 1, key));
                 };
-                if !get(row, "archived_at").is_some_and(|v| !falsy(v))
+                if get(row, "archived_at").is_none_or(falsy)
                     && !matches!(get(row, "sources"), Some(Canon::List(_)))
                 {
                     return Some(problem(rel, &[key, name, "sources"], i + 1, "sources"));

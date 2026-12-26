@@ -211,7 +211,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
         args.accept(&["again"]);
-        return Some(super::damaged_stop(&message));
+        return Some(damaged_stop(message));
     }
     match inputs::stops_on(&store, &ctx.root, &today, page) {
         Some(inputs::Unread::Stop(rel, code)) => {
@@ -1412,7 +1412,12 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
 }
 
 pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
-    damaged_day(store, root, DayCommand::Plan).or_else(|| damaged_loop(store, root))
+    damaged_day(store, root, DayCommand::Plan)
+        .or_else(|| damaged_loop(store, root))
+        .or_else(|| {
+            let day = wall_day(local_now(root)?);
+            inputs::damage(store, root, &day, Some(inputs::Page::Focus)).map(damaged_stop)
+        })
 }
 
 fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {

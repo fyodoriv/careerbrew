@@ -764,12 +764,14 @@ fn income_metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<
                         || format!("item {}, key value", index + 1),
                         |n| format!("line {n}"),
                     );
-            return Some(super::damaged_stop(&careerbrew_vault::damaged::message(
-                file,
-                &place,
-                "value must be finite",
-                "restore it from a backup",
-            )));
+            return Some(super::rust28c::damaged_stop(
+                careerbrew_vault::damaged::message(
+                    file,
+                    &place,
+                    "value must be finite",
+                    "restore it from a backup",
+                ),
+            ));
         }
         Some(BrokenBaseline::NoValue) => return ctx.python_key_error("jobs.metric", "value"),
         Some(BrokenBaseline::NotANumber) => {
@@ -830,12 +832,14 @@ fn crashed(ctx: &Ctx, class: &str, why: &str) -> Option<Outcome> {
 fn unread_preferences(ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.jobs("preferences-2027.yaml")?;
     let damage = |place: &str| {
-        Some(super::damaged_stop(&careerbrew_vault::damaged::message(
-            "jobs/preferences-2027.yaml",
-            place,
-            "unreadable preferences",
-            "restore it from a backup",
-        )))
+        Some(super::rust28c::damaged_stop(
+            careerbrew_vault::damaged::message(
+                "jobs/preferences-2027.yaml",
+                place,
+                "unreadable preferences",
+                "restore it from a backup",
+            ),
+        ))
     };
     match io.store().read_bytes(&path, true) {
         Err(StoreError::NoKey | StoreError::Vault) => damage("item 1, key preferences"),
