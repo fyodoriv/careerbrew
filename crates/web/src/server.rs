@@ -1109,19 +1109,43 @@ impl State {
 impl State {
     /// `Handler.do_POST` for a ported route, after the guard: the length
     /// check, a JSON object body, the view, the cache clear and `web.act`.
-    /// None forwards the request: a bad length or body keeps Python's own
-    /// error text, and a shape the view does not serve keeps Python's answer.
+    /// The native task routes refuse invalid lengths and bodies before a save.
+    /// Other unsupported requests keep the backend answer.
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
-        let length = content_length(req).ok()?;
-        if !(0..=post_limit(path)).contains(&length) || body.len() > length as usize {
+        let task_request = path == "/api/tasks"
+            || path
+                .strip_prefix("/api/tasks/")
+                .and_then(|tail| tail.strip_suffix("/done"))
+                .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+        let refuse_task = |message: String| {
+            task_request.then(|| {
+                self.api_act(t0, path, "refused");
+                Outcome::Answer(send_json(400, &json::error(message), &[]))
+            })
+        };
+        let length = match content_length(req) {
+            Ok(length) => length,
+            Err(error) => return refuse_task(format!("bad request: {error}")),
+        };
+        let limit = post_limit(path);
+        if !(0..=limit).contains(&length) {
+            return refuse_task(format!("Content-Length must be 0 to {limit}"));
+        }
+        if body.len() > length as usize {
             return None;
         }
         let parsed: serde_json::Value = if body.is_empty() {
             serde_json::Value::Object(Default::default())
         } else {
-            serde_json::from_slice(body).ok()?
+            match serde_json::from_slice(body) {
+                Ok(parsed) => parsed,
+                Err(error) => return refuse_task(format!("bad request: {error}")),
+            }
         };
+        if task_request && !parsed.is_object() {
+            return refuse_task("the request body must be a JSON object".into());
+        }
         if path == crate::profession::PATH && !parsed.is_object() {
             self.api_act(t0, path, "refused");
             return Some(Outcome::Answer(send_json(

@@ -7330,6 +7330,8 @@ detail that leaves with Python. A reviewer checks the assertion and the reason.
 
 The unassigned #2088 rows include the native Dashboard 404 and the interview
 blank-name usage error, including when the caller passes display options.
+The native task add and done routes return HTTP 400 for malformed bodies and
+invalid lengths before they write a task or a metric.
 
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.

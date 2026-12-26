@@ -308,7 +308,12 @@ fn malformed_task_requests_reply_400_without_writing() {
     let (_env, _home, ctx) = home();
     let listener = careerbrew_web::server::bind(0).unwrap();
     let address = listener.local_addr().unwrap();
-    let state = State::new(ctx.clone(), address.port(), Some(TOKEN.into()), PathBuf::new());
+    let state = State::new(
+        ctx.clone(),
+        address.port(),
+        Some(TOKEN.into()),
+        PathBuf::new(),
+    );
     let post = |path: &str, length: &str, body: &str| {
         std::thread::scope(|scope| {
             scope.spawn(|| {
@@ -333,11 +338,24 @@ fn malformed_task_requests_reply_400_without_writing() {
     let nested = "[".repeat(30_000) + &"]".repeat(30_000);
     let check = |path, length: &str, body: &str| {
         let reply = post(path, length, body);
-        assert!(reply.starts_with("HTTP/1.0 400 "), "{path} ({length} bytes): {reply}");
+        assert!(
+            reply.starts_with("HTTP/1.0 400 "),
+            "{path} ({length} bytes): {reply}"
+        );
     };
     check(add, &nested.len().to_string(), &nested);
     check(add, "-1", "");
-    for invalid in ["1e999", "NaN", "Infinity", "-Infinity", "1e-9", "1e6"] {
+    for invalid in [
+        "1e999",
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        r#""nan""#,
+        r#""inf""#,
+        r#""-inf""#,
+        "1e-9",
+        "1e6",
+    ] {
         for path in [add, "/api/tasks/t001/done"] {
             let body = format!(r#"{{"title":"Synthetic task","hours":{invalid}}}"#);
             check(path, &body.len().to_string(), &body);
@@ -354,19 +372,25 @@ fn an_unmodelled_pay_condition_is_detected_even_when_place_is_modelled() {
     let said = "a remote job that pays above the floor";
     assert!(!unmodelled("a remote job", |key| key == "place"));
     assert!(unmodelled(said, |key| key == "place"));
-    assert!(!unmodelled(said, |key| matches!(key, "place" | "pay_floor")));
+    assert!(!unmodelled(said, |key| matches!(
+        key,
+        "place" | "pay_floor"
+    )));
     assert!(unmodelled(said, |key| key == "pay_floor"));
 }
 
 #[test]
 fn dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry() {
     let (_env, _home, ctx) = home();
-    let calendar = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/calendar/work.ics");
+    let calendar =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/calendar/work.ics");
     std::fs::create_dir(ctx.root.join("day")).unwrap();
     std::fs::write(
         ctx.root.join("day/calendars.yaml"),
-        format!("calendars:\n- {{kind: ics, path: '{}'}}\n", calendar.display()),
+        format!(
+            "calendars:\n- {{kind: ics, path: '{}'}}\n",
+            calendar.display()
+        ),
     )
     .unwrap();
     std::fs::create_dir(ctx.root.join("work")).unwrap();
@@ -385,8 +409,12 @@ fn dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry() {
     for title in ["Write design document", "Migrate billing"] {
         assert!(whole.to_string().contains(title), "{title}: {whole}");
     }
-    assert!(json(&get("/api/today")).to_string().contains("Team standup"));
-    assert!(json(&get("/api/work")).to_string().contains("Shipped search"));
+    assert!(json(&get("/api/today"))
+        .to_string()
+        .contains("Team standup"));
+    assert!(json(&get("/api/work"))
+        .to_string()
+        .contains("Shipped search"));
     let horizons = whole["horizons"].as_array().unwrap();
     assert_eq!(
         horizons
