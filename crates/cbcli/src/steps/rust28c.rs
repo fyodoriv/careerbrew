@@ -391,8 +391,11 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    // The short draft below prints no impact record; the saved day's does.
-    if impact {
+    // The short draft below prints no impact record and grades only the
+    // built-in ladder at `senior`; the saved day's does both.
+    let other_target =
+        sender && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior");
+    if impact || other_target {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let (planner, sources) = planner_with_sources(
@@ -729,6 +732,7 @@ fn send_saved_day(
     let via = args.text("via").unwrap_or(cfg.via);
     let email = cfg.email.clone();
     let slack = cfg.slack.clone();
+    let ladder = cfg.inputs.promotion_target().0.to_owned();
     let level = cfg.level.clone();
     let mut bad_impact = false;
     let saved = daylog::save_for_sending(
@@ -756,7 +760,7 @@ fn send_saved_day(
                 via: log.via,
                 to: &log.to,
                 slack_source: false,
-                ladder: ("generic-swe", &level),
+                ladder: (&ladder, &level),
             };
             let workday = |date| daylog::is_workday(&log.work_days, date);
             let draft = pm_report::draft(&ctx.root, &log.day, &settings, &log.ranked, &workday)
@@ -764,7 +768,6 @@ fn send_saved_day(
                 .ok()?;
             let subject = draft.answer["subject"].as_str()?.to_owned();
             let body = draft.answer["body"].as_str()?;
-            let tagged = grade_lines(body)?;
             let text = args
                 .text("text")
                 .filter(|text| !text.is_empty())
@@ -774,7 +777,7 @@ fn send_saved_day(
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
             let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
-            Some((draft, subject, text, checks, ranked, send, tagged))
+            Some((draft, subject, text, checks, ranked, send))
         },
     );
     if bad_impact {
@@ -785,7 +788,7 @@ fn send_saved_day(
             super::Said::One,
         );
     }
-    let Some((_, (draft, subject, text, checks, ranked, send, tagged))) = saved? else {
+    let Some((_, (draft, subject, text, checks, ranked, send))) = saved? else {
         args.accept(&["again"]); // Nothing is sent.
         return super::said(
             super::rust16::fail("could not save the day log for sending", "US-59"),
@@ -800,7 +803,7 @@ fn send_saved_day(
             super::Said::One,
         );
     }
-    grade_event(ctx, &tagged);
+    saved_grade_event(ctx, &draft.answer["ladder"]);
     let refs = pm_checks::unlinked_lines(&text, &ranked);
     let why = draft.answer["why"]
         .as_array()
@@ -2730,6 +2733,32 @@ pub(super) fn plan_event(ctx: &Ctx, meetings: usize, tasks: usize) {
             ),
             ("status", F::S("ok")),
             ("tasks", F::I(i64::try_from(tasks).unwrap_or(i64::MAX))),
+        ],
+    );
+}
+
+/// The `work.ladder_grade` row of the saved day's grade. A target that the
+/// ladders do not have gives no grade and no row, as in Python.
+fn saved_grade_event(ctx: &Ctx, graded: &Value) {
+    let (Some(lines), Some(coverage)) = (graded["lines"].as_array(), graded["coverage"].as_array())
+    else {
+        return;
+    };
+    let count = |want: &str| {
+        let n = coverage.iter().filter(|r| r["coverage"] == want).count();
+        i64::try_from(n).unwrap_or(i64::MAX)
+    };
+    emit(
+        ctx,
+        "work.ladder_grade",
+        &[
+            (
+                "lines",
+                F::I(i64::try_from(lines.len()).unwrap_or(i64::MAX)),
+            ),
+            ("none", F::I(count("none"))),
+            ("status", F::S("ok")),
+            ("strong", F::I(count("strong"))),
         ],
     );
 }
