@@ -756,6 +756,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ended: true,
             stamped: true,
             pages_off: true,
+            empty_days: true,
             ..Opts::default()
         },
     )?;
