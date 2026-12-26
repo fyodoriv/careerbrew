@@ -594,7 +594,6 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     for dir in [
         protected.join("new"),
         parent_link.join("new"),
-        external,
         existing_file.clone(),
     ] {
         let mut cmd = Command::new(BIN);
@@ -618,4 +617,20 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
             "synthetic file"
         );
     }
+    // A link to a record is refused with Python's words, and stays.
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &h);
+    let run = cmd
+        .args(["metrics", "weekly"])
+        .env("CAREERBREW_METRICS_DIR", &external)
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(
+        run.stdout
+            .starts_with(b"error: metrics output cannot be in a protected data root"),
+        "{run:?}"
+    );
+    assert!(output_link.is_symlink());
+    assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
 }

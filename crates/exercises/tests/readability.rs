@@ -5,12 +5,18 @@
 use careerbrew_exercises::{catalog, runner};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
-/// Passes each call to `python3`, except the `ruff` call. That one must carry the
-/// learner's code on stdin, and gets one note in `ruff`'s JSON shape.
+/// Passes each call to `python3`, except the calls that name `ruff`. It knows one:
+/// that one must carry the learner's code on stdin, and reports one note in
+/// `ruff`'s JSON shape with `ruff`'s exit status for findings. Any other fails.
 const INTERPRETER: &str = r#"#!/bin/sh
 case "$*" in
-  *"-m ruff check"*"--select E,F,B,SIM,C4"*"--output-format json"*)
-    grep -q "import sys" && echo '[{"code":"F401","message":"sys imported but unused"}]' ;;
+  "-I -m ruff check --no-cache --select E,F,B,SIM,C4 --ignore E501 --output-format json -")
+    if grep -q "import sys"; then
+      echo '[{"code":"F401","message":"sys imported but unused"}]'
+      exit 1
+    fi
+    echo '[]' ;;
+  *ruff*) exit 1 ;;
   *) exec python3 "$@" ;;
 esac
 "#;
