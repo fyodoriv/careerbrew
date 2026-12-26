@@ -4,6 +4,7 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
+use careerbrew_vault::canon::Canon;
 use common::*;
 use oracle::{assert_same, prepare_setup};
 use serde_json::{json, Value};
@@ -166,19 +167,58 @@ fn a_saved_file_only_python_holds_is_shown_and_kept() {
             "a real character of the stand-in range",
         ),
     ];
-    // A fetch would rewrite the file, so only these, with no lone surrogate,
-    // are fetched natively.
-    let fetched = [
-        "a surrogate pair beside a number too large",
-        "a real character of the stand-in range",
-    ];
+    let odd = content(
+        &json!({"companies": [{"companySlug": "example-co", "levels": [
+            {"level": "\u{1f600}", "secondaryLevelName": "\u{e001}\u{10f000}", "medianTotalCompensation": 1},
+        ]}]}),
+    );
     for (files, label) in cases {
-        let mut runs = vec![&["jobs", "levels"][..], &["jobs", "levels", "--json"]];
-        if fetched.contains(&label) {
-            runs.push(&ARGS);
-        }
-        for args in runs {
-            assert_same(&home(files, &reply()), args, true, label);
+        for reply in [&reply(), &odd] {
+            for args in [
+                &["jobs", "levels"][..],
+                &["jobs", "levels", "--json"],
+                &ARGS,
+            ] {
+                assert_same(&home(files, reply), args, true, label);
+            }
         }
     }
+}
+
+/// A saved levels.fyi reply with a lone surrogate, beside a saved band file
+/// with characters that Python sorts after it.
+#[test]
+fn a_saved_reply_with_a_lone_surrogate_is_merged_as_python_does() {
+    let home = home(
+        &[
+            PLAIN,
+            (
+                "jobs/pay-bands.json",
+                r#"{"\uff41":{"location":"x","family":"y","levels":[]},"a":"\ue000"}"#,
+            ),
+        ],
+        &reply(),
+    );
+    let key = |part: &str| Canon::Str(part.into());
+    let parts = [
+        key("levels"),
+        key("get-salaries-by-company-level"),
+        key(
+            r#"{"companySlugs": ["example-co"], "jobFamilySlug": "software-engineer", "locationSlug": "united-states"}"#,
+        ),
+    ];
+    let entry = r#"{"at": 4000000000, "value": {"companies": [{"companySlug": "example-co", "levels": [{"level": "L\ud800", "secondaryLevelName": ["\udc00'"], "medianTotalCompensation": 5}]}, {"companySlug": "z\ud800", "levels": [{"level": "1", "medianTotalCompensation": 2}]}]}}"#;
+    for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+        let path = careerbrew_vault::helpers::cache_path(&data, &parts).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, entry).unwrap();
+    }
+    let args = [
+        "jobs",
+        "levels",
+        "Example Co",
+        "--token",
+        "env:LEVELS_TOKEN",
+    ];
+    assert_same(&home, &args, true, "a saved reply");
 }
