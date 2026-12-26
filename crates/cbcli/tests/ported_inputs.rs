@@ -274,14 +274,42 @@ fn machine_ready_scans_the_index_like_python() {
             oracle::assert_same(&h, &["machine", "ready"], true, "machine.ready");
             continue;
         }
-        // Python named no repair for a scan that did not finish (#2732).
+        // Python named no repair for a scan that did not finish (#2732). The
+        // rest is its recorded answer.
         let seen = observe(&h, &["machine", "ready"], &Side::Native);
         assert_eq!(seen.code, Some(1), "{seen:?}");
-        assert!(seen.stdout.contains("5/14; 5 done, 9 blocker(s)"));
+        assert_eq!(seen.stdout, "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 5/14; 5 done, 9 blocker(s), 10 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n");
+        assert_eq!(
+            seen.events,
+            [
+                r#"blockers": 9;command": "machine-ready";done": 5;event": "report.write";next": 10;status": "blocked";v": "0.1.0";"#,
+                r#"command": "machine.ready";event": "cli.run";status": "fail";v": "0.1.0";via": "cli";"#,
+            ]
+        );
+        let names: Vec<_> = seen
+            .files
+            .iter()
+            .map(|file| file.split(' ').next().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ".plaintext",
+                "out/reports/latest.html",
+                "out/reports/latest.json",
+                "out/reports/machine-ready-20261130-090000.html",
+                "out/reports/machine-ready-20261130-090000.json",
+                "settings.yaml",
+            ]
+        );
         let page = std::fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap();
-        assert!(page.contains(
-            "the company terms scan did not finish. Check the Git index and working tree"
-        ));
+        let page: Value = serde_json::from_str(&page).unwrap();
+        let scan = page["blockers"].as_array().unwrap().last().unwrap();
+        assert_eq!(scan["id"], "check-14");
+        assert_eq!(
+            scan["command"],
+            "the company terms scan did not finish. Check the Git index and working tree, then run careerbrew machine ready again"
+        );
     }
 }
 

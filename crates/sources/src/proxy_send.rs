@@ -124,8 +124,15 @@ fn trust() -> std::result::Result<rustls::ClientConfig, rustls::Error> {
 pub(crate) struct TunnelTls(Arc<rustls::ClientConfig>);
 
 impl TunnelTls {
-    pub(crate) fn new() -> std::result::Result<Self, rustls::Error> {
-        Ok(Self(Arc::new(trust()?)))
+    /// The trust roots are read once for each process, as `ureq` does for its
+    /// own TLS. They live until the process ends.
+    pub(crate) fn shared() -> std::result::Result<Arc<Self>, rustls::Error> {
+        static TLS: std::sync::OnceLock<Arc<TunnelTls>> = std::sync::OnceLock::new();
+        if let Some(tls) = TLS.get() {
+            return Ok(Arc::clone(tls));
+        }
+        let made = Arc::new(Self(Arc::new(trust()?)));
+        Ok(Arc::clone(TLS.get_or_init(|| made)))
     }
 }
 

@@ -1783,6 +1783,13 @@ fn request(
                 http::policy_host(host)
             )));
         }
+        // Read the trust roots before the time left is counted.
+        let tunnel = if proxy.is_some() && parsed.scheme == "https" {
+            let tls = proxy_send::TunnelTls::shared();
+            Some(tls.map_err(|error| SourceError::new("URLError", error.to_string()))?)
+        } else {
+            None
+        };
         let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);
         if let Some(end) = deadline {
             let left = end.saturating_duration_since(Instant::now());
@@ -1805,9 +1812,10 @@ fn request(
             return Err(SourceError::connector("a review recheck needs HTTPS"));
         }
         if let Some(proxy) = proxy {
-            let tls = proxy_send::TunnelTls::new()
-                .map_err(|error| SourceError::new("URLError", error.to_string()))?;
-            builder = builder.proxy(proxy).tls_connector(std::sync::Arc::new(tls));
+            builder = builder.proxy(proxy);
+        }
+        if let Some(tls) = tunnel {
+            builder = builder.tls_connector(tls);
         }
         let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);
