@@ -8,7 +8,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control};
+use oracle::{assert_same, compare_live, control, require_refusal};
 use serde_json::json;
 use terminal::assert_same_tty;
 
@@ -1614,4 +1614,45 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     );
     // Weight 2 divided by default effort 2, with a 1.5 goal boost.
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
+}
+
+/// An empty title, a taken or empty label and a group that matches nothing are
+/// Python's refusals, so nothing is saved (#2492).
+#[test]
+fn standup_rows_that_python_refuses_save_nothing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-bad-rows",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let file = home.data.join("rows.json").display().to_string();
+    let args = ["work", "standup", "--rows", &file];
+    let row = r#"{"title":"Synthetic export"}"#;
+    let tools = r#"{"label":"Tooling","repos":["synthetic-tools"]}"#;
+    let write = |rows: &str, groups: &str| {
+        std::fs::write(&file, format!(r#"{{"rows":[{rows}],"groups":[{groups}]}}"#)).unwrap();
+    };
+    for (rows, groups, label) in [
+        (r#"{"title":" "}"#, "", "empty title"),
+        (row, &format!("{tools},{tools}"), "taken label"),
+        (
+            row,
+            r#"{"label":"OTHER work","repos":["a"]}"#,
+            "reserved label",
+        ),
+        (row, r#"{"label":" ","repos":["a"]}"#, "empty label"),
+        (
+            row,
+            r#"{"label":"Tooling","repos":[" "]}"#,
+            "matches nothing",
+        ),
+    ] {
+        write(rows, groups);
+        require_refusal(&home, &args, label);
+        assert!(!home.data.join("work/standup.json").exists(), "{label}");
+    }
+    // One matcher is enough.
+    write(row, r#"{"label":"Tooling","project":"synthetic"}"#);
+    same(&home, &args, "work.standup group with a project only");
 }

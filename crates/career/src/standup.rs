@@ -1136,9 +1136,24 @@ pub fn parse_rows(data: &Value, stamp: &str) -> Option<Value> {
         .iter()
         .map(|v| normalize(v, false))
         .collect::<Option<Vec<_>>>()?;
+    // Python refuses an empty title, a taken or empty group label, and a group
+    // that matches nothing (#2492).
+    if rows.iter().any(|row| row["title"] == "") {
+        return None;
+    }
+    let empty = |out: &Value, key: &str| out[key].as_array().is_none_or(Vec::is_empty);
+    let mut labels = std::collections::HashSet::from(["other work".to_owned()]);
     let groups = groups
         .iter()
-        .map(|v| normalize(v, true))
+        .map(|v| {
+            let out = normalize(v, true)?;
+            let label = out["label"].as_str()?.to_lowercase();
+            let matches_nothing = out["project"] == ""
+                && ["keys", "repos", "aliases"]
+                    .iter()
+                    .all(|key| empty(&out, key));
+            (!label.is_empty() && labels.insert(label) && !matches_nothing).then_some(out)
+        })
         .collect::<Option<Vec<_>>>()?;
     let prefixes = words(&data["ticket_projects"])?
         .into_iter()
