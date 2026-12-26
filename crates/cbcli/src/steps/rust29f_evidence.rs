@@ -98,9 +98,7 @@ impl Evidence {
             return Some(0);
         }
         let found = found(ctx, store)?;
-        if found.is_empty() {
-            return Some(0);
-        }
+        // With no new row, the upsert still keeps one row for each id.
         let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
         Some(new)
     }

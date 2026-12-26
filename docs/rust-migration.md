@@ -4525,6 +4525,13 @@ This covers asks from plugin suggestions, agent tasks and pull request reference
 An ask with no readable `created_at` stays open as "maybe done".
 Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
 
+#### Odd kept records in a watcher turn (#1835)
+
+A watcher turn now reads kept records as Python does when Python finishes without an error:
+evidence with no time, any tags or a repeated id, and feed marks, channels or notice references of another type.
+A record on which a Python step fails still hands over, and its ledger row is `refuse`.
+An evidence row with no title or with a number as its id, and a feed event with a number as its id, still hand over before the first write.
+
 #### Summaries, impacts and feed marks in `day inbox` (#1835)
 
 A Jira summary or a note impact of any type now reads as Python writes it.
