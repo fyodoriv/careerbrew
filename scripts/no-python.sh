@@ -54,6 +54,11 @@ start() {
     done
   fi
   # A successful parent must not hide a blocked child. Exclude these controls.
+  printf '%s\n' '/usr/bin/env -i /usr/bin/python3 --version || :' > "$report/control"
+  (exec -a probe-0123456789abcdef /bin/bash "$report/control" --exact logs_case)
+  grep -q $'\tprobe::logs_case\t' "$report/calls"
+  echo "no-python: attributed a blocked child of a passing test"
+  : > "$report/calls"
   for file in python python3 uv uvx .venv/bin/python; do
     command -v "$file" >/dev/null || continue
     status=0
