@@ -39,6 +39,15 @@ fn saved_home(now: &str) -> Home {
     restore(&h);
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
+    // The sample repo's `git commit` can leave maintenance running, and its
+    // lock must not vanish during the copy.
+    let lock = live.join("home/sample-repo/.git/objects/maintenance.lock");
+    for _ in 0..200 {
+        if !lock.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
     h
