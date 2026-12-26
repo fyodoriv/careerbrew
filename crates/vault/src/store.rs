@@ -907,6 +907,33 @@ mod tests {
     }
 
     #[test]
+    fn write_only_metrics_allow_plaintext_append_only_with_encryption_off() {
+        let root = scratch("write-only");
+        let out = root.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let path = out.join("metrics.jsonl");
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let plain = Store::new(&root, false, &keys);
+        let encrypted = Store::new(&root, true, &keys);
+        plain.write_jsonl(&path, &[row("a", 1)]).unwrap();
+        let mode =
+            |bits| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits)).unwrap();
+        mode(0o200);
+        // Privileged runners may still have read access.
+        if std::fs::File::open(&path).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+            assert!(matches!(encrypted.append_jsonl(&path,&[row("denied",3)]),
+                Err(StoreError::Io(e)) if e.kind()==ErrorKind::PermissionDenied));
+        }
+        assert_eq!(plain.append_jsonl(&path, &[row("b", 2)]).unwrap(), 1);
+        mode(0o600);
+        assert_eq!(
+            plain.read_jsonl(&path, false).unwrap(),
+            vec![row("a", 1), row("b", 2)]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_missing_key_leaves_the_draft_link_and_root_mode_untouched() {
         let root = scratch("draft-key");
         std::fs::create_dir_all(root.join("out")).unwrap();
