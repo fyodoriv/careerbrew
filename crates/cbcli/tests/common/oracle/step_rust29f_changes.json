@@ -5352,6 +5352,137 @@
       },
       "start": "ee7bd686cc127363731dbb58db699cc5e18376589a839a6bc48b7d347f743303"
     },
+    "turn/rust29f-work-mail-time-fallback": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+          "day/suggestions.jsonl 47 e2fe445daea4dc85",
+          "day/watch.json {\"cpu_history\":[0,0,0,0,0,0,0,0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 100 5f8d48743a080e08"
+        ],
+        "stdout": ""
+      },
+      "start": "744b64dcd99a211cefe6a295a7f02966abc19b69da9e0bd6a81ea1323830027a"
+    },
+    "turn/rust29f-work-mail-time-list": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"typeerror\";event\": \"day.source.error\";source_kind\": \"mail\";story\": \"us-26\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"error\":\"TypeError\",\"last_good\":[1],\"ok\":false},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+          "day/suggestions.jsonl 47 e2fe445daea4dc85",
+          "day/watch.json {\"cpu_history\":[0,0,0,0,0,0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 100 5f8d48743a080e08"
+        ],
+        "stdout": ""
+      },
+      "start": "ad423bf8f8f364803dc2618ac1656e6b346a311a6e49b1f5482a21c709ec1ae1"
+    },
+    "turn/rust29f-work-mail-time-map": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"typeerror\";event\": \"day.source.error\";source_kind\": \"mail\";story\": \"us-26\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"error\":\"TypeError\",\"last_good\":{\"a\":1},\"ok\":false},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+          "day/suggestions.jsonl 47 e2fe445daea4dc85",
+          "day/watch.json {\"cpu_history\":[0,0,0,0,0,0,0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 100 5f8d48743a080e08"
+        ],
+        "stdout": ""
+      },
+      "start": "3cc9ba734c6128d42e3ec455ccf0a0aebd8ae17fae988652771879aec45dae5c"
+    },
     "turn/rust29f-work-mail-time-number": {
       "answer": {
         "code": 0,
@@ -5439,6 +5570,50 @@
         "stdout": ""
       },
       "start": "aa4f1de1bfcec4ccfec09d774d21cb4fcec00f4431aac55a10af96bb443e28ff"
+    },
+    "turn/rust29f-work-mail-time-true": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"typeerror\";event\": \"day.source.error\";source_kind\": \"mail\";story\": \"us-26\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"error\":\"TypeError\",\"last_good\":true,\"ok\":false},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+          "day/suggestions.jsonl 47 e2fe445daea4dc85",
+          "day/watch.json {\"cpu_history\":[0,0,0,0,0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 100 5f8d48743a080e08"
+        ],
+        "stdout": ""
+      },
+      "start": "18f6ac843e99eddbfa7b7de958e9c88f62d9e454a55351fa68158ce7c36e7c9b"
     },
     "turn/rust29f-work-mail-time-word": {
       "answer": {
