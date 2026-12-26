@@ -441,8 +441,9 @@ fn two_accepts_at_once_both_land() {
 
 #[test]
 fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
+    // The day log cannot be rebuilt over an item whose type is no text.
     waiting_decision("question-synthetic", |item| {
-        item["status"] = json!("unknown-synthetic-state");
+        item["type"] = json!(1);
     });
 }
 

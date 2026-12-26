@@ -281,7 +281,7 @@ const CASES: &[(&str, &str)] = &[
 
 fn ask_python(texts: &[&str]) -> Value {
     let mut child = Command::new(common::repo().join(".venv/bin/python"))
-        .args(["-I", "-c", PROBE])
+        .args(["-P", "-s", "-c", PROBE])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

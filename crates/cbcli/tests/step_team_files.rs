@@ -47,10 +47,9 @@ fn a_team_file_with_a_merge_key_reads_as_python_does() {
     }
 }
 
-/// #2381: PyYAML reads these team files and this reader does not, so they are
-/// handed over.
+/// #2381: the shared reader builds what PyYAML builds from these team files.
 #[test]
-fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
+fn a_team_file_with_rare_yaml_answers_as_python_does() {
     strict("2026-11-20T09:00:00");
     for (id, teams) in [
         (
@@ -64,19 +63,50 @@ fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
             "close-left-of-indent",
             "team-a:\n  work_days: [\n    0,\n    1\n]\n",
         ),
-        // PyYAML refuses this one too.
-        ("collection-key", "team-a: {extra: {[1]: 2}}\n"),
+    ] {
+        let home = team_home(id, teams);
+        assert_same(&home, &["config", "show"], true, id);
+        assert_same(&home, &["settings", "team", "team-a"], true, id);
+    }
+}
+
+/// #2381: PyYAML reads these team files and the shared reader does not, so
+/// they are handed over.
+#[test]
+fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
+    strict("2026-11-20T09:00:00");
+    for (id, teams) in [
+        ("set-tag", "team-a: {extra: !!set {a, b}}\n"),
+        ("binary-tag", "team-a: {extra: !!binary aGk=}\n"),
     ] {
         let home = team_home(id, teams);
         let show = &["config", "show"][..];
         let python = observe(&home, show, &Side::Python).code;
-        assert_eq!(python == Some(0), id != "collection-key", "{id}");
+        assert_eq!(python, Some(0), "{id}");
         for args in [show, &["settings", "team", "team-a"]] {
             let got = piped(&home, args);
             let stderr = String::from_utf8_lossy(&got.stderr);
             assert_eq!(got.status.code(), Some(64), "{id} {args:?}: {stderr}");
             assert!(got.stdout.is_empty(), "{id} {args:?}");
         }
+    }
+}
+
+/// A key that is a list stops PyYAML, so native names the plugin and its file.
+#[test]
+fn a_team_file_that_pyyaml_refuses_is_named() {
+    strict("2026-11-20T09:00:00");
+    let home = team_home("collection-key", "team-a: {extra: {[1]: 2}}\n");
+    let show = &["config", "show"][..];
+    assert_ne!(observe(&home, show, &Side::Python).code, Some(0));
+    for args in [show, &["settings", "team", "team-a"]] {
+        let got = piped(&home, args);
+        let stderr = String::from_utf8_lossy(&got.stderr);
+        assert_eq!(got.status.code(), Some(1), "{args:?}: {stderr}");
+        assert!(
+            stderr.contains("example-plugin has an invalid manifest: team_settings"),
+            "{args:?}: {stderr}"
+        );
     }
 }
 
