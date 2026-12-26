@@ -1,2 +1,2 @@
-crates/cbcli/tests/map_issue_110.rs,keep-native,rust-00,The cases of the standup report Python tests, one test each (#1835)
-crates/cbcli/tests/map_issue_147.rs,keep-native,rust-00,The cases of the suggestions inbox Python tests, one test each (#1835)
+crates/cbcli/tests/map_issue_110.rs,keep-native,rust-00,"The cases of the standup report Python tests, one test each (#1835)"
+crates/cbcli/tests/map_issue_147.rs,keep-native,rust-00,"The cases of the suggestions inbox Python tests, one test each (#1835)"
