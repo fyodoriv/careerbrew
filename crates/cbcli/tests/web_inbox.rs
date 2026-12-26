@@ -748,6 +748,29 @@ fn a_failure_after_a_write_answers_500() {
     );
 }
 
+/// An answer to a competency question tags the task with no Python.
+#[test]
+fn a_competency_answer_is_saved_natively() {
+    let record = fixture();
+    let home = Home::new(&record, "plain");
+    let file = home.data().join("day/inbox.json");
+    let mut inbox: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    inbox["items"].as_array_mut().unwrap().push(json!({
+        "id": "competency-synthetic", "type": "question", "kind": "competency", "status": "open",
+        "text": "A synthetic question", "data": {"task": "t001", "source": "user"},
+        "created_at": home.now,
+    }));
+    home.write("day/inbox.json", &inbox.to_string());
+    let route = "/api/inbox/competency-synthetic/answer";
+    let (status, body) = served(&home.post(route, &json!({"text": "no-such-area"})));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.starts_with("unknown competencies"), "{body}");
+    let (status, body) = served(&home.post(route, &json!({"text": "delivery"})));
+    assert_eq!(status, 200, "{body}");
+    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+    assert!(tasks.contains("- delivery"), "{tasks}");
+}
+
 /// A second request mid-write leaves its temp files beside the data. The
 /// accept must still answer 200, and read none of them.
 #[test]
