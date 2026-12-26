@@ -152,6 +152,19 @@ fn day_render_names_the_story_on_a_bad_step_list() {
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("work_steps") && out.contains("US-94"), "{out}");
     assert!(!home.data.join("out/reports").exists());
+    // Any other value that is no list stops it too, and an empty text is no
+    // step, as `steps.validate` reads them.
+    for bad in ["work_steps: 5\n", "work_steps: {step: /x}\n"] {
+        let home = settings(bad);
+        let (code, out) = said(&home, &["day", "render"]);
+        assert_eq!(code, 2, "{bad}: {out}");
+        assert!(out.contains("US-94"), "{bad}: {out}");
+        assert!(!home.data.join("out/reports").exists(), "{bad}");
+    }
+    for none in ["work_steps: ''\n", "work_steps: null\n"] {
+        let (code, out) = said(&settings(none), &["day", "render"]);
+        assert_eq!(code, 0, "{none}: {out}");
+    }
 }
 
 #[test]
@@ -291,7 +304,13 @@ fn row_text_shows_on_the_page_and_to_a_granted_agent_only() {
         "{hidden}"
     );
     let got: Value = serde_json::from_str(&hidden).unwrap();
-    assert_eq!(row(&got, "/careerbrew")["status"], json!("done"));
+    assert_eq!(
+        *row(&got, "/careerbrew"),
+        json!({"step": "/careerbrew", "status": "done", "at": NOW, "needs_you": false,
+               "started": "", "attempt": 0, "overdue": false, "verify": "",
+               "error_class": "", "next": "", "ended": NOW, "seconds": null,
+               "median": null, "slow": false})
+    );
     assert_eq!(row(&got, "/standup")["needs_you"], json!(true));
 
     let (_, rendered) = said(&home, &["day", "render"]);
