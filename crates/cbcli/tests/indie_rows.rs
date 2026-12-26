@@ -643,6 +643,32 @@ fn sessions_move_toward_the_bet_whose_work_pays_back() {
     assert_eq!(row(&plan, "alpha")["rank"], 1, "{plan}");
 }
 
+/// The ranking rule: with `y` outcomes per agent-hour since a bet's first
+/// session, the score is `y / (y + 1) + 0.3 * sqrt(ln(all + 1) / mine)`.
+#[test]
+fn a_score_is_the_payback_plus_a_bonus_for_fewer_sessions() {
+    let mut indie = Indie::new("indie-score");
+    indie.scan();
+    for name in ["alpha", "beta", "gamma"] {
+        indie.activate(name);
+    }
+    let score = |plan: &Value, name: &str| row(plan, name)["score"].as_f64().unwrap();
+    log_day(&mut indie, "alpha", "2", "2026-11-18");
+    log_day(&mut indie, "beta", "2", "2026-11-18");
+    // alpha: 2 outcomes in 2 hours, so y = 1. beta: none.
+    let plan = indie.plan();
+    assert!(row(&plan, "gamma")["score"].is_null(), "{plan}");
+    assert_eq!(score(&plan, "alpha"), 0.8144, "{plan}");
+    assert_eq!(score(&plan, "beta"), 0.3144, "{plan}");
+    log_day(&mut indie, "gamma", "2", "2026-11-18");
+    log_day(&mut indie, "beta", "2", "2026-11-19");
+    // Neither paid back: the bet with one session beats the one with two.
+    let plan = indie.plan();
+    assert_eq!(score(&plan, "beta"), 0.2691, "{plan}");
+    assert_eq!(score(&plan, "gamma"), 0.3806, "{plan}");
+    assert!(row(&plan, "gamma")["rank"].as_u64() < row(&plan, "beta")["rank"].as_u64());
+}
+
 /// Every file under `root`.
 fn tree(root: &std::path::Path) -> Vec<PathBuf> {
     let mut folders = vec![root.to_owned()];
@@ -876,7 +902,10 @@ fn bad_input_is_refused_with_the_story() {
         indie.refused(args, "breaks US-112");
     }
     let negative = ["indie", "goal", "--yes", "--monthly", "-5"];
-    indie.refused(&negative, "use 0 or a larger number");
+    indie.refused(
+        &negative,
+        "the monthly income target is a number above 0 (breaks US-112)",
+    );
     assert!(!indie.home.data.join("indie/goal.yaml").exists());
 }
 
@@ -1014,4 +1043,256 @@ fn removing_the_last_reading_keeps_other_bets_and_the_decision() {
     indie.ok(&confirmed);
     let plan = indie.plan();
     assert_ne!(row(&plan, "alpha")["next"]["kind"], "decide", "{plan}");
+}
+
+const SPONSORS: &str = env!("CARGO_BIN_EXE_careerbrew-sponsors-count");
+
+/// GitHub's recorded answer with `count` active sponsors.
+fn sponsors_reply(count: Value) -> String {
+    json!({"data": {"viewer": {"sponsorshipsAsMaintainer": {"totalCount": count}}}}).to_string()
+}
+
+/// Point recorded GitHub answers at a folder; returns the GraphQL file.
+fn github_fixture(indie: &mut Indie) -> PathBuf {
+    let fixtures = indie.home.home.join("http");
+    std::fs::create_dir_all(fixtures.join("api.github.com")).unwrap();
+    let dir = fixtures.to_str().unwrap().to_owned();
+    with_env(&mut indie.home, "CAREERBREW_HTTP_FIXTURES", &dir);
+    fixtures.join("api.github.com/graphql.json")
+}
+
+/// Put a `gh` that runs `script` first on PATH.
+fn fake_gh(indie: &mut Indie, script: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let tools = indie.home.home.join("gh-tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let gh = tools.join("gh");
+    std::fs::write(&gh, script).unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", tools.display());
+    with_env(&mut indie.home, "PATH", &path);
+    gh
+}
+
+fn sponsors(indie: &Indie) -> (i32, String, String) {
+    let mut command = Command::new(SPONSORS);
+    base(&mut command, &indie.home);
+    let done = command.output().unwrap();
+    (
+        done.status.code().unwrap(),
+        String::from_utf8(done.stdout).unwrap(),
+        String::from_utf8(done.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn a_sponsors_measure_records_a_zero_reading_and_reports_its_day() {
+    let mut indie = Indie::new("indie-sponsors-zero");
+    let reply = github_fixture(&mut indie);
+    std::fs::write(&reply, sponsors_reply(json!(0))).unwrap();
+    let bins = std::path::Path::new(SPONSORS).parent().unwrap();
+    let path = format!("{}:/usr/bin:/bin", bins.display());
+    with_env(&mut indie.home, "PATH", &path);
+    indie.scan();
+    let command = "careerbrew-sponsors-count";
+    indie.ok(&["indie", "bet", "alpha", "--measure", command]);
+    indie.ok(&["indie", "measure", "alpha"]);
+    assert_eq!(indie.readings("alpha")[0]["value"].as_f64(), Some(0.0));
+    let failed = json!({"errors": [{"message": CANARY}], "data": {"viewer": null}});
+    std::fs::write(&reply, failed.to_string()).unwrap();
+    let said = indie.refused(&["indie", "measure", "alpha"], "no reading recorded");
+    assert!(!said.contains(CANARY), "{said}");
+    let readings = indie.readings("alpha");
+    assert_eq!(readings.len(), 1, "{readings:?}");
+    let bets = indie.json(&["indie", "bets", "--json"]);
+    let day = &readings[0]["at"].as_str().unwrap()[..10];
+    assert_eq!(row(&bets, "alpha")["last_read_day"], day, "{bets}");
+    assert!(row(&bets, "beta")["last_read_day"].is_null(), "{bets}");
+}
+
+#[test]
+fn the_sponsors_helper_refuses_invalid_counts() {
+    let mut indie = Indie::new("indie-sponsors-invalid");
+    let reply = github_fixture(&mut indie);
+    for count in [json!(null), json!(true), json!(-1), json!("2")] {
+        std::fs::write(&reply, sponsors_reply(count.clone())).unwrap();
+        let (code, out, _) = sponsors(&indie);
+        assert_eq!((code, out.as_str()), (1, ""), "{count}");
+    }
+}
+
+#[test]
+fn the_sponsors_helper_asks_the_signed_in_account_for_the_count_only() {
+    let mut indie = Indie::new("indie-sponsors-account");
+    let script = r#"#!/bin/sh
+[ "$*" = 'api --hostname github.com graphql -f query={ viewer { sponsorshipsAsMaintainer(first: 1, activeOnly: true, includePrivate: true) { totalCount } } }' ] || exit 1
+[ -z "$GH_TOKEN$GITHUB_TOKEN" ] || exit 1
+echo '{"data":{"viewer":{"sponsorshipsAsMaintainer":{"totalCount":17}}}}'
+"#;
+    let gh = fake_gh(&mut indie, script);
+    with_env(&mut indie.home, "GH_TOKEN", CANARY);
+    with_env(&mut indie.home, "GITHUB_TOKEN", CANARY);
+    let (code, out, err) = sponsors(&indie);
+    assert_eq!((code, out.as_str()), (0, "17\n"), "{err}");
+    std::fs::write(&gh, format!("#!/bin/sh\necho {CANARY} >&2\nexit 1\n")).unwrap();
+    let (code, out, err) = sponsors(&indie);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(!err.contains(CANARY), "{err}");
+}
+
+#[test]
+fn the_sponsors_helper_stops_before_github_on_a_corporate_machine() {
+    let mut indie = Indie::new("indie-sponsors-corporate");
+    let asked = indie.home.home.join("asked");
+    let script = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", asked.display());
+    fake_gh(&mut indie, &script);
+    std::fs::write(indie.home.data.join("machine.yaml"), "role: corporate\n").unwrap();
+    let (code, out, err) = sponsors(&indie);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(!asked.exists(), "GitHub was asked");
+}
+
+#[test]
+fn red_first_prefers_my_open_failure_in_the_current_repo() {
+    let mut indie = Indie::new("indie-red-first");
+    let reply = github_fixture(&mut indie);
+    let pr = json!({"number": 8, "state": "OPEN", "viewerDidAuthor": true,
+        "repository": {"nameWithOwner": "example/alpha"},
+        "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}});
+    let found = json!({"data": {"search": {"nodes": [pr]}}});
+    std::fs::write(&reply, found.to_string()).unwrap();
+    with_env(&mut indie.home, "CB_TEST_GITHUB", "synthetic");
+    let repo = indie.apps.join("alpha");
+    let remote = "git@github.com:example/alpha.git";
+    indie.git(&repo, &["remote", "add", "origin", remote], NOW);
+    indie.scan();
+    indie.activate("alpha");
+    let work = indie.home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let connectors = "connectors:\n- {kind: github, token: 'env:CB_TEST_GITHUB'}\n";
+    std::fs::write(work.join("connectors.yaml"), connectors).unwrap();
+    assert_eq!(row(&indie.plan(), "alpha")["next"]["kind"], "task");
+    indie.ok(&["config", "set", "indie_red_first", "true"]);
+    let plan = indie.plan();
+    let next = &row(&plan, "alpha")["next"];
+    let want = json!({"kind": "red_pr", "number": 8, "do": "fix failing checks on PR #8"});
+    assert_eq!(next, &want, "{plan}");
+    let other = "https://github.com/example/other.git";
+    indie.git(&repo, &["remote", "set-url", "origin", other], NOW);
+    assert_eq!(row(&indie.plan(), "alpha")["next"]["id"], "open-alpha");
+    indie.git(&repo, &["remote", "set-url", "origin", remote], NOW);
+    indie.home.env.retain(|(key, _)| key != "CB_TEST_GITHUB");
+    assert_eq!(row(&indie.plan(), "alpha")["next"]["id"], "open-alpha");
+}
+
+#[test]
+fn the_days_hours_and_asks_come_from_the_sessions() {
+    let mut indie = Indie::new("indie-end");
+    indie.scan();
+    indie.activate("alpha");
+    indie.ok(&["work", "session", "open", "alpha", "--id", "sess-alpha"]);
+    let asked = "Ship the synthetic change?";
+    let link = "https://example.com/decision";
+    indie.ok(&[
+        "work",
+        "session",
+        "ask",
+        "sess-alpha",
+        asked,
+        "--recheck",
+        link,
+    ]);
+    with_env(
+        &mut indie.home,
+        "CAREERBREW_NOW",
+        "2026-11-19T11:30:00+00:00",
+    );
+    let rows = indie.json(&["indie", "end", "--json"]);
+    let want = json!({"days": [{"id": "2026-11-19:alpha", "day": "2026-11-19", "bet": "alpha",
+        "hours": 1.5, "asks": 1, "session": "sess-alpha"}]});
+    assert_eq!(rows, want);
+    let typed = indie.json(&["indie", "end", "--hours", "alpha=0.5", "--json"]);
+    assert_eq!(typed["days"][0]["hours"], 0.5, "{typed}");
+    let saved = std::fs::read_to_string(indie.home.data.join("indie/days.jsonl")).unwrap();
+    assert_eq!(saved.lines().count(), 1, "{saved}");
+}
+
+#[test]
+fn the_day_page_lists_the_session_and_the_owners_decisions() {
+    let indie = Indie::new("indie-day-page");
+    indie.scan();
+    indie.activate("alpha");
+    indie.ok(&["config", "set", "run_pages", "true"]);
+    indie.ok(&["indie", "run"]);
+    let page = std::fs::read_dir(indie.home.data.join("out/reports"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            name.starts_with("indie-day-") && name.ends_with(".json")
+        })
+        .unwrap();
+    let page: Value = serde_json::from_str(&std::fs::read_to_string(page).unwrap()).unwrap();
+    let counts = json!({"bets": 3, "with_next_action": 3, "sessions": 1, "questions": 2});
+    assert_eq!(page["counts"], counts, "{page}");
+    let next: Vec<&str> = page["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert!(next.contains(&"ask-beta"), "{next:?}");
+    assert!(next.contains(&"goal"), "{next:?}");
+}
+
+/// Read `config/models.yaml` from a checkout that holds only `models`.
+fn models_file(indie: &mut Indie, models: &str) {
+    let checkout = indie.home.home.join("models-checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    std::fs::write(checkout.join("config/models.yaml"), models).unwrap();
+    let dir = checkout.to_str().unwrap().to_owned();
+    with_env(&mut indie.home, "CAREERBREW_NATIVE_REPO", &dir);
+}
+
+/// Hand-write `alias` as the session model and read what a session starts on.
+fn session_start(indie: &Indie, settings: &str, alias: &str) -> Value {
+    let path = indie.home.data.join("settings.yaml");
+    std::fs::write(path, format!("{settings}indie_session_model: {alias}\n")).unwrap();
+    indie.plan()["session_start"].clone()
+}
+
+#[test]
+fn a_blank_none_or_padded_alias_never_names_a_session_model() {
+    let mut indie = Indie::new("indie-alias");
+    let table = "session_models:\n  null: claude-none-1\n  '  ': claude-blank-1\n  \
+                 ' sonnet ': claude-sonnet-5-5\n  opus: claude-opus-5-5\n  7: claude-int-1\n";
+    models_file(&mut indie, table);
+    let settings = std::fs::read_to_string(indie.home.data.join("settings.yaml")).unwrap();
+    for alias in ["null", "''", "'  '", "' opus '", "None", "'7'"] {
+        let start = session_start(&indie, &settings, alias);
+        assert_eq!(start["model"], "opus", "{alias}: {start}");
+        assert_eq!(start["model_id"], "claude-opus-5-5", "{alias}: {start}");
+        let warning = start["warning"].as_str().unwrap_or_default();
+        assert!(warning.contains("indie_session_model"), "{alias}: {start}");
+    }
+    let start = session_start(&indie, &settings, "sonnet");
+    assert_eq!(start["model_id"], "claude-sonnet-5-5", "{start}");
+    assert!(start["warning"].is_null(), "{start}");
+}
+
+#[test]
+fn a_models_file_with_no_usable_session_model_is_a_clear_error() {
+    let mut indie = Indie::new("indie-no-models");
+    for models in [
+        "session_models: {}\n",
+        "session_models:\n  opus: ''\n",
+        "session_models:\n  opus: null\n",
+        "session_models:\n  opus: '  '\n",
+        "session_models:\n- opus\n",
+        "session_models: opus\n",
+    ] {
+        models_file(&mut indie, models);
+        let want = "config/models.yaml has no session_models alias 'opus'";
+        indie.refused(&["indie", "run", "--json"], want);
+    }
 }

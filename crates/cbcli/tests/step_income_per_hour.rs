@@ -37,6 +37,7 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
         ("income-one-hour", "current_pay_cad_year: 48000\ncurrent_hours_week: 1\n"),
         ("income-pair-default-weeks", "current_pay_cad_year: [90000, 110000]\ncurrent_hours_week: 40\n"),
         ("income-hours-half", "current_pay_cad_year: 90000\ncurrent_hours_week: 0.5\n"),
+        ("income-half-even", "current_pay_cad_year: 2250\ncurrent_hours_week: 40\nworking_weeks_year: 50\n"),
         ("income-cents", "current_pay_cad_year: 12345.67\ncurrent_hours_week: 1\nworking_weeks_year: 1\n"),
         ("income-millions", "current_pay_cad_year: 5000000\ncurrent_hours_week: 1\nworking_weeks_year: 1\n"),
         ("income-pay-words", "current_pay_cad_year: synthetic-lots\ncurrent_hours_week: 40\n"),
@@ -95,6 +96,7 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
     for (id, bets, readings) in [
         ("income-bet-lines", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 1.05\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-02T10:00:00+00:00\",\"value\":0.5,\"baseline\":true}\n{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0.8,\"baseline\":true}\n{\"bet\":\"careerbrew\",\"at\":\"2026-11-04T10:00:00+00:00\",\"value\":0.7,\"baseline\":true,\"removed\":true}\n{\"bet\":\"careerbrew\",\"at\":\"2026-11-05T10:00:00+00:00\",\"value\":0.95}\n"),
         ("income-bet-no-baseline", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-05T10:00:00+00:00\",\"value\":0.95}\n"),
+        ("income-bet-falls", "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":1.2,\"baseline\":true}\n"),
         ("income-bet-zero-baseline", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0,\"baseline\":true}\n"),
         ("income-bet-other-measure", "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric hours-total\n    success: 1.05\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0.8,\"baseline\":true}\n"),
     ] {

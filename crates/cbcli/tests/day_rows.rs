@@ -149,6 +149,29 @@ fn a_plan_without_a_calendar_says_it_is_not_connected() {
     assert_eq!(plan["meetings"], json!([]), "{plan}");
 }
 
+/// The plan and the log of the day before do not stop the next one.
+#[test]
+fn a_home_with_no_task_list_plans_its_second_day() {
+    let mut day = Day::new("day-plan-second-day");
+    day.stamp("2026-10-16T09:00");
+    day.run(&["day", "plan"]);
+    day.run(&["day", "log"]);
+    day.clock("09:00");
+    let line = "plan for 2026-10-19: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n";
+    for _ in 0..2 {
+        assert_eq!(day.run(&["day", "plan"]), line);
+        assert_eq!(day.run(&["day", "next"]), nothing_fits(510));
+        // The second round meets a log of today.
+        day.run(&["day", "log"]);
+    }
+    let saved = std::fs::read_to_string(day.home.data.join("day/plan-2026-10-19.json")).unwrap();
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        (&saved["schedule"], &saved["unplaced"]),
+        (&json!([]), &json!([]))
+    );
+}
+
 #[test]
 fn only_today_is_planned_from_now() {
     let mut day = Day::new("day-remaining");

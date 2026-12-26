@@ -157,7 +157,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
 /// and the ladders, less the example evidence sources. `day inbox` reads more
-/// of them (`rust13::INBOX_ABSENT`). Any of them sends a rebuild to Python.
+/// of them. Any of them sends a rebuild to Python.
 /// `{day}` is today.
 const INBOX_ABSENT: [&str; 10] = [
     "day/{day}.jsonl",

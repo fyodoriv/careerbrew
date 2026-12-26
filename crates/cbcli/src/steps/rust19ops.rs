@@ -998,6 +998,17 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     Some(found.into_iter().collect())
 }
 
+/// `Path(dir).expanduser()`: `Path` drops `./` first, `~name` is that
+/// account's home, and `~` without HOME is this account's. None for an
+/// unknown account, where Python fails.
+fn checkout_dir(dir: &str, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let home = match home {
+        Some(home) => PathBuf::from(home),
+        None => careerbrew_vault::keyfile::current_user()?.1,
+    };
+    careerbrew_vault::keyfile::expand_user(&super::pathlib_str(dir), &home).ok()
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
@@ -1008,10 +1019,7 @@ fn coverage(
     let listed: Vec<String> = match checkout {
         // Writing the lock from a checkout still belongs to Python.
         Some(_) if args.flag("write_lock") => return None,
-        Some(dir) => {
-            let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
-            upstream_features(Path::new(&dir))?
-        }
+        Some(dir) => upstream_features(&checkout_dir(dir, std::env::var_os("HOME"))?)?,
         None if args.flag("write_lock") => {
             return Some(out("error: --write-lock needs --checkout\n".into(), 2))
         }
@@ -1211,6 +1219,21 @@ fn dollars(number: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_checkout_path_expands_as_python_expands_it() {
+        let (name, own) = careerbrew_vault::keyfile::current_user().unwrap();
+        let named = format!("~{name}/x");
+        for (dir, home, want) in [
+            ("./~/x", Some("/h"), PathBuf::from("/h/x")),
+            ("~/x", None, own.join("x")),
+            (named.as_str(), Some("/h"), own.join("x")),
+            ("plain/x", Some("/h"), PathBuf::from("plain/x")),
+        ] {
+            let got = super::checkout_dir(dir, home.map(Into::into));
+            assert_eq!(got, Some(want), "{dir}");
+        }
+    }
+
     #[test]
     fn the_scan_notice_says_what_python_says() {
         // What `watch._daily_scan` notified, recorded from Python by

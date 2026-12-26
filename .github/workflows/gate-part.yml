@@ -27,6 +27,10 @@ on:
         description: run only these careerbrew-cli test programs (empty runs all)
         type: string
         default: ""
+      pr_suites:
+        description: also run the suites that the "Suites:" line of the pull request text names
+        type: boolean
+        default: false
       stories:
         description: run only these story files of tests/e2e (empty runs the whole share)
         type: string
@@ -100,6 +104,16 @@ jobs:
           SUITES: ${{ inputs.suites }}
         run: scripts/native-suites.sh check "$SUITES"
 
+      # The text goes in through a variable, so no shell line holds it.
+      - name: Suites named in the pull request
+        if: inputs.pr_suites
+        id: pr
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          names="$(scripts/native-suites.sh pr-line)"
+          echo "suites=$names" >> "$GITHUB_OUTPUT"
+
       - name: Check the story names
         if: inputs.stories != ''
         env:
@@ -154,14 +168,14 @@ jobs:
         run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
 
       - name: Cache compiled Rust dependencies
-        if: ${{ inputs.rust_cache && !inputs.cold }}
+        if: ${{ (inputs.rust_cache || steps.pr.outputs.suites != '') && !inputs.cold }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: careerbrew-1040
           # The CLI test shares compile the same programs, so they share one key.
           # The replay part compiles a part of them: it reads that key and never writes it.
           key: >-
-            ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs') && 'rust-test-cli-nextest-' ||
+            ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || steps.pr.outputs.suites != '') && 'rust-test-cli-nextest-' ||
             format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}
           env-vars: ImageOS ImageVersion
           cache-bin: false
@@ -198,7 +212,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Install nextest (pinned release, checked SHA-256)
-        if: inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs' || inputs.rust_group == 'xtask-nextest'
+        if: inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs' || inputs.rust_group == 'xtask-nextest' || steps.pr.outputs.suites != ''
         env:
           VERSION: "0.9.154"
           SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
@@ -241,7 +255,7 @@ jobs:
 
       # A whole run replays in its own part; a short run (suites) replays in its one test job.
       - name: Require plain replay to refuse on CI
-        if: inputs.rust_group == 'cli-replay' || inputs.suites != ''
+        if: inputs.rust_group == 'cli-replay' || inputs.suites != '' || steps.pr.outputs.suites != ''
         run: |
           status=0
           CI=true scripts/step-oracle.sh replay 2>"$RUNNER_TEMP/plain-replay.err" || status=$?
@@ -252,11 +266,11 @@ jobs:
           echo 'Plain replay refused on CI with exit 2'
 
       - name: Replay recorded Rust steps without Python or a virtual environment
-        if: inputs.rust_group == 'cli-replay' || inputs.suites != ''
+        if: inputs.rust_group == 'cli-replay' || inputs.suites != '' || steps.pr.outputs.suites != ''
         id: rust-replay
         continue-on-error: true
         env:
-          SUITES: ${{ inputs.suites }}
+          SUITES: ${{ inputs.suites || steps.pr.outputs.suites }}
         run: |
           names=()
           if [[ -n $SUITES ]]; then
@@ -276,7 +290,7 @@ jobs:
           scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers
-        if: inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter')
+        if: inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')
         id: yaml-replay
         continue-on-error: true
         run: scripts/yaml-oracle.sh replay
@@ -326,6 +340,15 @@ jobs:
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
+        run: scripts/check.sh
+
+      # After the quick checks, in the same job and build folder: no second run for a draft.
+      - name: Tests of the suites named in the pull request
+        if: steps.pr.outputs.suites != ''
+        env:
+          CHECK_STEPS: rust-test
+          RUST_TEST_GROUP: cli-nextest
+          NATIVE_SUITES: ${{ steps.pr.outputs.suites }}
         run: scripts/check.sh
 
       # Counts only, and no artifact: `scripts/metrics.sh proof <run-id>` reads them from the log.

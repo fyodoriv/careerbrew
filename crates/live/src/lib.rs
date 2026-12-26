@@ -166,45 +166,7 @@ pub fn chars(value: &str, limit: usize) -> String {
     value.chars().take(limit).collect()
 }
 
-/// Python's `Path.resolve()`: a relative path starts at the working folder and
-/// each link is followed as it is met, so a later `..` leaves the link's
-/// target. A missing part stays as written. None after a loop of links.
-pub fn resolve(path: &std::path::Path) -> Option<std::path::PathBuf> {
-    use std::path::{Path, PathBuf};
-    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
-        path.components()
-            .map(|part| part.as_os_str().to_owned())
-            .collect()
-    };
-    let mut done = std::env::current_dir().ok()?;
-    let mut todo: std::collections::VecDeque<_> = parts(path).into();
-    let mut links = 0;
-    while let Some(part) = todo.pop_front() {
-        match part.to_str() {
-            Some("/") => done = PathBuf::from("/"),
-            Some(".") => {}
-            Some("..") => {
-                done.pop();
-            }
-            _ => {
-                let next = done.join(&part);
-                match std::fs::read_link(&next) {
-                    Ok(target) => {
-                        links += 1;
-                        if links > 40 {
-                            return None;
-                        }
-                        for part in parts(&target).into_iter().rev() {
-                            todo.push_front(part);
-                        }
-                    }
-                    Err(_) => done = next,
-                }
-            }
-        }
-    }
-    Some(done)
-}
+pub use careerbrew_vault::store::resolve;
 
 pub fn json_string(value: &Value) -> String {
     match value {
@@ -216,35 +178,4 @@ pub fn json_string(value: &Value) -> String {
 pub fn redact(root: &Path, value: &str) -> Result<String> {
     let terms = careerbrew_feed::sources::redaction_terms(root)?;
     Ok(careerbrew_policy::redact(value, &terms))
-}
-
-#[cfg(test)]
-mod resolve_tests {
-    use super::resolve;
-
-    /// A saved source identity holds the resolved inbox, present or not.
-    #[test]
-    fn links_and_missing_parts_resolve_as_python_does() {
-        let dir = tempfile::tempdir().unwrap();
-        let base = dir.path().canonicalize().unwrap();
-        std::fs::create_dir_all(base.join("real/deep")).unwrap();
-        std::os::unix::fs::symlink("real/deep", base.join("link")).unwrap();
-        std::os::unix::fs::symlink("loop", base.join("loop")).unwrap();
-        assert_eq!(
-            resolve(&base.join("link/missing.json")),
-            Some(base.join("real/deep/missing.json"))
-        );
-        // A later `..` leaves the link's target.
-        assert_eq!(resolve(&base.join("link/../x")), Some(base.join("real/x")));
-        assert_eq!(resolve(&base.join("loop")), None);
-        // A missing relative inbox is absolute, as in Python (#2091).
-        assert_eq!(
-            resolve(std::path::Path::new("no-such-folder/inbox.json")),
-            Some(
-                std::env::current_dir()
-                    .unwrap()
-                    .join("no-such-folder/inbox.json")
-            )
-        );
-    }
 }
