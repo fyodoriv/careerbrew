@@ -2694,6 +2694,23 @@ fn changes_ladder_replan_matches_python() {
     }
 }
 
+/// A file that no day command reads does not stop a re-plan (#2168).
+#[test]
+fn changes_ladder_replan_ignores_unread_files_like_python() {
+    strict(NOW);
+    let tasks = "tasks:\n  - {id: t1, title: Synthetic task, status: todo}\n";
+    let mut home = ladder_home(Box::leak(Box::new([
+        PLAIN,
+        LADDER,
+        ("work/tasks.yaml", tasks),
+        ("notes/own.txt", "synthetic\n"),
+        ("work/own.bin", "synthetic\n"),
+    ])));
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "replan beside unread files");
+}
+
 /// A ladder or level name with spaces and marks names the document as in
 /// Python (#1835).
 #[test]
@@ -2719,6 +2736,28 @@ fn changes_ladder_replan_takes_a_level_with_spaces_like_python() {
         .data
         .join("out/promo-Synthetic (IC) ladder-Staff Engineer, L6.md")
         .is_file());
+}
+
+/// Python reads `window_months`, `expect` and `effort` with `int` and
+/// `float`, so a ladder that writes them as text gives the same document.
+#[test]
+fn changes_ladder_replan_reads_numbers_written_as_text_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/named.yaml",
+            "id: text-ladder\nname: Synthetic ladder\nlevels: [one]\nwindow_months: '6'\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: '3'}\n    effort: '1.5'\n",
+        ),
+        ("settings.yaml", "ladder: text-ladder\ntarget_level: one\n"),
+        (
+            "work/evidence.jsonl",
+            "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"quality\"]}\n{\"title\":\"Older synthetic feature\",\"at\":\"2026-01-01T10:30:00+00:00\",\"tags\":[\"quality\"]}\n",
+        ),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "numbers written as text");
 }
 
 #[test]

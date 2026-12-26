@@ -260,9 +260,10 @@ fn with_work_folder(h: &Home) {
 #[test]
 fn a_start_over_a_broken_state_file_says_the_fix() {
     strict(NOW);
-    const PATHS: [(&str, &str, &str); 2] = [
+    const PATHS: [(&str, &str, &str); 3] = [
         ("rust29f-state-loop", "day/watch.loop.lock", "is a folder"),
         ("rust29f-state-log", "logs/watcher.log", "is a folder"),
+        ("rust29f-state-lock", "day/watch.lock", "is a folder"),
     ];
     let files = |rel: &'static str, text: &'static str| -> &'static [(&str, &str)] {
         Box::leak(vec![PLAIN, (rel, text)].into_boxed_slice())
@@ -291,6 +292,14 @@ fn a_start_over_a_broken_state_file_says_the_fix() {
             "rust29f-state-watch",
             "day/watch.json",
             "[1]",
+            &["start", "--no-web"][..],
+            "delete day/watch.json",
+        ),
+        // Python reads "two" as no number and stops with a traceback.
+        (
+            "rust29f-state-version",
+            "day/watch.json",
+            r#"{"state":"on","version":"two"}"#,
             &["start", "--no-web"][..],
             "delete day/watch.json",
         ),

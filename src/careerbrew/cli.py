@@ -3140,7 +3140,7 @@ def cmd_actions(a: argparse.Namespace) -> int:
 
     rows = actions.catalog()
     if a.name == "@agent":
-        mirrors = set(Path(__file__).with_name("agent-web-mirrors.txt").read_text(encoding="utf-8").splitlines())
+        mirrors = set((paths.REPO_ROOT / "crates" / "cbcli" / "registry" / "agent-web-mirrors.txt").read_text(encoding="utf-8").splitlines())
         rows = [row for row in rows if row["name"] not in mirrors]
     elif a.name:
         rows = [r for r in rows if r["name"] == a.name or r["name"].startswith(a.name + ".")]

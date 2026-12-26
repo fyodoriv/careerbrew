@@ -1,6 +1,7 @@
 //! Git-backed plugin installs. A signed release hands only the verified
 //! commit to the existing plugin installer.
 use super::{plugin_install, Ctx};
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
@@ -201,7 +202,7 @@ fn git_available(source: &str) -> Option<()> {
     if std::env::var("GIT_ALLOW_PROTOCOL")
         .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
     {
-        return None;
+        return blame("Git settings block this transport");
     }
     Some(())
 }

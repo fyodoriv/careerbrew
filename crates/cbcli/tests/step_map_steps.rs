@@ -7,6 +7,8 @@ mod day_home;
 mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
+#[path = "common/terminal.rs"]
+mod terminal;
 use oracle::{assert_same, prepare_setup};
 
 use common::*;
@@ -203,4 +205,46 @@ fn a_plugin_verify_runs_only_after_allow_exec() {
         update(&h, "/feed-check", "done", &[]);
         assert_eq!(marker.exists(), allowed, "{id}");
     }
+}
+
+fn handoff_add(h: &Home, section: &str, text: &str) {
+    step(h, &["day", "handoff", "add", section, text]);
+}
+
+/// test_issue_210.py: items are kept per day, a repeat is kept once, and the
+/// next morning reads the latest earlier day; a pipe shows ids only.
+#[test]
+fn the_next_morning_reads_the_handoff() {
+    let h = home("map-handoff", &[PLAIN, ZONE_ONLY]);
+    strict("2026-10-21T17:00:00+00:00");
+    let doc = [
+        "day",
+        "handoff",
+        "add",
+        "promises",
+        "Send the synthetic doc",
+    ];
+    step(
+        &h,
+        &[&doc[..], &["--link", "https://example.com/d"]].concat(),
+    );
+    handoff_add(&h, "gotchas", "Synthetic gotcha");
+    handoff_add(&h, "gotchas", "Synthetic  gotcha");
+    let file = h.data.join("day/handoff-2026-10-21.json");
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let items = saved["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "a repeat is kept once: {saved}");
+    let gotcha = items[1]["id"].as_str().unwrap().to_owned();
+    step(&h, &["day", "handoff", "done", &gotcha]);
+    step(&h, &["day", "handoff", "done", &gotcha]);
+    let long = "x".repeat(201);
+    handoff_add(&h, "nope", "x");
+    handoff_add(&h, "waiting", "   ");
+    handoff_add(&h, "waiting", &long);
+    strict("2026-10-22T09:00:00+00:00");
+    handoff_add(&h, "lessons", "a later item for tomorrow");
+    step(&h, &["day", "handoff", "show"]);
+    step(&h, &["day", "handoff", "show", "--json"]);
+    terminal::assert_same_tty(&h, &["day", "handoff", "show"], "the owner reads the text");
 }

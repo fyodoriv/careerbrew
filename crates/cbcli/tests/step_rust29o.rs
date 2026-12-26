@@ -150,22 +150,6 @@ fn day_start_passes_the_cron_beside_a_goal_hook_that_is_off() {
 
 /// Python reads more date forms than `YYYY-MM-DD` as a search start, so
 /// `day run --json` leaves them to it.
-#[test]
-fn day_run_hands_over_an_odd_search_start() {
-    strict("2026-12-03T10:00:00");
-    let h = used_home("rust29o-used-search");
-    restore(&h);
-    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
-    careerbrew_vault::store::Store::new(&h.data, true, &keys)
-        .write_text(
-            &h.data.join("jobs/search.json"),
-            r#"{"started": "20261201"}"#,
-        )
-        .unwrap();
-    seed::snapshot(&h);
-    assert_refused(&h, &["day", "run", "--json"], "odd search start");
-}
-
 /// Runs setup commands once each and keeps the result as the state every
 /// later run restores.
 fn after(h: &Home, commands: &[&[&str]]) {

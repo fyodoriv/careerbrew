@@ -43,6 +43,7 @@
 //! after it builds its lines. Python renders a grant to read business text.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::{events, Outcome};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -875,7 +876,7 @@ fn vault_context() -> Option<Context> {
 }
 
 /// Python's truth value of a loaded value.
-fn truthy(value: &Canon) -> bool {
+pub(super) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,
@@ -1850,7 +1851,7 @@ fn researched(id: &str, row: &Canon, entries: &[Canon]) -> Option<Result<Vec<Can
 }
 
 /// What Python's `json.loads` does with a text.
-enum PyJson {
+pub(super) enum PyJson {
     Reads,
     Rejects,
     /// Too deep or a very long integer: Python raises another error, or not.
@@ -1858,7 +1859,7 @@ enum PyJson {
 }
 
 /// The grammar of `json.loads`, with no values built.
-fn python_json(text: &str) -> PyJson {
+pub(super) fn python_json(text: &str) -> PyJson {
     fn space(b: &[u8], at: &mut usize) {
         while matches!(b.get(*at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             *at += 1;
@@ -2045,6 +2046,15 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// Whether Python surely keeps an item of this session, and so reads the
+/// team roster.
+fn holds_items(root: &Path, session: &Path) -> bool {
+    use careerbrew_feed::transcript;
+    transcript::tool_map(root)
+        .and_then(|pairs| transcript::keeps_an_item(session, &pairs))
+        .unwrap_or(false)
+}
+
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. None where Python stops or reads another way.
 fn transcript_inputs(root: &Path, session: &Path) -> Option<()> {
@@ -2077,7 +2087,7 @@ fn python_reads_transcript(bytes: &[u8]) -> bool {
 }
 
 /// False for a text `str.splitlines` splits at more places than `lines`.
-fn python_splits_alike(text: &str) -> bool {
+pub(super) fn python_splits_alike(text: &str) -> bool {
     !text.chars().any(|c| {
         matches!(
             c,
@@ -2167,7 +2177,11 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let file = args.text("file")?;
     let root = &ctx.root;
-    let tools = tool_source_count(root)?;
+    let Some(tools) = tool_source_count(root) else {
+        use super::rust12::{refuse_damaged, Kind};
+        let settings = [("settings.yaml", Kind::Mapping)];
+        return refuse_damaged(ctx, "work.feed", &settings, "restore it from a good backup");
+    };
     if tools == 0 {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TOOL_MAP);
@@ -2176,6 +2190,19 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !path.is_file() {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
+    }
+    // Python reads the roster only to store an item, after the feed rules:
+    // with a rules file it may stop there first.
+    if args.text("since").unwrap_or("").is_empty()
+        && !root.join("work/feed-rules.yaml").exists()
+        && holds_items(root, &path)
+    {
+        use super::rust12::{refuse_damaged, Kind};
+        let team = [("work/team.yaml", Kind::Mapping)];
+        let fix = "restore it from a good backup";
+        if let Some(refused) = refuse_damaged(ctx, "work.feed", &team, fix) {
+            return Some(refused);
+        }
     }
     transcript_inputs(root, &path)?;
 
@@ -3468,52 +3495,47 @@ fn inbox_lines(
 // ---------- wave 9: work task (an agent's proposal) ----------
 
 /// A `--link` value as `priorities.parse_link` reads it: (label, url, web).
-/// None for any form whose `urlsplit` reading this module does not repeat:
-/// only `http(s)://host[/...]` with a plain lowercase host, `LABEL=` that
-/// address, or a plain text with no `:` (never a web address).
-fn task_link(value: &str) -> Option<(String, String, bool)> {
-    if value.is_empty()
-        || value.len() > 300
-        || !printable(value)
-        || value.contains([' ', '\'', '"', '\\'])
-    {
-        return None;
-    }
-    let web = |text: &str| -> bool {
-        let rest = text
-            .strip_prefix("https://")
-            .or_else(|| text.strip_prefix("http://"));
-        let Some(rest) = rest else {
-            return false;
-        };
-        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        !host.is_empty()
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
-            && !rest.contains(['[', ']'])
+/// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads
+/// it. None for a bracketed (IPv6) host, whose checks this does not repeat.
+fn is_web(url: &str) -> Option<bool> {
+    let Some((scheme, rest)) = url.trim().split_once(':') else {
+        return Some(false);
     };
-    if web(value) {
-        return Some((String::new(), value.to_owned(), true));
-    }
-    if value.starts_with("http") {
+    let known = ["http", "https"]
+        .iter()
+        .any(|known| scheme.eq_ignore_ascii_case(known));
+    let Some(rest) = rest.strip_prefix("//").filter(|_| known) else {
+        return Some(false);
+    };
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if netloc.contains(['[', ']']) {
         return None;
     }
-    if let Some((label, rest)) = value.split_once('=') {
-        let label_ok = !label.is_empty()
-            && label.len() <= 80
-            && label
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-        if label_ok && web(rest) {
-            return Some((label.to_owned(), rest.to_owned(), true));
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    Some(!host.split(':').next().unwrap_or("").is_empty())
+}
+
+/// `priorities.parse_link`: the label, the url, and whether the web app shows
+/// the url as a link. None for a value this module does not read the way
+/// Python does: not printable ASCII, or a bracketed host.
+fn task_link(value: &str) -> Option<(String, String, bool)> {
+    if !printable(value) {
+        return None;
+    }
+    let value = one_line(value);
+    let (label, url) = if is_web(&value)? {
+        ("", value.as_str())
+    } else {
+        match value.split_once('=') {
+            Some((label, rest)) if !label.trim().is_empty() && is_web(rest)? => {
+                (label.trim(), rest.trim())
+            }
+            _ => ("", value.as_str()),
         }
-        return None;
-    }
-    if value.contains(':') {
-        return None;
-    }
-    Some((String::new(), value.to_owned(), false))
+    };
+    let url: String = url.chars().take(300).collect();
+    let web = is_web(&url)?;
+    Some((label.chars().take(80).collect(), url, web))
 }
 
 /// A `YYYY-MM-DD` that `date.fromisoformat` reads.
@@ -3633,10 +3655,10 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let hours: f64 = hours.parse().ok()?;
     if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
-        return None;
+        return blame("hours are outside 0.05 to 200");
     }
     if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
-        return None;
+        return blame("due date is not a real date");
     }
     let given = args.list("link");
     let mut links = Vec::new();
@@ -3645,10 +3667,14 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let (label, url, web) = task_link(value)?;
         if !web {
             stdout.push_str(&format!(
-                "warning: --link '{value}' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n"
+                "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",
+                careerbrew_career::py::repr(value)
             ));
         }
-        links.push((label, url, web));
+        // Python keeps no link for a blank value.
+        if !url.is_empty() {
+            links.push((label, url, web));
+        }
     }
     if given.len() > 8 {
         stdout.push_str(&format!(

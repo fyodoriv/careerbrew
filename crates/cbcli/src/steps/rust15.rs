@@ -55,6 +55,7 @@ use super::rust14::{
 use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_vault::canon::Canon;
@@ -329,7 +330,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         .text("text")
         .is_some_and(|text| one_line(text).is_empty())
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     let actual = match (args.text("actual_model"), args.text("actual_effort")) {
         (None, None) => None,
@@ -359,7 +360,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if text.is_empty()
         || !(link.is_empty() || link.starts_with("https://") || link.starts_with("http://"))
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
@@ -1160,6 +1161,8 @@ fn plan_file_ok(rel: &str) -> bool {
             | "profile.yaml"
             | "sensitive-terms.txt"
             | "work/feed/.lock"
+            // `work live` and `checkup` read the saved standup; no plan does.
+            | "work/standup.json"
             // `questions.save_ask` serializes asks under `projects.locked()`;
             // the plan never reads this lock file.
             | "work/.projects.yaml.lock"
@@ -1318,6 +1321,9 @@ pub(super) fn other_record(root: &Path, rel: &str) -> bool {
         "goals.yaml" => goals_ok(root),
         "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
         "work/evidence.jsonl"
+        // One list with the sources: the calendar loader refuses an
+        // Outlook entry in either file.
+        | "work/connectors.yaml"
         | "work/sources.yaml"
         | "work/tasks.yaml"
         | "work/team.yaml"
@@ -1367,8 +1373,11 @@ fn goals_ok(root: &Path) -> bool {
             None | Some(Canon::Null) => {
                 get(&goals, "upcoming").is_none_or(|goal| empty(goal) || goal_ok(goal))
             }
+            Some(Canon::Str(text)) => text.is_empty(),
+            Some(Canon::Map(rows)) => rows.is_empty(),
             Some(_) => false,
         },
+        Canon::List(items) => items.is_empty(),
         _ => false,
     }
 }
@@ -1656,8 +1665,9 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
-        // No end reads these; a wrap-up that is still due checks its own.
-        _ if opts.clock_end && key.starts_with("notify_") => true,
+        // Only the watcher, `notify` and voice practice read these, and
+        // Python reads a setting when it is used (#2165).
+        _ if key.starts_with("notify_") || key.starts_with("stt_") => true,
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.after_start() && value.is_string(),
         "work_checkouts" => opts.after_start() && value.is_array() && strings_ok(value),
@@ -2589,9 +2599,15 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .iter()
         .flatten()
         .any(|text| odd_space(text))
-        || !handled.iter().all(|item| handled_ok(item))
     {
         return None;
+    }
+    let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
+    if !handled.iter().all(|item| prefixed(item)) {
+        return blame("--handled value is not");
+    }
+    if !handled.iter().all(|item| handled_ok(item)) {
+        return blame("--handled value holds a space");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
@@ -3830,7 +3846,16 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
     if evidence.chars().any(char::is_control) {
         return None;
     }
-    url_has_host(rest.split(['/', '?', '#']).next().unwrap_or(""))
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let read = url_has_host(netloc);
+    // Blamed here: `ask_refs` recovers from a None of `url_has_host`. A zone
+    // id and the `[v...]` form are addresses that Python takes.
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    let bracket_host = host.starts_with('[') && !host.starts_with("[v") && !host.contains('%');
+    if read.is_none() && netloc.is_ascii() && bracket_host {
+        return blame("malformed bracketed host");
+    }
+    read
 }
 
 fn record_id(q: &Value) -> &str {

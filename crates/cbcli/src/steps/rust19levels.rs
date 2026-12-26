@@ -50,9 +50,34 @@ fn server_from(named: Option<String>) -> String {
         .unwrap_or_else(|| ENDPOINT.to_owned())
 }
 
+/// The sentences of the two refusals, as `config/handover-ledger.csv` has them.
+const BANDS_BROKEN: &str = "jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.";
+const CACHE_BROKEN: &str = "A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.";
+
+/// A run that stops before anything is read or sent further.
+fn refused_run(message: &str, terms: &[String]) -> Option<Result<(), Outcome>> {
+    Some(Err(Outcome {
+        stdout: String::new(),
+        stderr: super::say_text(&format!("error: {message}"), terms),
+        code: 2,
+        emit_event: false,
+    }))
+}
+
+/// A saved JSON file that ends before its value does, which stops Python too.
+/// Other text this client cannot read may be text Python can: that run is
+/// handed over.
+fn cut_short(vault: &Context, path: &std::path::Path) -> bool {
+    matches!(
+        vault.store().read_text(path, None, false),
+        Ok(Some(text)) if serde_json::from_str::<Value>(&text).is_err_and(|error| error.is_eof())
+    )
+}
+
 /// Fetch and save the bands of the named companies. `Some(Err)` is the answer
-/// to print. `None` leaves the command to Python, and comes only before the
-/// first request: every file the answer needs is read and checked first.
+/// to print. Every file the answer needs is read and checked before the token
+/// is read and before the first request. `None` leaves the command to Python,
+/// also only before the first request.
 pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result<(), Outcome>> {
     let stop = |message: &str| Some(Err(out(super::say_text(message, terms), 1)));
     // As the other network steps: before the token is read.
@@ -60,16 +85,6 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         return None;
     }
     let reference = args.text("token")?;
-    let token = match secret(reference) {
-        Ok(token) => token,
-        Err(error) => {
-            if error.class == "MissingSecretError" {
-                let kind = reference.split(':').next().unwrap_or("");
-                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
-            }
-            return stop(NEEDS_TOKEN);
-        }
-    };
     let location = args.text("location")?;
     let family = args.text("family")?;
     let no_cache = args.flag("no_cache");
@@ -95,6 +110,9 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         .iter()
         .map(|company| Canon::Str(slug_of(company)))
         .collect();
+    if cut_short(&vault, &ctx.root.join("jobs").join("pay-bands.json")) {
+        return refused_run(BANDS_BROKEN, terms);
+    }
     let saved = saved_bands(&vault, ctx)?;
     super::rust19ops::show_bands(saved, &wanted, json_out, terms)?;
     let cache_key = |batch: &[&str]| {
@@ -109,6 +127,10 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         for batch in slugs.chunks(BATCH) {
             let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
             if path.exists() {
+                if cut_short(&vault, &path) {
+                    let name = path.file_name()?.to_str()?;
+                    return refused_run(&format!("{CACHE_BROKEN}\nfile: cache/{name}"), terms);
+                }
                 let entry = vault.store().read_json(&path, Canon::Null, true).ok()?;
                 field(&entry, "value")?;
                 matches!(field(&entry, "at"), Some(Canon::Int(_) | Canon::Float(_)))
@@ -128,6 +150,16 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             _ => {}
         }
     }
+    let token = match secret(reference) {
+        Ok(token) => token,
+        Err(error) => {
+            if error.class == "MissingSecretError" {
+                let kind = reference.split(':').next().unwrap_or("");
+                super::rust24::emit(ctx, "secret.missing", &[("source_kind", kind)]);
+            }
+            return stop(NEEDS_TOKEN);
+        }
+    };
     // From here on every outcome is answered natively.
     let mut called = false;
     for batch in slugs.chunks(BATCH) {

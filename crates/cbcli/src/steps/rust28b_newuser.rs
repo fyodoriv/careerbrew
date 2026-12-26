@@ -58,23 +58,13 @@ const KEEP_PER_RUN: usize = 20;
 /// `runs.BUG_REPORT`.
 const BUG_LABEL: &str = "If careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine";
 
-/// `runs.BUG_REPORT.command`: `gh issue create -R {REPO}`, with `REPO` read
-/// from the checkout's package root (`careerbrew.REPO`), so the project's
-/// address lives in one file.
+/// `runs.BUG_REPORT.command`: the project's address is the `repo` of
+/// `Agentfile.yaml`, the same as `careerbrew.REPO` while Python stays.
 fn bug_command() -> Option<String> {
-    let init = super::super::unowned::repo_root()?
-        .join("src")
-        .join("careerbrew")
-        .join("__init__.py");
-    let text = std::fs::read_to_string(init).ok()?;
-    let slug = text
+    let slug = include_str!("../../../../Agentfile.yaml")
         .lines()
-        .find_map(|line| line.strip_prefix("REPO = \"")?.strip_suffix('"'))?;
-    let plain = !slug.is_empty()
-        && slug
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b));
-    plain.then(|| format!("gh issue create -R {slug}"))
+        .find_map(|line| line.strip_prefix("repo: "))?;
+    Some(format!("gh issue create -R {slug}"))
 }
 
 fn s(text: &str) -> Canon {

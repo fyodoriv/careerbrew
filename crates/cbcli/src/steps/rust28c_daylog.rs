@@ -387,12 +387,10 @@ fn save<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) | View::Sending(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::Web(_) if ctx.terminal() => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::Grading(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
-        View::End { .. } if ctx.terminal() => {
-            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-        }
+        View::Log(_) | View::Sending(_) => !crate::steps::unowned::knowledge_changed(),
+        View::Web(_) if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
+        View::Grading(_) => !crate::steps::unowned::knowledge_changed(),
+        View::End { .. } if ctx.terminal() => !crate::steps::unowned::knowledge_changed(),
         View::End { cfg: Some(_), .. } => super::planner_hidden(ctx)?,
         View::End { cfg: None, .. } => hidden_view(ctx)?,
         View::Web(_) => super::planner_policy(ctx)?,
@@ -510,10 +508,10 @@ fn save<T>(
         Some(file) => housekeeping(&file, now, !ctx.plugins_present())?,
         None => Vec::new(),
     };
-    notes.extend(careerbrew_projects::checks::due_lines(
-        root,
-        NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?,
-    ));
+    // Python's log names no checks from a list that cannot be read.
+    let checked = NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?;
+    let due = careerbrew_projects::checks::due(root, checked).unwrap_or_default();
+    notes.extend(due.iter().map(careerbrew_projects::checks::due_line));
     let other_focus;
     let (focus_planner, focus_home) = if historical.is_some() {
         let today_home = load_home(today.day)?;
@@ -572,7 +570,14 @@ fn save<T>(
         .map(|task| task.as_str().map(str::to_owned))
         .collect::<Option<BTreeSet<_>>>()?;
     let of = projects::task_projects(root).ok()?;
-    let advice = parts.advice();
+    // Python drops the advice when the focus page fails on a task's links.
+    // It fails after the plan row and before the Today row.
+    let focus_page = tasks.iter().all(links_read);
+    let advice = if focus_page {
+        parts.advice()
+    } else {
+        Vec::new()
+    };
     let built = log_build::build(&log_build::Sources {
         day: date,
         tomorrow,
@@ -643,7 +648,8 @@ fn save<T>(
     // calendar each day, then the focus build, then the log.
     let calendar = &focus_planner.inputs.calendar;
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
-    let written = focus_writes(ctx, &store, &today, calendar, &parts, lock.is_some())
+    let locked = lock.is_some();
+    let written = focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
         .and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
     if written.is_none() {
         return Some(None);
@@ -660,4 +666,16 @@ fn save<T>(
 /// `calendar.is_workday` of the settings' days, Monday first.
 pub(in crate::steps) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
     days[date.weekday().num_days_from_monday() as usize]
+}
+
+/// `priorities.links`: a text or a mapping for each link.
+fn links_read(task: &Value) -> bool {
+    match task.get("links") {
+        Some(Value::Array(links)) => links
+            .iter()
+            .all(|link| link.is_string() || link.is_object()),
+        Some(Value::Number(number)) => number.as_f64() == Some(0.0),
+        Some(Value::Bool(set)) => !set,
+        _ => true,
+    }
 }
