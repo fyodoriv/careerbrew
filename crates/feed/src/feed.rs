@@ -131,6 +131,55 @@ pub fn project_label(value: Option<&Value>) -> String {
     }
 }
 
+/// Python `int(text)` in base 10: white space, one sign, and decimal digits
+/// of any script with single underscores between them. A number too large for
+/// `i64` stays at its end. None where Python raises.
+fn python_int(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    let mut ascii = String::new();
+    for part in digits.split('_') {
+        if part.is_empty() {
+            return None;
+        }
+        for c in part.chars() {
+            let digit = careerbrew_policy::text::decimal_value(c)?;
+            ascii.push(char::from_digit(digit, 10)?);
+        }
+    }
+    let value = ascii.parse().unwrap_or(i64::MAX);
+    Some(if negative { -value } else { value })
+}
+
+/// `int(feed_keep_days)`, 30 days by default. None where `int()` raises.
+pub fn keep_days(settings: &Value) -> Option<i64> {
+    Some(match settings.get("feed_keep_days") {
+        None => 30,
+        Some(Value::Bool(flag)) => i64::from(*flag),
+        Some(Value::String(text)) => python_int(text)?,
+        Some(Value::Number(number)) => match number.as_i64() {
+            Some(days) => days,
+            // `int()` drops the fraction.
+            None => number.as_f64().filter(|n| !n.is_nan())?.trunc() as i64,
+        },
+        Some(_) => return None,
+    })
+}
+
+/// The stamp before which `feed.ingest` drops originals. None where Python
+/// raises: no whole number, or a date outside the years 1 to 9999.
+pub fn keep_cut(settings: &Value) -> Option<String> {
+    let days = keep_days(settings)?;
+    let cut = now_utc().checked_sub_signed(TimeDelta::try_days(days)?)?;
+    (1..=9999)
+        .contains(&cut.year())
+        .then(|| cut.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
 pub fn utc(value: &Value) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     // A naive time is local.
@@ -961,15 +1010,9 @@ pub fn ingest(
                 rows.insert(id.clone(), row);
                 originals.insert(id, original);
             }
-            let keep_days = field(
-                &read_yaml(root, "settings.yaml", json!({}))?,
-                "feed_keep_days",
-            )
-            .and_then(Value::as_i64)
-            .unwrap_or(30);
-            let cut = (now_utc() - TimeDelta::days(keep_days))
-                .format("%Y-%m-%dT%H:%M:%SZ")
-                .to_string();
+            let settings = read_yaml(root, "settings.yaml", json!({}))?;
+            let cut = keep_cut(&settings)
+                .ok_or_else(|| FeedError::value("feed_keep_days is not a whole number of days"))?;
             let old = originals
                 .keys()
                 .filter(|id| {
