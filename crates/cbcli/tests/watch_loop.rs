@@ -1351,17 +1351,18 @@ fn a_paused_then_killed_watcher_saves_each_note_once() {
     until("the watcher stops", || {
         again.0.try_wait().unwrap().is_some()
     });
-    let saved = notes();
-    let ids: std::collections::BTreeSet<_> = saved.iter().map(|(id, _)| id).collect();
-    assert_eq!(ids.len(), 3, "{saved:?}");
-    let mut titles: Vec<&str> = saved.iter().map(|(_, title)| title.as_str()).collect();
-    titles.sort_unstable();
-    let planted = [
-        "\"synthetic first note\"",
-        "\"synthetic note after the kill\"",
-        "\"synthetic note while paused\"",
-    ];
-    assert_eq!(titles, planted, "{saved:?}");
+    let mut saved = notes();
+    saved.sort();
+    // The id and title of each note as the note command wrote it.
+    let written = fs::read_to_string(home.data().join("work/evidence.jsonl")).unwrap();
+    let mut planted: Vec<(String, String)> = written
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .map(|row| (row["id"].to_string(), row["title"].to_string()))
+        .collect();
+    planted.sort();
+    assert_eq!(planted.len(), 3, "{planted:?}");
+    assert_eq!(saved, planted);
     assert_eq!(home.python_starts(), Vec::<String>::new());
 }
 
