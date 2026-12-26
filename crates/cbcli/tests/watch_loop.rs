@@ -1614,6 +1614,43 @@ fn a_control_that_cannot_finish_says_so() {
     assert_eq!(home.state()["state"], "off");
 }
 
+/// The line of a running watcher names its pid, and Python words a text one.
+#[test]
+fn day_watch_on_beside_a_running_watcher_with_a_text_pid_hands_over() {
+    let home = Home::new();
+    let state = r#"{"state":"on","pid":"123"}"#;
+    home.write("day/watch.json", state);
+    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    held.lock().unwrap();
+    let out = home.run(&["day", "watch", "on"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
+}
+
+/// A home with no work that keeps one row takes the work turn (#1835).
+#[test]
+fn a_watch_once_beside_a_kept_row_needs_no_python() {
+    let noted = Home::new();
+    for args in [&["init"][..], &["work", "note", "Shipped a sample change"]] {
+        let out = noted.run(args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+    let fed = Home::new();
+    fed.write(
+        "work/feed/events.jsonl",
+        "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"e1\", \"kind\": \"review\", \
+         \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\"}\n",
+    );
+    for home in [noted, fed] {
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{out:?}");
+        assert!(home.python_starts().is_empty());
+        assert_eq!(home.cycles(), 1);
+    }
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
     // A folder at the loop file is refused natively (`step_rust23`).
