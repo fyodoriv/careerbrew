@@ -178,7 +178,7 @@ fn sync_export_updates_a_link_target_without_replacing_the_link() {
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "sync-linked-bundle",
         cli: &[&["pair", "init"]],
         files: &[("settings.yaml", SETTINGS)],
@@ -187,6 +187,8 @@ fn sync_export_updates_a_link_target_without_replacing_the_link() {
     let target = home.home.join("bundle-target.enc");
     std::fs::write(saved.join("bundle-target.enc"), "old bundle").unwrap();
     symlink("bundle-target.enc", saved.join("bundle.enc")).unwrap();
+    home.oracle_inputs
+        .extend([saved.join("bundle.enc"), saved.join("bundle-target.enc")]);
     let path = bundle(&home);
     let run = |side| {
         let got = observe(&home, &["sync", "export", &path], side);
@@ -253,7 +255,7 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
     let expected = probe(
         &personal,
         &["sync", "export", &path],
-        "standard key",
+        json!(["pair", "join", key]),
         || export(&Side::Python),
     );
     assert_eq!(export(&Side::Native), expected);
@@ -270,7 +272,7 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
     let expected = probe(
         &corporate,
         &["sync", "import", &input],
-        "standard key",
+        json!(["pair", "join", key, open_bundle(&personal, &path)]),
         || import(&Side::Python),
     );
     assert_eq!(import(&Side::Native), expected);
@@ -1305,6 +1307,7 @@ fn backup_guards_match_the_python_entry_point() {
     let live = home.home.parent().unwrap();
     let saved = home._dir.path().join("guards");
     copy_tree(live, &saved);
+    home.oracle_inputs.push(saved.join("home/used/note.txt"));
     let missing = home.home.join("missing.cbk");
     let invalid = [
         (
@@ -1359,15 +1362,15 @@ fn backup_guards_match_the_python_entry_point() {
         });
         assert_eq!(oracle::result(&run(&Side::Native)), expected);
     }
+    let args = [
+        "backup",
+        "restore",
+        input.to_str().unwrap(),
+        unused.to_str().unwrap(),
+    ];
     let run = |side| {
         std::fs::remove_dir_all(live).unwrap();
         copy_tree(&saved, live);
-        let args = [
-            "backup",
-            "restore",
-            input.to_str().unwrap(),
-            unused.to_str().unwrap(),
-        ];
         let got = observe_configured(&home, &args, side, |_| {});
         assert_eq!(got.code, Some(0), "{got:?}");
         let role = std::fs::read(unused.join("machine.yaml")).unwrap();
@@ -1376,8 +1379,6 @@ fn backup_guards_match_the_python_entry_point() {
         assert_eq!(note, b"synthetic note\n");
         json!([oracle::result(&got), role, note])
     };
-    let expected = probe(&home, &["backup", "restore"], "valid archive", || {
-        run(&Side::Python)
-    });
+    let expected = probe(&home, &args, "20261223T000000Z", || run(&Side::Python));
     assert_eq!(run(&Side::Native), expected);
 }

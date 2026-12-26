@@ -53,13 +53,22 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
 /// native beside the records of other features.
 fn the_used_home_is_served() {
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "used-day",
         cli: &[&["init"]],
         files: &[],
     });
     used::fill(&home);
     keep(&home);
+    home.oracle_inputs.extend(
+        [
+            "sample.ics",
+            "sample",
+            "sample-repo/deploy.py",
+            "sample-repo/tests/test_deploy.py",
+        ]
+        .map(|name| home._dir.path().join("snap/home").join(name)),
+    );
     for args in FORMS {
         assert!(assert_same(&home, args, true, "used-day"));
     }

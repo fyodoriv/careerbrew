@@ -54,6 +54,7 @@ fn connect_with_references_and_enterprise_guidance_matches_python() {
     strict(NOW);
     let mut h = home();
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
+    h.oracle_inputs.push(repo().join("tests/fixtures/http"));
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -173,6 +174,7 @@ fn fixture_home(files: &'static [(&'static str, &'static str)]) -> Home {
         files,
     });
     let fixtures = repo().join("tests/fixtures/http").display().to_string();
+    h.oracle_inputs.push(std::path::PathBuf::from(&fixtures));
     with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", &fixtures);
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
@@ -632,6 +634,7 @@ fn connector_policy_refuses_before_resolving_or_writing() {
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token");
     let fixtures = h._dir.path().join("fixtures");
     std::fs::create_dir(&fixtures).unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -703,6 +706,7 @@ fn plugin_outlook_mail_on_a_corporate_machine_matches_python() {
         r#"{"value":[{"id":"mail-demo","subject":"Synthetic interview invitation","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -739,6 +743,7 @@ fn configured_graph_mail_read_matches_python() {
         r#"{"value":[{"id":"mail-demo","subject":"Synthetic greeting","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -781,6 +786,7 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
         r#"{"value":[{"id":"graph-demo","subject":"Synthetic notice","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
     )
     .unwrap();
+    home.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -952,6 +958,7 @@ fn outlook_device_sign_in_on_a_terminal_matches_python() {
         r#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","expires_in":3600}"#,
     )
     .unwrap();
+    home.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -1004,6 +1011,9 @@ fn configured_outlook_refresh_and_collection_match_python() {
     );
 }
 
+const PROXY_TOKEN: &str = r#"{"access_token":"synthetic-access","expires_in":3600}"#;
+const PROXY_CALENDAR: &str = r#"{"value":[{"id":"proxy-meeting-demo","subject":"Synthetic meeting","start":{"dateTime":"2026-11-29T10:00:00Z"},"isOrganizer":true}]}"#;
+
 #[test]
 fn outlook_collection_refreshes_and_fetches_through_an_https_proxy() {
     strict(NOW);
@@ -1025,6 +1035,9 @@ fn outlook_collection_refreshes_and_fetches_through_an_https_proxy() {
     std::fs::create_dir(&proxy_dir).unwrap();
     let (address, proxy) = outlook_proxy(&proxy_dir);
     home.aliases.push((address.clone(), "<outlook-proxy>"));
+    home.oracle_inputs
+        .extend(["ca.cnf", "server.ext"].map(|name| proxy_dir.join(name)));
+    home.fixture = serde_json::json!([home.fixture, PROXY_TOKEN, PROXY_CALENDAR]).to_string();
     with_env(&mut home, "https_proxy", &format!("http://{address}"));
     with_env(&mut home, "no_proxy", "other.example.invalid");
     with_env(
@@ -1202,13 +1215,18 @@ fn outlook_proxy(dir: &std::path::Path) -> (String, std::thread::JoinHandle<()>)
                     assert!(method == "POST" && path.ends_with("/token"), "{line}");
                     let mut body = vec![0; headers["content-length"].parse().unwrap()];
                     reader.read_exact(&mut body).unwrap();
-                    assert!(String::from_utf8(body).unwrap().contains("refresh_token=synthetic-refresh-value"));
-                    serde_json::json!({"access_token":"synthetic-access","expires_in":3600})
+                    assert!(String::from_utf8(body)
+                        .unwrap()
+                        .contains("refresh_token=synthetic-refresh-value"));
+                    PROXY_TOKEN
                 } else {
-                    assert!(method == "GET" && path.starts_with("/v1.0/me/calendarView?"), "{line}");
+                    assert!(
+                        method == "GET" && path.starts_with("/v1.0/me/calendarView?"),
+                        "{line}"
+                    );
                     assert_eq!(headers["authorization"], "Bearer synthetic-access");
-                    serde_json::json!({"value":[{"id":"proxy-meeting-demo","subject":"Synthetic meeting","start":{"dateTime":"2026-11-29T10:00:00Z"},"isOrganizer":true}]})
-                }.to_string();
+                    PROXY_CALENDAR
+                };
                 write!(
                     stream,
                     "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
@@ -1278,6 +1296,7 @@ fn compare_outlook_collection(h: &mut Home, refresh_reply: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+    h.oracle_inputs.push(fixtures.clone());
     with_env(h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
     let (want, _) = compare_live(h, &["work", "collect"], true, "existing Outlook sign-in");
     assert_eq!(want.code, Some(0));
@@ -1314,6 +1333,7 @@ fn configured_jmap_mail_read_matches_python() {
         r#"{"methodResponses":[["Mailbox/query",{"ids":["inbox-demo"]},"0"],["Email/query",{"ids":["mail-demo"],"position":0,"total":1},"0"],["Email/get",{"list":[{"id":"mail-demo","subject":"Synthetic greeting","receivedAt":"2026-11-29T10:00:00Z","from":[{"email":"sam@example.com"}]}]},"1"]]}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",

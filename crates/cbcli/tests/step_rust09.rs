@@ -1240,6 +1240,9 @@ fn assert_remote_business_refused(args: &[&str]) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
+    h.aliases
+        .push((format!("[::ffff:127.0.0.1]:{port}"), "<remote-model>"));
+    h.oracle_inputs.push(checkout.join("config/models.yaml"));
     let configure = |host: &str| {
         std::fs::write(
             checkout.join("config/models.yaml"),
@@ -1297,6 +1300,7 @@ fn a_granted_remote_business_route_is_served() {
         "routes:\n  - name: local\n    private_data: true\n    base_url: https://models.invalid/v1\n",
     )
     .unwrap();
+    h.oracle_inputs.push(checkout.join("config/models.yaml"));
     native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
     with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
@@ -1433,6 +1437,7 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
         r#"{"access_token":"synthetic-access","expires_in":3600}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -1537,6 +1542,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
             ("plugins/example-plugin/terms.txt", "pagerduty\n"),
         ])),
     ] {
+        h.oracle_inputs.push(fixtures.clone());
         with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
         with_env(&mut h, "CAREERBREW_NOW", "2026-10-22T09:00:00+00:00");
         with_env(&mut h, "CB_PULL_TEST", "synthetic");
@@ -1567,6 +1573,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         r#"{"ok":false,"error":"token_revoked"}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -1627,6 +1634,7 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
     .unwrap();
     std::fs::write(chat.join("api_search.messages.json"),
         r#"{"ok":true,"messages":{"matches":[{"ts":"1797904800.000001","user":"U1","text":"I'll send the draft today","channel":{"id":"D1","is_im":true}}]}}"#).unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
