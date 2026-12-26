@@ -241,14 +241,19 @@ fn indie_dashboard_reveals_values_only_in_the_owner_view() {
         )
     };
     assert!(refused(), "direct dashboard must refuse a corporate home");
+    let (code, out, err) = home.run(NOW, &["indie", "dashboard"]);
+    assert!(!matches!(code, 0 | 64), "{out}{err}");
+    assert!(
+        out.contains("`indie` is personal-only and this machine's role is corporate"),
+        "{out}{err}"
+    );
+    let (status, _) = home.get(NOW, "/api/indie").expect("native role response");
+    assert_eq!(status, 403);
     assert!(!marker.exists());
+
     // An unreadable project must never preempt the role check.
     home.write("indie/bets.yaml", "bets: [");
     assert!(refused());
-    let (code, out, err) = home.run(NOW, &["indie", "dashboard"]);
-    assert!(!matches!(code, 0 | 64), "{out}{err}");
-    let (status, _) = home.get(NOW, "/api/indie").expect("native role response");
-    assert_eq!(status, 403);
 }
 
 #[test]
