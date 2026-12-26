@@ -7,7 +7,9 @@
 //! PyYAML.
 use crate::canon::Canon;
 use crate::json_yaml::{float, int, is_float, is_int, resolve, timestamp};
-use libyaml_safer::{EventData, MappingStyle, Parser, ScalarStyle, SequenceStyle};
+use libyaml_safer::{
+    EventData, MappingStyle, Parser, ScalarStyle, Scanner, SequenceStyle, TokenData,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Why a text gives no value.
@@ -43,7 +45,23 @@ pub fn read(text: &str) -> Result<Canon, NoValue> {
         let indent = &line[..line.len() - body.len()];
         indent.contains('\t') || body[body.trim_end_matches(space).len()..].contains('\t')
     });
-    let builder = parse(&text.replace('\t', &TAB.to_string()), tabbed, edge_tab)?;
+    let mut marked = text.replace('\t', &TAB.to_string());
+    if !marked.ends_with('\n') {
+        // The port panics where a text ends inside a token, and block text
+        // keeps or drops its last line break.
+        if marked.contains(['|', '>']) {
+            return Err(NoValue::Refused("block text with no final line break"));
+        }
+        marked.push('\n');
+    }
+    // A panic of the port must not end the program.
+    let builder = std::panic::catch_unwind(|| {
+        if explicit_flow_key(&marked) {
+            return Err(FLOW_MARKER);
+        }
+        parse(&marked, tabbed, edge_tab)
+    })
+    .map_err(|_| NoValue::Refused("a form the parser cannot read"))??;
     if let Some(failed) = builder.failed {
         return Err(failed);
     }
@@ -67,16 +85,74 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
     while builder.failed.is_none() {
         match parser.parse() {
             Ok(event) if matches!(event.data, EventData::StreamEnd) => break,
-            Ok(event) => builder.event(event.data),
-            // The pure loader reads an unknown directive, and the tab rule
-            // is not the parser's.
-            Err(_) if tabbed || text.lines().any(|line| line.starts_with('%')) => {
+            Ok(event) => {
+                if commented_header(&event.data, &text[event.start_mark.index as usize..]) {
+                    return Err(NoValue::Refused("a comment against a block header"));
+                }
+                builder.event(event.data);
+            }
+            // The pure loader reads some text that this parser rejects: inside
+            // brackets and after an unknown directive. The tab rule is not the
+            // parser's.
+            Err(_)
+                if tabbed
+                    || text.contains(['[', '{'])
+                    || text.lines().any(|line| line.starts_with('%')) =>
+            {
                 return Err(NoValue::Refused("a form the parser cannot read"));
             }
             Err(_) => return Err(NoValue::Error),
         }
     }
     Ok(builder)
+}
+
+/// The pure loader raises on `|#`, and the C loader reads it.
+fn commented_header(event: &EventData, from: &str) -> bool {
+    let block = matches!(
+        event,
+        EventData::Scalar {
+            style: ScalarStyle::Literal | ScalarStyle::Folded,
+            ..
+        }
+    );
+    block
+        && from.find(['|', '>']).is_some_and(|at| {
+            from[at + 1..]
+                .trim_start_matches(|c: char| c == '+' || c == '-' || c.is_ascii_digit())
+                .starts_with('#')
+        })
+}
+
+const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
+
+/// Inside brackets PyYAML takes a `?` with no space after it another way than
+/// the parser. The events drop it, so read it from the tokens.
+fn explicit_flow_key(text: &str) -> bool {
+    if !text.contains('?') || !text.contains(['[', '{']) {
+        return false;
+    }
+    let mut input = text.as_bytes();
+    let mut scanner = Scanner::new();
+    scanner.set_input_string(&mut input);
+    let mut flow = 0_usize;
+    while let Ok(token) = scanner.scan() {
+        match token.data {
+            TokenData::StreamEnd => break,
+            TokenData::FlowSequenceStart | TokenData::FlowMappingStart => flow += 1,
+            TokenData::FlowSequenceEnd | TokenData::FlowMappingEnd => {
+                flow = flow.saturating_sub(1);
+            }
+            TokenData::Key if flow > 0 => {
+                let rest = &text[token.start_mark.index as usize..];
+                if rest.starts_with('?') && !rest[1..].starts_with([' ', '\n', '\r']) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// PyYAML's reader raises on unprintable characters. The two parsers break
@@ -255,7 +331,7 @@ impl Builder {
             && self.in_flow()
             && (text.starts_with(':') || text.contains('?'))
         {
-            return self.fail(NoValue::Refused("a `?` or `:` marker inside brackets"));
+            return self.fail(FLOW_MARKER);
         }
         let text = if text.contains(TAB) {
             let kept = match style {
