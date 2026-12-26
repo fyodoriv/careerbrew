@@ -14005,7 +14005,7 @@ A hand-over writes nothing (#2262):
 
 - `day start` and `day run` make the `plugins/` folder and save the sign-in ask only past their last hand-over.
 - `day log` and `day end` stop on an `ics` calendar whose `me` is a number, when its local file can be read.
-  Python stops there with exit 1; native exits 2.
+  Python stops there with exit 1; native exits 2 (`day log`: 1).
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
 ## A watcher turn learns the sent updates (#1835)

@@ -48,7 +48,8 @@ fn day_start_and_run_hand_over_projects_of_another_shape_with_no_write() {
 #[test]
 fn day_run_hands_over_a_repeated_machine_key_with_no_write() {
     strict(NOW);
-    let text = "role: personal\nrole: personal\n";
+    // The last value of a key wins, so the role is empty.
+    let text = "role: personal\nlabel: personal\nrole: null\n";
     let h = damaged("day-2262-machine", "machine.yaml", text);
     assert_refused_unwritten(&h, &["day", "run"], "machine");
 }
@@ -58,7 +59,8 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
     strict(NOW);
     let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 99999999999999999999}\n";
     let h = damaged("day-2262-calendar", "day/calendars.yaml", text);
-    for args in [&["day", "log"][..], &["day", "end"]] {
-        assert_stopped_on_a_file(&h, args, 2, "day/calendars.yaml", "calendar owner");
+    // `day log` exits 1 there, as Python does.
+    for (args, code) in [(&["day", "log"][..], 1), (&["day", "end"][..], 2)] {
+        assert_stopped_on_a_file(&h, args, code, "day/calendars.yaml", "calendar owner");
     }
 }
