@@ -346,7 +346,8 @@ fn agrees(name: &str, got: &Result<Canon, NoValue>, answer: &Value) -> bool {
     match got {
         Ok(value) => pure["error"].is_null() && nan(&value.to_json()) == nan(&pure["value"]),
         Err(NoValue::Error) => !pure["error"].is_null(),
-        Err(NoValue::Refused(_)) => false,
+        // A refusal of a text that PyYAML rejects is safe.
+        Err(NoValue::Refused(_)) => !pure["error"].is_null(),
     }
 }
 

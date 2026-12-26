@@ -1,14 +1,14 @@
 //! One reader for saved YAML with PyYAML's result: `yaml.load` with a safe
-//! loader. It applies merge keys, explicit tags, anchors, and Python's key
+//! loader. It parses with `libyaml-safer`, a port of the `libyaml` parser that
+//! `CSafeLoader` uses, and builds the value as PyYAML does. It applies merge keys, explicit tags, anchors, and Python's key
 //! equality. It never guesses: it returns [`NoValue::Refused`] where PyYAML
 //! might answer differently, or where `Canon` cannot hold the answer.
 //! `crates/cbcli/tests/step_yaml_reader.rs` compares it with the pinned
 //! PyYAML.
 use crate::canon::Canon;
 use crate::json_yaml::{float, int, is_float, is_int, resolve, timestamp};
+use libyaml_safer::{EventData, MappingStyle, Parser, ScalarStyle, SequenceStyle};
 use std::collections::{HashMap, HashSet};
-use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser, Tag};
-use yaml_rust2::scanner::{Marker, Scanner, TScalarStyle, Token, TokenType};
 
 /// Why a text gives no value.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,8 +21,6 @@ pub enum NoValue {
 
 const STANDARD: &str = "tag:yaml.org,2002:";
 const MAX_DEPTH: usize = 100;
-/// More spaces than any indentation in a real file.
-const MARGIN: &str = "                                        ";
 /// Stands for a tab while the text is parsed. PyYAML takes a tab as content
 /// in quotes, comments and block text, and its two loaders differ or raise
 /// elsewhere. The parser reads this character only as content, so where it
@@ -49,15 +47,6 @@ pub fn read(text: &str) -> Result<Canon, NoValue> {
     if let Some(failed) = builder.failed {
         return Err(failed);
     }
-    // The parser takes a `:` with nothing before it as a null key, and
-    // PyYAML raises on that in a block mapping.
-    let lone_colon = |line: &str| {
-        let body = line.trim_start_matches([' ', '-']);
-        body == ":" || body.starts_with(": ")
-    };
-    if builder.null_key && text.lines().any(lone_colon) {
-        return Err(NoValue::Refused("a key with no text"));
-    }
     let mut docs = builder.docs;
     match docs.len() {
         0 => Ok(Canon::Null),
@@ -66,49 +55,28 @@ pub fn read(text: &str) -> Result<Canon, NoValue> {
     }
 }
 
-/// Parses the text. PyYAML ignores indentation inside `[...]` and `{...}`, and
-/// the parser does not, so a closing bracket that it stops at gets more
-/// spaces. Indentation before a closing bracket means nothing to PyYAML.
+/// Feeds the parser's events to the builder.
 fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
-    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
-    for _ in 0..=MAX_DEPTH {
-        let text = lines.concat();
-        let mut builder = Builder {
-            edge_tab,
-            ..Builder::default()
-        };
-        let Err(error) = Parser::new_from_str(&text).load(&mut builder, true) else {
-            check_tokens(&text)?;
-            return Ok(builder);
-        };
-        // PyYAML lets quoted text go on with less indent.
-        if error.info() == "invalid indentation in quoted scalar" {
-            return Err(NoValue::Refused("quoted text with less indent"));
-        }
-        let line = error.marker().line().checked_sub(1);
-        match line.and_then(|line| lines.get_mut(line)) {
-            Some(line)
-                if line.trim_start_matches(' ').starts_with([']', '}'])
-                    && !line.starts_with(MARGIN) =>
-            {
-                line.insert_str(0, MARGIN);
+    let mut builder = Builder {
+        edge_tab,
+        ..Builder::default()
+    };
+    let mut input = text.as_bytes();
+    let mut parser = Parser::new();
+    parser.set_input_string(&mut input);
+    while builder.failed.is_none() {
+        match parser.parse() {
+            Ok(event) if matches!(event.data, EventData::StreamEnd) => break,
+            Ok(event) => builder.event(event.data),
+            // The pure loader reads an unknown directive, and the tab rule
+            // is not the parser's.
+            Err(_) if tabbed || text.lines().any(|line| line.starts_with('%')) => {
+                return Err(NoValue::Refused("a form the parser cannot read"));
             }
-            _ => break,
+            Err(_) => return Err(NoValue::Error),
         }
     }
-    // The two parsers differ inside brackets, at tabs, at a comment against a
-    // quote or a block header, at a directive, and at a surrogate escape, so
-    // only elsewhere does a parse error mean that PyYAML raises too.
-    let differs = [
-        "[", "{", "'#", "\"#", "|#", ">#", "|-#", ">-#", "|+#", ">+#", "\\ud", "\\uD", "\\U0000d",
-        "\\U0000D",
-    ];
-    let directive = text.lines().any(|line| line.starts_with('%'));
-    if tabbed || directive || differs.iter().any(|form| text.contains(form)) {
-        Err(NoValue::Refused("a form the parser cannot read"))
-    } else {
-        Err(NoValue::Error)
-    }
+    Ok(builder)
 }
 
 /// PyYAML's reader raises on unprintable characters. The two parsers break
@@ -127,66 +95,6 @@ fn check_characters(text: &str) -> Result<(), NoValue> {
     Ok(())
 }
 
-/// The parser takes some forms that PyYAML reads another way or raises on.
-/// Its events drop them, so read them from the tokens.
-fn check_tokens(text: &str) -> Result<(), NoValue> {
-    let mut names = HashSet::new();
-    let mut flow = 0_usize;
-    let mut unknown = 0;
-    // The token before this one opens a flow entry.
-    let mut opened = false;
-    for Token(_, token) in Scanner::new(text.chars()) {
-        let opens = matches!(
-            token,
-            TokenType::FlowSequenceStart | TokenType::FlowMappingStart | TokenType::FlowEntry
-        );
-        match &token {
-            TokenType::FlowSequenceStart | TokenType::FlowMappingStart => flow += 1,
-            TokenType::FlowSequenceEnd | TokenType::FlowMappingEnd => {
-                flow = flow.saturating_sub(1);
-            }
-            TokenType::VersionDirective(major, _) if *major != 1 => {
-                return Err(NoValue::Refused("another major YAML version"));
-            }
-            // The parser gives an unknown directive as an empty TAG one. The
-            // C loader raises on a second one.
-            TokenType::TagDirective(handle, _) if handle.is_empty() => {
-                unknown += 1;
-                if unknown > 1 {
-                    return Err(NoValue::Refused("two unknown directives"));
-                }
-            }
-            // Inside brackets PyYAML takes these as markers, not as text.
-            TokenType::Scalar(TScalarStyle::Plain, value)
-                if flow > 0 && (value.starts_with(':') || value.contains('?')) =>
-            {
-                return Err(FLOW_MARKER);
-            }
-            TokenType::Value if opened => return Err(FLOW_MARKER),
-            TokenType::Anchor(name) | TokenType::Alias(name) => {
-                if !name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                {
-                    return Err(NoValue::Refused("an unusual anchor name"));
-                }
-                // A second definition of an anchor raises in PyYAML.
-                if matches!(token, TokenType::Anchor(_)) && !names.insert(name.clone()) {
-                    return Err(NoValue::Error);
-                }
-            }
-            _ => {}
-        }
-        // A key token stands between the bracket and a `:` with no key.
-        if !matches!(token, TokenType::Key) {
-            opened = opens;
-        }
-    }
-    Ok(())
-}
-
-const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
-
 const TAB_OUTSIDE: NoValue = NoValue::Refused("a tab outside quotes, comments and block text");
 
 /// A finished node. `size` counts it and everything inside it.
@@ -199,9 +107,15 @@ struct Node {
 }
 
 enum Frame {
-    Seq(usize, Vec<Canon>, usize),
+    Seq {
+        anchor: Option<String>,
+        flow: bool,
+        items: Vec<Canon>,
+        size: usize,
+    },
     Map {
-        anchor: usize,
+        anchor: Option<String>,
+        flow: bool,
         key: Option<Node>,
         merged: Vec<(Canon, Canon)>,
         own: Vec<(Canon, Canon)>,
@@ -212,14 +126,14 @@ enum Frame {
 #[derive(Default)]
 struct Builder {
     stack: Vec<Frame>,
-    anchors: HashMap<usize, Node>,
+    anchors: HashMap<String, Node>,
+    /// Every anchor name so far, finished or not.
+    names: HashSet<String>,
     docs: Vec<Canon>,
     nodes: usize,
     failed: Option<NoValue>,
     /// A line starts or ends with a tab, which folding may drop.
     edge_tab: bool,
-    /// A mapping key read as null.
-    null_key: bool,
 }
 
 /// Python's `==` for two dictionary keys: `1`, `1.0` and `true` are one key.
@@ -251,12 +165,12 @@ impl Builder {
         self.failed.get_or_insert(failed);
     }
 
-    fn node(&mut self, anchor: usize, node: Node) {
+    fn node(&mut self, anchor: Option<String>, node: Node) {
         self.nodes = self.nodes.saturating_add(node.size);
         if self.nodes > MAX_NODES * 4 || node.size > MAX_NODES {
             return self.fail(NoValue::Refused("aliases make the value too large"));
         }
-        if anchor > 0 {
+        if let Some(anchor) = anchor {
             self.anchors.insert(anchor, node.clone());
         }
         let is_key = matches!(self.stack.last(), Some(Frame::Map { key: None, .. }));
@@ -267,7 +181,7 @@ impl Builder {
         let mut failed = None;
         match self.stack.last_mut() {
             None => self.docs.push(node.value),
-            Some(Frame::Seq(_, items, size)) => {
+            Some(Frame::Seq { items, size, .. }) => {
                 *size += node.size;
                 items.push(node.value);
             }
@@ -281,10 +195,7 @@ impl Builder {
                 *size += node.size;
                 match key.take() {
                     None if collection => failed = Some(NoValue::Error),
-                    None => {
-                        self.null_key |= node.value == Canon::Null;
-                        *key = Some(node);
-                    }
+                    None => *key = Some(node),
                     Some(k) if k.merge => {
                         failed = merge(merged, node.value).err();
                     }
@@ -302,7 +213,27 @@ impl Builder {
         }
     }
 
-    fn scalar(&mut self, text: String, style: TScalarStyle, anchor: usize, tag: Option<Tag>) {
+    /// PyYAML raises on a second definition of one anchor.
+    fn declare(&mut self, anchor: Option<&String>) {
+        if anchor.is_some_and(|name| !self.names.insert(name.clone())) {
+            self.fail(NoValue::Error);
+        }
+    }
+
+    fn in_flow(&self) -> bool {
+        self.stack.iter().any(|frame| match frame {
+            Frame::Seq { flow, .. } | Frame::Map { flow, .. } => *flow,
+        })
+    }
+
+    fn scalar(
+        &mut self,
+        text: String,
+        style: ScalarStyle,
+        anchor: Option<String>,
+        tag: Option<String>,
+        plain_implicit: bool,
+    ) {
         let is_key = matches!(self.stack.last(), Some(Frame::Map { key: None, .. }));
         let plain = |text: &str| -> Result<(Canon, bool), NoValue> {
             match text {
@@ -314,18 +245,23 @@ impl Builder {
                     .map_err(|_| NoValue::Error),
             }
         };
-        let marked = |part: &str| part.contains(TAB);
-        if tag
-            .as_ref()
-            .is_some_and(|tag| marked(&tag.suffix) || marked(&tag.handle))
-        {
-            return self.fail(TAB_OUTSIDE);
+        self.declare(anchor.as_ref());
+        // The two loaders differ on a tag with nothing after it.
+        if tag.is_some() && text.is_empty() {
+            return self.fail(NoValue::Refused("a tag with no value"));
         }
-        let text = if marked(&text) {
+        // Inside brackets PyYAML takes these as markers, not as text.
+        if style == ScalarStyle::Plain
+            && self.in_flow()
+            && (text.starts_with(':') || text.contains('?'))
+        {
+            return self.fail(NoValue::Refused("a `?` or `:` marker inside brackets"));
+        }
+        let text = if text.contains(TAB) {
             let kept = match style {
-                TScalarStyle::Plain => false,
+                ScalarStyle::Plain => false,
                 // The C loader raises on a tab that opens the block.
-                TScalarStyle::Literal => !text.trim_start_matches([' ', '\n']).starts_with(TAB),
+                ScalarStyle::Literal => !text.trim_start_matches([' ', '\n']).starts_with(TAB),
                 _ => !self.edge_tab,
             };
             if !kept {
@@ -335,13 +271,10 @@ impl Builder {
         } else {
             text
         };
-        let read = match tag {
-            None if style == TScalarStyle::Plain => plain(&text),
-            None => Ok((Canon::Str(text), false)),
-            Some(tag) => match full_name(&tag).as_str() {
-                "!" => plain(&text),
-                name => tagged(name, text).map(|value| (value, false)),
-            },
+        let read = match tag.as_deref() {
+            None | Some("!") if plain_implicit => plain(&text),
+            None | Some("!") => Ok((Canon::Str(text), false)),
+            Some(name) => tagged(name, text).map(|value| (value, false)),
         };
         match read {
             Ok((value, merge)) => self.node(
@@ -356,9 +289,10 @@ impl Builder {
         }
     }
 
-    fn open(&mut self, frame: Frame, tag: Option<Tag>, wanted: &str) {
-        if let Some(tag) = tag {
-            let name = full_name(&tag);
+    fn open(&mut self, frame: Frame, tag: Option<String>, wanted: &str) {
+        let (Frame::Seq { anchor, .. } | Frame::Map { anchor, .. }) = &frame;
+        self.declare(anchor.as_ref());
+        if let Some(name) = tag {
             if name != "!" && name != format!("{STANDARD}{wanted}") {
                 return self.fail(collection_tag(&name));
             }
@@ -368,16 +302,98 @@ impl Builder {
         }
         self.stack.push(frame);
     }
-}
 
-fn full_name(tag: &Tag) -> String {
-    match tag.handle.as_str() {
-        "!!" => format!("{STANDARD}{}", tag.suffix),
-        handle => format!("{handle}{}", tag.suffix),
+    fn event(&mut self, event: EventData) {
+        match event {
+            EventData::Scalar {
+                anchor,
+                tag,
+                value,
+                plain_implicit,
+                style,
+                ..
+            } => self.scalar(value, style, anchor, tag, plain_implicit),
+            EventData::SequenceStart {
+                anchor, tag, style, ..
+            } => self.open(
+                Frame::Seq {
+                    anchor,
+                    flow: style == SequenceStyle::Flow,
+                    items: Vec::new(),
+                    size: 1,
+                },
+                tag,
+                "seq",
+            ),
+            EventData::MappingStart {
+                anchor, tag, style, ..
+            } => self.open(
+                Frame::Map {
+                    anchor,
+                    flow: style == MappingStyle::Flow,
+                    key: None,
+                    merged: Vec::new(),
+                    own: Vec::new(),
+                    size: 1,
+                },
+                tag,
+                "map",
+            ),
+            EventData::SequenceEnd => {
+                if let Some(Frame::Seq {
+                    anchor,
+                    items,
+                    size,
+                    ..
+                }) = self.stack.pop()
+                {
+                    let value = Canon::List(items);
+                    self.node(
+                        anchor,
+                        Node {
+                            value,
+                            size,
+                            merge: false,
+                        },
+                    );
+                }
+            }
+            EventData::MappingEnd => {
+                if let Some(Frame::Map {
+                    anchor,
+                    merged: mut pairs,
+                    own,
+                    size,
+                    ..
+                }) = self.stack.pop()
+                {
+                    // Merged pairs come first; the map's own keys override.
+                    for (key, value) in own {
+                        put(&mut pairs, key, value);
+                    }
+                    self.node(
+                        anchor,
+                        Node {
+                            value: Canon::Map(pairs),
+                            size,
+                            merge: false,
+                        },
+                    );
+                }
+            }
+            EventData::Alias { anchor } => match self.anchors.get(&anchor).cloned() {
+                Some(node) => self.node(None, node),
+                // A name with no finished node holds this alias itself.
+                None if self.names.contains(&anchor) => {
+                    self.fail(NoValue::Refused("a value that holds itself"));
+                }
+                None => self.fail(NoValue::Error),
+            },
+            _ => {}
+        }
     }
 }
 
-/// A tag on a list or a map that is not its own.
 fn collection_tag(name: &str) -> NoValue {
     match name.strip_prefix(STANDARD) {
         Some("set" | "omap" | "pairs") => NoValue::Refused("a set or an ordered map"),
@@ -438,72 +454,4 @@ fn merge(into: &mut Vec<(Canon, Canon)>, source: Canon) -> Result<(), NoValue> {
         }
     }
     Ok(())
-}
-
-impl MarkedEventReceiver for Builder {
-    fn on_event(&mut self, event: Event, _: Marker) {
-        if self.failed.is_some() {
-            return;
-        }
-        match event {
-            Event::Scalar(text, style, anchor, tag) => self.scalar(text, style, anchor, tag),
-            Event::SequenceStart(anchor, tag) => {
-                self.open(Frame::Seq(anchor, Vec::new(), 1), tag, "seq")
-            }
-            Event::MappingStart(anchor, tag) => self.open(
-                Frame::Map {
-                    anchor,
-                    key: None,
-                    merged: Vec::new(),
-                    own: Vec::new(),
-                    size: 1,
-                },
-                tag,
-                "map",
-            ),
-            Event::SequenceEnd => {
-                if let Some(Frame::Seq(anchor, items, size)) = self.stack.pop() {
-                    let value = Canon::List(items);
-                    self.node(
-                        anchor,
-                        Node {
-                            value,
-                            size,
-                            merge: false,
-                        },
-                    );
-                }
-            }
-            Event::MappingEnd => {
-                if let Some(Frame::Map {
-                    anchor,
-                    merged: mut pairs,
-                    own,
-                    size,
-                    ..
-                }) = self.stack.pop()
-                {
-                    // Merged pairs come first; the map's own keys override.
-                    for (key, value) in own {
-                        put(&mut pairs, key, value);
-                    }
-                    self.node(
-                        anchor,
-                        Node {
-                            value: Canon::Map(pairs),
-                            size,
-                            merge: false,
-                        },
-                    );
-                }
-            }
-            // The parser refuses an unknown name itself, so a missing node
-            // is one that holds this alias.
-            Event::Alias(id) => match self.anchors.get(&id).cloned() {
-                Some(node) => self.node(0, node),
-                None => self.fail(NoValue::Refused("a value that holds itself")),
-            },
-            _ => {}
-        }
-    }
 }
