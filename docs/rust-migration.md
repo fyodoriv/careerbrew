@@ -14268,6 +14268,7 @@ It reads merge keys, explicit tags, anchors and aliases, and compares keys as Py
 It returns `Error` where PyYAML raises.
 It returns `Refused` where PyYAML might answer differently, or where a value has no native form (a set, an ordered map, bytes, a value that holds itself).
 The plugin team file, the two machine role checks and `ladder import` use it or the strict reader's merge rule.
+The settings rewrite check of #2296 asks it too, so a tab in block text no longer stops a write.
 
 **Measurement.** `crates/cbcli/tests/step_yaml_reader.rs` holds made-up texts and the pinned PyYAML's answer for each, from both loaders.
 Add a text to the table, then record it with `part=record-steps` and `suites=step_yaml_reader`.
