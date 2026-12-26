@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe,
-    observe_configured, observe_current, restore, strict, with_env, Home, Observed, Setup, Side,
+    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, base, observe,
+    observe_current, restore, strict, with_env, Home, Setup, Side, BIN,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -573,17 +573,6 @@ fn made(home: &Home, rel: &str) -> bool {
     home.data.parent().unwrap().join(rel).exists()
 }
 
-/// A native run and its standard error, which `Observed` leaves out.
-#[cfg(unix)]
-fn observe_said(home: &Home, args: &[&str]) -> (Observed, String) {
-    let path = home._dir.path().join("said");
-    let file = std::fs::File::create(&path).unwrap();
-    let seen = observe_configured(home, args, &Side::Native, |command| {
-        command.stderr(file);
-    });
-    (seen, std::fs::read_to_string(path).unwrap())
-}
-
 /// A hard link has no other path, so the file itself has to tell. The link is
 /// made after `restore`, because the copy of a home does not keep it.
 #[cfg(unix)]
@@ -598,8 +587,8 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
     std::fs::create_dir_all(home.data.join("out")).unwrap();
     let document = home.data.join("out/promo-synthetic-ladder-two.md");
     std::fs::hard_link(&tasks, document).unwrap();
-    let (seen, said) = observe_said(&home, &["changes"]);
-    assert_eq!(seen.code, Some(1), "{said}");
+    let (code, said) = refusal(&home);
+    assert_eq!(code, Some(1), "{said}");
     let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
     assert!(said.contains(named), "{said}");
     assert_eq!(
@@ -607,6 +596,17 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
         before,
         "the task list changed"
     );
+}
+
+/// A refusal is printed to stderr: the exit code and that text of `changes`.
+#[cfg(unix)]
+fn refusal(home: &Home) -> (Option<i32>, String) {
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.arg("changes");
+    base(&mut cmd, home);
+    let got = cmd.output().unwrap();
+    let said = String::from_utf8_lossy(&got.stderr).into_owned();
+    (got.status.code(), said)
 }
 
 /// The plan of today is replaced by a new file, so a hard link of it to the
@@ -676,7 +676,7 @@ fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
         std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
         assert_ended_unwritten(&home, &["changes"], 1, input);
         restore(&home);
-        let (_, said) = observe_said(&home, &["changes"]);
+        let said = refusal(&home).1;
         let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
         assert!(said.contains(&named), "{input}: {said}");
         assert!(!made(&home, input), "native wrote {input}");
