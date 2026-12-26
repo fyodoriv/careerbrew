@@ -11331,10 +11331,12 @@ the Python handler.
 
 Only recording compares native web responses with Python in this suite.
 The recorder saves SHA-256 digests of the pinned `src/careerbrew/server.py`
-and `tests/oracles/rust25.py`. The `pinned_web_sources_still_match` test in
-`repository_checks`, run by `scripts/replay-source-guard.sh`, fails on a
-one-byte change to either file. Review the change, update both pins and
-record again. The check covers those two sources, not every imported module.
+and the archived `tests/oracles/rust25.py`. Only the pinned checkout needs
+the driver. The `pinned_web_sources_still_match` test checks its recorded
+digest and detects edits to the working server. Review source changes,
+update the pin and driver digest together, then record again on hosted CI.
+For the former `test_rust25_component.py` cases, run the web replay and
+the native `rows_2088_web_component` and `step_map_c3_native` suites.
 
 A second test starts the native server on an OS-assigned port. Two reads
 of `/api/changes` must agree. A write under the synthetic work directory

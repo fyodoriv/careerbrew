@@ -1,5 +1,4 @@
-//! Rows of `test_rust25_component.py` (#2088): goals, teach steps, watch
-//! controls, the standup, review and team views and the start line of `serve`.
+//! Web component contracts (#2088, #2276). Each home owns its saved records.
 //! No Python runs.
 //! Synthetic data only.
 mod port_home;
@@ -669,7 +668,7 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
 
 /// The status of each GET from one `serve` process: some views run the CLI
 /// beside the server, which an in-process front does not have.
-fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
+fn with_server<T>(home: &Home, run: impl FnOnce(u32, u16, &str) -> T) -> T {
     let token = "synthetic-served-token";
     let mut child = Command::new(BIN)
         .args(["serve", "--port", "0"])
@@ -695,10 +694,20 @@ fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
         let port = rest.split('/').next()?;
         port.parse::<u16>().ok()
     });
-    let answers = paths
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run(child.id(), port.expect("serve port"), token)
+    }));
+    let _ = child.kill();
+    let _ = child.wait();
+    result.unwrap_or_else(|error| std::panic::resume_unwind(error))
+}
+
+fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
+    with_server(home, |_, port, token| {
+        paths
         .iter()
         .map(|path| {
-            let answer = port.and_then(|port| {
+            let read = || {
                 let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
                 let request = format!(
                     "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\n\r\n"
@@ -707,13 +716,11 @@ fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
                 let mut answer = Vec::new();
                 stream.read_to_end(&mut answer).ok()?;
                 Some(String::from_utf8_lossy(&answer).into_owned())
-            });
-            ((*path).to_owned(), answer.unwrap_or_default())
+            };
+            ((*path).to_owned(), read().unwrap_or_default())
         })
-        .collect();
-    let _ = child.kill();
-    let _ = child.wait();
-    answers
+        .collect()
+    })
 }
 
 #[test]
@@ -1043,6 +1050,229 @@ fn teach_completion_records_one_outcome_and_returns_the_next_step() {
             "done" if kind == "mistake" => assert_eq!(state["last_alarm"], step["mistake"]["at"]),
             _ => {}
         }
+    }
+}
+
+#[test]
+fn cached_views_still_check_auth_and_refresh_after_changes() {
+    let _held = env();
+    let home = Home::new(&[]);
+    let front = home.front(NOW);
+    let check = |target: &str, token: &str, body: &str, expected, cache: Option<&str>| {
+        let method = if body.is_empty() { "GET" } else { "POST" };
+        let request = Request {
+            method: method.into(),
+            target: target.into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), token.into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(answer) = front.handle(&request, body.as_bytes()) else {
+            panic!("forwarded {target}")
+        };
+        assert_eq!(answer.status, expected, "{target}");
+        assert_eq!(answer.header("X-Careerbrew-Cache"), cache, "{target}");
+    };
+    let token = "synthetic-token";
+    let asks = "/api/feed/asks?limit=5";
+    let projects = "/api/work/projects";
+    let config = "/api/config";
+    let bad = r#"{"key":"no_such_setting","value":"1"}"#;
+    let get = |path: &str, cache: &str| check(path, token, "", 200, Some(cache));
+    get("/api/feed/asks", "miss");
+    get("/api/feed/asks", "hit");
+    get(asks, "miss");
+    check(asks, "wrong-token", "", 401, None);
+    get(asks, "hit");
+    get(projects, "miss");
+    get(projects, "hit");
+    check(config, "wrong-token", bad, 401, None);
+    check(
+        "/api/timing",
+        token,
+        r#"{"saves":"pm_update","step":"copy","seconds":2}"#,
+        200,
+        None,
+    );
+    get(asks, "hit");
+    check(config, token, bad, 400, None);
+    for path in [projects, asks] {
+        get(path, "miss");
+        get(path, "hit");
+    }
+    home.write("synthetic-cache-input.txt", "changed");
+    get(asks, "miss");
+    get(asks, "hit");
+    check(
+        config,
+        token,
+        r#"{"key":"web_cache_seconds","value":"0"}"#,
+        200,
+        None,
+    );
+    get(asks, "miss");
+    get(asks, "miss");
+}
+
+#[test]
+fn a_good_learned_review_saves_the_returned_whole_day_interval() {
+    let _held = env();
+    let home = study_home("card");
+    let (status, answer) = post(&home, "/api/cards/c1/review", r#"{"rating":"good"}"#).unwrap();
+    assert_eq!(status, 200);
+    let due = answer["review"]["due"].as_str().unwrap();
+    let state: Value = serde_json::from_str(&home.read("tutor/card-state.json")).unwrap();
+    assert_eq!(state["c1"]["due"], due);
+    // FSRS: stability 12, difficulty 5, 12 elapsed days. The new stability
+    // rounds to 38 days. The 34..42 fuzz bounds permit 43 on rounding.
+    let at = chrono::DateTime::parse_from_rfc3339("2026-11-20T10:00:00+00:00").unwrap();
+    assert!(
+        (34..=43).any(|days| (at + chrono::Duration::days(days)).to_rfc3339() == due),
+        "{due}"
+    );
+}
+
+#[test]
+fn prep_counts_and_ranked_draft_saves_are_native() {
+    let _held = env();
+    let home = fixture_home("work-projects-prep", &[]);
+    let (_, body) = view(&home, "/api/work/projects");
+    assert_eq!(body["projects"][0]["prep"]["total"], 4);
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/web/rust25-cases.json"
+    ))
+    .unwrap();
+    for (id, status) in [
+        ("pm-draft-line-separator", 400),
+        ("pm-draft-other-digits", 400),
+        ("pm-draft-ranked", 200),
+    ] {
+        let home = Home::new(&[]);
+        if status == 200 {
+            home.write("settings.yaml", "project_priority: ['docs=*doc*']\n");
+            home.write(
+                "day/pm-shown-2026-11-20.json",
+                r#"{"raw":"- shipped the synthetic doc","shown":"- shipped the synthetic doc"}"#,
+            );
+        }
+        let case = cases["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap();
+        let answer = post(&home, "/api/pm/draft", case["body"].as_str().unwrap()).expect("native");
+        assert_eq!(answer.0, status, "{id}: {answer:?}");
+        let saved = "day/pm-2026-11-20.md";
+        if status == 200 {
+            assert_eq!(home.read(saved), "- wrote the synthetic guide");
+            assert_eq!(records(&home, "day/pm-edits.jsonl").len(), 1);
+        } else {
+            assert!(!home.data.join(saved).exists());
+            assert!(!home.data.join("day/pm-edits.jsonl").exists());
+        }
+    }
+}
+
+#[test]
+fn the_front_relays_invalid_goals_and_preserves_short_body_eof() {
+    use std::net::TcpListener;
+    use std::time::Duration;
+    let _held = env();
+    let home = Home::new(&[]);
+    let state = home.front(NOW);
+    for (method, declared, body, status) in [
+        ("POST", 3, "[1]", 400),
+        ("POST", 99, "[1]", 400),
+        ("PUT", 0, "", 501),
+    ] {
+        let request = Request {
+            method: method.into(),
+            target: "/api/goals".into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                ("Content-Length".into(), declared.to_string()),
+            ],
+            http09: false,
+        };
+        assert!(matches!(
+            state.handle(&request, body.as_bytes()),
+            Outcome::Forward(_)
+        ));
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let answer = format!("HTTP/1.0 {status} Error\r\nContent-Length: 0\r\n\r\n");
+        std::thread::scope(|s| {
+            let handler=s.spawn(||{
+                let (mut stream,_)=listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let expected=format!("{method} /api/goals HTTP/1.0\r\nX-Careerbrew-Token: synthetic-token\r\nContent-Length: {declared}\r\nHost: 127.0.0.1:{port}\r\n\r\n{body}");
+                let mut received=vec![0;expected.len()];
+                stream.read_exact(&mut received).unwrap();
+                assert_eq!(received,expected.as_bytes());
+                if declared>body.len(){assert_eq!(stream.read(&mut [0]).unwrap(),0);}
+                stream.write_all(answer.as_bytes()).unwrap();
+            });
+            let reply = careerbrew_web::server::forward(port, &request, body.as_bytes()).unwrap();
+            handler.join().unwrap();
+            assert_eq!(reply, answer.as_bytes());
+        });
+        assert!(!home.data.join("goals.yaml").exists());
+    }
+}
+
+#[test]
+fn losing_the_answering_address_before_either_probe_spares_the_process() {
+    use std::os::unix::fs::PermissionsExt;
+    for present in [0, 1] {
+        let home = Home::new(&[]);
+        with_server(&home, |pid, port, token| {
+            home.write("settings.yaml", &format!("serve_port: {port}\n"));
+            let state = json!({"kind":"native","pid":pid,"port":port,"build":"1-1"}).to_string();
+            home.write("day/web.json", &state);
+            home.write(
+                "day/web-token.json",
+                &json!({"token":token,"created":"2026-11-20T09:00:00+00:00"}).to_string(),
+            );
+            // A general listener still exists, but it no longer owns IPv4 loopback.
+            let lsof = home.base.join("lsof");
+            let script = format!(
+                r#"#!/bin/sh
+case "$*" in
+  *-i4TCP@127.0.0.1:{port}*)
+    echo probe >> "$HOME/probes"
+    [ "$(wc -l < "$HOME/probes")" -le {present} ] || exit 1 ;;
+esac
+echo {pid}
+"#
+            );
+            std::fs::write(&lsof, script).unwrap();
+            std::fs::set_permissions(&lsof, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let path = format!("{}:/usr/bin:/bin:/usr/sbin", home.base.display());
+            let (code, out, err) = home.run_with(
+                NOW,
+                &[("PATH", &path), ("BROWSER", "/usr/bin/true")],
+                &["open"],
+            );
+            assert_ne!(code, 0, "{out} {err}");
+            assert!(
+                format!("{out}{err}").contains("keeps running"),
+                "{out} {err}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(home.base.join("probes"))
+                    .unwrap()
+                    .lines()
+                    .count(),
+                present + 1
+            );
+            assert_eq!(home.read("day/web.json"), state);
+            assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+        });
     }
 }
 

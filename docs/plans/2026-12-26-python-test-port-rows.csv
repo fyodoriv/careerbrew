@@ -28,7 +28,6 @@ tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove
 tests/unit/test_privacy_index.py,partly,,refuse rows: privacy.scan; Python-only _staged_entries helper;  Python privacy module,medium
 tests/unit/test_profession.py,partly,,refuse rows: GET /api/jobs/profession POST /api/jobs/profession; proof gap; native web runs Python public reader (server.rs:1223); web actions in-process,high
 tests/unit/test_run_pages.py,partly,864 865 866 867 868 869 900 853,refuse rows: report.latest report.list checkup open machine.set; proof gap; Python checkup and serve report pages; scripts python -m careerbrew.report fallback,high
-tests/unit/test_rust25_component.py,partly,339 705 784 561 863 861,refuse rows: serve; proof gap; live Python HTTP oracle for serve,medium
 tests/unit/test_server.py,partly,858 861 863 663 339 705 784,refuse rows: serve; proof gap; Python serve auth and view matrix,medium
 tests/unit/test_telemetry.py,partly,908 172,refuse rows: telemetry.send telemetry.users telemetry.on telemetry.off; proof gap; Python serve and web actions; Python-only source checks; Python linkedin_mcp fallback,medium
 tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
