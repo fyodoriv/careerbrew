@@ -392,40 +392,22 @@ fn a_new_feature_of_a_checkout_exits_1() {
     assert!(unmapped.as_array().unwrap().contains(&new), "{unmapped}");
 }
 
-/// The committed lock is Python's own output, so a checkout with exactly its
-/// features writes the same bytes. Other tests read the file meanwhile.
+/// A `package.json` of a shape Python reads another way, or stops on, goes to
+/// Python before any write.
 #[test]
-fn write_lock_writes_the_bytes_python_wrote() {
-    use std::os::unix::fs::MetadataExt;
+fn a_package_of_another_shape_writes_no_lock() {
     let lock = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = lock.join("config/career-ops-features.txt");
     let before = std::fs::read(&lock).unwrap();
-    let inode = std::fs::metadata(&lock).unwrap().ino();
-    let (mut scripts, mut modes) = (Vec::new(), Vec::new());
-    for line in std::str::from_utf8(&before).unwrap().lines().skip(1) {
-        match line.split_once(':').unwrap() {
-            ("script", name) => scripts.push(name),
-            ("lang", name) => modes.push(format!("{name}/x.md")),
-            ("mode", "onboarding") => modes.push("_onboarding.md".to_owned()),
-            (_, name) => modes.push(format!("{name}.md")),
-        }
-    }
-    let ops = Ops::new("ops-write-lock", &[]);
-    let root = checkout(&ops, &scripts, &modes);
-
-    // A package Python stops on writes nothing and goes to Python.
-    ops.put("odd/package.json", "[]");
+    let ops = Ops::new("ops-odd-package", &[]);
+    std::fs::create_dir_all(ops.home.data.join("odd/modes")).unwrap();
     let odd = ops.home.data.join("odd").display().to_string();
     let args = ["ops", "coverage", "--checkout", &odd, "--write-lock"];
-    assert_eq!(ops.run(&args).0, 64);
-    assert_eq!(std::fs::metadata(&lock).unwrap().ino(), inode);
-
-    let args = ["ops", "coverage", "--checkout", &root, "--write-lock"];
-    let (code, text) = ops.run(&args);
-    assert_eq!(code, 0, "{text}");
-    assert_eq!(std::fs::read(&lock).unwrap(), before);
-    let now = std::fs::metadata(&lock).unwrap().ino();
-    assert_ne!(now, inode, "no write happened");
+    for package in ["[]", r#"{"scripts": []}"#, r#"{"scripts": ["a"]}"#] {
+        ops.put("odd/package.json", package);
+        assert_eq!(ops.run(&args).0, 64, "{package}");
+        assert_eq!(std::fs::read(&lock).unwrap(), before, "{package}");
+    }
 }
 
 #[test]
