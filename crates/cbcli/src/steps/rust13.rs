@@ -2151,21 +2151,9 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
 /// text PyYAML raises on or may read otherwise, and for a date, a number
 /// that is not finite or a key that is not text.
 fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
-    fn holds(value: &Canon) -> bool {
-        match value {
-            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
-            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
-            Canon::Float(number) => number.is_finite(),
-            Canon::List(items) => items.iter().all(holds),
-            Canon::Map(pairs) => pairs
-                .iter()
-                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
-            Canon::Date(_) | Canon::DateTime(_) => false,
-        }
-    }
     let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
-    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
-    holds(&value).then(|| careerbrew_setup::value::from_canon(&value))
+    let value = careerbrew_vault::pyyaml_read::read_json_like(&text)?;
+    Some(careerbrew_setup::value::from_canon(&value))
 }
 
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The

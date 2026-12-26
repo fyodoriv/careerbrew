@@ -1452,6 +1452,14 @@ struct FeedEdit {
 
 const FEED_RULES: &str = "work/feed-rules.yaml";
 
+/// The store reader, or PyYAML's reader for YAML it refuses, such as a merge
+/// key. None leaves the file to Python.
+fn rules_yaml(text: &str) -> Option<Canon> {
+    careerbrew_vault::json_yaml::yaml_read(text)
+        .ok()
+        .or_else(|| careerbrew_vault::pyyaml_read::read_json_like(text))
+}
+
 fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<String> {
     let mut rules = Vec::with_capacity(original.len() + 1);
     rules.push(rule.clone());
@@ -1473,7 +1481,7 @@ fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<St
             lines[index + 1..].concat(),
         ]
         .concat();
-        let parsed = careerbrew_vault::json_yaml::yaml_read(&proposed).ok()?;
+        let parsed = rules_yaml(&proposed)?;
         let Canon::List(values) = get(&parsed, "rules")? else {
             return None;
         };
@@ -1487,6 +1495,9 @@ fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<St
     {
         return Some(kept);
     }
+    // Python writes anchors when it dumps a file with shared values, so only
+    // Python rewrites a whole file that the store reader refuses.
+    careerbrew_vault::json_yaml::yaml_read(old).ok()?;
     pyyaml::safe_dump_ascii_width(&map(vec![("rules", Canon::List(rules))]), 80)
 }
 
@@ -1916,7 +1927,7 @@ impl<'s> Plan<'s> {
             .read_text(&path, Some(""), false)
             .map_err(store_error)?
             .ok_or_else(refused)?;
-        let initial = careerbrew_vault::json_yaml::yaml_read(&old).map_err(|_| refused())?;
+        let initial = rules_yaml(&old).ok_or_else(refused)?;
         let own = list(&initial, "rules")?;
         let value = careerbrew_setup::value::from_canon;
         let validated =
@@ -1931,7 +1942,7 @@ impl<'s> Plan<'s> {
             set(stored, "name", ctext(name))?;
         }
         let rules = prepend_feed_rule(rule, &old, normalized).ok_or_else(refused)?;
-        let parsed = careerbrew_vault::json_yaml::yaml_read(&rules).map_err(|_| refused())?;
+        let parsed = rules_yaml(&rules).ok_or_else(refused)?;
         let effective = feed::rules_from(
             &list(&parsed, "rules")?
                 .iter()

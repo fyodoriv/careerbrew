@@ -220,6 +220,6 @@ fn accept_keeps_a_rules_file_in_rare_yaml_as_python_does() {
             .find(|item| item["kind"] == "feed-rule")
             .unwrap();
         let rule = rule["id"].as_str().unwrap().to_owned();
-        assert_same(&h, &["day", "accept", &rule], false, id);
+        assert_same(&h, &["day", "accept", &rule], true, id);
     }
 }
