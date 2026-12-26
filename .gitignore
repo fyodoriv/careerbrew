@@ -327,14 +327,23 @@ __pycache__/
 !/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/checkup_refresh.rs
+!/crates/cbcli/tests/map_c_mcp_cases.rs
 !/crates/cbcli/tests/connect_prompts.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/map_policy_settings.rs
 !/crates/cbcli/tests/map_workday.rs
+!/crates/cbcli/tests/map_2088_339.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
+!/crates/cbcli/tests/rows_2088_profession.rs
+!/crates/cbcli/tests/rows_2088_work_lanes.rs
 !/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
+!/crates/cbcli/tests/exercise_growth_rows.rs
+!/crates/cbcli/tests/learn_rows.rs
+!/crates/cbcli/tests/ops_rows.rs
+!/crates/cbcli/tests/day_rows.rs
+!/crates/cbcli/tests/indie_rows.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
 !/crates/cbcli/tests/rows_session_parity.rs
@@ -393,6 +402,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_standup_clock.json
 !/crates/cbcli/tests/fixtures/watch_loop.json
 !/crates/cbcli/tests/parity.rs
+!/crates/cbcli/tests/parity_live.rs
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/refresh_checkouts.rs
 !/crates/cbcli/tests/standup_contracts.rs
@@ -469,6 +479,7 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/bin/story-data.rs
+!/xtask/src/bin/web-seed.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
@@ -766,6 +777,8 @@ __pycache__/
 !/crates/cbcli/tests/map_389_outcomes.rs
 !/crates/cbcli/tests/map_389_promises.rs
 !/crates/cbcli/tests/map_native_build.rs
+!/crates/cbcli/tests/map_pm_checks.rs
+!/crates/cbcli/tests/map_quiet_asks.rs
 !/crates/cbcli/tests/map_cards.rs
 !/crates/cbcli/tests/bare_promise_due.rs
 # The files the program embeds or runs, moved out of src/ (#2244)
@@ -773,4 +786,11 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/seal_sync_notes.rs
+# The ready program (#2251)
+!/crates/cbcli/tests/ready_program.rs
+!/crates/vault/src/checkout.rs
+!/docs/plans/rust-inventory.d/2251-ready-program.csv
 !/crates/cbcli/tests/map_proof_store.rs
+!/crates/cbcli/tests/web_sign_in.rs
+!/crates/cbcli/tests/web_actions.rs

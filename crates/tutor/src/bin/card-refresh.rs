@@ -111,7 +111,7 @@ fn main() -> ExitCode {
         eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations] | apply PLAN [--dry-run] [--keep] | reapply [--dry-run]");
         return ExitCode::from(2);
     };
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = careerbrew_vault::checkout::root();
     let Some(root) = data_home(&repo, std::env::var_os("CAREERBREW_HOME")) else {
         eprintln!("card-refresh: invalid CAREERBREW_HOME");
         return ExitCode::from(2);

@@ -362,6 +362,64 @@ fn week_and_today_keep_an_older_task_with_an_invalid_due_date() {
     assert_eq!(native.read("work/tasks.yaml"), TASKS);
 }
 
+/// Stage one of the record: Python's answers only.
+#[test]
+fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    const PAGE: &str = "out/reports/job-trends-2026-11-30.html";
+    let pages = [
+        (
+            "news-unquoted-values",
+            concat!(
+                "<title>Values</title><h2>One</h2><script type=text/javascript>var hidden = 1;</script>",
+                "<script src=/a.js></script><p class=a/b data-x==1 id=x`y>kept</p><p data-a=b/>also</p>"
+            ),
+        ),
+        (
+            "news-comment-bang",
+            "<title>Bang</title><h2>One</h2><p><!-- a --!><script>--> leaked</script>kept</p>",
+        ),
+        (
+            "news-comment-arrow",
+            "<title>Arrow</title><h2>One</h2><p><!--> a -->kept</p><p><!---> b -->more</p>",
+        ),
+    ];
+    let code = "import json; from careerbrew.server import job_search; print(json.dumps(job_search()['news']))";
+    for (key, page) in pages {
+        let home = home_with(key, &[(PAGE, page)]);
+        let expected = python(&home, key, code);
+        assert!(
+            expected["sections"][0]["items"][0].is_string(),
+            "{key}: {expected}"
+        );
+    }
+}
+
+#[test]
+fn focus_blocks_and_the_dashboard_keep_an_older_invalid_due_date() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    const TASKS: &str = "tasks:
+- {id: t001, title: Legacy words, impact: 3, urgency: 3, estimate_h: 5, competencies: [], due: notadate}
+- {id: t002, title: Due tomorrow, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '2026-12-08'}
+";
+    let home = home_with("old-due-views", &[("work/tasks.yaml", TASKS)]);
+    let code = concat!(
+        "from careerbrew import server\n",
+        "names = ['now', 'today', 'week', 'month', 'tomorrow']\n",
+        "views = {n: server.focus_block(n) for n in names}\n",
+        "views['dashboard'] = server.focus()\n",
+        "print(server._encode(views).decode())",
+    );
+    let expected = python(&home, "old-due-views", code);
+    // The effect: the task with the invalid date is still shown.
+    assert!(
+        expected["month"].to_string().contains("Legacy words"),
+        "{expected}"
+    );
+}
+
 /// One native focus block through the server, with its cache.
 fn focus(state: &careerbrew_web::server::State, block: &str) -> Value {
     let request = careerbrew_web::http::Request {

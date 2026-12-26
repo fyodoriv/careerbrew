@@ -366,10 +366,7 @@ pub(crate) fn repo(dist: &Path) -> Option<PathBuf> {
             }
         }
     }
-    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .ok()?;
+    let built = careerbrew_vault::checkout::root().canonicalize().ok()?;
     built.join("knowledge").is_dir().then_some(built)
 }
 
@@ -662,6 +659,15 @@ fn current_goal(queue: &[Canon], today: &str) -> Option<Option<Canon>> {
     Some(queue.iter().find(|g| !is_true(field(g, "date"))).cloned())
 }
 
+/// Whether `text` has the shape `dddd-dd-dd`.
+fn dashed(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
 /// `goals.days_left(goal)`.
 fn days_left(goal: Option<&Canon>, today: NaiveDate) -> Option<J> {
     let Some(goal) = goal.filter(|g| truthy(g)) else {
@@ -669,10 +675,16 @@ fn days_left(goal: Option<&Canon>, today: NaiveDate) -> Option<J> {
     };
     match field(goal, "date") {
         Some(Canon::Str(d)) if !d.is_empty() => {
-            let date = NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()?;
-            if date.format("%Y-%m-%d").to_string() != *d {
-                return None;
-            }
+            let Some(date) = NaiveDate::parse_from_str(d, "%Y-%m-%d")
+                .ok()
+                .filter(|date| date.format("%Y-%m-%d").to_string() == *d)
+            else {
+                // Python also reads other forms (`20271231`, `2027-W50-1`),
+                // so only a `YYYY-MM-DD` text that is no date names the cause.
+                return dashed(d)
+                    .then(|| crate::blame::blame("saved goal has an invalid date"))
+                    .flatten();
+            };
             Some(J::Int((date - today).num_days().max(0)))
         }
         _ => Some(J::Null),

@@ -402,22 +402,26 @@ impl ResponseCache {
         let now = focus_views::clock(ctx)?;
         let minute = now.format("%Y-%m-%dT%H:%M%:z");
         let key = format!("{minute} {}", version::cache_version(&ctx.root));
+        let (at, assessment) = self.join(&key, now);
+        Some((key, at, assessment))
+    }
+
+    /// The start and assessment of the build for `key`, made by its first ask.
+    fn join(&self, key: &str, now: DateTime<FixedOffset>) -> (DateTime<FixedOffset>, Assessment) {
         let mut shared = self.shared.lock().expect("focus build");
-        let (at, assessment) = match shared.as_ref() {
+        match shared.as_ref() {
             Some(build) if build.key == key => (build.at, build.assessment.clone()),
             _ => {
-                let (key, logged) = (key.clone(), false);
                 let assessment = Assessment::default();
                 *shared = Some(FocusBuild {
-                    key,
+                    key: key.to_owned(),
                     at: now,
-                    logged,
+                    logged: false,
                     assessment: assessment.clone(),
                 });
                 (now, assessment)
             }
-        };
-        Some((key, at, assessment))
+        }
     }
 
     /// The `day.plan` row of one shared build, logged once.
@@ -442,6 +446,8 @@ impl ResponseCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Barrier;
 
     /// A read that started before a write answers with what it read, and no
     /// later read gets that body.
@@ -462,6 +468,30 @@ mod tests {
         assert_eq!(ask("before", true), ("before".into(), false));
         assert_eq!(ask("after", false), ("after".into(), false));
         assert_eq!(ask("unused", false), ("after".into(), true));
+    }
+
+    #[test]
+    fn threads_that_ask_at_once_share_one_assessment_made_once() {
+        let cache = ResponseCache::default();
+        let now = chrono::Utc::now().fixed_offset();
+        let (made, together) = (AtomicUsize::new(0), Barrier::new(4));
+        let ask = || {
+            together.wait();
+            let (_, assessment) = cache.join("minute version", now);
+            let slow = || {
+                made.fetch_add(1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(100));
+                let lad = serde_json::json!({});
+                promo::assess_inputs("l", "senior", &now, &lad, &[], &Default::default())
+            };
+            std::ptr::from_ref(assessment.get_or_init(slow)) as usize
+        };
+        let seen: Vec<usize> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+        assert!(seen.iter().all(|at| *at == seen[0]), "{seen:?}");
     }
 
     #[test]
