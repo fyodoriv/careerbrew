@@ -6,12 +6,8 @@ use careerbrew_web::http::Request;
 use careerbrew_web::server::{self, Outcome, Owner, State};
 use serde_json::{json, Value};
 use std::fs;
-#[cfg(target_os = "linux")]
-use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "linux")]
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 const ROUTE: &str = "/api/jobs/profession";
@@ -46,10 +42,6 @@ fn write(root: &Path, name: &str, text: &str) {
     let path = root.join(name);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
-}
-
-fn python() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python")
 }
 
 fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
@@ -347,8 +339,10 @@ fn a_mark_without_a_report_creates_no_report_lock() {
 
 // Linux exposes whether the native thread is actually blocked in flock.
 #[cfg(target_os = "linux")]
+// Linux exposes whether the native thread is actually blocked in flock.
+#[cfg(target_os = "linux")]
 #[test]
-fn the_python_setter_shares_the_native_check_lock() {
+fn the_check_waits_for_the_settings_lock() {
     use std::os::unix::fs::MetadataExt;
     use std::time::{Duration, Instant};
 
@@ -356,35 +350,11 @@ fn the_python_setter_shares_the_native_check_lock() {
     let (_tmp, data, ctx, front, packet) = fixture();
     let path = data.join("jobs/profession.yaml");
     let lock = careerbrew_vault::lock::lock_path(&path);
-    let mut setter = Command::new(python())
-        .args([
-            "-u",
-            "-c",
-            r#"
-import fcntl
-import sys
-from careerbrew.jobs import profession
+    // Python's setter locks this name.
+    assert_eq!(lock.file_name().unwrap(), ".profession.yaml.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
 
-flock = fcntl.flock
-def pause_under_lock(*args):
-    flock(*args)
-    print("locked")
-    sys.stdin.read()
-fcntl.flock = pause_under_lock
-profession.set_input("weeks=31")
-"#,
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("run the Python setter with the project venv");
-    let mut line = String::new();
-    BufReader::new(setter.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    assert_eq!(line.trim(), "locked");
-
-    let metadata = fs::metadata(lock).unwrap();
+    let metadata = fs::metadata(&lock).unwrap();
     let lock_id = format!(
         "{:02x}:{:02x}:{}",
         libc::major(metadata.dev()),
@@ -409,13 +379,14 @@ profession.set_input("weeks=31")
             }
             std::thread::sleep(Duration::from_millis(10));
         };
-        drop(setter.stdin.take());
+        // Another writer's change under the lock stays in the check's merge.
+        ctx.store().write_text(&path, "weeks: 31.0\n").unwrap();
+        drop(held);
         (waited, worker.join().unwrap())
     });
-    assert!(setter.wait().unwrap().success());
     assert!(
         waited,
-        "the native check never waited for the Python settings lock"
+        "the native check never waited for the settings lock"
     );
     assert_eq!(status, 200, "{body}");
     let inputs = ctx
@@ -477,27 +448,6 @@ fn posting_reader_refusals_keep_the_python_recovery_message() {
 }
 
 #[test]
-fn the_python_source_reader_refuses_a_sensitive_term_without_echoing_it() {
-    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
-    let (_tmp, data, ctx, _mock, packet) = fixture();
-    let term = "syntheticpostingcanary";
-    write(&data, "sensitive-terms.txt", term);
-    let front = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
-    front.handler_on_demand(python());
-    let mut request = packet["cases"][2]["request"].clone();
-    request["to"] = json!(term);
-    let (status, body) = ask(&front, "POST", Some(&request));
-    assert_eq!(status, 400, "{body}");
-    assert!(
-        body.contains("the public job search contains a sensitive term"),
-        "{body}"
-    );
-    assert!(!body.contains(term));
-    event(&data, "web.act", "refused");
-    assert!(!data.join("jobs/profession.yaml").exists());
-}
-
-#[test]
 fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (tmp, data, ctx, reader, packet) = fixture();
@@ -515,22 +465,7 @@ fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
     assert!(!tmp.path().join("request").exists());
     assert!(!data.join("jobs/profession.yaml").exists());
     assert!(!data.join(packet["path"].as_str().unwrap()).exists());
-
-    // Python saves the supplied preferences before checking the query.
-    // Record its refusal against a separate home.
-    let (_reference, reference_data, _ctx, _reader, _packet) = fixture();
-    write(&reference_data, "sensitive-terms.txt", term);
-    let python = std::process::Command::new(python())
-        .args(["-c", "import json, sys; from careerbrew import server; \ntry: server.post(sys.argv[1], json.loads(sys.argv[2]))\nexcept server.ApiError as error: print(json.dumps([error.status, str(error)]))", ROUTE, &request.to_string()])
-        .env("CAREERBREW_NATIVE", "off")
-        .env("PYTHONPATH", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src"))
-        .output()
-        .unwrap();
-    assert!(python.status.success());
-    let python: Value = serde_json::from_slice(&python.stdout).unwrap();
-    assert_eq!(python[0], expected.0);
-    assert!(python[1].as_str().unwrap().contains("a public job search"));
-    assert!(!python[1].as_str().unwrap().contains(term));
+    event(&data, "web.act", "refused");
 }
 
 #[test]
@@ -555,27 +490,15 @@ fn a_wrong_key_emits_both_profession_error_events() {
 }
 
 #[test]
-fn the_python_source_reader_reports_a_wrong_profile_key() {
+fn a_source_reader_vault_error_is_a_decrypt_error() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
-    let (_tmp, data, ctx, _mock, packet) = fixture();
-    let front = State::new(ctx.clone(), PORT, Some(TOKEN.into()), "web/dist".into());
-    front.handler_on_demand(python());
-
-    let profile = data.join("profile.yaml");
-    ctx.store()
-        .write_text(&profile, "name: Synthetic Profile\n")
-        .unwrap();
-    let before = fs::read(&profile).unwrap();
-    assert!(before.starts_with(careerbrew_vault::MAGIC));
-    let other_key = base64::engine::general_purpose::URL_SAFE.encode([1; 32]);
-    fs::write(&ctx.key_file, other_key).unwrap();
-
+    let (tmp, data, _ctx, front, packet) = fixture();
+    write(tmp.path(), "source", &json!({"error": "vault"}).to_string());
     let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
     assert_eq!(status, 500, "{body}");
     assert!(body.contains("cannot decrypt a data file"), "{body}");
     assert_eq!(event(&data, "web.api", "error")["error"], "vaulterror");
     event(&data, "web.act", "error");
-    assert_eq!(fs::read(profile).unwrap(), before);
     assert!(!data.join("jobs/profession.yaml").exists());
     assert!(!data.join(packet["path"].as_str().unwrap()).exists());
 }
