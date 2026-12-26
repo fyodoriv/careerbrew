@@ -2127,6 +2127,156 @@
       },
       "start": "3f7adc5b68a4791861d4a6ecdbf9d175395d1f8b610febd4f73617e953a4579f"
     },
+    "setup/a_damaged_settings_file_hands_over_each_learn_command#0": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "4d936c112272bc974cc8c69340a5060e4c0eea7000cac94d4f087a04947dc87c"
+    },
+    "setup/a_damaged_settings_file_hands_over_each_learn_command#1": {
+      "answer": {
+        "files": {
+          "learn/alpha/.log.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/concepts.yaml": {
+            "sealed": true,
+            "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/log.jsonl": {
+            "sealed": true,
+            "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          },
+          "learn/alpha/model.json": {
+            "sealed": true,
+            "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+          },
+          "learn/alpha/srs/.card-reviews.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/srs/card-reviews.jsonl": {
+            "sealed": true,
+            "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+          },
+          "learn/alpha/srs/card-state.json": {
+            "sealed": true,
+            "text": "{\n  \"queue\": {\n    \"card_id\": 1700000002001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000004001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+          },
+          "learn/alpha/srs/decks/concepts.yaml": {
+            "sealed": true,
+            "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              [
+                "learn",
+                "concepts",
+                "alpha",
+                "<home>/in/concepts.yaml"
+              ],
+              [
+                "learn",
+                "answer",
+                "alpha",
+                "queue",
+                "--result",
+                "dontknow",
+                "--confidence",
+                "low",
+                "--level",
+                "understand",
+                "--mode",
+                "pretest"
+              ],
+              [
+                "learn",
+                "answer",
+                "alpha",
+                "queue",
+                "--result",
+                "correct",
+                "--confidence",
+                "high",
+                "--level",
+                "understand",
+                "--mode",
+                "teach"
+              ],
+              [
+                "learn",
+                "answer",
+                "alpha",
+                "queue",
+                "--result",
+                "correct",
+                "--confidence",
+                "medium",
+                "--level",
+                "apply",
+                "--mode",
+                "quiz"
+              ],
+              [
+                "learn",
+                "answer",
+                "alpha",
+                "worker",
+                "--result",
+                "wrong",
+                "--confidence",
+                "high",
+                "--level",
+                "apply",
+                "--mode",
+                "teach"
+              ]
+            ],
+            null,
+            [
+              [
+                "in/concepts.yaml",
+                "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+              ]
+            ]
+          ],
+          "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+        }
+      },
+      "start": "6310f6d8224f3f5de22832dbe6047ae7b828adc2d21c32c740f64c2c6c2fb85b"
+    },
     "setup/a_different_home_gives_a_different_observation#0": {
       "answer": {
         "files": {

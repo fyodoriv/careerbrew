@@ -64,6 +64,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() {
         return None;
     }
+    // Python reads `settings.yaml` for the clock and stops on a damaged one
+    // (#2139). This comes before any write.
+    super::rust16::zone_settings(&ctx.root)?;
     // Python prints each text through `privacy.redact` (`say`). The terms
     // are read first, so a refusal here comes before any write.
     let terms = ctx.say_terms()?;
@@ -297,6 +300,16 @@ fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, Stop> {
     Ok(false)
 }
 
+/// A text that starts as a date does: YAML may have read it as one.
+fn dated(text: &str) -> bool {
+    let mut shape = text.bytes().take(10);
+    "dddd-dd-dd".bytes().all(|want| {
+        shape
+            .next()
+            .is_some_and(|got| got == want || (want == b'd' && got.is_ascii_digit()))
+    })
+}
+
 /// The line `learn list` prints for one project, from the files of
 /// `learn/<dir>`. It reads each key that Python's `status` and card `stats`
 /// require, and stops where they stop.
@@ -418,44 +431,76 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         }
     }
     decks.sort();
-    let mut card_ids = BTreeSet::new();
+    // By id, as Python keeps them: the last card of an id wins, in the place
+    // of the first one.
+    let mut cards = BTreeMap::new();
+    let mut order = Vec::new();
     for deck in decks {
         let file = at(&deck);
         let doc = object(&deck)?;
-        let Some(cards) = doc.get("cards") else {
+        let Some(rows) = doc.get("cards") else {
             continue;
         };
-        let Some(cards) = items(cards) else {
+        let Some(rows) = items(rows) else {
             return damaged(&file, "key cards is not a list");
         };
-        for (n, card) in cards.iter().enumerate() {
+        for (n, card) in rows.iter().enumerate() {
             let Some(id) = card.get("id") else {
                 return damaged(&file, format!("key cards[{n}].id is missing"));
             };
-            match card.get("topic") {
-                None => return damaged(&file, format!("key cards[{n}].topic is missing")),
-                Some(topic) if topic.is_array() || topic.is_object() => {
-                    return damaged(&file, format!("key cards[{n}].topic is not a text"))
-                }
-                Some(_) => {}
-            }
-            // `str(c["id"])`, which the card state is keyed by.
-            card_ids.insert(match id {
-                serde_json::Value::String(text) => text.clone(),
+            // `str(c["id"])`, which the card state is keyed by. This app does
+            // not write a list, a mapping or a date as Python does.
+            let key = match id {
+                serde_json::Value::String(text) if !dated(text) => text.clone(),
                 serde_json::Value::Null => "None".to_owned(),
                 serde_json::Value::Bool(true) => "True".to_owned(),
                 serde_json::Value::Bool(false) => "False".to_owned(),
                 serde_json::Value::Number(number) if number.is_f64() => {
                     careerbrew_projects::python_float(number.as_f64().unwrap_or_default())
                 }
-                other => other.to_string(),
-            });
+                serde_json::Value::Number(number) => number.to_string(),
+                _ => return Err(Stop::HandOver),
+            };
+            let topic = match card.get("topic") {
+                None => Some("is missing"),
+                Some(topic) if topic.is_array() || topic.is_object() => Some("is not a text"),
+                Some(_) => None,
+            };
+            let problem =
+                topic.map(|topic| (file.clone(), format!("key cards[{n}].topic {topic}")));
+            if cards.insert(key.clone(), problem).is_none() {
+                order.push(key);
+            }
         }
     }
-    object("srs/card-state.json")?;
-    object("srs/card-meta.json")?;
-    rows(store, root, &at("srs/card-reviews.jsonl"))?;
+    // `stats` reads the topic of the card that won, after it read every deck.
+    if let Some((file, problem)) = order.iter().find_map(|id| cards[id].clone()) {
+        return damaged(&file, problem);
+    }
+    let states = object("srs/card-state.json")?;
+    let meta = object("srs/card-meta.json")?;
+    let reviews = rows(store, root, &at("srs/card-reviews.jsonl"))?;
+    let states_fit = states
+        .as_object()
+        .is_none_or(|states| states.values().all(card_state_fits));
+    let meta_fits = meta.get("suspended").is_none_or(|value| match value {
+        serde_json::Value::Array(ids) => ids.iter().all(|id| !id.is_array() && !id.is_object()),
+        other => other.is_string() || other.is_object(),
+    });
+    let reviews_fit = reviews.iter().all(|(_, row)| {
+        row["at"].as_str().is_some_and(stamp_ok)
+            && row
+                .get("card")
+                .is_some_and(|card| !card.is_array() && !card.is_object())
+            && row.get("rating").is_some()
+            && row.get("topic").is_some()
+    });
+    // Python's card counts stop on any other form, so it gets the command.
+    if !(states_fit && meta_fits && reviews_fit) {
+        return Err(Stop::HandOver);
+    }
     let folder = root.join("learn").join(dir);
+    let card_ids = cards.into_keys().collect();
     let (mut due, now) =
         careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
     due += pending.iter().filter(|due| **due <= now).count() as u64;
@@ -463,6 +508,27 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         "{name}: {mastered}/{} mastered, {due} due",
         concepts.len()
     ))
+}
+
+/// True when `Card.from_dict` of Python's FSRS library takes this state.
+fn card_state_fits(state: &serde_json::Value) -> bool {
+    let number = |key: &str| {
+        state
+            .get(key)
+            .is_some_and(|value| value.is_null() || value.is_number())
+    };
+    let stamp = |value: &serde_json::Value| value.as_str().is_some_and(stamp_ok);
+    (state["card_id"].is_i64() || state["card_id"].is_u64())
+        && state["state"]
+            .as_u64()
+            .is_some_and(|value| (1..=3).contains(&value))
+        && state.get("step").is_some()
+        && number("stability")
+        && number("difficulty")
+        && stamp(&state["due"])
+        && state
+            .get("last_review")
+            .is_some_and(|last| last.is_null() || stamp(last))
 }
 
 fn project_shape(root: &Path, name: &str) -> Option<()> {
@@ -739,7 +805,15 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
     if base.is_dir() {
         for entry in std::fs::read_dir(&base).ok()? {
             let entry = entry.ok()?;
-            if entry.path().join("manifest.json").exists() {
+            let manifest = std::fs::metadata(entry.path().join("manifest.json"));
+            // Python stops on a project folder it cannot enter.
+            if manifest
+                .as_ref()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+            {
+                return None;
+            }
+            if manifest.is_ok() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 // Python reads `learn/<slug(name)>`. With no manifest there,
                 // it stops.

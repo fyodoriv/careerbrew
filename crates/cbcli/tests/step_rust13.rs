@@ -3139,7 +3139,11 @@ fn feed_transcript_names_what_is_wrong() {
         "feed_tool_sources: a=b\n",
         "feed_tool_sources: [chat]\n",
     ] {
-        assert_one_sentence(&home, &args, want, || put("settings.yaml", text));
+        let key = format!("named/settings/{text}");
+        let input = serde_json::json!([NOW, text]);
+        named_where_python_stops(&home, &args, &key, input, want, &|| {
+            put("settings.yaml", text)
+        });
     }
     for text in ["team: 5\n", "team: [\n", "- one\n"] {
         assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
@@ -3163,9 +3167,13 @@ fn feed_transcript_names_what_is_wrong() {
         "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
         let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
-        assert_one_sentence(&home, &args, &want, || {
-            std::fs::write(file, format!("{CALL}{line}")).unwrap();
-        });
+        let key = format!("named/line/{line}");
+        let input = serde_json::json!([NOW, line]);
+        let damage = || std::fs::write(file, format!("{CALL}{line}")).unwrap();
+        named_where_python_stops(&home, &args, &key, input, &want, &damage);
+        // Python reports a bad `--since` first.
+        let late = [&args[..], &["--since", "soon"]].concat();
+        assert_hands_over_damaged(&home, &late, "bad since and a damaged line", damage);
     }
 }
 
@@ -3286,6 +3294,30 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
         );
         assert_eq!(run(&Side::Native), want, "{key}");
     }
+}
+
+/// Native names the damage in one sentence, and Python stops on the same home.
+fn named_where_python_stops(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    want: &str,
+    damage: &dyn Fn(),
+) {
+    assert_one_sentence(home, args, want, damage);
+    let stops = oracle::answer(key, input, || {
+        restore(home);
+        damage();
+        let mut cmd = common::python(home, args);
+        cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        serde_json::json!(
+            !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+        )
+    });
+    assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
 }
 
 /// Python reads this input, so native writes nothing and hands it over: the
@@ -3411,6 +3443,65 @@ fn feed_transcript_reads_good_files_as_python_does() {
         true,
         "work.feed.transcript good",
     );
+}
+
+/// Python saves another value than this crate for these types (`str()` of a
+/// bool is `True`, `None or []` is a list), so Python saves the event (#2140).
+#[test]
+fn feed_transcript_hands_over_a_wrong_typed_event_field() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-damaged");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let line = |id: &str, extra: &str| {
+        let event =
+            format!(r#"{{"at":"2026-11-20T08:00:00Z","id":"e2","title":"Synthetic",{extra}}}"#);
+        // A later key replaces an earlier one.
+        let content = serde_json::to_string(&format!("[{event}]")).unwrap();
+        format!(
+            "{}\n{}\n",
+            format_args!(
+                r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":{id},"name":"mcp__chat__search"}}]}}}}"#
+            ),
+            format_args!(
+                r#"{{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{{"content":[{{"type":"tool_result","tool_use_id":{id},"content":{content}}}]}}}}"#
+            ),
+        )
+    };
+    let fields = [
+        r#""id":true"#,
+        r#""id":1.5"#,
+        r#""title":false"#,
+        r#""title":["a"]"#,
+        r#""at":true"#,
+        r#""at":-1.5"#,
+        r#""at":"inf""#,
+        r#""at":"1e300""#,
+        r#""kind":true"#,
+        r#""actor_id":["a"]"#,
+        r#""url":{}"#,
+        r#""thread":false"#,
+        r#""channel":1.0"#,
+        r#""from":true"#,
+        r#""status":[]"#,
+        r#""importance":{}"#,
+        r#""to_me":"no""#,
+        r#""personal":1"#,
+        r#""tags":null"#,
+        r#""tags":0"#,
+        r#""project":true"#,
+        r#""project":{"name":5}"#,
+    ];
+    let path = std::path::PathBuf::from(&session);
+    for field in fields {
+        assert_hands_over_damaged(&home, &args, field, || {
+            std::fs::write(&path, line(r#""t2""#, field)).unwrap();
+        });
+    }
+    for id in [r#""""#, "0", "false"] {
+        assert_hands_over_damaged(&home, &args, id, || {
+            std::fs::write(&path, line(id, r#""kind":"event""#)).unwrap();
+        });
+    }
 }
 
 /// A plugin suggestion whose `what` is a number hands over before the Jira
@@ -3578,4 +3669,107 @@ fn a_feed_add_names_the_plugin_that_is_not_installed() {
         false,
         "unknown feed plugin with a source",
     );
+}
+
+/// A fake Jira that answers every request with `body` and counts them.
+fn counting_jira(body: &'static str) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 1024];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&chunk[..n]),
+                }
+            }
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (port, asked)
+}
+
+/// #2340: nothing hands over once Jira was asked, so it is asked once. An
+/// answer Python cannot read either stops the command natively, and a saved
+/// inbox this port cannot merge hands over before the request.
+#[test]
+fn day_inbox_asks_jira_once() {
+    strict(NOW);
+    const GROUPED: &str = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    // The saved item of ticket ABC-1, in a group this port cannot merge.
+    const TICKET: &str = r#"{"items": [{"id": "new-task-396cfbfc", "type": "proposal", "kind": "new-task", "status": "open", "group": "grp-1", "data": {}}]}"#;
+    let cases: [(&'static str, &'static str, Option<&'static str>, i32, usize); 6] = [
+        (
+            "inbox-once-good",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        ("inbox-once-issues", r#"{"issues": 5}"#, None, 2, 1),
+        (
+            "inbox-once-key",
+            r#"{"issues": [{"fields": {}}]}"#,
+            None,
+            2,
+            1,
+        ),
+        (
+            "inbox-once-summary",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": ["x"]}}]}"#,
+            None,
+            0,
+            1,
+        ),
+        (
+            "inbox-once-grouped",
+            r#"{"issues": []}"#,
+            Some(GROUPED),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+        (
+            "inbox-once-ticket",
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+            Some(TICKET),
+            careerbrew_cli::UNSUPPORTED,
+            0,
+        ),
+    ];
+    for (id, body, inbox, code, requests) in cases {
+        let (port, asked) = counting_jira(body);
+        let source: &'static str = Box::leak(
+            format!(
+                "sources:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n"
+            )
+            .into_boxed_str(),
+        );
+        let mut files = vec![PLAIN, ("work/sources.yaml", source)];
+        files.extend(inbox.map(|text| ("day/inbox.json", text)));
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(code), "{id}: {}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            requests,
+            "{id}"
+        );
+    }
 }

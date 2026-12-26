@@ -4982,6 +4982,36 @@
       },
       "start": "74a0bb277c9bd76822231bb5f7fefb557368afaaf21485fc4ce3fd671b341e35"
     },
+    "setup/feed_transcript_hands_over_a_wrong_typed_event_field#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "a6c9f9dfbe0aae6f230f21a3f2d7570fd83aa8cefd46add19f63aa42b1973cd5"
+    },
     "setup/feed_transcript_leaves_what_python_reads_to_python#0": {
       "answer": {
         "files": {

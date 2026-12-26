@@ -1,0 +1,2 @@
+crates/cbcli/tests/common/oracle/parity.json,keep-native,rust-00,Recorded Python answers for parity
+crates/cbcli/tests/parity_live.rs,keep-native,rust-00,Parity cases that need the running Python

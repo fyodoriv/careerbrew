@@ -896,10 +896,13 @@ fn learn_list_names_what_is_wrong_in_a_project() {
     ];
     for &(file, bytes, problem) in cases {
         let want = format!("error: learn/alpha/{file} {problem} {fix}");
-        assert_one_sentence(&home, args, &want, || write(file, bytes));
+        let key = format!("named/{file}/{}", String::from_utf8_lossy(bytes));
+        let input = serde_json::json!([NOW, file, bytes]);
+        named_where_python_stops(&home, args, &key, input, &want, &|| write(file, bytes));
     }
     let want = format!("error: learn/alpha/{deck} is a folder, not a file {fix}");
-    assert_one_sentence(&home, args, &want, || {
+    let input = serde_json::json!([NOW, deck, "folder"]);
+    named_where_python_stops(&home, args, "named/deck-folder", input, &want, &|| {
         std::fs::create_dir_all(project.join(deck)).unwrap();
     });
     // A file the app cannot open is no damaged file: Python says it.
@@ -931,6 +934,30 @@ fn left_to_python(
         "{key}: {want}"
     );
     assert_hands_over_damaged(home, args, key, change);
+}
+
+/// Native names the damage in one sentence, and Python stops on the same home.
+fn named_where_python_stops(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    want: &str,
+    damage: &dyn Fn(),
+) {
+    assert_one_sentence(home, args, want, damage);
+    let stops = oracle::answer(key, input, || {
+        restore(home);
+        damage();
+        let mut cmd = common::python(home, args);
+        cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        serde_json::json!(
+            !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+        )
+    });
+    assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
 }
 
 /// Native serves this input with the recorded Python answer (#2380).
@@ -1020,6 +1047,19 @@ fn learn_list_serves_odd_forms_as_python_does() {
             ],
         ),
         (
+            "replaced-card-without-a-topic",
+            vec![
+                (
+                    deck,
+                    "cards: [{id: one}, {id: two, topic: [a]}]\n".to_owned(),
+                ),
+                (
+                    "alpha/srs/decks/more.yaml",
+                    "cards: [{id: one, topic: x}, {id: two, topic: x}]\n".to_owned(),
+                ),
+            ],
+        ),
+        (
             "missed-review",
             vec![(concepts, text_id.to_owned()), (log, missed)],
         ),
@@ -1085,6 +1125,14 @@ fn learn_list_leaves_what_python_reads_to_python() {
         let input = serde_json::json!([NOW, file, text]);
         left_to_python(&home, args, key, input, "learn project(s)", &|| {
             put(file, text)
+        });
+    }
+    // Python writes these ids in its own way.
+    for (key, id) in [("card-list-id", "[1]"), ("card-date-id", "2026-01-01")] {
+        let text = format!("cards: [{{id: {id}, topic: core}}]\n");
+        let input = serde_json::json!([NOW, text]);
+        left_to_python(&home, args, key, input, "learn project(s)", &|| {
+            put("alpha/srs/decks/concepts.yaml", &text)
         });
     }
     // Python stops on these, and says it.
@@ -1269,4 +1317,51 @@ fn the_file_python_stops_on_is_named_after_the_healthy_projects() {
         "{stdout}"
     );
     assert!(got.stderr.is_empty());
+}
+
+/// Python reads `settings.yaml` for the clock in the learn commands and stops
+/// on a damaged one, so Python gets each command before any write (#2139).
+#[test]
+fn a_damaged_settings_file_hands_over_each_learn_command() {
+    strict(NOW);
+    let home = studied();
+    let concepts = in_home(&home, "in/concepts.yaml");
+    let concepts = concepts.to_str().unwrap();
+    let settings = home.data.join("settings.yaml");
+    let commands: [&[&str]; 8] = [
+        &["learn", "list"],
+        &["learn", "status", "alpha"],
+        &["learn", "next", "alpha"],
+        &[
+            "learn",
+            "answer",
+            "alpha",
+            "queue",
+            "--result",
+            "correct",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "teach",
+        ],
+        &["learn", "note", "alpha", "core/queue.md"],
+        &["learn", "concepts", "alpha", concepts],
+        &["learn", "tour", "export", "alpha", "first"],
+        &["learn", "replay", "list", "alpha"],
+    ];
+    for args in commands {
+        for text in [
+            "{",
+            "[1]\n",
+            "5\n",
+            "timezone: 5\n",
+            "timezone: Not/AZone\n",
+        ] {
+            assert_hands_over_damaged(&home, args, text, || {
+                std::fs::write(&settings, text).unwrap();
+            });
+        }
+    }
 }
