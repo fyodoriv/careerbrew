@@ -538,7 +538,6 @@ fn projects_step(
     let mut every = load_projects(&store, &ctx.root)?;
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::super::rust24::project_reading(ctx, &policy)?;
-    refresh::plain_text(&every)?;
     let stale = refresh::stale_sources(ctx, &reading, now, &every, false)?;
     let mut done = None;
     let mut found = String::new();
@@ -840,6 +839,17 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root_text = shown_root(ctx)?;
     if !root_text.is_ascii() {
         return None;
+    }
+    // With `PYTHONIOENCODING` set, project text outside ASCII cannot be
+    // printed here, so hand over before the first write.
+    if !super::super::unowned::utf8_stdout() {
+        let every = super::super::rust24::load_projects(&store, &ctx.root)?;
+        for (name, project) in &every {
+            let text = serde_json::to_string(&value::from_canon(project)).ok()?;
+            if !name.is_ascii() || !text.is_ascii() {
+                return None;
+            }
+        }
     }
 
     // Every input is read before any write, so a refusal leaves nothing.

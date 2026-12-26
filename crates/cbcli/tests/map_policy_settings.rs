@@ -4,6 +4,8 @@
 mod port_home;
 
 use careerbrew_vault::synthetic_transfer::write_legacy_fixture;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::Outcome;
 use port_home::Home;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -1161,6 +1163,62 @@ fn a_corporate_machine_saves_no_job_hunt_goal() {
     let set = ["goals", "set", "Made-up case", "--kind", "promotion"];
     let (code, out) = said(&home, &OWNER, &set);
     assert_eq!(code, 0, "{out}");
+}
+
+/// `POST /api/goals` writes a goal or a queue. The same body is saved on a
+/// personal machine and is not saved on a work machine. No company: a company
+/// goal leaves the native front on every machine.
+#[test]
+fn the_web_saves_no_job_hunt_goal_on_a_work_machine() {
+    const PERSONAL: (&str, &str) = ("machine.yaml", "role: personal\nlabel: synthetic\n");
+    std::env::set_var("CAREERBREW_TEST_OWNER", "1");
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    for (machine, saved) in [(PERSONAL, true), (CORPORATE, false)] {
+        for kind in ["interview", "job-search"] {
+            for field in ["queue", "upcoming"] {
+                let goals = "queue:\n- {id: topic, kind: learn, title: Made-up topic}\n";
+                let home = Home::new(&[QUIET, machine, ("goals.yaml", goals)]);
+                let before = std::fs::read(home.data.join("goals.yaml")).unwrap();
+                std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+                let goal = json!({"kind": kind, "title": "Made-up loop"});
+                let value = if field == "queue" {
+                    json!([goal])
+                } else {
+                    goal
+                };
+                let body = json!({ field: value }).to_string();
+                let request = Request {
+                    method: "POST".into(),
+                    target: "/api/goals".into(),
+                    headers: vec![
+                        ("Host".into(), "127.0.0.1:4173".into()),
+                        ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                        ("Content-Length".into(), body.len().to_string()),
+                    ],
+                    http09: false,
+                };
+                let case = format!("{kind} {field} saved={saved}");
+                let Outcome::Answer(response) = home.front(NOW).handle(&request, body.as_bytes())
+                else {
+                    panic!("{case}: handed over");
+                };
+                let answer = String::from_utf8(response.body).unwrap();
+                let after = std::fs::read(home.data.join("goals.yaml")).unwrap();
+                if saved {
+                    assert_eq!(response.status, 200, "{case}: {answer}");
+                    assert_ne!(after, before, "{case}");
+                } else {
+                    assert_eq!(response.status, 400, "{case}: {answer}");
+                    assert!(
+                        answer.contains("Set them on your personal machine"),
+                        "{case}: {answer}"
+                    );
+                    assert_eq!(after, before, "{case}");
+                    assert!(!home.data.join("day").exists(), "{case}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

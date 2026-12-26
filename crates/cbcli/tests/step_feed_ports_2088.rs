@@ -113,15 +113,10 @@ fn a_line_with_no_id_time_or_title_is_named_and_nothing_is_written() {
 /// Python's `_utc` quotes the bad time with `!r`, in single quotes.
 #[test]
 fn a_bad_time_is_quoted_as_python_quotes_it() {
-    let line = "{\"id\":\"a\",\"at\":\"yesterday\",\"title\":\"A\"}\n";
-    let h = home("2088-add-bad-time", &[("in/events.jsonl", line)]);
-    let file = h.data.join("in/events.jsonl");
-    let args = ["work", "feed", "add", file.to_str().unwrap()];
-    let got = observe(&h, &args, &Side::Native);
-    assert!(
-        got.stdout.contains("at 'yesterday' is not an ISO time"),
-        "{}",
-        got.stdout
+    let error = careerbrew_feed::feed::utc(&serde_json::json!("yesterday")).unwrap_err();
+    assert_eq!(
+        error.message,
+        "at 'yesterday' is not an ISO time such as 2026-10-21T14:03:00Z"
     );
 }
 
@@ -293,4 +288,24 @@ fn a_bad_rules_file_is_named_with_the_fix() {
         assert_same(&h, &["work", "collect"], true, case);
         assert!(text(&h, "work/evidence.jsonl").is_empty(), "{case}");
     }
+}
+
+/// A `when` key that is a number is named as Python names it, natively.
+#[test]
+fn a_rule_key_that_is_not_text_is_named() {
+    let mut h = connected(
+        "2088-pull-number-key",
+        &[
+            ("work/connectors.yaml", PAGERDUTY),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n  - {when: {1: x}, triage: noise}\n",
+            ),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let got = observe(&h, &["work", "feed", "pull"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("unknown key 1 in when"), "{got:?}");
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
 }
