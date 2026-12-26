@@ -351,7 +351,21 @@ exit {}
         &mut self,
         action: Action<'_>,
         settle: Duration,
+        check: impl FnMut(i32) -> io::Result<()>,
+    ) -> io::Result<ResultRecord> {
+        self.run_with(action, settle, check, |cmd, out, err| {
+            cmd.stdout(out).stderr(err).spawn()
+        })
+    }
+
+    // Replace only process creation. Both children use the same command,
+    // owned descriptors, supervision, flush and terminal evidence.
+    fn run_with<C: Owned>(
+        &mut self,
+        action: Action<'_>,
+        settle: Duration,
         mut check: impl FnMut(i32) -> io::Result<()>,
+        spawn: impl FnOnce(&mut Command, File, File) -> io::Result<C>,
     ) -> io::Result<ResultRecord> {
         let (label, tool, args): (_, _, &[&str]) = match action {
             Action::Git(args) => ("git", "git", args),
@@ -380,9 +394,7 @@ exit {}
                 .current_dir(self.root.join("repo"))
                 .env_clear()
                 .envs(&self.env)
-                .stdin(Stdio::null())
-                .stdout(out.try_clone()?)
-                .stderr(err.try_clone()?);
+                .stdin(Stdio::null());
             // SAFETY: only async-signal-safe setsid and errno access before exec.
             unsafe {
                 cmd.pre_exec(|| {
@@ -393,7 +405,11 @@ exit {}
                     }
                 });
             }
-            Ok((cmd.spawn()?, out, err))
+            Ok((
+                spawn(&mut cmd, out.try_clone()?, err.try_clone()?)?,
+                out,
+                err,
+            ))
         };
         match launch() {
             Err(e) => error(&mut record, "launch-or-wait", &e),

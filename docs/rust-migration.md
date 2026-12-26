@@ -5638,18 +5638,22 @@ checks how often unchanged YAML files are parsed.
 - **Gate:** 100% of synthetic process and request contracts agree; 0 retained
   audio or transcripts; 0 route or policy bypasses. The owner-label agreement
   bar stays as it is.
-- **Component pre-registration (2026-11-27):** base `feat/rust-20-component`
+- **Current coverage.** The pinned oracle runs 16 cases. The original ten are listed below.
+  #299 added `judge-repr`, `json-nonfinite`, `http-replies`, `https-transport`,
+  `voice-decode` and `drill-aloud`.
+- **Original component pre-registration (2026-11-27):** base `feat/rust-20-component`
   (PR 232). The new crate `crates/voice` builds the bin `voice-component`.
   The Python oracle `tests/oracles/rust23.py` runs the real `models.py`,
   `judge.py`, `tutor/voice.py` and `cmd_drill_speak` code in 10 cases:
   `routes-config`, `allowed-routes`, `complete-routing`, `judge-text`,
   `judge-cache`, `http-transports`, `labels`, `agreement-run`,
-  `voice-transcribe` and `voice-answer`. Every engine is fake: scripted
+  `voice-transcribe` and `voice-answer`.
+  Every engine is fake. The tests use scripted
   transports, fake `whisper-cli`, `ffmpeg` and speech-to-text scripts, and a
   local HTTP fixture server on a fresh OS port. Nothing calls a real model or
   the network.
   - **Hypothesis:** the native component prints the same typed report as the
-    oracle in all 10 cases, with the same semantic writes per phase.
+    oracle in the original 10 cases, with the same semantic writes per phase.
   - **Measurement:** `heavy-run cargo xtask migration verify --step rust-23
     --python "$PWD/.venv/bin/python" --out <new-file>`, and
     `xtask/tests/rust23.rs`.

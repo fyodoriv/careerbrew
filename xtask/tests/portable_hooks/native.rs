@@ -1,18 +1,27 @@
 use super::*;
 
-struct Synthetic {
+const OUT: &str = "synthetic-native-cleanup\n";
+const ERR: &str = "synthetic-native-cleanup-stderr\n";
+
+struct Synthetic<'a> {
     case: &'static str,
     reaped: bool,
-    signals: Vec<i32>,
+    signals: &'a mut Vec<i32>,
+    out: File,
+    err: File,
 }
-impl Owned for Synthetic {
+impl Owned for Synthetic<'_> {
     fn ids(&self) -> (i32, i32, i32, i32) {
         (731327, 731327, 731327, 731000)
     }
     fn wait_for(&mut self, limit: Duration) -> io::Result<Option<ExitStatus>> {
         assert!(!self.reaped);
-        if self.case == "P02" && limit == COMMAND_LIMIT {
-            return Err(io::ErrorKind::PermissionDenied.into());
+        if limit == COMMAND_LIMIT {
+            self.out.write_all(OUT.as_bytes())?;
+            self.err.write_all(ERR.as_bytes())?;
+            if self.case == "P02" {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
         }
         self.reaped = true;
         Ok(Some(ExitStatus::from_raw(match self.case {
@@ -32,58 +41,109 @@ impl Owned for Synthetic {
     }
 }
 fn cleanup(case: &'static str, code: i32) {
-    let mut child = Synthetic {
-        case,
-        reaped: false,
-        signals: vec![],
-    };
-    let mut record = json!({"errors":[],"signals":[],"timeout":false});
-    supervise(&mut child, &mut record, Duration::ZERO, &mut |_| {
-        if case == "P01" {
-            Ok(())
-        } else {
-            Err(io::Error::from_raw_os_error(libc::ESRCH))
-        }
-    });
     let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for name in ["home", "bin", "repo", "evidence"] {
+        fs::create_dir(root.join(name)).unwrap();
+    }
+    let env = BTreeMap::from([
+        ("HOME".to_owned(), root.join("home").display().to_string()),
+        ("PATH".to_owned(), root.join("bin").display().to_string()),
+        ("LANG".to_owned(), "C".to_owned()),
+        ("TZ".to_owned(), "UTC".to_owned()),
+    ]);
     let mut f = Fixture {
         case,
-        root: dir.path().to_owned(),
-        env: BTreeMap::new(),
+        root: root.to_owned(),
+        env: env.clone(),
         commands: vec![],
         effective: None,
     };
-    let stem = dir.path().join("primitive");
-    fs::write(stem.with_extension("stdout"), "synthetic-native-cleanup\n").unwrap();
-    fs::write(
-        stem.with_extension("stderr"),
-        "synthetic-native-cleanup-stderr\n",
-    )
-    .unwrap();
-    let result = f.finish(record.clone(), &stem);
+    let args = ["status", "--short"];
+    let input = json!({"case":case,"args":args,"env":env});
+    retain(root.join("repo/input.json"), &input).unwrap();
+    let inputs = || ["repo", "bin", "home"].map(|name| tree(&root.join(name)));
+    let before = inputs();
+    let stem = root.join("evidence/01-git");
+    let mut launches = 0;
+    let mut signals = vec![];
+    let result = f.run_with(
+        Action::Git(&args),
+        Duration::ZERO,
+        |_| {
+            if case == "P01" {
+                Ok(())
+            } else {
+                Err(io::Error::from_raw_os_error(libc::ESRCH))
+            }
+        },
+        |cmd, out, err| {
+            launches += 1;
+            assert_eq!(cmd.get_program(), root.join("bin/git").as_os_str());
+            assert!(cmd.get_args().eq(args));
+            assert_eq!(cmd.get_current_dir(), Some(root.join("repo").as_path()));
+            assert_eq!(cmd.get_envs().count(), env.len());
+            for (key, value) in cmd.get_envs() {
+                assert_eq!(
+                    value.unwrap(),
+                    std::ffi::OsStr::new(&env[key.to_str().unwrap()])
+                );
+            }
+            for (handle, suffix) in [(&out, "stdout"), (&err, "stderr")] {
+                let actual = handle.metadata()?;
+                let owned = stem.with_extension(suffix).symlink_metadata()?;
+                assert!(owned.is_file());
+                assert_eq!((actual.dev(), actual.ino()), (owned.dev(), owned.ino()));
+            }
+            Ok(Synthetic {
+                case,
+                reaped: false,
+                signals: &mut signals,
+                out,
+                err,
+            })
+        },
+    );
+    assert_eq!(launches, 1);
+    assert_eq!(inputs(), before);
+    assert_eq!(f.env, env);
+    assert_eq!(
+        fs::read(stem.with_extension("stdout")).unwrap(),
+        OUT.as_bytes()
+    );
+    assert_eq!(
+        fs::read(stem.with_extension("stderr")).unwrap(),
+        ERR.as_bytes()
+    );
     if case.starts_with('P') {
-        assert!(result.is_err());
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .starts_with("lifecycle/evidence failed:"));
     } else {
         let result = result.unwrap();
         assert_eq!(result.code, code);
-        assert_eq!(result.stdout, "synthetic-native-cleanup\n");
-        assert_eq!(result.stderr, "synthetic-native-cleanup-stderr\n");
+        assert_eq!(result.stdout, OUT);
+        assert_eq!(result.stderr, ERR);
     }
+    let record: Value =
+        serde_json::from_slice(&fs::read(stem.with_extension("json")).unwrap()).unwrap();
+    assert_eq!(f.commands.as_slice(), std::slice::from_ref(&record));
+    assert_eq!(record["pid"], 731327);
     assert_eq!(
-        serde_json::from_slice::<Value>(&fs::read(stem.with_extension("json")).unwrap()).unwrap(),
-        record
+        record["argv"],
+        json!([root.join("bin/git"), "status", "--short"])
     );
-    assert!(child.reaped);
     assert_eq!(record["leader_reaped"], true);
     assert_eq!(record["group_absent"], case != "P01");
     assert_eq!(record["exit"], code);
     let errors = &record["errors"];
     if case == "P02" {
-        assert_eq!(child.signals, [libc::SIGTERM]);
+        assert_eq!(signals, [libc::SIGTERM]);
         assert_eq!(errors[0], "launch-or-wait:PermissionError");
         assert_eq!(errors[2], "group-cleanup:PermissionError");
     } else {
-        assert!(child.signals.is_empty());
+        assert!(signals.is_empty());
         assert_eq!(
             *errors,
             if case == "P01" {
@@ -155,7 +215,9 @@ exec {git} "$@"
         )
         .unwrap();
     }
-    if case != "unverified" {
+    if case == "unverified" {
+        fs::remove_file(f.root.join("home/global-hooks/pre-commit")).unwrap();
+    } else {
         f.script(
             "home/global-hooks/pre-commit",
             &format!("{}exec ./hooks/pre-commit \"$@\"\n", log("route")),
@@ -284,6 +346,72 @@ fn d06_override() {
     )
 }
 
+// A rejected call still matters when the caller ignores its exit status.
+fn reviewed_call(line: &str) -> bool {
+    let mut fields = line.split('\t');
+    let (Some(tool), Some(argc)) = (fields.next(), fields.next()) else {
+        return false;
+    };
+    let args: Vec<_> = fields.collect();
+    if argc.parse::<usize>() != Ok(args.len()) {
+        return false;
+    }
+    match (tool, args.as_slice()) {
+        ("git", ["config", "--global" | "--local", "core.hooksPath"]) => true,
+        ("git", [verb, ..]) => {
+            let read = match *verb {
+                "config" => args
+                    .iter()
+                    .any(|a| matches!(*a, "--get" | "--get-all" | "--get-regexp" | "--list")),
+                "init" | "add" | "commit" | "rev-parse" | "diff" | "ls-files" | "status"
+                | "check-attr" | "version" | "--version" => true,
+                _ => false,
+            };
+            read && !args.iter().any(|a| {
+                matches!(
+                    *a,
+                    "--no-verify"
+                        | "--remove-section"
+                        | "--replace-all"
+                        | "--add"
+                        | "--global"
+                        | "--system"
+                        | "--file"
+                        | "-c"
+                ) || a.starts_with("--force")
+                    || a.starts_with("--unset")
+                    || a.contains("hooksPath=")
+            })
+        }
+        (
+            "lefthook",
+            ["-h" | "install"]
+            | ["run", "pre-commit"]
+            | ["run", "--no-auto-install", "pre-commit"]
+            | ["run", "pre-commit", "--no-auto-install"],
+        )
+        | ("route" | "launcher" | "doctor" | "docs" | "xtask-sources" | "commit-files", [])
+        | ("leaks", ["--staged"])
+        | ("secrets", ["git", "--staged", "--no-banner", "--redact", "-l", "warn"]) => true,
+        _ => false,
+    }
+}
+
+#[test]
+fn ignored_failures_still_invalidate_the_journal() {
+    for extra in [
+        "git\t4\tconfig\t--global\t--unset\tcore.hooksPath",
+        "git\t2\tcommit\t--no-verify",
+        "git\t3\t-c\tcore.hooksPath=unused\tstatus",
+        "git\t2\tconfig\t--local",
+        "lefthook\t2\tinstall\t--force",
+        "lefthook\t1\trun\tpre-commit",
+        "unknown\t0",
+    ] {
+        assert!(!reviewed_call(extra), "{extra}");
+    }
+}
+
 fn qualify(case: &'static str) {
     let mut f = world(case);
     let bin = f.root.join("bin/lefthook");
@@ -303,7 +431,10 @@ fn qualify(case: &'static str) {
     }
     let root = f.root.clone();
     let journal = root.join("calls.tsv");
-    fs::write(&journal, "").unwrap();
+    assert_eq!(
+        root.join("home/global-hooks/pre-commit").exists(),
+        case != "unverified"
+    );
     let snapshot = || ["home", "repo/.git/config", "repo/hooks"].map(|p| tree(&root.join(p)));
     let before = snapshot();
     retain(
@@ -311,7 +442,17 @@ fn qualify(case: &'static str) {
         &json!({"before":before,"tools":files(&root.join("bin")),"repo":files(&root.join("repo"))}),
     )
     .unwrap();
-    let calls = || fs::read_to_string(&journal).unwrap();
+    let calls = || {
+        let log = fs::read_to_string(&journal).unwrap();
+        assert!(log.ends_with('\n'));
+        for line in log.split_terminator('\n') {
+            assert!(
+                reviewed_call(line),
+                "unexpected hook journal entry: {line:?}"
+            );
+        }
+        log
+    };
     let count = |tag: &str| {
         calls()
             .lines()
@@ -383,6 +524,8 @@ fn qualify(case: &'static str) {
         failed
     );
     assert_eq!(snapshot(), before);
+    // Include the final HEAD lookup as well.
+    calls();
 }
 #[test]
 fn setup_preserves_route() {
