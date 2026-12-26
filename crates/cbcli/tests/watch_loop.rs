@@ -572,7 +572,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "a connector of another kind",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("work/connectors.yaml", "connectors:\n- kind: slack\n  token: env:CB_SYNTH_ITEM\n".to_owned()),
+                ("work/connectors.yaml", "connectors:\n- kind: zoom\n  token: env:CB_SYNTH_ITEM\n".to_owned()),
             ],
         ),
         (
