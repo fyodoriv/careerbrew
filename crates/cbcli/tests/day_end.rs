@@ -643,32 +643,37 @@ fn the_run_that_loses_the_claim_asks_no_calendar() {
     assert!(said.contains("end of day: PM draft ready"), "{said}");
 }
 
-/// The edit history is found inside the log save, after the calendar. Each
-/// case has written something by then, so a claim taken back would hide it.
+/// A closed promise with a source that is not an object is found by the PM
+/// draft, after the calendar. A claim taken back there would hide what a
+/// sign-in refresh or a new vault key has written.
 #[test]
 fn a_failure_after_a_write_keeps_the_claim() {
-    for name in ["a sign-in refresh", "a new vault key"] {
+    const PROJECTS: &str = "projects:\n  p: {title: P, kind: promise, state: archived, \
+        archived_at: '2026-01-01', promise: {closed: done}, sources: [3]}\n";
+    for (name, code) in [
+        ("a sign-in refresh", 2),
+        ("a new vault key", 2),
+        ("nothing", 64),
+    ] {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let (case, root, http, sign_in) = signed_in_home(&base);
         std::fs::write(sign_in, SIGN_IN).unwrap();
-        std::fs::create_dir_all(root.join("day/pm-edits.jsonl")).unwrap();
+        std::fs::write(root.join("work/projects.yaml"), PROJECTS).unwrap();
+        if name != "a sign-in refresh" {
+            std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+        }
         let mut command = signed_in(&root, &base, &case, &http);
         if name == "a new vault key" {
             std::fs::remove_file(root.join(".plaintext")).unwrap();
-            std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
             command.env_remove("CAREERBREW_ENCRYPT");
         }
         let out = command.output().unwrap();
         let said = String::from_utf8_lossy(&out.stdout).into_owned()
             + &String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(2), "{name}: {said}");
-        assert!(
-            said.contains("could not finish the end of day"),
-            "{name}: {said}"
-        );
+        assert_eq!(out.status.code(), Some(code), "{name}: {said}");
         let day = &str_of(&case["now"])[..10];
-        let work = root.join(format!("day/work-{day}.json"));
-        assert!(std::fs::metadata(work).is_ok(), "{name}");
+        let claimed = root.join(format!("day/work-{day}.json")).exists();
+        assert_eq!(claimed, code == 2, "{name}");
     }
 }
