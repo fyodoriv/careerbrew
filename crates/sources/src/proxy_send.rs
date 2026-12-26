@@ -199,14 +199,23 @@ fn exchange(
             "the address is not ASCII",
         ));
     }
+    let encoded = |(name, port): &(String, String)| {
+        crate::odd_host::idna(name).map(|name| format!("{name}:{port}"))
+    };
+    // A tunnel takes the IDNA name before the `Host` line exists. A direct
+    // request writes the line first.
+    let early = match &peer {
+        Some(peer) if !route.direct => Some(encoded(peer)?),
+        _ => None,
+    };
     let host_line = if odd {
         crate::odd_host::line(&host)?
     } else {
         host.into_bytes()
     };
-    let peer = match peer {
-        Some((name, port)) => Some(format!("{}:{port}", crate::odd_host::idna(&name)?)),
-        None => None,
+    let peer = match early {
+        Some(name) => Some(name),
+        None => peer.as_ref().map(encoded).transpose()?,
     };
     let signs_in = route.login.as_ref().map(|login| {
         use base64::Engine as _;

@@ -90,7 +90,8 @@ fn nameprep(label: &str) -> Result<String> {
     let mut out = String::new();
     for c in label.chars() {
         match c {
-            '\u{80}'..='\u{9f}' => return Err(uncodable("invalid character")),
+            // U+FFFD stands for bytes that are not UTF-8; `nameprep` refuses it.
+            '\u{80}'..='\u{9f}' | '\u{fffd}' => return Err(uncodable("invalid character")),
             '\u{a0}' => out.push(' '),
             '\u{a8}' => out.push_str(" \u{308}"),
             '\u{aa}' => out.push('a'),
