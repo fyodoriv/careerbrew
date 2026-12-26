@@ -143,6 +143,7 @@ fn a_plan_merges_the_calendar_file_with_outlook() {
 #[test]
 fn a_plan_without_a_calendar_says_it_is_not_connected() {
     let day = Day::new("day-none");
+    day.tasks(&[("Short task", 3, 1.0)]);
     let plan = day.plan(MONDAY);
     assert_eq!(plan["calendar_connected"], false, "{plan}");
     assert_eq!(plan["meetings"], json!([]), "{plan}");
@@ -271,6 +272,8 @@ fn the_next_step_follows_the_meetings_and_the_work_hours() {
 #[test]
 fn watch_once_counts_a_new_note_and_status_shows_it() {
     let day = Day::new("day-once");
+    // A turn reads the settings `init` writes.
+    std::fs::remove_file(day.home.data.join("settings.yaml")).unwrap();
     day.run(&["init"]);
     day.run(&["work", "note", "feat: x", "--tags", "delivery"]);
     let once = day.run(&["day", "watch", "once"]);
@@ -378,24 +381,28 @@ fn answered_done_and_personal_asks_are_not_offered() {
 
 #[test]
 fn an_ask_with_an_unsafe_missing_or_odd_link_or_time_is_not_offered() {
-    let with = |id: &str, key: &str, value: &str| {
-        let mut row = row(id, "dm");
-        row[key] = value.into();
-        row
-    };
-    let mut day = feed(
-        "day-invalid",
-        &[
-            with("unsafe", "url", "javascript:void(0)"),
-            with(
-                "credentials",
-                "url",
-                "https://sample:sample@example.com/next-step/c",
-            ),
-            with("no-link", "url", ""),
-            with("malformed", "at", "invalid-timestamp"),
-        ],
-    );
+    let ids = ["unsafe", "credentials", "no-link", "malformed"];
+    let mut day = feed("day-invalid", &ids.map(|id| row(id, "dm")));
+    // `work feed add` checks a row, so change the saved copies.
+    let saved = day.home.data.join("work/feed/events.jsonl");
+    let text = std::fs::read_to_string(&saved).unwrap();
+    let changed: String = text
+        .lines()
+        .map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            let title = row["title"].as_str().unwrap().to_owned();
+            let (key, value) = match title.rsplit(' ').next().unwrap() {
+                "unsafe" => ("url", "javascript:void(0)"),
+                "credentials" => ("url", "https://sample:sample@example.com/next-step/c"),
+                "no-link" => ("url", ""),
+                _ => ("at", "invalid-timestamp"),
+            };
+            row[key] = value.into();
+            format!("{row}\n")
+        })
+        .collect();
+    assert_eq!(changed.lines().count(), 4, "{text}");
+    std::fs::write(&saved, changed).unwrap();
     assert_eq!(owner(&mut day), nothing_fits(14));
 }
 
