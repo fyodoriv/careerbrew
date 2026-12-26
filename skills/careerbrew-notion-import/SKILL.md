@@ -28,6 +28,8 @@ Row shapes (step 3):
 | stories.json | {id, title, tags, markdown} | the interview story bank (`prep/stories.yaml`), plus Library, section `story` |
 | past_job.json | {id, title, person, employer, updated, markdown} | Library, section `past-job`, plus a work-evidence note; person and employer become leak terms |
 
+Stage names for `jobs.json` (an example board): `Not started` → no application, `Resume stage` → applied, `No: Resume` → applied, `HR stage` → screen, `Quiz stage` → screen, `No: HR` → rejected, `No: Quiz` → rejected, `Onsite stage` → onsite, `No: Onsite` → rejected, `Negotiation stage` → offer, `No: Negotiation` → rejected, `Hired` → offer.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 
