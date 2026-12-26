@@ -625,7 +625,6 @@ dependencies = [
  "html-escape",
  "indexmap",
  "libc",
- "num-bigint",
  "regex",
  "serde",
  "serde_json",

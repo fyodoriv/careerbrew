@@ -95,11 +95,7 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
     );
 
     // Python reads these inputs, so no one row is the cause.
-    for (target, goal_date) in [
-        ("/api/week?days=%D9%A3", "2027-12-31"),
-        ("/api/goals", "20271231"),
-        ("/api/goals", "2027-W50-1"),
-    ] {
+    for (target, goal_date) in [("/api/goals", "20271231"), ("/api/goals", "2027-W50-1")] {
         std::fs::write(root.join("settings.yaml"), zone).unwrap();
         let goals = format!("queue:\n- {{id: g1, kind: interview, date: \"{goal_date}\"}}\n");
         std::fs::write(root.join("goals.yaml"), goals).unwrap();

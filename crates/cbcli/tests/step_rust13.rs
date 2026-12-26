@@ -1836,7 +1836,7 @@ const ADD_FIRST: &[&str] = &["work", "task", "First synthetic task", "--why", "s
 fn work_task_matches_python() {
     strict(NOW);
     let fresh = plain("task-fresh", &[]);
-    let served: [&[&str]; 6] = [
+    let served: [&[&str]; 9] = [
         &[
             "work",
             "task",
