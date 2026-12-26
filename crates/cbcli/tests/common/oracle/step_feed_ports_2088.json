@@ -360,6 +360,29 @@
       "served": true,
       "start": "cd75e3199e05ee0b76a0bbca2b323d897f98258fb135fc395b4cf41ae830e127"
     },
+    "a_bad_source_before_a_bad_time_is_python_s_to_name#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "bad source and time",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 61 1e63dd65e537d55c",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: source 'team chat' must be a short lowercase name such as slack or pagerduty\n"
+      },
+      "served": false,
+      "start": "1fe52846c195b6b2e7912daac2f78f5b7a44622006a01dacbe32b031e1293789"
+    },
     "a_collect_judges_by_the_owner_rules#0": {
       "args": [
         "work",
