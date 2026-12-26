@@ -289,10 +289,11 @@ notify.list;notify.status;notify.check,Notification settings or queue output out
 open;notify.open;serve,"Expired server state, occupied port or missing interpreter when starting the web app",crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::checkout_python,state,done,#1939
 open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url,normal,done,#1939
 open;start;changes,Changed cached source set or plan requiring refresh before the next view,crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
-start,"A start whose refresh replans a promotion in a home with a linked changes or prep folder",crates/cbcli/src/steps/rust28c.rs::prepare_save,state,port,#1835
+start,"A start whose refresh replans a promotion in a home with a linked changes or prep folder",crates/cbcli/src/steps/rust28c.rs::prepare_save,state,done,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,done,#1938
 ops.mode;ops.install,"The .career-ops-data marker in the career-ops checkout is a link or a folder, so remove it and run careerbrew ops install.",crates/cbcli/src/steps/rust19ops.rs::dispatch,state,refuse,
-ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path without a trailing slash.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,refuse,
+ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path without a trailing slash.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,done,#1835
+ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,refuse,
 ops.status,"The timezone setting is not a known zone, so set it again with careerbrew config set timezone.",crates/cbcli/src/steps/rust19ops.rs::dispatch,state,refuse,
 ops.status,"The saved daily scan record is damaged, so remove jobs/daily-scan.json and let the next scan write it.",crates/cbcli/src/steps/rust19ops.rs::daily_scan,state,refuse,
 pair.init;pair.join,Existing key or pairing store access prevents saving the pairing,crates/cbcli/src/steps/rust08.rs::pair_init;crates/cbcli/src/steps/rust08.rs::pair_join,state,done,#1903
@@ -357,7 +358,7 @@ start,"day/web.json is cut or names an old or unusable server, so delete day/web
 start,"A watcher file is a folder or cannot be read, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#1835
 start,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
-start,"Startup with configured refresh and watcher work.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch;crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
+start,"Startup with configured refresh and watcher work.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::unedited;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch;crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
 start,"day/watch.json holds a version that is not a number, such as ""2"", so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
 start,"day/watch.lock is a folder, so delete it and try again.",crates/cbcli/src/steps/rust28a_start.rs::stopped_watcher,state,refuse,
 start,"day/watch.lock is a folder, so Python starts",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#2207
@@ -745,8 +746,8 @@ day.end;day.log,"A lock file of the day cannot be opened, so Python reports it b
 day.end,"A lock file of the day is a folder or cannot be opened, so make the file that the message names readable and writable or delete it, and end the day again.",crates/cbcli/src/steps/rust28c.rs::blocked_day_lock,state,refuse,
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
-start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#1995
-start,"A start in a home whose settings hold stt_command or stt_model, which only voice practice reads",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
+start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::unedited;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#1995
+start,"A start in a home whose settings hold stt_command or stt_model, which only voice practice reads",crates/cbcli/src/steps/rust28a_start.rs::unedited,normal,done,#1995
 work.feed.pull,Pull the work feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust09.rs::pull,normal,done,#1995
 watcher,Run the watch loop with saved goals in a home in daily use (census home used).,crates/cbcli/src/steps/watch_loop.rs::watch_once;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#1995
 serve,"Start the web server, which still runs in Python in every census home.",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
@@ -846,7 +847,7 @@ day.check;day.end;day.history;day.inbox;day.log;day.next;day.plan;day.pm-grade;d
 notify.check;notify.list,"List or check notifications after a first check saved its queue in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust14.rs::notify_list,normal,done,#2166
 work.live.status,"Show the live feed after a standup was saved in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2166
 work.focus,"Show the focus page in the home of the browser tests, which reads only the base knowledge set (census home seeded).",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2166
-start,"Start the app in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch;crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#2167
+start,"Start the app in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::unedited;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch;crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#2167
 watcher,"Run one watch cycle in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/watch_loop.rs::watch_once;crates/cbcli/src/steps/watch_loop.rs::daily_setting;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch;crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#2167
 day.inbox,List the inbox when the feed holds an event with a stored agent review.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
 config.set,"A hand-typed work_steps JSON list does not parse or nests too deep, so correct it and set it again.",crates/cbcli/src/steps/rust05.rs::config_set,rare,done,#2088
@@ -915,7 +916,7 @@ checkup,"The refresh meets a web page that is no GitHub item, a memory source wh
 *,"A path in HOME, CAREERBREW_HOME or CAREERBREW_KEY_FILE has a doubled or trailing slash, so write it with single slashes.",crates/cbcli/src/routed.rs::plain_path,rare,refuse,
 start,"A start with a refresh next to saved evidence, feed events or feed rules.",crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::read_as_python,normal,done,#2207
 watcher;day.watch,"A watch cycle in a home whose settings hold the PM email, your own /work steps, feed tool sources or run_pages, which a turn does not read.",crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#1995
-start,"Start in a home whose settings hold the PM email, your own /work steps or feed tool sources, which a start does not read.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
+start,"Start in a home whose settings hold the PM email, your own /work steps or feed tool sources, which a start does not read.",crates/cbcli/src/steps/rust28a_start.rs::unedited,normal,done,#1995
 start;day.watch,"A start or a watcher turn in a home with an active job search (jobs/search.json).",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#1995
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, or PM edit file holds a value Python stops on or is a folder, so fix the named file with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust28c_inputs.rs::stops_on,state,refuse,
 work.focus,"Show the focus page for a ladder or target level that cannot be used.",crates/cbcli/src/steps/rust28c_shown.rs::horizons,state,done,#2073
@@ -928,7 +929,7 @@ work.collect,A plugin policy's allowed_connectors leaves out a configured connec
 work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/steps/rust24.rs::memory_target,state,done,#2337
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,done,#2113
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
-start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1835
+start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::unedited,normal,done,#1835
 start,"A start with `run_pages` off whose watcher or web app cannot start, or whose getting started, inbox or stale source list cannot be read, so Python prints the steps.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,done,#1835
 start,"A start with `run_pages` off whose getting started, inbox or stale source list cannot be read, so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,done,#1835
 start,"A start with `run_pages` off whose lists Python cannot read in another way: with a refresh, on a terminal past the listed rows, an item with no id, a proposal with no kind, or a stale source list it cannot read, so the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,port,#1835
@@ -937,7 +938,7 @@ start,"A start with `run_pages` off whose day/web.json holds a filled value that
 start,"A start with `run_pages` off whose day/web.json is `[]`, `0` or an empty text: Python serves, and the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
 start,"A start with `run_pages` off on a built web app where no web server can start (such as a taken port), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::start,state,done,#1835
 start,"A start with `run_pages` off on a built web app where no web server can start (such as a `CAREERBREW_WEB_BIN` that cannot run), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
-start,"A start in a home whose settings hold `stt_command`, which only voice practice reads.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
+start,"A start in a home whose settings hold `stt_command`, which only voice practice reads.",crates/cbcli/src/steps/rust28a_start.rs::unedited,normal,done,#1995
 start;day.watch,"A start, or a watcher turn in a home with work, where every source is a local git repository.",crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1995
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,A watcher turn or start with a connector of another kind than github.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
@@ -1073,5 +1074,6 @@ checkup,"A checkup with saved project text outside ASCII and a stdout that may n
 start;day.watch;POST /api/watch/on,"A start or a watcher turn with a saved time of the last good mail check that only Python reads, such as 29.11.2026",crates/cbcli/src/steps/rust29f_refresh.rs::mail_time_error,state,port,#2083
 day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#2083
 work.feed.add,"On a terminal, work/projects.yaml holds a list or a bare value, or is a folder; native prints the added line and stops as Python does.",crates/cbcli/src/steps/rust09.rs::memory_stop,state,done,#2496
+start,"Startup that still needs Python for unsupported settings or source configuration, run-page redaction, unsupported machine or team records, or a ladder in the data folder.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::unedited;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch;crates/cbcli/src/steps/watch_loop.rs::records_read;crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
 changes;jobs.levels,"Could not read the macOS proxy settings after two attempts, so no request was sent.",crates/cbcli/src/steps/mod.rs::page_proxy_refusal;crates/sources/src/transport.rs::read_proxy_with_retry,state,refuse,
 POST /api/inbox/*,"Accept a suggestion that opens a task whose title holds a digit, a ticket id, a link or an emoji, or that has saved links.",crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#2088

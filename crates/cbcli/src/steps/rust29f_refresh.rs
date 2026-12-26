@@ -29,6 +29,7 @@
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
@@ -1312,10 +1313,15 @@ impl Refresh {
                                 Ok(rows) => added += rows,
                                 Err(class) => failed = Some(class),
                             }
-                        } else {
-                            store
-                                .write_text(&root.join("changes/snapshot.json"), snapshot)
-                                .map_err(|_| "refresh")?;
+                        } else if let Err(error) =
+                            store.write_text(&root.join("changes/snapshot.json"), snapshot)
+                        {
+                            // A failed write of the snapshot is Python's error
+                            // for this source, and the cycle keeps it.
+                            let StoreError::Io(error) = error else {
+                                return Err("refresh");
+                            };
+                            failed = Some(crate::steps::unowned::os_error_name(&error).to_owned());
                         }
                     }
                 }

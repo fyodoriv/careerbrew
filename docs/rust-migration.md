@@ -15406,3 +15406,23 @@ The `day question recheck` setup records its day files, because native refuses t
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A start with edited settings and a linked folder (#1835)
+
+`start` handed over for each edit of the example settings, such as `notify_events` or own work hours.
+It now takes the settings that a watcher turn takes.
+It also reads a linked `changes` or `prep` folder when its refresh replans a promotion: it writes into the linked folder, and the link stays.
+The linked `prep` test proves only that the link stays during a ladder refresh.
+The other commands that share this folder walk read such a link too.
+
+A snapshot write that fails works as in Python: the start records the error's Python class for that source and finishes.
+The daily job scan accepts a career-ops folder that ends with a slash or starts with `~/`, as Python does.
+
+The old general `start` row is closed, and one row with a narrower text replaces it.
+It covers unsupported settings or source configuration, run-page redaction, unsupported machine or team records, and a ladder in the data folder.
+
+- Hypothesis: a start with daily settings or a linked folder needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites="step_start_day_records step_rust28h"`.
+- Success: the output, the events and the files equal Python's recorded answers in 3 settings homes, 2 linked homes, 1 read-only home and 1 edited home, and an odd setting hands over.
+- Pivot: 1 difference; then that setting keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.

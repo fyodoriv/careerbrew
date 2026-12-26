@@ -4311,6 +4311,8 @@ pub(super) fn links_to_new_file(path: &Path) -> bool {
 enum Stop {
     /// A failed write, or the class of the exception a model reply raises.
     Model(Option<String>),
+    /// The first write failed: Python's class for that `OSError`.
+    Snapshot(&'static str),
     Save,
 }
 
@@ -4500,7 +4502,14 @@ impl Prepared {
         let at = &self.at;
         let mut marks = self.marks.clone();
         let mut rows = Vec::new();
-        store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
+        store
+            .write_text(&ctx.root.join("changes/snapshot.json"), snapshot)
+            .map_err(|error| match error {
+                careerbrew_vault::atomic::StoreError::Io(error) => {
+                    Stop::Snapshot(super::unowned::os_error_name(&error))
+                }
+                _ => Stop::Save,
+            })?;
         for Found {
             kind,
             id,
@@ -4596,6 +4605,7 @@ impl Prepared {
     ) -> Result<(), Option<String>> {
         self.write(ctx, vault, snapshot).map_err(|stop| match stop {
             Stop::Model(class) => class,
+            Stop::Snapshot(class) => Some(class.to_owned()),
             Stop::Save => None,
         })
     }
