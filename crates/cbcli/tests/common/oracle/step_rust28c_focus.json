@@ -568,7 +568,7 @@
         "work",
         "focus"
       ],
-      "label": "focus-refused",
+      "label": "focus-other-ladder",
       "python": {
         "code": 0,
         "events": [
@@ -585,8 +585,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t003\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: nothing yet. Fix the ladder first: unknown ladder other; have ['generic-swe']\nThis year: nothing yet. Fix the ladder first: unknown ladder other; have ['generic-swe']\nThis company: nothing yet. Fix the ladder first: unknown ladder other; have ['generic-swe']\n"
       },
-      "served": false,
-      "start": "76ad9137585bfd086a187fccdfdbd967b8495874da651ff42f6290cc139676e5"
+      "served": true,
+      "start": "916e80fcf022f9ee08d5a9a60c77e9290a03f4af19f308d58d5533900651752e"
     },
     "the_focus_build_matches_python#25": {
       "args": [

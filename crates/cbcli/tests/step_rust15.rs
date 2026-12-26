@@ -1668,6 +1668,30 @@ fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
     }
 }
 
+/// A second reason stops the native plan: the step's fault is read from the
+/// same later spelling that Python takes, so no wrong error is printed.
+#[test]
+fn a_later_alias_gives_no_step_fault_when_another_setting_goes_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-staging-alias",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nsample_note: x\nwork_steps: [{step: /one, long_running: true, longRunning: false, operatorTurn: true}]\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "update", "/one", "--status", "running"],
+        false,
+        "a later alias with another setting",
+    );
+}
+
 /// Python crashes on a refused installed plugin, so no plan exists to port.
 /// The native program names the repair and writes no record (#2353).
 #[test]

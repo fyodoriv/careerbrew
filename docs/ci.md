@@ -66,7 +66,7 @@ can follow.
 
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
-| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`) | No |
+| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job)) | No |
 | Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
@@ -88,13 +88,32 @@ which `cargo fmt` cannot see. Fix a failure with
 **Rule for agents.** Open the pull request with `gh pr create --draft` and keep
 it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train
-stays a draft. For one hosted answer about your branch, run one part, not the
-whole gate. For `native-cli`, name the suites you changed
+stays a draft. To test your suites on each push, name them in the pull request
+text ([below](#run-suites-in-the-draft-job)); do not also start a run by hand.
+For one hosted answer without a pull request, or for more than five suites, run
+one part, not the whole gate. For `native-cli`, name the suites you changed
 ([below](#run-only-some-suites)):
 
 ```sh
 gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="$(scripts/native-suites.sh changed)"
 ```
+
+### Run suites in the draft job
+
+Put one line in the pull request text, at the start of a line:
+
+```text
+Suites: step_rust28a step_rust20
+```
+
+- The `draft quick` job runs the quick checks, then these suites, in one job with one build folder.
+  It also replays their recorded answers, as a [short run](#run-only-some-suites) does.
+- The line holds one to five names. A name that is not a suite fails the job at its start and lists the near names.
+- No line means quick checks only.
+- The job reads the text as it was at the push. A changed line counts from the next push; a job re-run keeps the old text.
+- A new push cancels the older job.
+
+One job takes one slot where a push and a hand-started run took two (issue #2322).
 
 ### Run only some suites
 
@@ -565,6 +584,9 @@ in `scripts/check.sh` refuses that:
   dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
   incoming hunk conflicted, or keeping a file deleted on a modify/delete
   conflict all pass.
+- A `.csv` table also passes when the branch already holds every row that the
+  incoming side added, and no row that it removed. Each row is one record, so
+  nothing was dropped, also when the row stands in another place.
 - On a hosted pull-request checkout, GitHub's synthetic merge commit has
   `origin/main` as parent 1 and the branch as parent 2. The step finds the
   parent on `origin/main` instead of assuming parent 1 is the branch.
@@ -830,6 +852,8 @@ The **Record step answers** run uses a standard Linux runner and read-only
 repository access. It never pushes. It checks the names against the
 [recorded suites](rust-migration.md#adding-a-recorded-suite), runs the
 pinned Python recorder twice in fresh folders and compares the bytes.
+In the pinned tree it first moves the two peer source paths that `peer status`
+prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. Before replay, a synthetic Python child must
