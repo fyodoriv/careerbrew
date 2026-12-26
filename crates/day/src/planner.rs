@@ -12,8 +12,7 @@
 //!
 //! `load` refuses (None) any task this port could read differently from
 //! Python: a non-string id or title, a duplicate id, an impact of 1e15 or
-//! more, an urgency that is not a number or a text, an estimate that is not a
-//! number, a text or null, a due that is not `YYYY-MM-DD`, a `competencies`
+//! more, a due that is not `YYYY-MM-DD`, a `competencies`
 //! value that is not a list of strings, and a `source` or `why` that is not a
 //! string.
 //!
@@ -474,14 +473,14 @@ pub struct Planner {
 }
 
 /// `priorities._num`: `float(value)`, or the default for what `float`
-/// refuses or what is not finite. None for a list, a mapping or a bool, and
-/// for a text of 1e15 or more.
+/// refuses or what is not finite. None for a text of 1e15 or more.
 fn number(value: Option<&Value>, default: f64) -> Option<f64> {
     match value {
         None | Some(Value::Null) => Some(default),
         Some(Value::Number(n)) => n.as_f64().filter(|v| v.is_finite()),
         Some(Value::String(text)) => Some(finite_or(text, default)).filter(|v| v.abs() < 1e15),
-        _ => None,
+        Some(Value::Bool(on)) => Some(f64::from(u8::from(*on))),
+        Some(Value::Array(_) | Value::Object(_)) => Some(default),
     }
 }
 
@@ -657,7 +656,9 @@ pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
                 }
             }
             Some(Value::String(text)) => text_estimate(text),
-            Some(_) => return None,
+            // 1 hour for a list or a mapping. `float` reads a bool as 1 or 0,
+            // and 0 is out of range.
+            Some(Value::Bool(_) | Value::Array(_) | Value::Object(_)) => 1.0,
         };
         let due = match obj.get("due") {
             None | Some(Value::Null) => None,

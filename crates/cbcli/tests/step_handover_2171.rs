@@ -432,9 +432,9 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
                 Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
             let id = Box::leak(format!("h2171-{field}-{name}").into_boxed_str());
             let h = home(id, &[], files);
-            assert_same(&h, &["work", "focus"], false, value);
-            assert_same(&h, &["day", "send"], false, value);
-            assert_same(&h, &["day", "pm-grade"], false, value);
+            assert_same(&h, &["work", "focus"], true, value);
+            assert_same(&h, &["day", "send"], true, value);
+            assert_same(&h, &["day", "pm-grade"], true, value);
         }
     }
 }

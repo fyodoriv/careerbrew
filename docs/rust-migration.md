@@ -8315,8 +8315,7 @@ now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
 any clock, with today's plan missing or kept: it writes the same plan file
 and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
 value Python could read another way (a non-string id or title, a duplicate
-id, an impact of 1e15 or more, an urgency or estimate that is not a number or
-a text, a due that is not
+id, an impact of 1e15 or more, a due that is not
 `YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
 plan with a gate or goal block, and every other career file (settings,
 calendar, metrics, projects, goals, feed, evidence, results), as before.
@@ -14297,11 +14296,11 @@ More cases go to Python before the first write (#2116, #2139, #2140):
 A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
 An unquoted `.nan`, `.inf` or timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
 A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
+A bool `urgency` counts as 1 or 0, and a list or a mapping counts as 3; a bool, a list or a mapping `estimate_h` counts as 1 hour (#2171).
 These are still handed over:
 
 - an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
 - a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
-- an `urgency` or `estimate_h` that is a bool, a list or a mapping;
 - a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
 
 ### A promotion replan with linked outputs (#1995)
