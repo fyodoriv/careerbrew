@@ -309,14 +309,18 @@ fn a_failed_read_back_of_a_new_archive_keeps_the_old_command_copy() {
     fs::write(&legacy, body).unwrap();
     let (code, out, err) = home.run_with(NOW, &env, &["plugin", "remove", "acme"]);
     assert_ne!(code, 0, "{out}{err}");
+    // The read-back fails as a read, so the message is the general one. The new
+    // archive has no receipt, which is written only after the read-back.
     assert!(
-        format!("{out}{err}").contains("archive verification failed"),
+        format!("{out}{err}").contains("local data key"),
         "{out}{err}"
     );
-    assert!(
-        home.data.join("command-archive/acme").is_dir(),
-        "{out}{err}"
-    );
+    let saved: Vec<_> = fs::read_dir(home.data.join("command-archive/acme"))
+        .unwrap()
+        .flat_map(|digest| fs::read_dir(digest.unwrap().path()).unwrap())
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(saved, ["acme-checkup.md"], "{out}{err}");
     assert_eq!(fs::read_to_string(&legacy).unwrap(), body);
 }
 
