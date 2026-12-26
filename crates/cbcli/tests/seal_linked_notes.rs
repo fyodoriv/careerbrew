@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const PULL: &str = "https://github.com/example/synthetic/pull/7";
@@ -26,20 +27,19 @@ fn sealed(id: &'static str, files: Vec<(&'static str, &'static str)>) -> Home {
     home
 }
 
-fn assert_sealed(home: &Home, name: &str, secret: &str, label: &str) {
-    let path = home.data.join("notes").join(name);
-    let raw = std::fs::read(&path).unwrap_or_else(|error| panic!("{label}: {name}: {error}"));
+fn assert_sealed(path: &Path, secret: &str, label: &str) {
+    let raw = std::fs::read(path).unwrap_or_else(|error| panic!("{label}: {path:?}: {error}"));
     assert!(
         raw.starts_with(careerbrew_vault::MAGIC),
-        "{label}: {name} is not sealed"
+        "{label}: {path:?} is not sealed"
     );
     assert!(
         !raw.windows(secret.len()).any(|at| at == secret.as_bytes()),
-        "{label}: {name} holds its text"
+        "{label}: {path:?} holds its text"
     );
 }
 
-/// `work project absorb` starts the notes of a project.
+/// `work project absorb` writes the notes of a document into the project.
 #[test]
 fn absorb_seals_a_new_notes_file_behind_a_link() {
     strict(NOW);
@@ -49,17 +49,23 @@ fn absorb_seals_a_new_notes_file_behind_a_link() {
             ("settings.yaml", "timezone: Etc/UTC\n"),
             (
                 "work/projects.yaml",
-                "projects:\n  alpha:\n    memory: ~/linked/alpha.md\n    sources:\n    - {kind: tracker, ref: ABC-1, checked_at: null, status: ''}\n",
+                "projects:\n  alpha:\n    memory: ~/linked/alpha.md\n    sources: []\n",
             ),
         ],
     );
-    let got = observe(
+    let doc = home.home.join("doc.md");
+    std::fs::write(&doc, "Decided: synthetic decision text.\n").unwrap();
+    keep(&home);
+    let got = native_terminal(
         &home,
-        &["work", "project", "absorb", "ABC-7"],
-        &Side::Native,
+        &["work", "project", "absorb", "alpha", doc.to_str().unwrap()],
     );
     assert_eq!(got.code, Some(0), "{got:?}");
-    assert_sealed(&home, "alpha.md", "ABC-7", "absorb");
+    assert_sealed(
+        &home.data.join("notes/alpha.md"),
+        "synthetic decision",
+        "absorb",
+    );
 }
 
 /// `work collect` syncs new items into the notes, by a linked folder and by
@@ -67,9 +73,9 @@ fn absorb_seals_a_new_notes_file_behind_a_link() {
 #[test]
 fn collect_seals_new_notes_files_behind_links() {
     strict(NOW);
-    for (id, memory, name) in [
-        ("seal-collect-folder", "~/linked/beta.md", "beta.md"),
-        ("seal-collect-dangling", "~/dangling.md", "gamma.md"),
+    for (id, memory) in [
+        ("seal-collect-folder", "~/linked/beta.md"),
+        ("seal-collect-dangling", "~/dangling.md"),
     ] {
         let projects = format!(
             "projects:\n  alpha:\n    memory: {memory}\n    sources:\n    - {{kind: url, ref: '{PULL}', checked_at: null, status: ''}}\n"
@@ -87,6 +93,13 @@ fn collect_seals_new_notes_files_behind_links() {
         );
         let got = native_terminal(&home, &["work", "collect"]);
         assert_eq!(got.code, Some(0), "{id}: {got:?}");
-        assert_sealed(&home, name, "Synthetic review", id);
+        // As in Python, the write replaces a link to a missing file with the
+        // new file, and it is sealed there.
+        let written = if memory == "~/dangling.md" {
+            home.home.join("dangling.md")
+        } else {
+            home.data.join("notes/beta.md")
+        };
+        assert_sealed(&written, "Synthetic review", id);
     }
 }
