@@ -188,6 +188,13 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(body["error"],"error: day/watch.json, item 1, key state: cannot read the watcher state (fix: restore it from a backup). Nothing was changed.");
     assert_eq!(snapshot(&h.data), before);
     h.write("day/watch.json", r#"{"state":"off","version":2}"#);
+    h.write("plugins.lock.json", "{\n  \"plugins\": []\n}");
+    let before = snapshot(&h.data);
+    let (status, body) = post("on");
+    assert_eq!(status, 400);
+    assert_eq!(body["error"], "error: plugins.lock.json, line 2: plugins must map names to objects (fix: restore it from a backup). Nothing was changed.");
+    assert_eq!(snapshot(&h.data), before);
+    fs::remove_file(h.data.join("plugins.lock.json")).unwrap();
     let (status, body) = post("on");
     let stopped = post("off");
     assert_eq!(status, 200, "{body}");
@@ -235,6 +242,9 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     let message = format!("error: {file}, {place}: {why} (fix: {repair}). Nothing was changed.\n");
     guarded(&h, &["day", "watch", "once"], &message);
     guarded(&h, &["day", "watch", "status"], &message);
+    if file == "plugins.lock.json" {
+        guarded(&h, &["day", "watch", "on"], &message);
+    }
     if matches!(
         file,
         "work/sources.yaml" | "work/connectors.yaml" | "day/cursors.json"

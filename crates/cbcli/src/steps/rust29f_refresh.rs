@@ -796,7 +796,7 @@ fn weekly_metrics(ctx: &Ctx) {
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
 /// so a stored pause no longer holds. `watched`: the watcher's turn,
-/// which takes a plugin that `redaction::watch_served` accepts.
+/// which checks company settings with `watcher_plugin`.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
