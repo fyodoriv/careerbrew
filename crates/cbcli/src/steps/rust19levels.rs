@@ -8,13 +8,20 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::rust16::out;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
-use careerbrew_setup::value::{from_canon, to_canon};
+use careerbrew_career::py;
+use careerbrew_setup::value::to_canon;
 use careerbrew_sources::{
     http,
     transport::{secret, ProxyProblem, Transport},
     SourceError,
 };
-use careerbrew_vault::{atomic::StoreError, canon::Canon, helpers, transfer::Context};
+use careerbrew_vault::{
+    atomic::StoreError,
+    canon::Canon,
+    helpers,
+    json_yaml::{is_python_json, json_read},
+    transfer::Context,
+};
 use serde_json::{json, Value};
 
 const ENDPOINT: &str = "https://mcp.levels.fyi/";
@@ -50,28 +57,107 @@ fn server_from(named: Option<String>) -> String {
         .unwrap_or_else(|| ENDPOINT.to_owned())
 }
 
-/// The sentences of the two refusals, as `config/handover-ledger.csv` has them.
+/// The sentences of the refusals, as `config/handover-ledger.csv` has them.
 const BANDS_BROKEN: &str = "jobs/pay-bands.json is not valid JSON, so correct it with careerbrew data edit jobs/pay-bands.json; nothing was sent.";
 const CACHE_BROKEN: &str = "A saved levels.fyi reply is not valid JSON, so delete the file named below or add --no-cache; nothing was sent.";
+const UNREADABLE: &str = "careerbrew cannot read a saved pay band or levels.fyi reply file, so check that the file named below can be read; nothing was sent.";
+const NOT_A_FOLDER: &str = "jobs or cache is not a folder, because a file or a broken link stands there, so move aside what is named below; nothing was sent.";
+pub(super) const NO_FOLDER: &str = "careerbrew cannot make the jobs folder, so move aside what stands in its place or make the data folder writable.";
+const CACHE_ODD: &str = "A saved levels.fyi reply has no usable time or value, so delete the file named below or add --no-cache; nothing was sent.";
+pub(super) const BAND_ODD: &str = "A saved pay band holds a value that cannot be printed, so correct it with careerbrew data edit jobs/pay-bands.json.";
+const BANDS_NOT_A_MAP: &str = "jobs/pay-bands.json does not hold a map of companies, so the reply was not saved; correct it with careerbrew data edit jobs/pay-bands.json.";
 
 /// A run that stops before anything is read or sent further.
-fn refused_run(message: &str, terms: &[String]) -> Option<Result<(), Outcome>> {
-    Some(Err(Outcome {
+pub(super) fn refusal(message: &str, terms: &[String]) -> Outcome {
+    Outcome {
         stdout: String::new(),
         stderr: super::say_text(&format!("error: {message}"), terms),
         code: 2,
         emit_event: false,
-    }))
+    }
 }
 
-/// A saved JSON file that ends before its value does, which stops Python too.
-/// Other text this client cannot read may be text Python can: that run is
-/// handed over.
-fn cut_short(vault: &Context, path: &std::path::Path) -> bool {
-    matches!(
-        vault.store().read_text(path, None, false),
-        Ok(Some(text)) if serde_json::from_str::<Value>(&text).is_err_and(|error| error.is_eof())
-    )
+fn refused_run(message: &str, terms: &[String]) -> Option<Result<(), Outcome>> {
+    Some(Err(refusal(message, terms)))
+}
+
+/// Why a saved JSON file cannot be used.
+enum Saved {
+    /// Python cannot read it either.
+    Unreadable,
+    /// It is not JSON, for Python too.
+    Broken,
+    /// Python reads it and this client cannot hold its value.
+    NotHeld,
+}
+
+/// `store.read_json`: None for a file that is not there.
+fn read_saved(vault: &Context, path: &std::path::Path) -> Result<Option<Canon>, Saved> {
+    let text = match vault.store().read_text(path, None, false) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Ok(None),
+        Err(_) => return Err(Saved::Unreadable),
+    };
+    json_read(&text).map(Some).map_err(|_| {
+        if is_python_json(&text) {
+            Saved::NotHeld
+        } else {
+            Saved::Broken
+        }
+    })
+}
+
+/// `store.read_json(bands_path(), {}) or {}`, or the refusal to print. None
+/// for a file that Python reads and this client cannot hold.
+pub(super) fn read_bands(
+    vault: &Context,
+    ctx: &Ctx,
+    terms: &[String],
+) -> Option<Result<Canon, Outcome>> {
+    Some(match read_saved(vault, &bands_path(ctx)) {
+        Ok(Some(value)) if truthy(&value) => Ok(value),
+        Ok(_) => Ok(Canon::Map(vec![])),
+        Err(Saved::NotHeld) => return None,
+        Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
+        Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
+    })
+}
+
+fn bands_path(ctx: &Ctx) -> std::path::PathBuf {
+    ctx.root.join("jobs").join("pay-bands.json")
+}
+
+fn named(unreadable: bool, file: &str) -> String {
+    let message = if unreadable { UNREADABLE } else { CACHE_BROKEN };
+    format!("{message}\nfile: {file}")
+}
+
+/// The refusal for a saved batch that Python cannot use either, else whether
+/// the batch needs a request.
+fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool, String> {
+    let file = format!(
+        "cache/{}",
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+    );
+    let entry = match read_saved(vault, path) {
+        Ok(Some(entry)) => entry,
+        Ok(None) => return Ok(true),
+        Err(why) => return Err(named(!matches!(why, Saved::Broken), &file)),
+    };
+    let odd = || format!("{CACHE_ODD}\nfile: {file}");
+    let at = match field(&entry, "at") {
+        Some(Canon::Float(at)) => *at,
+        Some(Canon::Int(at)) => at.to_string().parse().map_err(|_| odd())?,
+        Some(Canon::Bool(at)) => f64::from(u8::from(*at)),
+        _ => return Err(odd()),
+    };
+    // `time.time() - entry["at"] < ttl`: not-a-number is never fresh.
+    if now - at < BANDS_TTL {
+        return field(&entry, "value").map(|_| false).ok_or_else(odd);
+    }
+    Ok(true)
 }
 
 /// Fetch and save the bands of the named companies. `Some(Err)` is the answer
@@ -84,7 +170,6 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     let location = args.text("location")?;
     let family = args.text("family")?;
     let no_cache = args.flag("no_cache");
-    let json_out = args.flag("json");
     let mut names: Vec<(String, &str)> = Vec::new();
     for company in args.list("company") {
         let slug = slug_of(company);
@@ -100,17 +185,6 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         .collect();
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let vault = Context::from_env().ok()?;
-    // The saved rows that the answer will show can be shown.
-    let wanted: Vec<Canon> = args
-        .list("company")
-        .iter()
-        .map(|company| Canon::Str(slug_of(company)))
-        .collect();
-    if cut_short(&vault, &ctx.root.join("jobs").join("pay-bands.json")) {
-        return refused_run(BANDS_BROKEN, terms);
-    }
-    let saved = saved_bands(&vault, ctx)?;
-    super::rust19ops::show_bands(saved, &wanted, json_out, terms)?;
     let cache_key = |batch: &[&str]| {
         [
             Canon::Str("levels".into()),
@@ -123,53 +197,21 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             .duration_since(UNIX_EPOCH)
             .map_or(0.0, |since| since.as_secs_f64())
     };
-    let mut requested = no_cache && !slugs.is_empty();
-    // Every cache file of every batch can be read.
-    if !no_cache {
+    let cached = !no_cache && !slugs.is_empty();
+    // A saved file that only Python can hold goes to it before any command
+    // is started.
+    let held = |path: &std::path::Path| !matches!(read_saved(&vault, path), Err(Saved::NotHeld));
+    if !held(&bands_path(ctx)) {
+        return None;
+    }
+    if cached {
         for batch in slugs.chunks(BATCH) {
-            let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
-            if path.exists() {
-                if cut_short(&vault, &path) {
-                    let name = path.file_name()?.to_str()?;
-                    return refused_run(&format!("{CACHE_BROKEN}\nfile: cache/{name}"), terms);
-                }
-                let entry = vault.store().read_json(&path, Canon::Null, true).ok()?;
-                field(&entry, "value")?;
-                let at = match field(&entry, "at")? {
-                    Canon::Float(at) => *at,
-                    Canon::Int(at) => at.to_string().parse().ok()?,
-                    _ => return None,
-                };
-                requested |= now() - at >= BANDS_TTL;
-            } else {
-                requested = true;
+            if !held(&helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?) {
+                return None;
             }
         }
     }
-    // Before the token is read, and only for a run that sends a request: a
-    // cached answer never looks at the proxy, which is the one `urllib` takes
-    // (#2274).
-    if requested {
-        match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
-            None => {}
-            Some(ProxyProblem::Stops(setting)) => {
-                return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
-            }
-            Some(_) => return None,
-        }
-    }
-    // Both folders take a write with this key.
-    // The name holds the process id, so two runs at once do not collide.
-    let name = format!(".write-probe-{}.json", std::process::id());
-    for folder in ["jobs", "cache"] {
-        let probe = ctx.root.join(folder).join(&name);
-        std::fs::create_dir_all(probe.parent()?).ok()?;
-        vault.store().write_text(&probe, "{}").ok()?;
-        match std::fs::remove_file(&probe) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return None,
-            _ => {}
-        }
-    }
+    // `secrets.resolve` comes first in `cmd_jobs_levels`.
     let token = match secret(reference) {
         Ok(token) => token,
         Err(error) => {
@@ -180,6 +222,42 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             return stop(NEEDS_TOKEN);
         }
     };
+    // `paths.sub` makes the folder, so a file in its place stops Python.
+    for folder in ["jobs", "cache"] {
+        let path = ctx.root.join(folder);
+        if (folder == "jobs" || cached) && path.symlink_metadata().is_ok() && !path.is_dir() {
+            return refused_run(&format!("{NOT_A_FOLDER}\nfile: {folder}"), terms);
+        }
+    }
+    if let Err(answer) = read_bands(&vault, ctx, terms)? {
+        return Some(Err(answer));
+    }
+    let mut requested = no_cache && !slugs.is_empty();
+    // Every cache file of every batch can be used.
+    if cached {
+        for batch in slugs.chunks(BATCH) {
+            let path = helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?;
+            match check_cache(&vault, &path, now()) {
+                Ok(stale) => requested |= stale,
+                Err(message) => return refused_run(&message, terms),
+            }
+        }
+    }
+    // Only for a run that sends a request: a
+    // cached answer never looks at the proxy, which is the one `urllib` takes
+    // (#2274).
+    if requested {
+        match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
+            None => {}
+            Some(problem) => {
+                let setting = match problem {
+                    ProxyProblem::Stops(setting) => setting,
+                    _ => "your proxy settings".to_owned(),
+                };
+                return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
+            }
+        }
+    }
     // From here on every outcome is answered natively.
     let mut called = false;
     for batch in slugs.chunks(BATCH) {
@@ -203,39 +281,59 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             helpers::cached(&vault.store(), &key, Some(BANDS_TTL), now, &mut ask)
                 .map(|(value, _)| value)
         };
-        let done = reply
-            .ok()
-            .and_then(|reply| save(&vault, ctx, &reply, location, family, &names));
-        if done.is_none() {
-            return stop(why.as_deref().unwrap_or(NOT_SAVED));
+        let saved = match reply {
+            Ok(reply) => save(&vault, ctx, &reply, location, family, &names),
+            Err(_) => Err(NOT_SAVED),
+        };
+        if let Err(message) = saved {
+            return stop(why.as_deref().unwrap_or(message));
         }
     }
     Some(Ok(()))
 }
 
-/// `store.read_json(bands_path(), {}) or {}`: a file that holds nothing is
-/// empty. None for a file that cannot be read or holds something else.
-fn saved_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
-    let path = ctx.root.join("jobs").join("pay-bands.json");
-    let saved = vault
-        .store()
-        .read_json(&path, Canon::Map(vec![]), false)
-        .ok()?;
-    match saved {
-        Canon::Map(pairs) => Some(Canon::Map(pairs)),
-        other => (!truthy(&from_canon(&other))).then(|| Canon::Map(vec![])),
+/// Python's `bool(value)`.
+fn truthy(value: &Canon) -> bool {
+    match value {
+        Canon::Null => false,
+        Canon::Bool(value) => *value,
+        Canon::Int(value) => value.to_string() != "0",
+        Canon::Float(value) => *value != 0.0,
+        Canon::Str(text) => !text.is_empty(),
+        Canon::List(list) => !list.is_empty(),
+        Canon::Map(map) => !map.is_empty(),
+        _ => true,
     }
 }
 
-/// Python's `bool(value)`.
-fn truthy(value: &Value) -> bool {
+/// Python's `str(value)` of a value read from JSON.
+pub(super) fn py_str(value: &Canon) -> String {
     match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(number) => number.as_f64() != Some(0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(list) => !list.is_empty(),
-        Value::Object(map) => !map.is_empty(),
+        Canon::Str(text) => text.clone(),
+        other => py_repr(other),
+    }
+}
+
+fn py_repr(value: &Canon) -> String {
+    match value {
+        Canon::Null => "None".to_owned(),
+        Canon::Bool(true) => "True".to_owned(),
+        Canon::Bool(false) => "False".to_owned(),
+        Canon::Int(number) => number.to_string(),
+        Canon::Float(number) => py::float_repr(*number),
+        Canon::Str(text) => py::repr(text),
+        Canon::List(list) => {
+            let items: Vec<_> = list.iter().map(py_repr).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Canon::Map(map) => {
+            let items: Vec<_> = map
+                .iter()
+                .map(|(key, item)| format!("{}: {}", py_repr(key), py_repr(item)))
+                .collect();
+            format!("{{{}}}", items.join(", "))
+        }
+        _ => String::new(),
     }
 }
 
@@ -342,7 +440,7 @@ fn parse(text: &str) -> Result<Value, String> {
     let empty = serde_json::Map::new();
     let result = match &reply["result"] {
         Value::Object(result) => result,
-        other if !truthy(other) => &empty,
+        other if !truthy(&to_canon(other)) => &empty,
         _ => return Err("levels.fyi sent a result that is not an object".into()),
     };
     let content = match result.get("content") {
@@ -355,7 +453,10 @@ fn parse(text: &str) -> Result<Value, String> {
         .find(|part| part["type"] == "text")
         .and_then(|part| part["text"].as_str())
         .unwrap_or("");
-    if result.get("isError").is_some_and(truthy) {
+    if result
+        .get("isError")
+        .is_some_and(|flag| truthy(&to_canon(flag)))
+    {
         return Err(format!("levels.fyi tool error: {}", clip(body)));
     }
     match result.get("structuredContent") {
@@ -375,25 +476,14 @@ fn field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
     }
 }
 
+/// `str(value)`, and "" for a key that is not there.
 fn plain(value: Option<&Canon>) -> String {
-    match value {
-        Some(Canon::Str(text)) => text.clone(),
-        Some(Canon::Int(number)) => number.to_string(),
-        Some(value @ Canon::Float(_)) => careerbrew_vault::json_yaml::json_write(value)
-            .map(|text| text.trim().to_owned())
-            .unwrap_or_default(),
-        Some(Canon::Bool(true)) => "True".to_owned(),
-        Some(Canon::Bool(false)) => "False".to_owned(),
-        Some(Canon::Null) => "None".to_owned(),
-        _ => String::new(),
-    }
+    value.map_or_else(String::new, py_str)
 }
 
 /// `str(value or "")`.
 fn plain_or_empty(value: Option<&Canon>) -> String {
-    value
-        .filter(|value| truthy(&from_canon(value)))
-        .map_or_else(String::new, |value| plain(Some(value)))
+    plain(value.filter(|value| truthy(value)))
 }
 
 /// Merge one reply into `jobs/pay-bands.json` (`levels.save_bands`): each band
@@ -405,16 +495,16 @@ fn save(
     location: &str,
     family: &str,
     names: &[(String, &str)],
-) -> Option<()> {
+) -> Result<(), &'static str> {
     let Some(Canon::List(companies)) = field(reply, "companies") else {
-        return Some(());
+        return Ok(());
     };
     let dir = ctx.root.join("jobs");
-    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::create_dir_all(&dir).map_err(|_| NOT_SAVED)?;
     let path = dir.join("pay-bands.json");
-    let Canon::Map(mut bands) = saved_bands(vault, ctx)? else {
-        return None;
-    };
+    let mut saved = read_bands(vault, ctx, &[])
+        .and_then(Result::ok)
+        .ok_or(NOT_SAVED)?;
     let text = |name: &str, value: &str| (Canon::Str(name.into()), Canon::Str(value.into()));
     for company in companies {
         let Some(Canon::List(rows)) = field(company, "levels") else {
@@ -445,6 +535,10 @@ fn save(
             text("family", family),
             (Canon::Str("levels".into()), Canon::List(levels)),
         ]);
+        // Python cannot set a key on a list or a text.
+        let Canon::Map(bands) = &mut saved else {
+            return Err(BANDS_NOT_A_MAP);
+        };
         for key in BTreeSet::from([slug.clone(), slug_of(name)]) {
             let key = Canon::Str(key);
             match bands.iter_mut().find(|(have, _)| *have == key) {
@@ -455,9 +549,9 @@ fn save(
     }
     vault
         .store()
-        .write_json_if_changed(&path, &Canon::Map(bands))
-        .ok()?;
-    Some(())
+        .write_json_if_changed(&path, &saved)
+        .map_err(|_| NOT_SAVED)?;
+    Ok(())
 }
 
 #[cfg(test)]
