@@ -1961,10 +1961,10 @@ fn stdin_reaches_python_after_native_validation_refuses() {
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     let args = ["work", "feed", "add", "-"];
-    // Python accepts and stringifies the numeric ID. Rust leaves that input
-    // to Python after parsing the stream and before writing the feed.
+    // Python prints the ID `1.50` as `1.5`. Rust leaves that input to Python
+    // after parsing the stream and before writing the feed.
     let body = concat!(
-        r#"{"id":42,"at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
+        r#"{"id":1.50,"at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
         "\n",
     );
     let native = observe_piped(&home, &args, body, &Side::Native);

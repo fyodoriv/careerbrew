@@ -1008,3 +1008,66 @@ fn the_pro_data_sample_loads_through_the_plugin_path() {
         );
     }
 }
+
+/// A mail scan searches from the days before the pinned day.
+#[test]
+fn a_mail_window_counts_back_from_the_pinned_time() {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (seen, searches) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let _ = stream.write_all(b"* OK synthetic IMAP ready\r\n");
+            for line in lines.map_while(Result::ok) {
+                let (tag, command) = line.split_once(' ').unwrap();
+                let action = command.split(' ').next().unwrap().to_ascii_uppercase();
+                let reply = match action.as_str() {
+                    "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n",
+                    "SEARCH" => {
+                        let _ = seen.send(command.to_ascii_uppercase());
+                        "* SEARCH\r\n"
+                    }
+                    _ => "",
+                };
+                let sent = write!(stream, "{reply}{tag} OK {action} complete\r\n");
+                if sent.is_err() || action == "LOGOUT" {
+                    break;
+                }
+            }
+        }
+    });
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.write(
+        "mail.yaml",
+        &format!("accounts:\n- {{kind: imap, name: demo, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SYNTH_MAIL', password: 'env:SYNTH_MAIL'}}\n"),
+    );
+    let env = [
+        ("SYNTH_MAIL", "synthetic"),
+        ("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python"),
+    ];
+    let (code, out) = home.run_env("UTC", &["mail", "scan"], &env);
+    let asked = searches.try_iter().collect::<Vec<_>>().join("\n");
+    assert!(asked.contains("SINCE 29-DEC-2025"), "{code} {out} {asked}");
+}
+
+/// A page change marks its company's prep stale with the pinned day.
+#[test]
+fn a_stale_prep_mark_has_the_pinned_day() {
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.ok(&["changes"]);
+    let path = "changes/snapshot.json";
+    let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
+    // Only a page change marks prep stale: a saved page that is gone now.
+    let amazon = fs::read_to_string(repo().join("knowledge/companies/amazon.yaml")).unwrap();
+    let amazon: Value = careerbrew_setup::value::yaml_read(&amazon).unwrap();
+    let id = amazon["remote_policy"]["sources"][0].as_str().unwrap();
+    snapshot["pages"] = json!({id: "0000000000000000"});
+    home.write(path, &snapshot.to_string());
+    let output = home.ok(&["changes"]);
+    assert!(output.contains("prep marked stale for Amazon"), "{output}");
+    let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
+    assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");
+}

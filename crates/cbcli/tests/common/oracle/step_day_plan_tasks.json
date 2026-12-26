@@ -25,6 +25,52 @@
       "served": true,
       "start": "5c46a34add8ebb3429c199b6bffe609a1b704a79044942f734d49eb44f097307"
     },
+    "a_day_plan_keeps_an_older_task_with_an_invalid_due_date#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "invalid due date",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-30.json 957",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 210 bbd42c58426f5f16"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  t002  (title hidden; run in your terminal)  (due 2026-12-01; impact 3)\n  11:05-12:05  t001  (title hidden; run in your terminal)  (due notadate; impact 3)\n"
+      },
+      "served": false,
+      "start": "e4223c8a9e5637cdaf18ea78212b14ba30c2b137b6f4ff4aa0181b930eb40612"
+    },
+    "a_day_plan_keeps_an_older_task_with_an_invalid_due_date#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "invalid due date",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 957",
+          "day/suggestions.jsonl 169",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 210 bbd42c58426f5f16"
+        ],
+        "stdout": "next: Work on t002 now (450 min free).\nwhy: due 2026-12-01; impact 3\n"
+      },
+      "served": false,
+      "start": "328a066b8f73ef8558d37609588a57d93eb8029eed06e5a3643eb923a55693b2"
+    },
     "a_day_plan_with_saved_project_sources_matches_python#0": {
       "args": [
         "day",
