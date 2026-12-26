@@ -87,14 +87,14 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
         Some(Canon::List(items)) => items.len(),
         _ => 0,
     };
-    let run = |args: &[&str]| {
+    let run_with = |args: &[&str], extra: &str| {
         let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
             .current_dir(repo)
             .env("HOME", home)
             .env("PATH", "/usr/bin:/bin")
             .env("CAREERBREW_HOME", &root)
-            .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", extra)
             .env("CAREERBREW_EVENTS", "off")
             .args(args)
             .output()
@@ -102,6 +102,7 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
         assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
+    let run = |args: &[&str]| run_with(args, "0");
     for id in &ids {
         let (_, known, steps) = interview::loop_for(&vault, &base, id, 3).unwrap();
         assert!(known && !steps.is_empty(), "{id}");
@@ -175,6 +176,47 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
         });
         assert!(!known && has == design, "level {level}");
     }
+    env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
+    let defaults = interview::companies(&vault, &base).unwrap();
+    for id in ids {
+        assert!(defaults.iter().any(|(key, _)| key == id), "{id}");
+    }
+    env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "1");
+    let batch = base.join("companies-extra");
+    if batch.exists() {
+        for file in fs::read_dir(batch).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "yaml") {
+                continue;
+            }
+            let id = path.file_stem().unwrap().to_str().unwrap();
+            let (name, known, steps) = interview::loop_for(&vault, &base, id, 3).unwrap();
+            assert!(known && !steps.is_empty(), "{id}");
+            let got = careerbrew_web::jobs_views::read(
+                &vault,
+                &repo.join("web/dist"),
+                &format!("/api/interviews/{id}"),
+            )
+            .unwrap()
+            .unwrap();
+            let detail: Value = serde_json::from_str(&careerbrew_web::json::dumps(&got)).unwrap();
+            let company = interview::yaml_map(&vault, &path).unwrap();
+            let refs = std::iter::once(interview::get(&company, "sources")).chain(
+                steps
+                    .iter()
+                    .map(|step| interview::get(step, "company_sources")),
+            );
+            for list in refs {
+                for key in interview::texts(list).unwrap() {
+                    assert!(detail["source_list"].get(&key).is_some(), "{id}: {key}");
+                }
+            }
+            assert!(
+                run_with(&["interview", id, "--show"], "1").contains(&name),
+                "{id}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -210,8 +252,12 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
         .unwrap();
         serde_json::from_str::<Value>(&careerbrew_web::json::dumps(&got)).unwrap()
     };
-    for (flag, known) in [("0", false), ("1", true)] {
-        env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", flag);
+    for (flag, known) in [("0", false), ("1", true), ("unset", true)] {
+        if flag == "unset" {
+            env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
+        } else {
+            env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", flag);
+        }
         let sources = &detail("base-co")["source_list"];
         assert_eq!(sources["base"]["title"], "base");
         assert_eq!(
@@ -234,10 +280,90 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
             assert_eq!(batch["source_list"]["batch"]["title"], "batch");
         }
     }
+    // Ask for every base source in one loop while the flag is unset.
+    let catalog = f.repo.join("knowledge/sources.yaml");
+    fs::copy(&catalog, base.join("sources.yaml")).unwrap();
+    let data = interview::yaml_map(&ctx, &catalog).unwrap();
+    let Some(Canon::Map(entries)) = interview::get(&data, "sources") else {
+        panic!("missing base sources");
+    };
+    let keys: Vec<_> = entries
+        .iter()
+        .map(|(key, _)| {
+            let Canon::Str(id) = key else {
+                panic!("source id")
+            };
+            id.as_str()
+        })
+        .collect();
+    assert!(!keys.is_empty());
+    fs::write(
+        base.join("companies/base-co.yaml"),
+        format!(
+        "id: base-co\nname: base-co\ncomplete: true\nloop: [{{step: behavioral}}]\nsources: {}\n",
+        json!(keys)
+    ),
+    )
+    .unwrap();
+    let all = detail("base-co");
+    for key in keys {
+        assert!(all["source_list"].get(key).is_some(), "{key}");
+    }
+}
+
+#[test]
+fn a_dropped_promise_stays_closed_when_the_message_returns() {
+    use careerbrew_projects::{projects, promises};
+    let f = fixture();
+    let root = root_in(&f.home, "promises");
+    let id = "slack:D1:2";
+    let rows = [json!({"id":id, "source":"slack", "kind":"dm", "actor":"me",
+        "at":"2026-10-21T08:05:00Z", "thread":"slack:D1", "title":"You wrote in a DM"})];
+    let originals = json!({(id): {"text":"I'll look into the timeout"}});
+    let scan = || promises::scan(&root, &rows, originals.as_object().unwrap()).unwrap();
+    assert_eq!(scan(), json!({"events":1,"new":1}));
+    let name = promises::name_for(id);
+    assert_eq!(
+        promises::open_list(&root, true, false).unwrap()[0]["name"],
+        name
+    );
+    for list in [projects::watch_list(&root), projects::tree(&root)] {
+        assert!(list.unwrap().iter().all(|row| row["name"] != name));
+    }
+    let error = promises::step(&root, &name, "send", "note").unwrap_err();
+    assert!(error.message.contains("research, draft, status"));
+    promises::close(&root, &name, "dropped").unwrap();
+    assert_eq!(scan(), json!({"events":1,"new":0}));
+    assert!(promises::open_list(&root, true, false).unwrap().is_empty());
+    let all = promises::open_list(&root, true, true).unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["name"], name);
 }
 
 #[test]
 fn ambiguous_legal_names_do_not_choose_a_company() {
+    let f = fixture();
+    root_in(&f.home, "ambiguous");
+    let dir = f.home.join("knowledge/companies");
+    fs::create_dir_all(&dir).unwrap();
+    for (id, name) in [("one", "Test Inc"), ("two", "Test LLC")] {
+        fs::write(
+            dir.join(format!("{id}.yaml")),
+            format!("id: {id}\nname: {name}\nloop: [{{step: behavioral}}]\n"),
+        )
+        .unwrap();
+    }
+    let reply = careerbrew_web::jobs_views::read(
+        &Context::from_env().unwrap(),
+        &f.home.join("web/dist"),
+        "/api/interviews/Test%20Ltd",
+    )
+    .expect("native interview lookup");
+    let Err((status, message)) = reply else {
+        panic!("ambiguous alias resolved to one company");
+    };
+    assert_eq!(status, 500);
+    assert!(message.contains("one, two"), "{message}");
     let company = |id: &str, name: &str| {
         let fields = vec![(Canon::Str("name".into()), Canon::Str(name.into()))];
         (id.to_owned(), fields)
