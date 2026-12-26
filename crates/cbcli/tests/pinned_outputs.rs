@@ -545,12 +545,15 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let companies = snapshot["companies"].as_object_mut().unwrap();
     let id = companies.keys().next().unwrap().clone();
     companies.insert(id, json!("0000000000000000"));
+    snapshot["pages"] = json!({"synthetic-source": "previous-hash"});
     home.write("changes/snapshot.json", &snapshot.to_string());
     // The watcher reads the company data again an hour of real time later, so
     // the record of its last read goes.
     fs::remove_file(home.data.join("day/cursors.json")).unwrap();
     home.now = "2026-01-05T11:00:00".to_owned();
     let out = watch(&home);
+    let saved: Value = serde_json::from_str(&home.read("changes/snapshot.json")).unwrap();
+    assert_eq!(saved["pages"], snapshot["pages"]);
     let results = texts(&home.data.join("day"));
     assert!(
         results.contains("2026-01-05T11:00") && results.contains("pivot:company:"),
@@ -1068,13 +1071,13 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     home.ok(&["changes"]);
     let path = "changes/snapshot.json";
     let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
-    // Only a page change marks prep stale: a saved page that is gone now.
+    // The fetch finds no source for this saved page.
     let amazon = fs::read_to_string(repo().join("knowledge/companies/amazon.yaml")).unwrap();
     let amazon: Value = careerbrew_setup::value::yaml_read(&amazon).unwrap();
     let id = amazon["remote_policy"]["sources"][0].as_str().unwrap();
     snapshot["pages"] = json!({id: "0000000000000000"});
     home.write(path, &snapshot.to_string());
-    let output = home.ok(&["changes"]);
+    let output = home.ok(&["changes", "--fetch"]);
     assert!(output.contains("prep marked stale for Amazon"), "{output}");
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");

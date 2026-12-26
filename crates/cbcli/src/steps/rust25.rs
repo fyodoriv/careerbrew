@@ -4048,20 +4048,22 @@ fn pivots<'a>(
     ladders: &'a Ladders,
     companies: &'a Companies,
     trees: &'a [(String, String)],
-    pages: &'a [(String, String)],
+    pages: Option<&'a [(String, String)]>,
 ) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
     let sections: [Section<'a>; 4] = [
         ("ladders", "ladder", &ladders.hashes),
         ("plugins", "plugin", trees),
         ("companies", COMPANY, &companies.hashes),
-        // Without `--fetch` no page is read now.
-        ("pages", "page", pages),
+        ("pages", "page", pages.unwrap_or_default()),
     ];
     for (key, kind, now) in sections {
         let section = get(prev, key);
         if section.is_some_and(|old| !plain_map(old)) {
             return None;
+        }
+        if kind == "page" && pages.is_none() {
+            continue;
         }
         for (id, hash) in now {
             let change = match section.and_then(|old| get(old, id)) {
@@ -4674,8 +4676,8 @@ fn ready_to_fetch(
             .iter()
             .map(|(id, _)| (id.clone(), String::new()))
             .collect();
-        let mut may = pivots(prev, ladders, companies, trees, &other)?;
-        may.extend(pivots(prev, ladders, companies, trees, &[])?);
+        let mut may = pivots(prev, ladders, companies, trees, Some(&other))?;
+        may.extend(pivots(prev, ladders, companies, trees, Some(&[]))?);
         if may.iter().any(|c| rebuilds(c.kind)) {
             super::rust19::prepare_page_strategy(ctx, files.vault)?;
         }
@@ -4784,6 +4786,26 @@ fn stopped(stop: &str, terms: &[String]) -> Outcome {
     }
 }
 
+/// An offline check carries forward the most recent fetched page hashes.
+fn change_snapshot(
+    ladders: &Ladders,
+    companies: &Companies,
+    trees: &[(String, String)],
+    prev: &Canon,
+    pages: Option<&[(String, String)]>,
+) -> Canon {
+    let pages = pages
+        .map(section)
+        .or_else(|| get(prev, "pages").cloned())
+        .unwrap_or_else(|| section(&[]));
+    Canon::Map(vec![
+        (Canon::Str("ladders".into()), section(&ladders.hashes)),
+        (Canon::Str("plugins".into()), section(trees)),
+        (Canon::Str("companies".into()), section(&companies.hashes)),
+        (Canon::Str("pages".into()), pages),
+    ])
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
@@ -4835,22 +4857,13 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         return say_stop(stop);
     }
     let pages = fetch_pages(ctx, &targets)?;
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &pages),
-    ];
+    let pages = args.flag("fetch").then_some(pages.as_slice());
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        pivots(&prev, &ladders, &companies, &trees, &pages)?
+        pivots(&prev, &ladders, &companies, &trees, pages)?
     };
-    let snapshot = Canon::Map(
-        now.iter()
-            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
-            .collect(),
-    );
+    let snapshot = change_snapshot(&ladders, &companies, &trees, &prev, pages);
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
@@ -4906,13 +4919,6 @@ pub(crate) fn snapshot_check(
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
-    let none: Vec<(String, String)> = Vec::new();
-    let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders.hashes),
-        ("plugins", &trees),
-        ("companies", &companies.hashes),
-        ("pages", &none),
-    ];
     let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
     let old_text = store.read_text(&path, None, false).ok()?;
@@ -4926,13 +4932,9 @@ pub(crate) fn snapshot_check(
         if !plain_map(&prev) {
             return None;
         }
-        pivots(&prev, &ladders, &companies, &trees, &[])?
+        pivots(&prev, &ladders, &companies, &trees, None)?
     };
-    let snapshot = Canon::Map(
-        now.iter()
-            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
-            .collect(),
-    );
+    let snapshot = change_snapshot(&ladders, &companies, &trees, &prev, None);
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     let pivots = if changes.is_empty() {
         None

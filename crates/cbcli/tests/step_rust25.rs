@@ -1720,6 +1720,23 @@ fn pages_home(
     home
 }
 
+#[test]
+fn an_offline_changes_check_preserves_fetched_page_hashes() {
+    strict(NOW);
+    let home = pages_home("changes-offline-pages", BASELINE, true);
+    let fetched = observe(&home, &["changes", "--fetch"], &Side::Native);
+    assert_eq!(fetched.code, Some(0), "{fetched:?}");
+    let path = home.data.join("changes/snapshot.json");
+    let before = std::fs::read_to_string(&path).unwrap();
+    let snapshot: serde_json::Value = serde_json::from_str(&before).unwrap();
+    assert_eq!(snapshot["pages"].as_object().unwrap().len(), 2);
+    let offline = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(offline.code, Some(0), "{offline:?}");
+    assert!(offline.stdout.starts_with("no changes"), "{offline:?}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), before);
+    assert!(!home.data.join("prep/stale.json").exists());
+}
+
 /// A source page to fetch goes through the proxy that `urllib` picks. The
 /// stand-in proxy refuses the tunnel, so both sides leave each page out.
 #[test]
@@ -2120,7 +2137,7 @@ fn state(home: &common::Home, rel: &str) -> (bool, bool, String) {
 /// end alike. Returns what they hold.
 fn same_states(home: &common::Home, rels: &[&str]) -> Vec<(bool, bool, String)> {
     let states = |side: Side| {
-        let seen = observe(home, &["changes"], &side);
+        let seen = observe(home, &["changes", "--fetch"], &side);
         assert_eq!(seen.code, Some(0), "{seen:?}");
         rels.iter().map(|rel| state(home, rel)).collect::<Vec<_>>()
     };
@@ -2140,7 +2157,7 @@ fn changes_replan_writes_through_linked_folders_like_python() {
         let home = cited_page_home(sealed);
         link_folder_out(&home, "changes");
         link_folder_out(&home, "prep");
-        assert_same(&home, &["changes"], true, "linked folders");
+        assert_same(&home, &["changes", "--fetch"], true, "linked folders");
         let got = same_states(
             &home,
             &[
@@ -2170,7 +2187,7 @@ fn changes_replan_writes_over_a_linked_mark_file_like_python() {
     std::fs::create_dir_all(snap.join("data/prep")).unwrap();
     std::fs::write(snap.join("kept-stale"), SEEDED_MARK).unwrap();
     std::os::unix::fs::symlink("../../kept-stale", snap.join("data/prep/stale.json")).unwrap();
-    assert_same(&home, &["changes"], true, "a linked mark file");
+    assert_same(&home, &["changes", "--fetch"], true, "a linked mark file");
     let got = same_states(&home, &["data/prep/stale.json", "kept-stale"]);
     let (link, _, marks) = &got[0];
     assert!(!link, "the new file replaces the link");
@@ -2598,7 +2615,7 @@ fn changes_page_pivots_match_python() {
         ],
     ] {
         let home = pivot_home(files);
-        assert_same(&home, &["changes"], true, "page pivots");
+        assert_same(&home, &["changes", "--fetch"], true, "page pivots");
         check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
     }
 }
@@ -2610,11 +2627,11 @@ fn check_pivot_writes(mut home: common::Home, expected: &[&str], strategies: usi
         "CAREERBREW_RUST13_WRITE_TRACE",
         trace.to_str().unwrap(),
     );
-    let first = observe(&home, &["changes"], &Side::Native);
+    let first = observe(&home, &["changes", "--fetch"], &Side::Native);
     assert_eq!(first.code, Some(0));
     assert!(first.stdout.contains("prep marked stale for Amazon;"));
     assert!(first.stdout.contains("prep marked stale for no company;"));
-    let again = common::observe_current(&home, &["changes"], &Side::Native);
+    let again = common::observe_current(&home, &["changes", "--fetch"], &Side::Native);
     assert_eq!(again.code, Some(0));
     assert!(again.stdout.starts_with("no changes"));
     assert_eq!(first.files, again.files);
@@ -2704,7 +2721,12 @@ fn changes_rebuilds_strategy_for_each_removed_page() {
         ("jobs/strategy.json", "{}"),
         ("out/strategy.md", "old"),
     ]);
-    assert_same(&home, &["changes"], true, "page pivots with a chosen job");
+    assert_same(
+        &home,
+        &["changes", "--fetch"],
+        true,
+        "page pivots with a chosen job",
+    );
     assert!(std::fs::read_to_string(home.data.join("out/strategy.md"))
         .unwrap()
         .contains("Synthetic Co"));
@@ -2737,7 +2759,7 @@ fn changes_pivot_refuses_before_updating_snapshot() {
         }
         common::walk(&data, &data, &mut before);
         before.sort();
-        let native = observe(&home, &["changes"], &Side::Native);
+        let native = observe(&home, &["changes", "--fetch"], &Side::Native);
         assert_eq!(native.code, Some(64));
         assert!(native.stdout.is_empty() && native.events.is_empty());
         assert_eq!(native.files, before);
@@ -2749,10 +2771,10 @@ fn changes_sealed_pivot_preserves_encryption_and_content() {
     strict(NOW);
     for files in [&[] as &[(&str, &str)], &[REPORT]] {
         let home = pivot_home(files);
-        assert_same(&home, &["changes"], true, "sealed changes");
+        assert_same(&home, &["changes", "--fetch"], true, "sealed changes");
         let key = std::fs::read_to_string(&home.key).unwrap();
         let read = |side| {
-            let seen = observe(&home, &["changes"], &side);
+            let seen = observe(&home, &["changes", "--fetch"], &side);
             assert_eq!(seen.code, Some(0));
             let mut paths = vec![
                 "changes/snapshot.json",
@@ -3004,9 +3026,9 @@ fn changes_ladder_attention_joins_page_pivots() {
     ] {
         let home = pivot_home_after(cli, files);
         edit_snapshot(&home, stale_ladders);
-        assert_same(&home, &["changes"], true, "ladder and page");
+        assert_same(&home, &["changes", "--fetch"], true, "ladder and page");
         let read = |side| {
-            let seen = observe(&home, &["changes"], &side);
+            let seen = observe(&home, &["changes", "--fetch"], &side);
             assert_eq!(seen.code, Some(0));
             let kinds: Vec<String> = seen
                 .stdout

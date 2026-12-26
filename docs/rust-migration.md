@@ -14149,6 +14149,7 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
+A native check without `--fetch` keeps the last fetched page hashes and reports only local changes (#2072).
 The pages go through the proxy that Python's `urllib` picks (#2274).
 `urllib` sends `CONNECT` to the proxy's host whatever its scheme says, so `socks5://host:port` is used as that address, and a real SOCKS server answers no page, as in Python.
 A proxy port that is not a number ends the run with exit 2 and names the setting, before the first request, as Python fails there.
