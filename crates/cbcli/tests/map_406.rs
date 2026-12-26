@@ -189,6 +189,9 @@ fn a_direct_action_reaches_the_results_and_the_today_view() {
             .contains("Resolved synthetic outage"),
         "{today}"
     );
+    // The native day log hands a home with live records to Python (#2088).
+    // Python's test keeps none: it completes the cycle without this command.
+    let _ = std::fs::remove_file(fx.root().join("work/live/state.json"));
     let (code, out, err) = fx.run(&["day", "log"]);
     assert_eq!(code, 0, "{out}{err}");
     let log = fx.home.read("day/log-2026-11-05.md");

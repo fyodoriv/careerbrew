@@ -392,8 +392,10 @@ fn a_marked_page_leaves_the_day_log_and_the_mark_holds() {
     let h = home(false, &[]);
     ok(&h, &["work", "feed", "pull"]);
     ok(&h, &["work", "feed", "cycle", "--require", "pagerduty"]);
-    // The log and its PM lines, with no connector to read.
+    // The log and its PM lines, with no connector to read and no live
+    // records: the native day log hands a home with them to Python (#2088).
     let log = || {
+        let _ = fs::remove_file(h.data.join("work/live/state.json"));
         fs::write(h.data.join("work/connectors.yaml"), r#"{"connectors":[]}"#).unwrap();
         ok(&h, &["day", "log"]);
         fs::write(h.data.join("work/connectors.yaml"), CONNECTORS).unwrap();

@@ -889,3 +889,4 @@ day.check;day.update,"Invalid verify and timeout fields, including a timeout on 
 work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
 work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
+day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,port,#2088
