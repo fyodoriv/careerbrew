@@ -810,6 +810,11 @@ fn mcp_rows(home: &Path) -> Option<Vec<J>> {
     if !cfg!(target_os = "macos") {
         return Some(Vec::new());
     }
+    config_rows(home)
+}
+
+/// The rows of the two host configs. It runs on every platform, for tests.
+fn config_rows(home: &Path) -> Option<Vec<J>> {
     let mut out = Vec::new();
     for (host, key, default) in [
         (
@@ -2400,6 +2405,125 @@ mod connector_tests {
             }
             assert!(!text.contains("synthetic-"));
         }
+    }
+
+    fn lines(rows: Vec<J>) -> String {
+        let mut text = String::new();
+        for row in rows {
+            dump(&row, &mut text);
+            text.push('\n');
+        }
+        text
+    }
+
+    /// `check_servers` with a made-up launchd environment, as one text.
+    fn said(config: &str, toml: bool, env: &[(&str, &str)]) -> String {
+        let home = tempfile::tempdir().unwrap();
+        let servers = mcp_servers(config, toml).unwrap().unwrap();
+        let rows = check_servers(
+            "claude",
+            &servers,
+            home.path(),
+            |key| {
+                let found = env.iter().find(|(name, _)| *name == key);
+                Ok(found.map(|(_, value)| (*value).to_owned()))
+            },
+            || None,
+        );
+        lines(rows.unwrap().unwrap())
+    }
+
+    #[test]
+    fn each_server_is_checked_against_the_launchd_environment() {
+        let header = r#"{"mcpServers": {"api": {"url": "https://api.example.com/mcp",
+            "headers": {"Authorization": "Bearer ${SYNTH_TOKEN}"}}}}"#;
+        let empty = said(header, false, &[("SYNTH_TOKEN", "")]);
+        assert!(empty.contains("empty launchd var"), "{empty}");
+        assert!(
+            empty.contains("launchctl setenv SYNTH_TOKEN <value>"),
+            "{empty}"
+        );
+        for env in [&[("SYNTH_TOKEN", "synthetic-secret")][..], &[]] {
+            let ok = said(header, false, env);
+            assert!(ok.contains("1 servers"), "{ok}");
+            assert!(!ok.contains("synthetic-secret"), "{ok}");
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let local =
+            format!(r#"{{"mcpServers": {{"ide": {{"url": "http://127.0.0.1:{port}/mcp"}}}}}}"#);
+        let closed = said(&local, false, &[]);
+        assert!(closed.contains(&format!("port {port} closed")), "{closed}");
+        // Only the launchd PATH is searched, not the PATH of this process.
+        let stdio = r#"{"mcpServers": {"tool": {"command": "sh"}}}"#;
+        let missing = said(stdio, false, &[("PATH", "/nonexistent")]);
+        assert!(
+            missing.contains("command not on launchd PATH") && missing.contains("`sh`"),
+            "{missing}"
+        );
+        assert!(said(stdio, false, &[("PATH", "/bin")]).contains("1 servers"));
+        let refs = r#"{"mcpServers": {"native": {"url": "https://api.example.com/mcp",
+            "bearer_token_env_var": "FIXTURE_BEARER",
+            "env_http_headers": {"X-Token": "FIXTURE_HEADER"}}}}"#;
+        let both = [("FIXTURE_BEARER", ""), ("FIXTURE_HEADER", "")];
+        let unset = said(refs, false, &both);
+        assert!(
+            unset.contains("FIXTURE_BEARER") && unset.contains("FIXTURE_HEADER"),
+            "{unset}"
+        );
+        let toml = "[mcp_servers.on]\ncommand=\"sh\"\n[mcp_servers.on.http_headers]\n\
+                    X-Test=\"${SAFE_TEST_VAR}\"\n[mcp_servers.off]\nenabled=false\n\
+                    command=\"synthetic-missing\"\n";
+        let on = said(toml, true, &[("SAFE_TEST_VAR", "")]);
+        assert!(on.contains("mcp claude:on"), "{on}");
+        assert!(on.contains("empty launchd var"), "{on}");
+        assert!(!on.contains("mcp claude:off"), "{on}");
+    }
+
+    #[test]
+    fn both_host_configs_are_read_and_a_bad_one_is_one_row() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir(home.path().join(".codex")).unwrap();
+        let rows = |claude: &str, codex: &str| {
+            std::fs::write(home.path().join(".claude.json"), claude).unwrap();
+            std::fs::write(home.path().join(".codex/config.toml"), codex).unwrap();
+            lines(config_rows(home.path()).unwrap())
+        };
+        let fine = r#"{"mcpServers": {"a": {"command": "synthetic-missing"}}}"#;
+        let toml = "[mcp_servers.a]\ncommand=\"synthetic-missing\"\n";
+        let both = rows(fine, toml);
+        assert!(both.contains("mcp claude:a"), "{both}");
+        assert!(both.contains("mcp codex:a"), "{both}");
+        let disabled = r#"{"mcpServers": {"a": {"enabled": false, "headers": ["CANARY"]}}}"#;
+        assert_eq!(rows(disabled, ""), "", "a disabled entry is not read");
+        let entry = |body: &str| format!(r#"{{"mcpServers": {{"a": {body}}}}}"#);
+        let bad = [
+            "{\"secret\":\"CANARY\"".to_owned(),
+            entry("\"CANARY\""),
+            entry(r#"{"command": "sh", "headers": ["CANARY"]}"#),
+            entry(r#"{"command": "sh", "http_headers": {"X": ["CANARY"]}}"#),
+            entry(r#"{"command": "sh", "env_http_headers": ["CANARY"]}"#),
+            entry(r#"{"url": "http://[CANARY"}"#),
+            entry(r#"{"url": "http://localhost:CANARY/mcp"}"#),
+            entry(r#"{"command": "sh", "enabled": "false"}"#),
+            entry(r#"{"command": "sh", "enabled": 0}"#),
+        ];
+        for config in &bad {
+            let got = rows(config, "");
+            assert!(got.contains("mcp claude config"), "{config}: {got}");
+            assert!(got.contains("config unreadable or invalid"), "{got}");
+            assert_eq!(got.lines().count(), 1, "{got}");
+            assert!(!got.contains("CANARY"), "{got}");
+        }
+        let got = rows("{}", "[mcp_servers.a\nsecret=\"CANARY\"");
+        assert!(got.contains("mcp codex config"), "{got}");
+        assert!(!got.contains("CANARY"), "{got}");
+        std::fs::remove_file(home.path().join(".claude.json")).unwrap();
+        std::fs::create_dir(home.path().join(".claude.json")).unwrap();
+        std::fs::write(home.path().join(".codex/config.toml"), "").unwrap();
+        let unreadable = lines(config_rows(home.path()).unwrap());
+        assert!(unreadable.contains("mcp claude config"), "{unreadable}");
     }
 
     // Run the fixture through the shell without creating an executable file.
