@@ -440,7 +440,13 @@ fn save<T>(
         _ => None,
     };
     let cfg = match view {
-        View::Grading(cfg) | View::Sending(cfg) | View::End { cfg: Some(cfg), .. } => *cfg,
+        View::Grading(cfg) | View::Sending(cfg) => {
+            let mut cfg = *cfg;
+            // As for the log: the gaps are those of the level in force.
+            cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
+            cfg
+        }
+        View::End { cfg: Some(cfg), .. } => *cfg,
         _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;
