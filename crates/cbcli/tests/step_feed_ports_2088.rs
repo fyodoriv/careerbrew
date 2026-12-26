@@ -116,8 +116,8 @@ fn a_day_log_runs_beside_the_live_feed_records() {
         "2088-daylog-live",
         &[
             (
-                "work/evidence.jsonl",
-                "{\"id\":\"gh:1\",\"kind\":\"github\",\"title\":\"Fixed the checkout retry\",\"at\":\"2026-10-21T10:00:00Z\",\"url\":\"\",\"tags\":[\"delivery\"],\"origin\":\"user\"}\n",
+                "day/2026-10-21.jsonl",
+                "{\"id\":\"pr:1\",\"at\":\"2026-10-21T10:00:00\",\"kind\":\"pr\",\"title\":\"Fixed the checkout retry\",\"source\":\"evidence\",\"origin\":\"user\"}\n",
             ),
             ("work/live/state.json", "{\"sources\": {}}\n"),
             ("work/live/cycles.jsonl", "{\"at\": \"2026-10-21T15:00:00Z\"}\n"),
