@@ -264,6 +264,126 @@
       "served": true,
       "start": "33d5ea13191b9cb5465933a971ffe9709fde6aa977b6e4990e9663a15270dbf0"
     },
+    "a_rules_file_in_rare_yaml_reads_as_python_reads_it#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-merge-when",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 92 db1e85726351c177",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "059956466cd346ca29eb1ac5fa2c2cd9d6c83fd616592b54e9f6c5098f70315e"
+    },
+    "a_rules_file_in_rare_yaml_reads_as_python_reads_it#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-merge-rule",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 77 f4cdbaa944a2aa64",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "4b67fefb93e40efc6a5fb8d2d291c041faf5c5ef146dfcda046ad94130e7b4e8"
+    },
+    "a_rules_file_in_rare_yaml_reads_as_python_reads_it#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-twice-when",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 70 a4f760e3f3eb0a3b",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "e7c5672ff221d72b282dd2a1c75aff8a0fca7dbf8bfa4e629fc1ec046af0799e"
+    },
+    "a_rules_file_in_rare_yaml_reads_as_python_reads_it#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-twice-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 63 d81c4c2f9b923fab",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "f0245b287deabfe3ee56583d3476feae5dc5cfb87cad85680bf2526e6e456859"
+    },
+    "a_rules_file_in_rare_yaml_reads_as_python_reads_it#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-alias",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 77 e93d9fe9d4898d35",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "0100355992bafa05856f3a4d29758ffee546b45f0d949f5f1a35a3a54796f0d4"
+    },
     "a_rules_file_that_is_not_yaml_goes_to_python#0": {
       "args": [
         "day",
