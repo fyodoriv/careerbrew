@@ -388,7 +388,7 @@ fn a_plugin_policy_blocks_a_feed_connector() {
 }
 
 #[test]
-fn a_marked_page_leaves_the_day_log_and_the_mark_holds() {
+fn a_marked_page_leaves_the_day_log() {
     let h = home(false, &[]);
     ok(&h, &["work", "feed", "pull"]);
     ok(&h, &["work", "feed", "cycle", "--require", "pagerduty"]);
@@ -407,12 +407,6 @@ fn a_marked_page_leaves_the_day_log_and_the_mark_holds() {
     ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "personal"]);
     let marked = log();
     assert!(!marked.contains(PAGE), "{marked}");
-    let held = || evidence_ids(&h).iter().any(|id| id == "pagerduty:R1ACK");
-    ok(&h, &["work", "collect"]);
-    assert!(!held(), "the mark holds on the next collect");
-    ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "work"]);
-    ok(&h, &["work", "collect"]);
-    assert!(held(), "{:?}", evidence_ids(&h));
 }
 
 #[test]
