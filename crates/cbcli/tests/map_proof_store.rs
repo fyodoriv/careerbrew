@@ -1144,7 +1144,10 @@ fn cache_import_preserves_yaml_literals_and_json_snapshot_bytes() {
     let rows = fx.records();
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0]["claim"], r"literal \ud800");
-    for (claim, text) in [("pair", "😀"), ("structured", r#"{"nested": [Infinity, -Infinity, NaN]}"#)] {
+    for (claim, text) in [
+        ("pair", "😀"),
+        ("structured", r#"{"nested": [Infinity, -Infinity, NaN]}"#),
+    ] {
         let row = rows.iter().find(|r| r["claim"] == claim).unwrap();
         assert_eq!(fx.snapshot(&row["sources"][0]["snapshot"]), text);
     }

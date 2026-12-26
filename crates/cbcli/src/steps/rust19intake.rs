@@ -268,7 +268,16 @@ const NOT_YAML: &str = "the file is not JSON or YAML";
 /// Both proof lists and cache indexes use Python's safe loader.
 fn proof_yaml(text: &str) -> Option<Result<Canon, ()>> {
     use careerbrew_vault::pyyaml_read::{read, NoValue};
-    match read(&mark_surrogates(text)) {
+    // A backslash in a plain, single-quoted or block scalar is literal.
+    // Only retry a failed parse when JSON grammar guarantees double quotes.
+    let parsed = read(text).or_else(|why| {
+        if text.contains("\\u") && careerbrew_vault::json_yaml::is_python_json(text) {
+            read(&mark_surrogates(text, false))
+        } else {
+            Err(why)
+        }
+    });
+    match parsed {
         Ok(data) => Some(Ok(data)),
         Err(NoValue::Error) => Some(Err(())),
         Err(NoValue::Refused(_)) => unclosed_flow(text).then_some(Err(())),
@@ -288,7 +297,7 @@ fn unclosed_flow(text: &str) -> bool {
 /// Stands for a lone surrogate escape, which Rust text cannot hold.
 const SURROGATE: &str = "\u{10fffd}surrogate\u{10fffd}";
 
-fn mark_surrogates(text: &str) -> String {
+fn mark_surrogates(text: &str, json_pairs: bool) -> String {
     let code = |at: &str| {
         let hex = at.strip_prefix("\\u")?.get(..4)?;
         u32::from_str_radix(hex, 16).ok()
@@ -299,6 +308,11 @@ fn mark_surrogates(text: &str) -> String {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
         let (taken, kept) = match code(rest) {
+            Some(0xd800..=0xdbff)
+                if json_pairs && matches!(code(&rest[6..]), Some(0xdc00..=0xdfff)) =>
+            {
+                (12, true)
+            }
             // PyYAML leaves even adjacent halves as separate code points.
             Some(0xd800..=0xdfff) => (6, false),
             // Any other escape passes whole, so `\\\\ud800` stays text.
@@ -344,6 +358,13 @@ const DATELESS_KEYS: &[&str] = &[
 fn plain(data: &Canon) -> Option<Value> {
     fn keep(data: &Canon, key: &str) -> Option<Canon> {
         Some(match data {
+            // Serialize structured snapshots before conversion to JSON Value,
+            // where Infinity and NaN would turn into null.
+            Canon::List(_) | Canon::Map(_) | Canon::Float(_) if TEXT_FIELDS.contains(&key) => {
+                Canon::Str(careerbrew_vault::json_yaml::json_compact_python(data).ok()?)
+            }
+            // A boolean also fails the whole-number check, unlike null.
+            Canon::Float(n) if !n.is_finite() && key == "round" => Canon::Bool(true),
             // A non-finite timestamp must fail validation, never become a missing time.
             Canon::Float(n) if !n.is_finite() && FETCH_FIELDS.contains(&key) => Canon::Float(1e20),
             Canon::Float(n) if !n.is_finite() && key == "metric" => Canon::Str(if n.is_nan() {
@@ -351,7 +372,16 @@ fn plain(data: &Canon) -> Option<Value> {
             } else {
                 n.to_string()
             }),
-            Canon::Float(n) if !n.is_finite() && DATELESS_KEYS.contains(&key) => return None,
+            Canon::Float(n)
+                if !n.is_finite()
+                    && (DATELESS_KEYS.contains(&key)
+                        || matches!(
+                            key,
+                            "date" | "window" | "status" | "role" | "verdict" | "judged_at"
+                        )) =>
+            {
+                return None
+            }
             Canon::Date(_) | Canon::DateTime(_) if key == "claim" => Canon::Bool(true),
             Canon::Date(day) if key == "metric" => Canon::Str(day.clone()),
             Canon::DateTime(time) if key == "date" || key == "window" => {
@@ -465,6 +495,9 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
                 }
             };
             for entry in index_entries(&data)? {
+                if stray_surrogate(&entry) {
+                    return None;
+                }
                 items.push((entry, modified.clone()));
             }
         }
@@ -547,7 +580,7 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
 /// Keep Python's JSON extensions out of strings and preserve duplicate keys.
 fn json_line_value(line: &str) -> Option<Option<Value>> {
     use careerbrew_vault::json_yaml::json_read;
-    match json_read(line).or_else(|_| json_read(&mark_surrogates(line))) {
+    match json_read(line).or_else(|_| json_read(&mark_surrogates(line, true))) {
         Ok(data) => {
             let item = plain(&data)?;
             (!stray_surrogate(&item)).then_some(Some(item))
