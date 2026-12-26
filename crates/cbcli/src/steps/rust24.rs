@@ -1425,8 +1425,10 @@ pub(super) fn github_item_target(
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let sent = careerbrew_sources::transport::urllib_url(reference);
     careerbrew_sources::http::check_host(&sent.clean, allowed.as_deref()).ok()?;
-    if target.host != original.host
-        && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com")
+    // Python makes both hosts small, letters outside ASCII too.
+    let (item_host, api_host) = (original.host.to_lowercase(), target.host.to_lowercase());
+    if api_host != item_host
+        && (item_host.as_str(), api_host.as_str()) != ("github.com", "api.github.com")
     {
         return Some(Err(
             "the GitHub connector host does not match this item host".to_owned(),
@@ -1436,6 +1438,10 @@ pub(super) fn github_item_target(
         Ok(token) => token,
         Err(reason) => return Some(Err(reason)),
     };
+    // Python names a host outside ASCII on the wire by its own rules.
+    if !api_host.is_ascii() {
+        return None;
+    }
     let sender = Api::new(api, format!("Bearer {token}"))?;
     let endpoint = if kind == "pull" { "pulls" } else { "issues" };
     let url = format!("{api}/repos/{owner}/{repo}/{endpoint}/{number}");
