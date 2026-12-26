@@ -15391,3 +15391,18 @@ It records one `cli.error` with class `pluginerror` and exits with code 2.
 The command fragment stays available for a retry. A refused step list leaves
 settings unchanged. The delimiter position counts characters across lines,
 including when the last item is `NaN`.
+
+## Recorded day and promise cases (#2247)
+
+`step_rust16` compared 149 cases with live Python on each run.
+141 cases now replay recorded Python answers and start no Python.
+7 watch loop and day end cases stay live in `rust16_live`: they start a Python child or the Python watch module, or print the write time of a new file.
+1 promise lock case runs the native binary only, on Linux, in `rust16_native`.
+The replay seals a recorded plugin lock again, with a stand-in path of the same length, because the lock size follows the checkout path.
+The `day question recheck` setup records its day files, because native refuses that setup.
+
+- **Hypothesis**: the recorded answers keep the 149 cases, and 141 of them replay with no Python.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust16 rust16_live rust16_native"`.
+- **Success**: 0 failures and 0 lost cases, by 8 January 2027.
+- **Pivot**: 1 unstable answer or lost assertion: keep that case live.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
