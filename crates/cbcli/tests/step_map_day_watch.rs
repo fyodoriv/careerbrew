@@ -196,11 +196,8 @@ fn signals_name_the_lines_the_owner_adds() {
     };
     let rows = row("2026-10-19") + &row("2026-10-20");
     let home = home("pm-added", &[("day/pm-edits.jsonl", rows)]);
-    let said = step(&home, &["signals"]);
-    assert!(
-        said.contains("you add meeting lines the draft misses (2 days)"),
-        "{said}"
-    );
+    // The label shows on a terminal only.
+    terminal::assert_same_tty(&home, &["signals"], "signals with added lines");
 }
 
 /// A decision about one suggestion of a plugin, on one day.

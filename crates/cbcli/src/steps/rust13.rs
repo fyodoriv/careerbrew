@@ -2402,7 +2402,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python.
-const INBOX_ABSENT: [&str; 2] = ["work/feed-rules.yaml", "day/signal-resets.json"];
+const INBOX_ABSENT: [&str; 1] = ["work/feed-rules.yaml"];
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
@@ -3138,10 +3138,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
+    // A damaged file stays with Python, before any write.
+    let resets = inbox::signal_resets(&store, root).ok()?;
     let merge = |items| {
         merge_inbox(
             items,
-            &fresh,
+            (&fresh, resets.as_ref()),
             &proposed,
             signals.as_ref(),
             &created,
@@ -3274,7 +3276,7 @@ fn merge_fresh(
 
 fn merge_inbox(
     stored: Vec<Canon>,
-    fresh: &[(String, Pairs)],
+    (fresh, resets): (&[(String, Pairs)], Option<&Canon>),
     proposed: &[(String, Canon)],
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
@@ -3287,7 +3289,7 @@ fn merge_inbox(
         usize,
     ),
 ) -> Option<Refresh> {
-    let mut items = merge_fresh(stored, fresh, None, created, utc, question_limit)?;
+    let mut items = merge_fresh(stored, fresh, resets, created, utc, question_limit)?;
     let (expired_now, maybe) = match signals {
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
