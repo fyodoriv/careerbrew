@@ -476,6 +476,9 @@ careerbrew work feed add events.jsonl --plugin acme   # or - to read stdin
 
 ## Standup rows
 
+With saved rows, `work standup --proof FILE` exits 2 for a list instead of a row mapping, an unknown row, a check that is not a mapping, an invalid verdict or a malformed proof list.
+The message names the fix. The saved rows, notes and page stay unchanged.
+
 A plugin that knows the team board (Jira, Linear, a sheet) passes the rows its owner reports on at standup. careerbrew owns the window, the matching, and the page; the plugin keeps no script for them:
 
 ```bash

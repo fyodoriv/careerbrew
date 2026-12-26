@@ -9,6 +9,66 @@ use common::*;
 const NOW: &str = "2026-11-30T09:00:00+00:00";
 
 #[test]
+fn malformed_standup_proofs_match_python_without_writing() {
+    strict(NOW);
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "standup-invalid-proof",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Order export"}]}"#,
+            ),
+            ("out/standup.html", "last good page"),
+        ],
+    });
+    native_checkout(&mut home);
+    let path = home._dir.path().join("proof.json");
+    let args = ["work", "standup", "--proof", path.to_str().unwrap()];
+    for (case, bad) in [
+        ("list", r#"["a list"]"#),
+        ("unknown", r#"{"Nope":{"verdict":"pass","proofs":[]}}"#),
+        ("check", r#"{"Order export":"pass"}"#),
+        (
+            "verdict",
+            r#"{"Order export":{"verdict":"maybe","proofs":[]}}"#,
+        ),
+        (
+            "proofs",
+            r#"{"Order export":{"verdict":"pass","proofs":"a link"}}"#,
+        ),
+    ] {
+        std::fs::write(&path, bad).unwrap();
+        let inputs = serde_json::json!([oracle::start(&home, &args), bad]);
+        let expected = oracle::answer(&format!("bad-proof/{case}"), inputs, || {
+            oracle::result(&observe(&home, &args, &Side::Python))
+        });
+        assert_eq!(expected["code"], 2, "{case}: {expected}");
+        restore(&home);
+        let rows = home.data.join("work/standup.json");
+        let page = home.data.join("out/standup.html");
+        let snapshot = || {
+            [&rows, &page].map(|file| {
+                (
+                    std::fs::read(file).unwrap(),
+                    std::fs::metadata(file).unwrap().modified().unwrap(),
+                )
+            })
+        };
+        let before = snapshot();
+        let got = observe_current(&home, &args, &Side::Native);
+        assert_eq!(oracle::result(&got), expected, "{case}");
+        assert_eq!(snapshot(), before, "{case}");
+        assert!(
+            !home.data.join("work/standup-notes.json").exists(),
+            "{case}"
+        );
+    }
+}
+
+#[test]
 fn the_eval_commands_answer_as_python() {
     strict(NOW);
     let extra = "tests/fixtures/standup/extra.json";
