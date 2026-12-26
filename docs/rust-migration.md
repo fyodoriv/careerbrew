@@ -14290,3 +14290,13 @@ The daily send compares that `app_version`, `os` and `arch` are there, not their
 The record-install case compares the events without the duration digits, as before.
 `parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
 They read every command of the registry, so they are deleted with #304 too.
+
+## Record the parity suite (#2247)
+
+`parity` compares with recorded Python and console answers, so its replay starts no Python command.
+The recorder still holds the console script to the same answer as Python.
+`parity_live` holds the two cases that need the running Python: two writers at once, and Python's own key guard.
+They are deleted with #304.
+The backup homes use an archive that the Rust writer makes, and the plugin homes add the plugin with the native binary.
+The key scan and the weekly confirmation now run the native `data encrypt` and `drill answer`.
+The web token is random, so its file is compared by name and not by content.
