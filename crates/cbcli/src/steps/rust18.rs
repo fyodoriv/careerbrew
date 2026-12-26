@@ -1136,6 +1136,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .into_iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
+    let stream = stdin_input(args);
     if streams == 0 && notes_without_rows(args, ctx) {
         super::rust04::error_row(ctx, "work.standup", "standuperror");
         return Some(Outcome {
@@ -1158,7 +1159,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         )
     } else {
         let mut bytes = Vec::new();
-        let input = if streams == 1 {
+        let input = if let Some(key) = stream {
             use std::io::Read;
             if std::io::stdin().read_to_end(&mut bytes).is_err() {
                 return super::said(
@@ -1170,14 +1171,14 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     super::Said::One,
                 );
             }
-            Some(bytes.as_slice())
+            Some((key, bytes.as_slice()))
         } else {
             None
         };
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
             None if input.is_some() && !careerbrew_vault::write_mark::started() => {
-                return standup_handover(args, ctx, terms, &bytes);
+                return standup_handover(args, ctx, terms, input?);
             }
             None => return None,
         }
@@ -1208,6 +1209,24 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
+/// The one input that is standard input: `-`, or else a path that names a file
+/// redirected to it. Such a file is read once, as `-` is, so a hand-over gets
+/// the same bytes (macOS shares its offset, #2529). A pipe named by a path
+/// stays unread, for Python.
+fn stdin_input(args: &Parsed) -> Option<&'static str> {
+    const KEYS: [&str; 4] = ["rows", "talk", "extra", "proof"];
+    const PATHS: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+    if let Some(key) = KEYS.into_iter().find(|key| args.text(key) == Some("-")) {
+        return Some(key);
+    }
+    let mut named = KEYS
+        .into_iter()
+        .filter(|key| args.text(key).is_some_and(|name| PATHS.contains(&name)));
+    let key = named.next()?;
+    let file = std::fs::metadata(args.text(key)?).is_ok_and(|file| file.is_file());
+    (file && named.next().is_none()).then_some(key)
+}
+
 /// Python's `save_notes` refuses notes for rows that were never saved. It
 /// reads the files and the window first, so those must pass here too.
 fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
@@ -1235,7 +1254,12 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
 }
 
 /// Replay a consumed stream only when the native report has written nothing.
-fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) -> Option<Outcome> {
+fn standup_handover(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    (stream, input): (&str, &[u8]),
+) -> Option<Outcome> {
     use std::io::ErrorKind;
     use std::process::{Command, Stdio};
 
@@ -1250,6 +1274,7 @@ fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) ->
             ("proof", "--proof"),
         ] {
             if let Some(text) = given(args, key) {
+                let text = if key == stream { "-" } else { text };
                 command.arg(format!("{flag}={text}"));
             }
         }
@@ -1298,7 +1323,7 @@ fn standup_report(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
-    stdin: Option<&[u8]>,
+    stdin: Option<(&str, &[u8])>,
 ) -> Option<(String, i32, usize)> {
     // `--show` adds row titles when the current output can show business text.
     let show = ctx.business_visibility()?;
@@ -1308,8 +1333,9 @@ fn standup_report(
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            let text = if name == "-" {
-                std::str::from_utf8(stdin?)
+            let piped = stdin.filter(|(stream, _)| *stream == key);
+            let text = if name == "-" || piped.is_some() {
+                std::str::from_utf8(piped?.1)
                     .ok()?
                     .replace("\r\n", "\n")
                     .replace('\r', "\n")
