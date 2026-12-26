@@ -419,6 +419,23 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
     );
 }
 
+/// An income goal that is no number above 0 gets Python's sentence (#2424).
+#[test]
+fn an_income_goal_that_is_not_above_zero_is_refused() {
+    strict(NOW);
+    let h = home("rust28b2-goal-refused", &[INDIE_SETTINGS, PLAIN]);
+    for monthly in [
+        "--monthly=-5",
+        "--monthly=-inf",
+        "--monthly=inf",
+        "--monthly=nan",
+    ] {
+        let args = ["indie", "goal", "--yes", monthly];
+        assert!(assert_same(&h, &args, true, monthly), "{monthly}");
+        assert_eq!(oracle::control(&h, &args).code, Some(2), "{monthly}");
+    }
+}
+
 /// `indie` is personal-only (#849): on a corporate machine both sides refuse
 /// with exit 2 and the same text, and no side writes `indie/`.
 #[test]
