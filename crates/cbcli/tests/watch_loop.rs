@@ -844,7 +844,7 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
     assert_eq!(configured.state()["last_cycle"]["added"], 0);
     // A home with stored evidence: one start a turn, and the log names the steps.
     let busy = Home::new();
-    busy.write("work/evidence.jsonl", "");
+    busy.write("work/evidence.jsonl", CUT);
     let mut logged = 0;
     for turn in 1..=20 {
         let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
@@ -1115,10 +1115,13 @@ fn day_watch_on_starts_the_native_loop_once() {
     assert_eq!(home.python_starts(), Vec::<String>::new());
 }
 
+/// A kept record cut in the middle: its turn is still Python's.
+const CUT: &str = "{\"id\": ";
+
 /// A home whose turns need Python, which waits while `hold` exists.
 fn held() -> Home {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     fs::write(home.dir.path().join("hold"), "").unwrap();
     home
 }
@@ -1190,7 +1193,7 @@ fn an_install_without_python_takes_a_binary_update() {
 #[test]
 fn a_turn_that_finds_no_python_says_so() {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     let log = home.dir.path().join("watcher.log");
     let mut cmd = home.command(&["__day-watch", "--interval=1"]);
     cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
@@ -1363,7 +1366,7 @@ fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
 #[test]
 fn a_full_disk_under_the_log_does_not_end_the_watcher() {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     let full = fs::OpenOptions::new()
         .write(true)
         .open("/dev/full")
