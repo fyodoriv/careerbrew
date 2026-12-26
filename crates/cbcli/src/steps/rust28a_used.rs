@@ -131,6 +131,11 @@ pub(super) fn start(
             item.evidence = format!("{} new item(s)", stats.added);
         }
     }
+    // The research step is over: the log and the lists read the start's clock,
+    // not the machine's.
+    if crate::steps::rust16::inbox_now(root).is_none() {
+        return crash(ctx, "inbox");
+    }
     let Some(day) = crate::steps::rust28c::wall_now(ctx)
         .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra))
         .and_then(|day| Day::read(&day))
