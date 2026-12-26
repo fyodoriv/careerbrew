@@ -4385,7 +4385,14 @@ fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     plain_rows(&rows)?;
-    publish_write(args, ctx, &store, &rows, file)
+    let mut outcome = publish_write(args, ctx, &store, &rows, file)?;
+    if careerbrew_tutor::public::application_log_unreadable(&ctx.root) {
+        outcome.stderr.insert_str(
+            0,
+            "Warning: application log unreadable. Skipped the applied-company check.\n",
+        );
+    }
+    Some(outcome)
 }
 
 // ---------- wave 7: work project add errors ----------
