@@ -43,16 +43,16 @@ pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Optio
     Some(out)
 }
 
-/// Whether `measure` reads everything before the evidence freshness, and
-/// Python's `review.measure` then raises ValueError on rows with no time.
-pub fn raises_on_untimed_evidence(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> bool {
-    goals(r, repo).is_some()
-        && score_separation(&r.root, repo).is_some()
-        && learning(r, vault, clock, repo).is_some()
-        && application_rows(r)
-            .and_then(|rows| practice_pass_rate(&rows))
-            .is_some()
-        && untimed_evidence(r, clock)
+/// Whether `measure` ends on an evidence log with no time: each value before
+/// it is served, so Python raises `ValueError` there.
+pub fn stops_on_untimed_evidence(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> bool {
+    let before = || {
+        goals(r, repo)?;
+        learning(r, vault, clock, repo)?;
+        practice_pass_rate(&application_rows(r)?)?;
+        untimed_evidence(r, clock)
+    };
+    before() == Some(true)
 }
 
 /// `review.run()` up to its writes: every read and every refusal.

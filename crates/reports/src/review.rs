@@ -480,29 +480,17 @@ fn target_level(r: &Reader, vault: &Context) -> Option<String> {
     }
 }
 
-/// `promo_coverage`, `gap_closure`, `estimate_ratio` and
-/// `evidence_freshness_days`, from `metrics.jsonl` and the evidence log.
-pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
-    match freshness(r, clock, upkeep_rows(r, clock)?)? {
-        Freshness::Metrics(out) => Some(out),
-        Freshness::Untimed => None,
-    }
+/// Whether the measure ends on the evidence: each value read before it is
+/// served, and the log has rows but none with a time, so Python's `max` of
+/// nothing raises `ValueError`.
+pub fn untimed_evidence(r: &Reader, clock: &Clock) -> Option<bool> {
+    upkeep_before_evidence(r, clock)?;
+    let rows = r.rows(&r.path("work/evidence.jsonl"))?;
+    Some(!rows.is_empty() && rows.iter().all(|row| get(row, "at").is_none()))
 }
 
-/// Whether kept evidence rows exist and all lack a time, with every metric
-/// before theirs readable: Python's `max` of no time raises ValueError.
-pub fn untimed_evidence(r: &Reader, clock: &Clock) -> bool {
-    let read = upkeep_rows(r, clock).and_then(|out| freshness(r, clock, out));
-    matches!(read, Some(Freshness::Untimed))
-}
-
-enum Freshness {
-    Metrics(Metrics),
-    Untimed,
-}
-
-/// The upkeep metrics that come before the evidence freshness.
-fn upkeep_rows(r: &Reader, clock: &Clock) -> Option<Metrics> {
+/// `promo_coverage`, `gap_closure` and `estimate_ratio`, from `metrics.jsonl`.
+fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let mut out = Metrics::new();
     let metric_rows = r.rows(&r.path("metrics.jsonl"))?;
     let of = |name: &str| {
@@ -552,8 +540,11 @@ fn upkeep_rows(r: &Reader, clock: &Clock) -> Option<Metrics> {
     Some(out)
 }
 
-fn freshness(r: &Reader, clock: &Clock, mut out: Metrics) -> Option<Freshness> {
+/// `promo_coverage`, `gap_closure`, `estimate_ratio` and
+/// `evidence_freshness_days`, from `metrics.jsonl` and the evidence log.
+pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let at = clock.at;
+    let mut out = upkeep_before_evidence(r, clock)?;
     let evidence = r.rows(&r.path("work/evidence.jsonl"))?;
     let freshness = if evidence.is_empty() {
         None
@@ -570,12 +561,9 @@ fn freshness(r: &Reader, clock: &Clock, mut out: Metrics) -> Option<Freshness> {
                 Some(_) => return None,
             }
         }
-        let Some(latest) = latest else {
-            return Some(Freshness::Untimed);
-        };
-        let micros = (at - latest).num_microseconds()?;
+        let micros = (at - latest?).num_microseconds()?;
         Some(Num::Float(round(micros as f64 / 1e6 / 86400.0, 1)))
     };
     out.push(("evidence_freshness_days", freshness));
-    Some(Freshness::Metrics(out))
+    Some(out)
 }
