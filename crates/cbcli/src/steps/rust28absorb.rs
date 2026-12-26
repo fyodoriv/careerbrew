@@ -56,6 +56,7 @@ use super::rust24::{
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 
@@ -156,13 +157,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             let read_notes = || {
                 if local_doc {
-                    return Some(Ok((
-                        std::path::Path::new(&norm)
-                            .file_name()?
-                            .to_str()?
-                            .to_owned(),
-                        local_notes(&store, &ctx.root, &norm)?,
-                    )));
+                    let title = std::path::Path::new(&norm)
+                        .file_name()?
+                        .to_str()?
+                        .to_owned();
+                    let notes = local_notes(&store, &ctx.root, kind, &norm)?;
+                    return Some(notes.map(|notes| (title, notes)));
                 }
                 if reading.reader(kind, &norm)? != "careerbrew" {
                     return None;
@@ -611,30 +611,37 @@ pub(super) fn pull_notes(pulls: &[serde_json::Value]) -> Option<Vec<String>> {
     Some(notes)
 }
 
-/// Keep the file body out of events and command output.
+/// Keep the file body out of events and command output. The file is read as
+/// Python's `_read` reads it: a relative path starts at the data root, a
+/// symlink is followed, and no size limits it.
+///
+/// `Err` is the reason Python records for a file that is not text. None for a
+/// file only Python can report (it cannot be opened, or its seal).
 pub(super) fn local_notes(
     store: &Store,
     root: &std::path::Path,
+    kind: &str,
     norm: &str,
-) -> Option<Vec<String>> {
-    const MAX_BYTES: u64 = 1024 * 1024;
-    let file = std::path::Path::new(norm);
-    let meta = file.symlink_metadata().ok()?;
-    if !file.is_absolute() || !meta.is_file() || meta.len() > MAX_BYTES {
+) -> Option<Result<Vec<String>, String>> {
+    let file = root.join(norm);
+    if !file.is_file() {
         return None;
     }
     let text = if file.starts_with(root) {
-        store.read_text_nofollow(file, false).ok()?
+        match store.read_text(&file, None, false) {
+            Ok(text) => text?,
+            Err(StoreError::Utf8) => {
+                return Some(Err(format!(
+                    "{kind} could not be read (UnicodeDecodeError)"
+                )))
+            }
+            Err(_) => return None,
+        }
     } else {
-        std::fs::read_to_string(file).ok()?
+        // `errors="replace"`, as Python reads a file outside the data root.
+        String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned()
     };
-    if !text
-        .chars()
-        .all(|ch| ch.is_ascii() && (!ch.is_control() || matches!(ch, '\n' | '\r' | '\t')))
-    {
-        return None;
-    }
-    Some(key_lines(&text))
+    Some(Ok(key_lines(&text)))
 }
 
 /// `research._key_lines`: the lines that look like a decision, a date or a
@@ -645,14 +652,19 @@ pub(super) fn key_lines(text: &str) -> Vec<String> {
     let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
     // Python's `\w` is a letter or a number: a mark or a joiner beside a word
     // ends it there, so match on a copy where each is a plain sign.
+    static WORD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let word =
+        WORD.get_or_init(|| regex::Regex::new(r"^[\p{L}\p{N}]$").expect("fixed word pattern"));
     let as_python = |line: &str| -> String {
         line.chars()
-            .map(|c| {
-                if c.is_ascii() || c.is_alphanumeric() || c.is_whitespace() {
-                    c
-                } else {
-                    '!'
-                }
+            .map(|c| match c {
+                // `\s` in Python holds this one too.
+                '\u{1f}' => ' ',
+                // Python's `(?i)` reads both as `i`.
+                '\u{130}' | '\u{131}' => 'i',
+                _ if c.is_ascii() || c.is_whitespace() => c,
+                _ if word.is_match(c.encode_utf8(&mut [0; 4])) => c,
+                _ => '!',
             })
             .collect()
     };
