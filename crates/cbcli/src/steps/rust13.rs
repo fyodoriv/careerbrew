@@ -2706,7 +2706,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 20] = [
+const INBOX_SETTINGS: [&str; 36] = [
     "inbox_expire_done",
     "inbox_group_min",
     "backup_targets",
@@ -2715,7 +2715,9 @@ const INBOX_SETTINGS: [&str; 20] = [
     "notify_events",
     "notify_min_priority",
     "pm_email",
+    "pm_report_title",
     "pm_send_via",
+    "pm_slack",
     "project_priority",
     "questions_per_day",
     "run_pages",
@@ -2727,6 +2729,21 @@ const INBOX_SETTINGS: [&str; 20] = [
     "work_end",
     "work_start",
     "work_steps",
+    // Read by the web server, the /work day or a notice, never by the inbox.
+    "serve_port",
+    "web_server",
+    "web_cache_seconds",
+    "web_tab_cache",
+    "start_watch",
+    "first_run_checklist",
+    "live_open_links",
+    "metrics_share",
+    "notify_daily_cap",
+    "jobs_scan_daily",
+    "work_checkouts",
+    "work_signin_probe",
+    "work_step_timeout",
+    "work_wrap_minutes",
 ];
 const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
 const NOT_A_COUNT: &str = "questions_per_day in settings.yaml is not a whole number, so run careerbrew config set questions_per_day 5.";

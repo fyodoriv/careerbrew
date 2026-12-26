@@ -13728,6 +13728,11 @@ Not ported yet: a printed text of more than one line on a terminal, a team ranki
 
 `day inbox` with more than 100 open items is native since #1835: it lists 100 groups and 100 other items, as Python does, and one line counts the rest.
 
+The web app's `day start`, day log view and `day inbox` stay native after ordinary use and with ordinary settings (#2476).
+The web button's `day start --yes` runs natively, the day log view reads a started day's own records and the PM edit history, and `day inbox` accepts settings it never reads, such as `pm_slack`, `serve_port` or `work_checkouts`.
+`day start` still goes to Python with a setting outside its own list, such as `serve_port` or `start_watch`.
+A setting the Python inbox may read, such as `work_days` or `feed_keep_days`, still goes to Python.
+
 `day inbox` in normal use is native since #1835: results of today, a home Jira source, three dismissed feed asks from one place, proposed project sources and muted questions.
 It hands a home to Python when a saved value has another type, and when a Jira summary is null.
 A done assigned ticket leaves the list, and its key is matched as it is, so a project such as `SHA` is not read as a standard (#2181).
