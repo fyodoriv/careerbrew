@@ -20,7 +20,7 @@
         "stdout": "mail: 1 message(s) from 1 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=1\n"
       },
       "served": true,
-      "start": "06d8560030859823161524acaddca6bd936882a29fdccbf87d4dfa076a766a15"
+      "start": "f719692ca7e5e3a8cc5a4c0fc3f54594ba39ce00087be89259857492e3e7531a"
     },
     "configured_imap_and_graph_read_only_mail_matches_python#0": {
       "args": [
@@ -44,7 +44,7 @@
         "stdout": "mail: 2 message(s) from 2 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=1, other=1\n1 interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>\n"
       },
       "served": true,
-      "start": "dc2c9721a4095742b6b08c95fcefb479455760eb30a3e55cd2989b786bc0584c"
+      "start": "cba5667d83c96cef8b58dd8494bb0458e0296d7cd07e06d9fd7dbeb1a214d049"
     },
     "configured_jmap_mail_read_matches_python#0": {
       "args": [
@@ -66,7 +66,7 @@
         "stdout": "mail: 1 message(s) from 1 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=1\n"
       },
       "served": true,
-      "start": "a9dfaa0f31c55d63a8f83ceb6f801a0ae686b84d289ce708a7d60746c8ac2ba6"
+      "start": "f01a4aec5be960bbf7ea566cc76e584b356fa6b17fa66c37fea8b4537d382663"
     },
     "configured_outlook_refresh_and_collection_match_python#0": {
       "args": [
@@ -91,7 +91,7 @@
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "d023596b033ce615a040caee5f8c9b94cd545aaa4db0faf0630bbb8e97fe0443"
+      "start": "a39de43021613ef69b037da4c009fda23d0eea0571c94a30c9dcbcea4b18e4f1"
     },
     "configured_outlook_refresh_persists_the_rotated_token_like_python#0": {
       "args": [
@@ -117,7 +117,7 @@
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "13b30d6bef3184eb8e5417acbcb8b9dd2ab96f893005ba30de3aa0b49ba31dea"
+      "start": "dd1a2ea9241de69b4f55702899c7ca02bfface14a0e1eb8f1fefa25569a528bb"
     },
     "connect_from_a_pipe_matches_python#0": {
       "args": [
@@ -356,7 +356,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: token works on the site URL\nconnector jira saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "5a4684468e62ae9884eafc36109ff9dea484243f8920190cc1ce53ab84834a5d"
+      "start": "67e8d013d18d8ae4e437f335d722f226f677b7c2b8f5f64046ff223420674eae"
     },
     "connect_with_an_env_reference_matches_python#1": {
       "args": [
@@ -383,7 +383,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: scoped token works through the API gateway; base_url set to it\nconnector jira saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "122ceeca00b9269dc9cc4ef55a41a1b89249980ce778702f09c61740404426d4"
+      "start": "6567150443e927c3b5048c3b3f307722df1af212994420463c183f5f037d180a"
     },
     "connect_with_an_env_reference_matches_python#10": {
       "args": [
@@ -410,7 +410,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nFAIL  jira rejected the token on /rest/api/3/myself (fix: check the email is your Atlassian login, create a new token at https://id.atlassian.com/manage-profile/security/api-tokens, and paste it whole)\n"
       },
       "served": true,
-      "start": "c7bfaef752d77db5f88cc3287135fdc9efedf136d7adf444595c713ff521cbc4"
+      "start": "88de9fe404ef1dd7e0c9a36988a139cca7880725bdd7682826dc696008cbfd4c"
     },
     "connect_with_an_env_reference_matches_python#11": {
       "args": [
@@ -435,7 +435,7 @@
         "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "50763484b7642729fbb3816131babd5495d3405c621bf4d84f01778cb7a7fdb9"
+      "start": "6e11fe56dcd054c7f8cc5d9b2c621f7c76d333c3d38a60fc0459a55897bec743"
     },
     "connect_with_an_env_reference_matches_python#12": {
       "args": [
@@ -459,7 +459,7 @@
         "stdout": "1. Create a outlook token: the place your admin names (manual token only, with --paste: use only a token your admin issued or allows)\n   It looks like a long JWT that starts with eyJ0 (a manual token expires after about an hour; the device sign-in, the default, keeps working for weeks). Scope: delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic.\nok    outlook: token works on Microsoft Graph /me\nconnector outlook saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "a72ebf5b28305937b3cffa80022e0fe11d9c7aeb5424af6fa13ad43f12f65b7d"
+      "start": "edf474a1c59dc0d8cb2efa612f582bd67b7fd2116dd022c0ced82b2839492d07"
     },
     "connect_with_an_env_reference_matches_python#13": {
       "args": [
@@ -482,7 +482,7 @@
         "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nok    slack: no check endpoint; the first `careerbrew work collect` tests it\nconnector slack saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "873883d6352d19f6c83e21ca63ae509e886b352e7eaba03c4718866705fd0820"
+      "start": "8b5619ad3f611b0ab714ddbc99dede8e605c620c33120928d47a7001bcc04d78"
     },
     "connect_with_an_env_reference_matches_python#14": {
       "args": [
@@ -507,7 +507,7 @@
         "stdout": "1. Create a zoom token: https://marketplace.zoom.us (Develop > Build App > Server-to-Server OAuth; a Zoom account admin must create or approve the app)\n   It looks like a JWT-like access token. Scope: meeting:read.\nok    zoom: no check endpoint; the first `careerbrew work collect` tests it\nconnector zoom saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "6770a67baa54f3bc3573efcb73f865107783073209ef60fb896fc35542ae4238"
+      "start": "858a6a867e641334b918fe86cf2367ebcd98657a95b40df560a6df0bc0edd9f7"
     },
     "connect_with_an_env_reference_matches_python#15": {
       "args": [
@@ -531,7 +531,7 @@
         "stdout": "1. Create a gdocs token: the place your admin names (use only a token from the OAuth client your admin approved)\n   It looks like ya29..... Scope: drive.metadata.readonly.\nconnector gdocs saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "8dbc6a81378d73584ef6f8a8428d0226a1467aa2fcb37992bf362f4613d84b3a"
+      "start": "e663708f3f7b2ec0b2dce0b71543e1175e531cafff858f6f5bbaf8a8f6e437dd"
     },
     "connect_with_an_env_reference_matches_python#2": {
       "args": [
@@ -557,7 +557,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nFAIL  jira rejected the token on /rest/api/3/myself (fix: check the email is your Atlassian login, create a new token at https://id.atlassian.com/manage-profile/security/api-tokens, and paste it whole)\n"
       },
       "served": true,
-      "start": "a2b8a24d2fff1782983c3f93a63a9ef29cb9071bd547c87f0705bf8db8fd3bbe"
+      "start": "8370311fb2ce519ab5abce8402e70d117d8abb392907b88cf6e1cfcb26e53592"
     },
     "connect_with_an_env_reference_matches_python#3": {
       "args": [
@@ -582,7 +582,7 @@
         "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "15a3e6f765289fbeb034b4abf8c857f666c9afe05b084776e203a23b87a6cb96"
+      "start": "3feb6cb92c7a0f761fabb0f285bfeb2bdfbb2745ad47eceaeee4fc7070a843dd"
     },
     "connect_with_an_env_reference_matches_python#4": {
       "args": [
@@ -606,7 +606,7 @@
         "stdout": "1. Create a outlook token: the place your admin names (manual token only, with --paste: use only a token your admin issued or allows)\n   It looks like a long JWT that starts with eyJ0 (a manual token expires after about an hour; the device sign-in, the default, keeps working for weeks). Scope: delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic.\nok    outlook: token works on Microsoft Graph /me\nconnector outlook saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "5e0fff60f672cbb11b11d4045702746076e3b429f682e3e6a90ae2d13f7d8b9f"
+      "start": "b47e919934da7d17309e5339cd234815f039b0bc5eb1dac616a6fe32b01d728a"
     },
     "connect_with_an_env_reference_matches_python#5": {
       "args": [
@@ -629,7 +629,7 @@
         "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nok    slack: no check endpoint; the first `careerbrew work collect` tests it\nconnector slack saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "08c0e449362d9966515d7cd63c6fa2c2b6e3d5722b41be781d29c9ee21604327"
+      "start": "8b5d1bf09d03b1d40864e2bdf15b581921c8f5977f0e719dac812c6c01c4c76f"
     },
     "connect_with_an_env_reference_matches_python#6": {
       "args": [
@@ -654,7 +654,7 @@
         "stdout": "1. Create a zoom token: https://marketplace.zoom.us (Develop > Build App > Server-to-Server OAuth; a Zoom account admin must create or approve the app)\n   It looks like a JWT-like access token. Scope: meeting:read.\nok    zoom: no check endpoint; the first `careerbrew work collect` tests it\nconnector zoom saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "03cb903d8776190958721cb10174dba7af39a1c37c336892c693b9d2c6c9579e"
+      "start": "b043a3f13cc7ecf3132dced518d067ee527e96c9c4ad60f1167ee9154e0477cc"
     },
     "connect_with_an_env_reference_matches_python#7": {
       "args": [
@@ -678,7 +678,7 @@
         "stdout": "1. Create a gdocs token: the place your admin names (use only a token from the OAuth client your admin approved)\n   It looks like ya29..... Scope: drive.metadata.readonly.\nconnector gdocs saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "76341ec0224317b6acdeae666756b295c2b1da48a5c52457be9e7046395ea73d"
+      "start": "59e63679c816bc6fe5f47245ad80c41c467eeadd9ed7b5830f5bdfc4a8ad5f37"
     },
     "connect_with_an_env_reference_matches_python#8": {
       "args": [
@@ -705,7 +705,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: token works on the site URL\nconnector jira saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "4a05a07e3bda972973c7872079ace3e02b25f5fecf2bf95f5423195b3d8b011c"
+      "start": "e2c3d19184e227f473f74101ed3e64e7e7ca28aa349436a5006035b4f202a1cb"
     },
     "connect_with_an_env_reference_matches_python#9": {
       "args": [
@@ -732,7 +732,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: scoped token works through the API gateway; base_url set to it\nconnector jira saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "fdf7367285b7b115e1acda78fbd5e81896a2d4a99213629c10a7bf24578b242f"
+      "start": "574e476d395691a616d6c9f5f127805d8272831f4bea81f75c5bba248edf671b"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#0": {
       "args": [
@@ -757,7 +757,7 @@
         "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference keychain (no token stored in files)\n"
       },
       "served": true,
-      "start": "56b94422c27a196833b6ce0c5dc382d685566cbdbefe274896a65eced40a4d4d"
+      "start": "9675b5d15950d6bff05ad38f4475624ff236d94867e20dee2edd81abe686f8b5"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#1": {
       "args": [
@@ -782,7 +782,7 @@
         "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference op (no token stored in files)\n"
       },
       "served": true,
-      "start": "bd7cccf0efd70ceaaebd899a14dfc8c0186468da1200c3e7e63d2b607873edc6"
+      "start": "7ae6d052ba4cb0b6289bd460120867f278bb33d7ff589265c786eef0a0e375f9"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#2": {
       "args": [
@@ -805,7 +805,7 @@
         "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nerror: secret env reference did not resolve (fix: `careerbrew connect <name>` or check the reference)\n"
       },
       "served": true,
-      "start": "edb0c0455caebafdad1c3eb153394c3eb4bb2c67ddce39bf9428579f816ffeb6"
+      "start": "e8bd906ab035d4052d7f7b8a6845e5bc72cd32d91026d1979c7b40d6fc623445"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#3": {
       "args": [
@@ -828,7 +828,7 @@
         "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nok    slack: no check endpoint; the first `careerbrew work collect` tests it\nconnector slack saved with secret reference env (no token stored in files)\n"
       },
       "served": true,
-      "start": "287f567eab87a0d6796f2ffd4731633c5fb80431d67552812aacb055ab45dca1"
+      "start": "b9a0684ac06d83dd0d455cde863264f2f4a45e59947b5cfbb361aee7ce751b3a"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#4": {
       "args": [
@@ -852,7 +852,7 @@
         "stdout": "1. Create a github token: https://github.example.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
       },
       "served": true,
-      "start": "9ec0b16154f8e04ba30936607c981956b7da12435655a1f469db3c36155d84ab"
+      "start": "f69702559f47f8c8b436e66eb1c5af46437efd7149d7e8f1cbda209ca0724214"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#5": {
       "args": [
@@ -872,7 +872,7 @@
         "stdout": "outlook sign-in needs your company's approved app registration (its client ID). Fix: careerbrew config set outlook_client_id <client-id> (a company plugin can set connector_defaults.outlook.client_id).\nA manual token instead: careerbrew connect outlook --paste (only a token your admin issued or allows; it expires after about an hour).\n"
       },
       "served": true,
-      "start": "5f7ab7281ac6d01014daf8300da10670fe05e3f417f0adfd728bc58fc447fbee"
+      "start": "1ea49ea38c778960fb7c2ff8539296f32a8a0812402dfaa8678aef3b1ee804ac"
     },
     "connect_with_references_and_enterprise_guidance_matches_python#6": {
       "args": [
@@ -894,7 +894,7 @@
         "stdout": "Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal\n"
       },
       "served": true,
-      "start": "8532b8db1581a4ac50a61c17ff70d1011cc8771d7f791ea43cfee6bd59c24304"
+      "start": "cf1ff183cec3d796caf67be9d70a474bb2113bdf8b2c2890760f1299561c2de0"
     },
     "connector_guide_and_plugin_error_with_terms#0": {
       "args": [
@@ -1005,7 +1005,7 @@
         "stdout": "connector github is not allowed by plugin policy (allowed: ['jira', 'slack'])\n"
       },
       "served": true,
-      "start": "6cc8d4078c6e0996610ca6835ba7f63a6d7a53526808b71d0b49449ed7694d67"
+      "start": "c01cb4eee0a4485a38fb10b5d4ff5068e8be921d4c3d4232092d506593af1344"
     },
     "connector_policy_refuses_before_resolving_or_writing#1": {
       "args": [
@@ -1028,7 +1028,7 @@
         "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nerror: secret backend keychain is not allowed by plugin policy (allowed: ['env'])\n"
       },
       "served": true,
-      "start": "d7039d6374872a0f846f2d838ee6ca1845c5b3b3e891702f71052b4dab3f14f5"
+      "start": "c7f6c685602d24c2b14b58b33c3f3c22711e8977b8bff5ad24a6e72e9e2e3b6d"
     },
     "connector_policy_refuses_before_resolving_or_writing#2": {
       "args": [
@@ -1055,7 +1055,7 @@
         "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nFAIL  host outside.example.com is not in the plugin policy allowed_hosts (fix: for a host the plugin's owner approved, add it to the plugin's allowed_hosts, then careerbrew plugin refresh)\n"
       },
       "served": true,
-      "start": "52bdd61229f230967ac2bd3d8283ccac384d77e6eb1e7c51dc7e1db32dd0fa33"
+      "start": "ce659b50450ae8d8f2fd6ae707ffe9411192daa8ec21a52dc555766d3172265d"
     },
     "graph_mail_selects_the_same_proxy_as_python_when_both_are_set#0": {
       "args": [
@@ -1122,7 +1122,7 @@
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "cc3e29179562872b8fbd7c2746a3b1ca5fe665bfc2e1d33457748f5d94f26d7c"
+      "start": "292918658a69b8805d77cbdf72e41d83135a28185a73b7e19d213151888be457"
     },
     "plugin/collect-denied-device-outlook": {
       "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
@@ -1899,7 +1899,7 @@
         "stdout": "mail: 1 message(s) from 1 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=1, other=0\ncorporate machine: job-hunt mail is not processed here\n"
       },
       "served": true,
-      "start": "014514770926eb0c979180ed432a18bd33ad748ed9347817e86f3812752809b0"
+      "start": "618e2687d50cfeb8f4a281677096c27eabb1b9936b3d0854fd1ecdb3fe63f1fe"
     },
     "terminal/outlook_device_sign_in_on_a_terminal_matches_python#0": {
       "answer": {
@@ -1926,7 +1926,7 @@
           "stdout": "1. Open https://microsoft.com/devicelogin and enter the code DEMO-2026\n2. Sign in with your work account and accept read-only access (delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic). careerbrew waits here for up to 2 minutes.\nconnector outlook saved with secret reference keychain (no token stored in files)\ncareerbrew refreshes the sign-in before each read; if Microsoft ends it, Setup and Today show one step: Reconnect Outlook.\n"
         }
       },
-      "start": "775537270de369b5247cf05a942293ed46d2ff9663a758a743793efc71bc7d55"
+      "start": "cd8833aa7fd5ec6d96c632b24d408d7f668d37e9c092088301e08ab9322b0b98"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

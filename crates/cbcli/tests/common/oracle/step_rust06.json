@@ -251,7 +251,7 @@
         "stdout": "error: sync bundle must be outside the data folder\n"
       },
       "served": true,
-      "start": "ce734d60e70e37d38ec2a0a9adec9f9989d6491a17812dfe0af8660cb10ec27b"
+      "start": "8844c13f17ee2ca55fd9817de8c9326646d506b3a965077060dff4e64b3451c8"
     },
     "sync_import_checks_levels_in_a_weighted_ladder#0": {
       "args": [
@@ -851,7 +851,7 @@
         ],
         "stdout": "error: configure a repository outside the vault that does not contain it\n"
       },
-      "start": "4c5a9f15cd3c808f6f57eee4f64847d559d06eb8387c6cda6f5a14cfe775f555"
+      "start": "a263fffdada5f1b778794ab5309ed302370a6b45445c73429cb4e8c073a10c98"
     },
     "transfer/backup_guards_match_the_python_entry_point#1": {
       "answer": {
@@ -863,7 +863,7 @@
         ],
         "stdout": "error: backup target is in a cloud-synced folder; configure a local repository on a corporate machine\n"
       },
-      "start": "a05d42b66938ab14c37b51ac3441ebc6f35a964df2266a44a5fee22b498622b8"
+      "start": "191fb2539ecf227d01759d54139837fb9b001c5d7a37fde0fcedd0c20d3b4d1d"
     },
     "transfer/backup_guards_match_the_python_entry_point#2": {
       "answer": {
@@ -877,7 +877,7 @@
         ],
         "stdout": "error: [Errno 2] No such file or directory: '<home>/missing.cbk'\n"
       },
-      "start": "dee4d414efaf0726e0c322651e36aa8381459ad526b9b5a34c3c34beba9585ae"
+      "start": "4f5a2fc708b1476236e9c2949aa02e37c3a3b8ede9cb9b34a5919be171e8b07c"
     },
     "transfer/backup_guards_match_the_python_entry_point#3": {
       "answer": {
@@ -891,7 +891,7 @@
         ],
         "stdout": "error: restore destination already exists and contains files; choose an empty folder\n"
       },
-      "start": "38407a86f257ce7a3c4fc18bdfd6fdc960375ed52f4328de38c6fb8a5cf26756"
+      "start": "dc45cf7de84fce276252052d26c066810e2c2ddd0fafcafb4609d1f5e39231fc"
     },
     "transfer/backup_guards_match_the_python_entry_point#4": {
       "answer": [
@@ -943,7 +943,7 @@
           10
         ]
       ],
-      "start": "0dcb86a305654ee991032438d0d57b9506c34c68d80d8f7a951ccad8bc9c0f0c"
+      "start": "eae427da101f8d81ab42ffeb3217ab06d0c609c381e6fd33359c9c022547d3bc"
     },
     "transfer/backup_restore_reads_both_legacy_archive_writers#0": {
       "answer": [
@@ -1946,7 +1946,7 @@
           125
         ]
       ],
-      "start": "e78fcae791e3e192a932bdc42b0ecef42133c37a4b8a8d0371a4c179c5e9f54e"
+      "start": "1086ee1f69d814f35d5e6350ec30dbcae0f4833f2b8900a14a9be42c5c8a5d97"
     },
     "transfer/sync_export_with_another_zone_setting#0": {
       "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T09:00:00+00:00\", \"payload\": {\"settings\": {}}}",
@@ -2170,7 +2170,7 @@
           125
         ]
       ],
-      "start": "0beaf3cf39b075a92150bbc4db33a3f646d065d290f2a26b8290b0e828dab2f3"
+      "start": "142fe7a6441169086873c431543f24dee292b56cd2ed7ea9362caa6820fa32c7"
     },
     "transfer/sync_uses_a_standard_base64_key_saved_by_pair_join#1": {
       "answer": [
@@ -2200,7 +2200,7 @@
           "stdout": "imported bundle from personal machine: 2 new record(s)\n"
         }
       ],
-      "start": "d2b0ad21792e0d6e49d86a85b4541b5627cfba535baa10df6231d1d25fdc7358"
+      "start": "9ccfc4ecbf4d1b3df5770e1e910645e83c3e530d5deb0d06690f700b59cf0286"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

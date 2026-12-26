@@ -134,7 +134,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
       "served": true,
-      "start": "f2847985e7ade91900423e788339f763a05dc66987935d88d75b6ee68164185f"
+      "start": "1248a572781fc9fe5ea5d5aba886a7f5d11bc098ff8e11bc6c0fd8c9366d7735"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#101": {
       "args": [
@@ -271,7 +271,7 @@
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true,
-      "start": "8171b13a65cd61353f710a4aee7d350cb656ab672505a418375ade2e5766fd9b"
+      "start": "e375a8d1126b8bde94a2e8f51cde6446a450da0e58bc4d6399e6847e327b81e4"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#102": {
       "args": [
@@ -408,7 +408,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
       "served": true,
-      "start": "32ff8efe0d9b65187d301458335ad48e7a78848373edfc957cee9bdcfb87f97a"
+      "start": "0fe0fbfdcfb3ad7f61d63d6a0652e13bafcbd41f5a2fdc1afd13664e968793cb"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#103": {
       "args": [
@@ -546,7 +546,7 @@
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true,
-      "start": "ff1e71f8e31069f152292e8a2ca4fa991827b832ca75ba680200c12af445ea01"
+      "start": "06a5d2eae63e29c0f6453df9d46623fc166f7b5be1144233ed72fe39dac97292"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#104": {
       "args": [
@@ -681,7 +681,7 @@
         "stdout": "mailto:pm%40example.invalid?subject=Daily%20update%202026-12-03&body=Other%3A%20next%3A%20write%20the%20sample%20notes.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true,
-      "start": "95bd6a9812504a7890e3c0364deb081f0d406311a395e0d0c33015b529767578"
+      "start": "1af51e0868e938bf054fcd68402eeea04b3ddbf17c926ab87438aaa9b3dd1a5e"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#105": {
       "args": [
@@ -818,7 +818,7 @@
         "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
       "served": true,
-      "start": "90648a08e6275bac5e09d71157848e5484ef07d7ae997d5dd0508bfaa229619e"
+      "start": "6712815487b39e7f4449b365fc7e4d3189ffd92f0e22669d2f6f0cbd607a1f67"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#106": {
       "args": [
@@ -955,7 +955,7 @@
         "stdout": "mailto:pm%40example.invalid?subject=Daily%20update%202026-12-03&body=Other%3A%20next%3A%20write%20the%20sample%20notes.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true,
-      "start": "13a21e989afb38c0004687c018df4f251ee19745179dcfcba19469476d186759"
+      "start": "9d98909ad3a00c346a5b1ad6e65a8c2e9e379a6b40bcc5440fb7909cae9548a2"
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#107": {
       "args": [
@@ -8333,7 +8333,7 @@
         "stdout": "stale: alpha url https://example.invalid/alpha-doc (never checked, limit 7d) -> read it, then careerbrew work project check alpha https://example.invalid/alpha-doc\nRight now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: design\n  why: run in your terminal or open the Dashboard view\n"
       },
       "served": true,
-      "start": "a29e9b229600e39e9c3f5342565dba44c4c40db634167064cf8db81f00beda15"
+      "start": "45a1c7e7d7fb45157659f6a70f076c3cdd1f9a95bb94854edd6b75e551f037cc"
     },
     "calendar/an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#130": {
       "answer": {

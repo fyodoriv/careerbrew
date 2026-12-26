@@ -27,7 +27,7 @@
         "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
       },
       "served": true,
-      "start": "e78a258b748b8c861635413103d0438823c693661382e43406d340c30fc3235e"
+      "start": "a15156ce7647136c2535799268528a5112e8b8dccd2b3625de44881bd6f424e0"
     },
     "a_term_with_a_line_break_redacts_as_python#0": {
       "args": [
@@ -163,7 +163,7 @@
           }
         }
       ],
-      "start": "f3b79d321a0e2ed225b031476f5de107ec82271658bc60aea2b6f46584961d40"
+      "start": "81d2d3402eacc9d1cb3bf5a5c6c37f819373f925dce87fa5e7761bbffdb921ab"
     },
     "feed/mixed": {
       "answer": {
@@ -190,7 +190,7 @@
         ],
         "stdout": "pulled 2 source(s): 11 new, 0 updated, 0 error(s)\n"
       },
-      "start": "1ab5f83a74fdc61605d93433b23a4d4507df4d80d2329035a605f1116ffc3dfd"
+      "start": "e5e94a8e53f553996964c0f7b12244569b8cb381812bc4e4b94ad89f7061c258"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#0": {
       "args": [
@@ -218,7 +218,7 @@
         "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "27d2c205c2127fe3d1bcbe222d16b2abd85e564797b4b75db4052b51c08d8a7e"
+      "start": "00a7267051699bf7a0f1cf037076f85fd89999bb3cd9c470ce4a370d5c97aeff"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#1": {
       "args": [
@@ -247,7 +247,7 @@
         "stdout": "pulled 1 source(s): 5 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "a7c796d9bae30b7d196cf7c8a8cb07d93e265f7668454b801c0b96b174527bd3"
+      "start": "5a91c8a59ac49175fa91f422111f4b1bfc37311b8cbe5492e0872f2c271e5699"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#2": {
       "args": [
@@ -276,7 +276,7 @@
         "stdout": "pulled 1 source(s): 5 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "523893fc92eb85c7f608a504849482c5fcee5a33da93ef01922d58d85753599d"
+      "start": "09b9ede99d89c58fa82367b0bdef650334f3ef36c83b0ed09382a03a1fda36ac"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#3": {
       "args": [
@@ -305,7 +305,7 @@
         "stdout": "pulled 1 source(s): 7 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "871a8f5c3be4d5defe3cf21795f29b5789f6f65dc309a945279858ad65a9ea89"
+      "start": "2076f5d5b72ca1389fa0697fe4eccfeee1620546eac62a3d6deb4f60b9ccd52d"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#4": {
       "args": [
@@ -335,7 +335,7 @@
         "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "525577882155dbad516e2f4ddee1bc69bc1ccd48d75c7f3b7b4d652bb1e477d9"
+      "start": "d73ef78ed3ca82db5bf23bb2718433e9ef8794865340815d8b47eccd8e93f7b1"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#5": {
       "args": [
@@ -364,7 +364,7 @@
         "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  [REDACTED]: connector [REDACTED] is not allowed by plugin policy (allowed: [])\n"
       },
       "served": true,
-      "start": "e7ef9e10bb116c6f877d763ceea8a08547754fa6f1937a10a41ebf2cce9dc2b3"
+      "start": "bbe4e6a54ca8d14d7500b55713b7c7da6549c67e8077e8871a61feffe32fb885"
     },
     "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#6": {
       "args": [
@@ -390,7 +390,7 @@
         "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  slack: slack error: token_revoked (fix: a user token with search:read)\n"
       },
       "served": true,
-      "start": "7a675ce03ca2efa21abf6375655304d0796d3d4b077fcce74a41aafa96b37f52"
+      "start": "c2ab53d62379718316b6e04d759a5ded571b149ba16029c79c32bc899f343b42"
     },
     "feed_pull_reads_a_plugin_outlook_device_source_like_python#0": {
       "args": [
@@ -421,7 +421,7 @@
         "stdout": "pulled 1 source(s): 7 new, 0 updated, 0 error(s)\n"
       },
       "served": true,
-      "start": "97056373136c7a81dce212ceea3a303d724d2a219177575cc8fc1356c87ca86c"
+      "start": "1614a302d346fa0ffabf681f47a59804d3a828eae724decc0e368eb0d9484373"
     },
     "linkedin_with_agent_access_prints_the_scrubbed_draft#0": {
       "args": [
@@ -713,7 +713,7 @@
         "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
       },
       "served": true,
-      "start": "31417fcaac7ca1320dfabfb43a5b64d05482b29a52bbc34c5133ae91e710c29b"
+      "start": "c5515a83a2e280bae3583c1dff6698ba64aa58d8ce772223cdf8ecf91292b3de"
     },
     "promotion_and_review_policy_redact_their_reports#0": {
       "args": [
