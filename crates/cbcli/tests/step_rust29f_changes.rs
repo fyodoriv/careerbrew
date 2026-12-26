@@ -381,6 +381,12 @@ fn a_work_turn_with_a_git_source_is_like_python() {
         }
     });
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    let evidence = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(evidence.contains("a side change"), "{evidence}");
+    assert!(
+        !evidence.contains("another author") && !evidence.contains("Merge the side"),
+        "{evidence}"
+    );
     age_cursors(&h);
     let cache = cache_entries(&h);
     assert!(!cache.is_empty());
@@ -1846,6 +1852,8 @@ fn a_turn_names_odd_feed_places_like_python() {
             ));
         }
     }
+    // A channel that is a number, on an event with no time.
+    events.push_str("{\"id\": \"no-time\", \"ask_mark\": \"not-ask\", \"channel\": 5}\n");
     std::fs::create_dir_all(h.data.join("work/feed")).unwrap();
     std::fs::write(h.data.join("work/feed/events.jsonl"), events).unwrap();
     std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
@@ -2159,6 +2167,31 @@ fn a_work_turn_runs_a_configured_connector_like_python() {
         }
         connector_turn(&h, id, row, answer == FOUND);
     }
+}
+
+/// A git log that is not UTF-8 fails its source in a turn with a connector,
+/// as Python's decode does, and the connector still runs.
+#[test]
+fn a_work_turn_with_a_connector_and_a_bad_git_log_is_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-git-bytes", CONNECTOR);
+    replies(&mut h, FOUND);
+    plant(&h, &[("work/sources.yaml", GIT_SOURCE)]);
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$*\" in *--no-merges*) printf 'caf\\351\\n';; *) PATH=/usr/bin:/bin exec git \"$@\";; esac",
+        )],
+    );
+    age_cursors(&h);
+    connector_turn(
+        &h,
+        "rust29f-connector-git-bytes",
+        "work.collect.error",
+        true,
+    );
 }
 
 /// A loopback server: it answers each request with `body`, or never.
