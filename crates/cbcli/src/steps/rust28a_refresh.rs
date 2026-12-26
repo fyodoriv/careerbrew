@@ -161,7 +161,8 @@ pub(super) fn stale_sources(
                 project: name.clone(),
                 kind: kind.to_owned(),
                 reference: reference.to_owned(),
-                agent: judged.reader(kind, &ascii)
+                agent: judged
+                    .reader(kind, &ascii)
                     .or_else(|| written.then_some("you"))?
                     == "agent",
             });
