@@ -302,14 +302,18 @@ fn holds_work(root: &Path, today: &str) -> bool {
     let unplanned = root.join(format!("day/log-{today}.md")).exists()
         && !root.join(format!("day/plan-{today}.json")).is_file();
     unplanned
-        || ["work/tasks.yaml", "goals.yaml", "work/projects.yaml"]
-            .iter()
-            .any(|rel| root.join(rel).exists())
-        // The evidence source reads the last two, and may make today's first
-        // result.
+        // The work turn serves the kept records, also empty ones. The
+        // evidence source reads the last two.
+        || [
+            "work/tasks.yaml",
+            "goals.yaml",
+            "work/projects.yaml",
+            "work/feed/events.jsonl",
+            "work/evidence.jsonl",
+        ]
+        .iter()
+        .any(|rel| root.join(rel).exists())
         || filled(&format!("day/{today}.jsonl"))
-        || filled("work/feed/events.jsonl")
-        || filled("work/evidence.jsonl")
 }
 
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once

@@ -708,6 +708,75 @@ fn a_work_turn_reads_kept_records_like_python() {
     }
 }
 
+/// A home with no work whose kept feed or evidence file is empty stays native.
+#[test]
+fn a_turn_in_a_home_with_empty_kept_files_is_like_python() {
+    strict(NOW);
+    for (id, rels) in [
+        ("rust29f-empty-feed", &["work/feed/events.jsonl"][..]),
+        ("rust29f-empty-evidence", &["work/evidence.jsonl"][..]),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let files: Vec<(&str, &str)> = rels.iter().map(|rel| (*rel, "")).collect();
+        plant(&h, &files);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// `day watch once` in a home with no work that keeps a feed or evidence row.
+#[test]
+fn watch_once_beside_a_kept_row_is_like_python() {
+    strict(NOW);
+    for (id, kept) in [
+        ("rust29f-once-evidence", &KEPT[..1]),
+        ("rust29f-once-events", &KEPT[1..2]),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(&h, kept);
+        age_cursors(&h);
+        same(&h, &["day", "watch", "once"], false, id);
+    }
+}
+
+/// A turn that rebuilds the log and inbox beside a kept note with no title.
+#[test]
+fn a_work_turn_beside_a_note_with_no_title_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-work-note-no-title";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/evidence.jsonl", UNTITLED_NOTE),
+        ],
+    );
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, id);
+}
+
+const UNTITLED_NOTE: &str = "{\"at\": \"2026-11-30T08:00:00-05:00\", \"id\": \"n1\", \"impact\": \"Saved 2 hours\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": []}\n";
+
 /// The turn's evidence source: a marked event of today joins the evidence,
 /// an older form of a row is replaced, and today's evidence joins the
 /// results, where the inbox reads it.
