@@ -497,6 +497,8 @@ Where Python may or may not read a record, the command hands over before its fir
 - A calendar with an address and a numeric `me` goes to Python, which fetches it first.
 - Bad links on a closed task go to Python.
 - A day log that `day pm-grade` cannot read goes to Python; a linked log is read.
+- One case differs: for a day log that is not UTF-8, native can answer `day pm-grade` itself.
+  It exits with 2, as Python does, in other words (a `known.csv` row of #2217).
 
 Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
