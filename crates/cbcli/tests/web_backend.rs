@@ -72,10 +72,17 @@ fn a_handler_that_answers_gives_its_port() {
     let dir = tempfile::tempdir().unwrap();
     let up = backend(
         dir.path(),
-        "echo 'careerbrew web app: http://127.0.0.1:4242/'\nexec /bin/sleep 5",
+        "echo $ > handler.pid\necho 'careerbrew web app: http://127.0.0.1:4242/'\nexec /bin/sleep 30",
         Duration::from_secs(30),
     );
     assert_eq!(up.port(), 4242);
     assert_eq!(up.port(), 4242);
     assert_eq!(starts(dir.path()), 1);
+    let pid = std::fs::read_to_string(dir.path().join("handler.pid")).unwrap();
+    drop(up);
+    let probe = std::process::Command::new("kill")
+        .args(["-0", pid.trim()])
+        .output()
+        .unwrap();
+    assert!(!probe.status.success(), "handler still alive after backend drop");
 }
