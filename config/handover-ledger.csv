@@ -945,7 +945,6 @@ changes,"The out folder of the replan cannot be written, so remove the file or b
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 day.watch,"`day watch off`, `pause`, `resume` and `reload` from the command line, and their refusal of a folder in the loop file's place",crates/cbcli/src/steps/rust23.rs::day_watch,normal,done,#2345
 ops.coverage,"`ops coverage --checkout <folder>`, with or without `--write-lock`, which reads the features of a career-ops checkout",crates/cbcli/src/steps/rust19ops.rs::coverage,normal,done,#2355
-ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
 work.session.ask,A running session asks a question on a project with a saved quiet date,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330
 day.run;day.start,"An installed company plugin is refused, so the corporate plan has to name the corporate-setup track",crates/cbcli/src/steps/rust15.rs::plan_plugins,state,done,#2353
 day.run;day.start,"An installed company plugin is refused, so add it again or remove it with careerbrew plugin remove.",crates/cbcli/src/steps/mod.rs::refused_plugin,state,refuse,
@@ -970,6 +969,7 @@ day.inbox,The home holds a feed rules file (work/feed-rules.yaml).,crates/cbcli/
 day.inbox,"The feed rules file is YAML that only Python reads, such as a merge key or a repeated key.",crates/cbcli/src/steps/rust13.rs::inbox_feed_rules,state,port,#1835
 telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,done,#2375
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113
+ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
 web.rotate-token,"The web_token_max_days setting is infinity, so the token did not change; set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,
 day.inbox,"List the inbox when work/connectors.yaml holds a Jira or GitHub connector.",crates/cbcli/src/steps/rust13.rs::other_connectors,normal,port,#2517
 day.inbox,"A row of work/evidence.jsonl has no text kind, or is a pr or jira row with an id in another form, and the inbox checks an agent task, a plugin suggestion or an assigned ticket.",crates/day/src/done_elsewhere.rs::load,state,done,#2523
