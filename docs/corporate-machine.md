@@ -68,6 +68,9 @@ The installer downloads a released program here only after you say so. The progr
 git -C ~/apps/careerbrew config careerbrew.allowDownload true
 ```
 
+The download helper uses the supplied role or asks the checkout's native program.
+Without that program it can read a plain role. A sealed or unclear machine file still requires explicit download permission.
+
 No Rust yet? The install still finishes. Add Rust later and type this once:
 
 ```bash
