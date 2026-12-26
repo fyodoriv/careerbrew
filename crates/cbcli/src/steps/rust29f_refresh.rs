@@ -933,7 +933,9 @@ fn plan_as(
                 "{} change(s) in ladders, plugins, or company data: careerbrew re-planned. Details: careerbrew day results",
                 pivots.len()
             );
-            notice = Some(careerbrew_policy::outputs::redact(&text, &ctx.say_terms()?));
+            // An unreadable term list hands over here; `pop_up` redacts.
+            ctx.say_terms()?;
+            notice = Some(text);
         }
     }
     let log = root.join(format!("day/log-{day}.md"));

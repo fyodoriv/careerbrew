@@ -619,7 +619,8 @@ fn work_turn(
             || refresh::WORK_RECORDS.contains(&rel)
             || rel == "work/feed/originals.jsonl"
     };
-    let terms = ctx.say_terms()?;
+    // An unreadable term list hands over before any write.
+    ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, false, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
@@ -645,7 +646,7 @@ fn work_turn(
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned, &terms).is_none() {
+    if suggest(ctx, &store, &learned).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -681,12 +682,7 @@ fn plan_work(
 }
 
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
-fn suggest(
-    ctx: &Ctx,
-    store: &Store<'_>,
-    extra: &dyn Fn(&str) -> bool,
-    terms: &[String],
-) -> Option<()> {
+fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option<()> {
     let root = ctx.root.as_path();
     let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
     let Some(nudge) = nudge else {
@@ -709,26 +705,34 @@ fn suggest(
             .append_jsonl(&root.join("day/suggestions.jsonl"), &[row])
             .ok()?;
     }
-    let args = suggestion_popup(nudge.kind, &nudge.title, &nudge.text, terms);
-    pop_up(root, args.last()?)
+    // `pop_up` redacts once, as `watch.notify` does: a second pass would
+    // match a term inside `[REDACTED]`.
+    pop_up(
+        root,
+        &suggestion_message(nudge.kind, &nudge.title, &nudge.text),
+    )
 }
 
 /// The `osascript` arguments of a next-step pop-up: the message is redacted,
 /// cut at 180 characters and passed as one argument, never part of the script.
 pub fn suggestion_popup(kind: &str, title: &str, text: &str, terms: &[String]) -> Vec<String> {
-    let said = if kind == "gate" {
-        "Next: close the open prep gate in today's plan.".to_owned()
-    } else if title.is_empty() {
-        format!("Next: \u{2014} {text}")
-    } else {
-        format!("Next: {title} \u{2014} {text}")
-    };
-    let said: String = crate::steps::say_text(&said, terms)
+    let said: String = crate::steps::say_text(&suggestion_message(kind, title, text), terms)
         .trim_end_matches('\n')
         .chars()
         .take(180)
         .collect();
     pop_up_args(&said)
+}
+
+/// The text of that pop-up before redaction.
+fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
+    if kind == "gate" {
+        "Next: close the open prep gate in today's plan.".to_owned()
+    } else if title.is_empty() {
+        format!("Next: \u{2014} {text}")
+    } else {
+        format!("Next: {title} \u{2014} {text}")
+    }
 }
 
 /// The records of daily work that the day log save passes over (#2456):
