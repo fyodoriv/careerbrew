@@ -15,6 +15,7 @@ const UPSTREAM: &str = r#"#!/bin/sh
 echo "pid $$" >>"$FAKE_LOG"
 echo "argv $*" >>"$FAKE_LOG"
 echo "env import=${IMPORT_FROM_BROWSER-unset} remote=$LINKEDIN_MCP_REMOTE_TOOLS updates=$LINKEDIN_MCP_CHECK_FOR_UPDATES" >>"$FAKE_LOG"
+echo "overrides auto=${AUTO_IMPORT_FROM_BROWSER-unset} profile=${USER_DATA_DIR-unset} daemon=${DAEMON_ENABLED-unset} transport=${TRANSPORT-unset}" >>"$FAKE_LOG"
 case "$*" in *--login|*--status) exit 0 ;; esac
 [ "$FAKE_MODE" = ignore-term ] && trap '' TERM
 # A grandchild, as the browser is.
@@ -29,14 +30,20 @@ while IFS= read -r line; do
   case "$line" in
     *'"tools/list"'*)
       [ "$FAKE_MODE" = odd-list ] && { printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":"all"}}\n' "$id"; continue; }
+      [ "$FAKE_MODE" = null-list ] && { printf '{"jsonrpc":"2.0","id":%s,"result":null}\n' "$id"; continue; }
+      [ "$FAKE_MODE" = recorded-list ] && { printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":%s,"nextCursor":null}}\n' "$id" "$FAKE_TOOLS"; continue; }
       echo 'Downloading chromium...'
+      echo '[1, 2]'
       printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"search_jobs"},{"name":"send_message"},{"name":"get_feed"}]}}\n' "$id" ;;
     *'"tools/call"'*)
       case "$FAKE_MODE" in crash-on-call|leaves-child) exit 3 ;; esac
+      [ "$FAKE_MODE" = answer-one-then-crash ] && [ "$id" = 2 ] && exit 3
       # Ends its side first, then waits for the end of its input.
       [ "$FAKE_MODE" = closes-output ] && { exec >&-; cat >/dev/null; echo eof >>"$FAKE_LOG"; exit 0; }
+      [ "$FAKE_MODE" = slow-after-close ] && { trap '' TERM; exec >&-; while :; do sleep 1; done; }
       printf '{"jsonrpc":"2.0","id":%s,"result":{"done":true}}\n' "$id"
       [ "$FAKE_MODE" = exit-after-answer ] && exit 0 ;;
+    *'"id":"s1"'*) : ;;
     *'"id"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
   esac
 done
@@ -185,16 +192,24 @@ fn a_session_passes_only_the_read_tools() {
         call(6, "brand_new_tool"),
         request(7, "resources/read"),
         json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
+        json!({"jsonrpc": "2.0", "id": "s1", "result": {}}).to_string(),
+        json!({"jsonrpc": "2.0", "method": "resources/subscribe"}).to_string(),
         json!([{"jsonrpc": "2.0", "id": 8, "method": "tools/call"}]).to_string(),
         "not json".to_owned(),
     ];
     let env = [
         ("IMPORT_FROM_BROWSER", "chrome"),
         ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
+        ("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on"),
+        ("AUTO_IMPORT_FROM_BROWSER", "true"),
+        ("USER_DATA_DIR", "/elsewhere"),
+        ("DAEMON_ENABLED", "true"),
+        ("TRANSPORT", "streamable-http"),
     ];
     let output = home.serve(&lines, &env);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let replies = replies(&output);
+    assert_eq!(replies.len(), 9, "{replies:?}");
     assert_eq!(by_id(&replies, 1)["result"], json!({}));
     assert_eq!(
         by_id(&replies, 2)["result"]["tools"],
@@ -217,12 +232,22 @@ fn a_session_passes_only_the_read_tools() {
         profile.display()
     )));
     assert!(log.contains("env import=unset remote=off updates=off"));
+    assert!(log.contains("overrides auto=unset profile=unset daemon=unset transport=unset"));
+    assert!(!profile.starts_with(home.path("data")));
     assert!(log.contains("notifications/initialized"));
+    assert!(log
+        .lines()
+        .filter_map(|line| line.strip_prefix("got "))
+        .any(|line| {
+            serde_json::from_str::<Value>(line).unwrap()
+                == json!({"jsonrpc": "2.0", "id": "s1", "result": {}})
+        }));
     for hidden in [
         "send_message",
         "get_conversation",
         "brand_new_tool",
         "resources/read",
+        "resources/subscribe",
     ] {
         assert!(!log.contains(hidden), "{hidden} reached the upstream");
     }
@@ -241,6 +266,11 @@ fn a_session_passes_only_the_read_tools() {
         ("event", json!("linkedin.tool")),
         ("tool", json!("send_message")),
         ("status", json!("refused")),
+    ]));
+    assert!(has(&[
+        ("event", json!("linkedin.tool")),
+        ("tool", json!("search_jobs")),
+        ("status", json!("allowed")),
     ]));
     assert!(has(&[
         ("event", json!("linkedin.list")),
@@ -263,7 +293,9 @@ fn an_upstream_crash_answers_the_pending_call_and_ends_the_proxy() {
     let mut input = child.stdin.take().unwrap();
     writeln!(input, "{}", call(2, "search_jobs")).unwrap();
     let reply = first_line(&mut child);
-    refusal(&serde_json::from_str(&reply).unwrap(), -32603, "stopped");
+    let reply: Value = serde_json::from_str(&reply).unwrap();
+    assert_eq!(reply["id"], 2);
+    refusal(&reply, -32603, "stopped");
     let output = child.wait_with_output().unwrap();
     drop(input);
     assert_eq!(output.status.code(), Some(1));
@@ -283,6 +315,8 @@ fn a_stuck_upstream_is_killed_with_its_group() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("did not stop when asked"), "{stderr}");
     assert!(!stderr.contains("--user-data-dir"));
+    let profile = home.path("xdg/careerbrew/linkedin-browser/profile");
+    assert!(!stderr.contains(profile.to_str().unwrap()), "{stderr}");
     let log = home.read("fake.log");
     for who in ["pid ", "child "] {
         let pid = log.lines().find_map(|l| l.strip_prefix(who)).unwrap();
@@ -293,11 +327,50 @@ fn a_stuck_upstream_is_killed_with_its_group() {
 #[test]
 fn tool_calls_keep_a_human_pace() {
     let home = Home::new();
-    let started = Instant::now();
-    let lines = [call(1, "search_jobs"), call(2, "get_job_details")];
-    let output = home.serve(&lines, &[("CAREERBREW_LINKEDIN_MIN_GAP", "1")]);
-    assert_eq!(replies(&output).len(), 2);
-    assert!(started.elapsed() >= Duration::from_secs(1));
+    let mut child = home
+        .command("serve", &[("CAREERBREW_LINKEDIN_MIN_GAP", "3")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    writeln!(input, "{}", request(0, "ping")).unwrap();
+    let pong: Value =
+        serde_json::from_str(&receive.recv_timeout(Duration::from_secs(10)).unwrap()).unwrap();
+    assert_eq!(pong["id"], 0);
+    assert_eq!(pong["result"], json!({}));
+    let mut ask = |id| {
+        let start = Instant::now();
+        writeln!(input, "{}", call(id, "search_jobs")).unwrap();
+        let line = receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["result"], json!({"done": true}));
+        start.elapsed()
+    };
+    let first = ask(1);
+    assert!(first < Duration::from_secs(2), "first call took {first:?}");
+    std::thread::sleep(Duration::from_secs(1));
+    let second = ask(2);
+    assert!(
+        (Duration::from_millis(1400)..Duration::from_millis(2800)).contains(&second),
+        "second call took {second:?}, expected the remaining 2 s"
+    );
+    std::thread::sleep(Duration::from_secs(3));
+    let third = ask(3);
+    assert!(third < Duration::from_secs(1), "third call took {third:?}");
+    drop(input);
+    assert_eq!(ended(child).status.code(), Some(0));
 }
 
 #[test]
@@ -306,6 +379,7 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
     std::fs::write(home.path("data/machine.yaml"), "role: corporate\n").unwrap();
     let lines = [
         request(1, "initialize"),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
         request(2, "tools/list"),
         call(3, "search_jobs"),
         request(4, "ping"),
@@ -313,8 +387,10 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
     let output = home.serve(&lines, &[]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let replies = replies(&output);
+    assert_eq!(replies.len(), 4, "{replies:?}");
     let hello = &by_id(&replies, 1)["result"];
     assert_eq!(hello["protocolVersion"], "2025-06-18");
+    assert_eq!(hello["capabilities"], json!({"tools": {}}));
     assert!(hello["instructions"]
         .as_str()
         .unwrap()
@@ -325,6 +401,8 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
     for mode in ["login", "status"] {
         let output = home.command(mode, &[]).output().unwrap();
         assert_eq!(output.status.code(), Some(3), "{mode}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("personal-only"), "{mode}: {stderr}");
     }
     assert!(!home.path("fake.log").exists());
     assert!(!home.path("xdg").exists());
@@ -334,7 +412,16 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
 fn login_and_status_pass_their_flag_and_tools_names_the_pin() {
     let home = Home::new();
     for mode in ["login", "status"] {
-        let output = home.command(mode, &[]).output().unwrap();
+        let output = home
+            .command(
+                mode,
+                &[
+                    ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
+                    ("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on"),
+                ],
+            )
+            .output()
+            .unwrap();
         assert_eq!(output.status.code(), Some(0), "{mode}: {output:?}");
         let log = home.read("fake.log");
         assert!(log.contains(&format!(
@@ -375,8 +462,29 @@ fn the_lists_match_the_pinned_release() {
         line.split(' ').map(str::to_owned).collect()
     };
     let (allowed, blocked) = (list("allowed: "), list("blocked: "));
+    assert_eq!(allowed.len(), 11);
+    assert_eq!(recorded["upstream"], "mcp-server-linkedin");
+    assert!(said.contains(&format!(
+        "upstream: mcp-server-linkedin=={}",
+        recorded["version"].as_str().unwrap()
+    )));
     assert!(allowed.iter().all(|name| !blocked.contains(name)));
     let session = ["close_session", "get_session_status"];
+    assert!(session.iter().all(|name| allowed.iter().any(|a| a == name)));
+    for name in [
+        "send_message",
+        "reply_to_conversation",
+        "connect_with_person",
+        "submit_easy_apply",
+        "save_job",
+        "dismiss_job",
+        "get_conversation",
+        "get_inbox",
+        "search_conversations",
+    ] {
+        assert!(blocked.iter().any(|b| b == name), "{name}");
+        assert!(!allowed.iter().any(|a| a == name), "{name} is allowed");
+    }
     let tools = recorded["tools"].as_array().unwrap();
     for name in &allowed {
         let tool = tools.iter().find(|t| t["name"] == name.as_str()).unwrap();
@@ -394,6 +502,63 @@ fn the_lists_match_the_pinned_release() {
     let agentfile = std::fs::read_to_string(root.join("Agentfile.yaml")).unwrap();
     assert!(agentfile.contains("linkedin-mcp serve"));
     assert!(!agentfile.contains("mcp-server-linkedin"));
+
+    let home = Home::new();
+    let mut candidates = tools.clone();
+    candidates.push(json!({"name": "brand_new_tool"}));
+    let mut requests = vec![request(1, "tools/list")];
+    for (index, name) in blocked.iter().enumerate() {
+        requests.push(call(u32::try_from(index).unwrap() + 2, name));
+    }
+    let unknown = json!([
+        "brand_new_write_tool",
+        "get_feed",
+        "search_posts",
+        "",
+        null,
+        5,
+        "SEND_MESSAGE"
+    ]);
+    let unknown_start = u32::try_from(requests.len()).unwrap() + 1;
+    for (index, name) in unknown.as_array().unwrap().iter().enumerate() {
+        requests.push(
+            json!({
+                "jsonrpc": "2.0", "id": unknown_start + u32::try_from(index).unwrap(),
+                "method": "tools/call", "params": {"name": name, "keywords": CANARY},
+            })
+            .to_string(),
+        );
+    }
+    let output = home.serve(
+        &requests,
+        &[
+            ("FAKE_MODE", "recorded-list"),
+            ("FAKE_TOOLS", &json!(candidates).to_string()),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let answers = replies(&output);
+    assert_eq!(answers.len(), requests.len());
+    let mut listed: Vec<_> = by_id(&answers, 1)["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    listed.sort_unstable();
+    assert_eq!(
+        listed,
+        allowed.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+    assert!(by_id(&answers, 1)["result"].get("nextCursor").is_some());
+    for id in 2..unknown_start {
+        refusal(by_id(&answers, id), -32602, "read-only");
+    }
+    for id in unknown_start..=u32::try_from(answers.len()).unwrap() {
+        refusal(by_id(&answers, id), -32602, "allowlist");
+    }
+    assert!(!home.read("fake.log").contains("tools/call"));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains(CANARY));
 }
 
 /// An install as `Agentfile.yaml` meets it: a checkout with the built program
@@ -598,16 +763,98 @@ fn an_empty_careerbrew_home_stops_the_run() {
 
 #[test]
 fn a_tool_list_that_is_not_a_list_becomes_empty() {
+    for mode in ["odd-list", "null-list"] {
+        let home = Home::new();
+        let output = home.serve(&[request(1, "tools/list")], &[("FAKE_MODE", mode)]);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(by_id(&replies(&output), 1)["result"], json!({"tools": []}));
+    }
+}
+
+#[test]
+fn a_late_call_is_answered_while_the_upstream_is_shutting_down() {
     let home = Home::new();
-    let output = home.serve(&[request(1, "tools/list")], &[("FAKE_MODE", "odd-list")]);
-    assert_eq!(replies(&output)[0]["result"], json!({"tools": []}));
+    let mut child = home
+        .command(
+            "serve",
+            &[
+                ("FAKE_MODE", "slow-after-close"),
+                ("CAREERBREW_LINKEDIN_STOP_WAIT", "3"),
+            ],
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let answer = |id| {
+        let line = receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        let value: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["id"], id);
+        refusal(&value, -32603, "stopped");
+    };
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
+    answer(1);
+    writeln!(input, "{}", call(2, "get_job_details")).unwrap();
+    answer(2);
+    drop(input);
+    assert_eq!(ended(child).status.code(), Some(1));
+}
+
+#[test]
+fn audit_events_keep_verdicts_and_counts_without_tool_content() {
+    let home = Home::new();
+    let tools = json!([{"name": "search_jobs", "description": CANARY}]).to_string();
+    let output = home.serve(
+        &[
+            call(1, "search_jobs"),
+            call(2, "send_message"),
+            request(3, "tools/list"),
+        ],
+        &[("FAKE_MODE", "recorded-list"), ("FAKE_TOOLS", &tools)],
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let log = home.read("data/logs/events.jsonl");
+    assert!(!log.contains(CANARY));
+    let rows: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| {
+            matches!(
+                row["event"].as_str(),
+                Some("linkedin.tool" | "linkedin.list")
+            )
+        })
+        .collect();
+    assert_eq!(rows.len(), 3);
+    for (row, tool, verdict) in [
+        (&rows[0], "search_jobs", "allowed"),
+        (&rows[1], "send_message", "refused"),
+    ] {
+        assert_eq!(row["event"], "linkedin.tool");
+        assert_eq!(row["tool"], tool);
+        assert_eq!(row["status"], verdict);
+    }
+    assert_eq!(rows[2]["event"], "linkedin.list");
+    assert_eq!(rows[2]["shown"], 1);
+    assert_eq!(rows[2]["hidden"], 0);
 }
 
 #[test]
 fn an_answered_call_is_not_answered_again_when_the_upstream_ends() {
     let home = Home::new();
     let mut child = home
-        .command("serve", &[("FAKE_MODE", "exit-after-answer")])
+        .command("serve", &[("FAKE_MODE", "answer-one-then-crash")])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -615,10 +862,14 @@ fn an_answered_call_is_not_answered_again_when_the_upstream_ends() {
         .unwrap();
     let mut input = child.stdin.take().unwrap();
     writeln!(input, "{}", call(1, "search_jobs")).unwrap();
-    let output = child.wait_with_output().unwrap();
+    writeln!(input, "{}", call(2, "get_job_details")).unwrap();
+    let output = ended(child);
     drop(input);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert_eq!(replies(&output).len(), 1);
+    let replies = replies(&output);
+    assert_eq!(replies.len(), 2);
+    assert_eq!(by_id(&replies, 1)["result"], json!({"done": true}));
+    refusal(by_id(&replies, 2), -32603, "stopped");
 }
 
 #[test]
@@ -673,19 +924,42 @@ fn the_pinned_release_starts_with_uvx() {
     let home = Home::new();
     let bin = home.path("bin");
     std::fs::create_dir(&bin).unwrap();
-    script(&bin.join("uvx"), "echo \"$*\" >\"$FAKE_LOG\"");
+    script(&bin.join("uvx"), "exec /bin/sh \"$FAKE_SCRIPT\" \"$@\"");
     let path = format!("{}:/usr/bin:/bin", bin.display());
+    let upstream = home.path("upstream.sh");
     let env = [
         ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
         ("PATH", path.as_str()),
+        ("FAKE_SCRIPT", upstream.to_str().unwrap()),
+        ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
+        ("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on"),
     ];
-    let output = home.command("status", &env).output().unwrap();
+    for mode in ["login", "status"] {
+        let output = home.command(mode, &env).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+    }
+    let output = home.serve(&[request(1, "ping")], &env);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(by_id(&replies(&output), 1)["result"], json!({}));
     let log = home.read("fake.log");
-    assert!(
-        log.starts_with("mcp-server-linkedin@4.31.0 --no-auto-import"),
-        "{log}"
+    let prefix = format!(
+        "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir {} ",
+        home.path("xdg/careerbrew/linkedin-browser/profile")
+            .display()
     );
+    let (started, optouts): (Vec<_>, Vec<_>) = (
+        log.lines()
+            .filter_map(|line| line.strip_prefix(&prefix))
+            .collect(),
+        log.lines()
+            .filter(|line| line.starts_with("env "))
+            .collect(),
+    );
+    assert_eq!(started.len(), 3, "{log}");
+    assert_eq!(&started[..2], &["--login", "--status"]);
+    assert!(started[2].starts_with("--transport stdio"), "{log}");
+    assert!(!log.contains(" --auto-import") && !log.contains(" --import-from-browser"));
+    assert_eq!(optouts, ["env import=unset remote=off updates=off"; 3]);
 }
 
 #[test]

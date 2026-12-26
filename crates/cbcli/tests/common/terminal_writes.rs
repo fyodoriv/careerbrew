@@ -1,5 +1,6 @@
 //! Negative controls shared by terminal writers.
-use crate::common::{self, Setup};
+use crate::common::{self, Setup, Side};
+use crate::{oracle, terminal};
 
 pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
     for (file, contents) in [
@@ -9,7 +10,7 @@ pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
         ("machine.yaml", "role: ["),
         ("encoding", "latin-1"),
     ] {
-        let mut home = common::prepare_setup(setup);
+        let mut home = oracle::prepare_setup(setup);
         if file == "encoding" {
             common::with_env(&mut home, "PYTHONIOENCODING", contents);
         } else {
@@ -24,15 +25,21 @@ pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
             // A lock with no plugin in it can be served: then Python decides.
             if contents == r#"{"plugins":{}}"# && got.code != Some(64) {
                 // A new pairing key is random, so leave its line out.
-                let [mut python, mut native] = [common::Side::Python, common::Side::Native]
-                    .map(|side| common::observe_tty(&home, args, &side));
-                if args.first() == Some(&"pair") {
-                    for seen in [&mut python, &mut native] {
-                        assert!(seen.stdout.starts_with("pairing key"), "{seen:?}");
-                        seen.stdout = seen.stdout.lines().next().unwrap().to_owned();
+                let mask = |mut got: common::Observed| {
+                    if args.first() == Some(&"pair") {
+                        assert!(got.stdout.starts_with("pairing key"), "{got:?}");
+                        got.stdout = got.stdout.lines().next().unwrap().to_owned();
                     }
-                }
-                assert_eq!(native, python, "{args:?} {file}");
+                    oracle::result(&got)
+                };
+                let key = format!("writer/{}", oracle::next_case());
+                let expected = oracle::answer(&key, oracle::start(&home, args), || {
+                    mask(common::observe_tty(&home, args, &Side::Python))
+                });
+                assert_eq!(
+                    mask(terminal::observe_tty(&home, args, &Side::Native)),
+                    expected
+                );
                 continue;
             }
             assert_eq!(got.code, Some(64), "{args:?} {file}");

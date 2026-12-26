@@ -649,7 +649,8 @@ pub fn tree(root: &Path) -> Result<Vec<Value>> {
 pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
-    for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
+    for name in file_order(root)? {
+        let project = &every[&name];
         if archived(project) {
             continue;
         }
@@ -658,11 +659,43 @@ pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
             .unwrap_or(7);
         for source in project["sources"].as_array().into_iter().flatten() {
             if stale(source, limit) {
-                out.push(json!({"project": name, "kind": text(field(source, "kind")), "ref": text(field(source, "ref"))}));
+                // Python sorts on the age in tenths of a day.
+                let age = age_days(source).map(|days| (days * 10.0).round_ties_even() / 10.0);
+                out.push((age, json!({"project": name, "kind": text(field(source, "kind")), "ref": text(field(source, "ref"))})));
             }
         }
     }
-    Ok(out)
+    // Never checked first, then the oldest; a tie keeps the file order.
+    out.sort_by(|(a, _), (b, _)| {
+        b.unwrap_or(f64::INFINITY)
+            .total_cmp(&a.unwrap_or(f64::INFINITY))
+    });
+    Ok(out.into_iter().map(|(_, row)| row).collect())
+}
+
+/// The project names in the file's own order (`load` sorts them).
+fn file_order(root: &Path) -> Result<Vec<String>> {
+    let file =
+        crate::context()?
+            .store()
+            .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)?;
+    let Canon::Map(top) = file else {
+        return Ok(Vec::new());
+    };
+    let projects = top
+        .into_iter()
+        .find_map(|(key, value)| matches!(&key, Canon::Str(k) if k == "projects").then_some(value));
+    let Some(Canon::Map(projects)) = projects else {
+        return Ok(Vec::new());
+    };
+    Ok(projects
+        .iter()
+        .filter_map(|(name, _)| {
+            careerbrew_setup::value::from_canon(name)
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect())
 }
 
 /// `projects.task_projects`: a task belongs to the first project that links

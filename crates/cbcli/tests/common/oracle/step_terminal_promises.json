@@ -1,0 +1,469 @@
+{
+  "cases": {
+    "plugin/tty-promise-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "62c1629eae343c74ec071c7045fd5a3e9147e5fd8c42ecde4d784a71939db738"
+    },
+    "terminal/a_corporate_terminal_keeps_the_same_confirmation#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "done",
+            "promise-quillstone"
+          ],
+          "corporate promise"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"done\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 16 e1724df6f39d0a08",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 169 b6f97d4b887a401e"
+          ],
+          "stdout": "promise promise-[REDACTED] done: it left Commitments and the handoff\n"
+        }
+      },
+      "start": "36ea9ff1c8c35971d84b9a021e4262ccccec6ab805c31f417d8becf8a5ced3dc"
+    },
+    "terminal/a_corporate_terminal_keeps_the_same_confirmation#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "dropped",
+            "promise-quillstone"
+          ],
+          "corporate promise"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"dropped\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 16 e1724df6f39d0a08",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 172 e6a1dc61f8a81db0"
+          ],
+          "stdout": "promise promise-[REDACTED] dropped: it left Commitments and the handoff\n"
+        }
+      },
+      "start": "c9bb2638c9a934a6c211accf96882f78ab1721fd096ed2c390dcbe7bbcee8efc"
+    },
+    "terminal/a_corporate_terminal_keeps_the_same_confirmation#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "step",
+            "promise-quillstone",
+            "research",
+            "checked the sample"
+          ],
+          "corporate promise"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"research\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 16 e1724df6f39d0a08",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 262 225afff5c9ee98a6"
+          ],
+          "stdout": "promise promise-[REDACTED]: research recorded; next: draft\n"
+        }
+      },
+      "start": "071faa333d68ccd485131542b4af673c48a8540e7e149aacff3f9f90c3301a71"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "done",
+            "promise-quillstone"
+          ],
+          "done"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"done\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 169 b6f97d4b887a401e"
+          ],
+          "stdout": "promise promise-[REDACTED] done: it left Commitments and the handoff\n"
+        }
+      },
+      "start": "d2ec84088d23c88c0ce2f3485e653439ffd86ed3e07a3c0a475600db2296619e"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "done",
+            "promise-missing"
+          ],
+          "unknown promise"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/projects.yaml 105 47d8e9a0a8692caa"
+          ],
+          "stdout": "error: no promise promise-missing (see: careerbrew work promise list) (breaks US-99)\n"
+        }
+      },
+      "start": "4883577a1df871a9cf9d5280d09b0ca7defc0d42363173ae95107dac1809f7b5"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "done",
+            "missing-quillstone"
+          ],
+          "private name in error"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/projects.yaml 105 47d8e9a0a8692caa"
+          ],
+          "stdout": "error: no promise missing-[REDACTED] (see: careerbrew work promise list) (breaks US-99)\n"
+        }
+      },
+      "start": "b4838f7ec5f761e3f3150817fea06332f7a04c4594b90ca7b9ba11cb0a088881"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#3": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "dropped",
+            "promise-quillstone"
+          ],
+          "dropped"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"dropped\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 172 e6a1dc61f8a81db0"
+          ],
+          "stdout": "promise promise-[REDACTED] dropped: it left Commitments and the handoff\n"
+        }
+      },
+      "start": "b4da19ba4f001ada5a4ced60eba93508e159d2bdf7294585f1597533af8bbdbc"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#4": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "dropped",
+            "promise-missing"
+          ],
+          "unknown promise"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/projects.yaml 105 47d8e9a0a8692caa"
+          ],
+          "stdout": "error: no promise promise-missing (see: careerbrew work promise list) (breaks US-99)\n"
+        }
+      },
+      "start": "9267e9c1fa08344273da35cd16e0bc03cc146ac5aa871669ee79764da5f29be1"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#5": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "dropped",
+            "missing-quillstone"
+          ],
+          "private name in error"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/projects.yaml 105 47d8e9a0a8692caa"
+          ],
+          "stdout": "error: no promise missing-[REDACTED] (see: careerbrew work promise list) (breaks US-99)\n"
+        }
+      },
+      "start": "5c1c1d88c89f13031a651f06adb935e44af439c112c93d694d39c5c2606af24c"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#6": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "step",
+            "promise-quillstone",
+            "research",
+            "checked the sample"
+          ],
+          "step"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"research\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 262 225afff5c9ee98a6"
+          ],
+          "stdout": "promise promise-[REDACTED]: research recorded; next: draft\n"
+        }
+      },
+      "start": "e539113a37809c6938ed58fe392c19fa2c9bc04e61bf0114d2aaeeb76b5699bc"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#7": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "step",
+            "promise-missing",
+            "research",
+            "checked the sample"
+          ],
+          "unknown promise"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/projects.yaml 105 47d8e9a0a8692caa"
+          ],
+          "stdout": "error: no promise promise-missing (see: careerbrew work promise list) (breaks US-99)\n"
+        }
+      },
+      "start": "3a94488357cd1ba37e1dfa3b3cb38d318e333860290bbf2cb87b5e5c755f6821"
+    },
+    "terminal/promise_writes_match_python_and_redact_the_name#8": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "step",
+            "missing-quillstone",
+            "research",
+            "checked the sample"
+          ],
+          "private name in error"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/projects.yaml 105 47d8e9a0a8692caa"
+          ],
+          "stdout": "error: no promise missing-[REDACTED] (see: careerbrew work promise list) (breaks US-99)\n"
+        }
+      },
+      "start": "61e96e8b4acd0f1c4995cf53cfe4e77c5457e86973b1f2759f66328bd8f8a3f1"
+    },
+    "terminal/the_same_plugin_matches_python_in_a_pipe_and_on_a_terminal#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "done",
+            "promise-quillstone"
+          ],
+          "plugin on a terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"done\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 169 b6f97d4b887a401e"
+          ],
+          "stdout": "promise promise-[REDACTED] done: it left Commitments and the handoff\n"
+        }
+      },
+      "start": "6937d3d5cf394153e4c1d2d0b858f825c870804ad6ea8883f138ee47d542b3f6"
+    },
+    "terminal/the_same_plugin_matches_python_in_a_pipe_and_on_a_terminal#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "dropped",
+            "promise-quillstone"
+          ],
+          "plugin on a terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"dropped\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 172 e6a1dc61f8a81db0"
+          ],
+          "stdout": "promise promise-[REDACTED] dropped: it left Commitments and the handoff\n"
+        }
+      },
+      "start": "06314d1ddd609bb16b3a9cea9c1ae80a60526baeb16e82891475b940a7416d61"
+    },
+    "terminal/the_same_plugin_matches_python_in_a_pipe_and_on_a_terminal#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "promise",
+            "step",
+            "promise-quillstone",
+            "research",
+            "checked the sample"
+          ],
+          "plugin on a terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "action\": \"research\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 11 1f0002944cfac483",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 262 225afff5c9ee98a6"
+          ],
+          "stdout": "promise promise-[REDACTED]: research recorded; next: draft\n"
+        }
+      },
+      "start": "0ceb382ff36e1319f93f1b3a43e8b443d1b58d90f4aaee23ea81e38def5787b2"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
