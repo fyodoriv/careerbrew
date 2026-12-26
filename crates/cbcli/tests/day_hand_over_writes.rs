@@ -63,10 +63,11 @@ fn day_plan_and_next_stop_on_a_numeric_calendar_owner() {
     strict(NOW);
     let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";
     let h = damaged("day/calendars.yaml", text);
-    for args in [&["day", "plan"][..], &["day", "next"]] {
-        restore(&h);
-        assert_stopped_on_a_file(&h, args, 2, "day/calendars.yaml", "calendar owner");
-    }
+    let rel = "day/calendars.yaml";
+    assert_stopped_on_a_file(&h, &["day", "plan"], 2, rel, "calendar owner");
+    // `day next` may hand over for the meeting it looks for first.
+    restore(&h);
+    assert_refused_unwritten(&h, &["day", "next"], "calendar owner");
 }
 
 /// Native refuses by name and writes no data file. Python may save some of the
@@ -74,6 +75,8 @@ fn day_plan_and_next_stop_on_a_numeric_calendar_owner() {
 fn stops_unwritten(h: &Home, args: &[&str], code: i32, rel: &str) {
     let data = || {
         let mut rows = Vec::new();
+        // The refusal logs its own event under `logs/`. A lock file holds no
+        // data: a read may take one before it knows the answer.
         walk(&h.data, &h.data, &mut rows);
         rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
         rows.sort();
@@ -123,4 +126,60 @@ fn day_history_stops_on_a_folder_for_the_sent_update() {
     assert!(got
         .stdout
         .contains("cannot read day/pm-sent-2026-12-02.md;"));
+}
+
+#[test]
+fn day_start_hands_over_a_sign_in_ask_that_is_too_long_with_no_write() {
+    strict(NOW);
+    let settings = |name: &str| {
+        let base = used::files()["settings.yaml"].replace(
+            "- /sample-step",
+            &format!("- step: /sample-{name}\n  uses: [browser:shared]"),
+        );
+        format!("{base}work_signin_probe: 'false'\n")
+    };
+    // The short name is served, so the hand-over below is from the ask.
+    let h = damaged("settings.yaml", &settings("a"));
+    let got = observe(&h, &["day", "start"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let h = damaged("settings.yaml", &settings(&"a".repeat(80)));
+    assert_refused_unwritten(&h, &["day", "start"], "long sign-in ask");
+}
+
+#[test]
+fn a_calendar_that_does_not_parse_stops_no_day_command() {
+    strict(NOW);
+    let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";
+    let h = damaged("day/calendars.yaml", text);
+    let broken = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:sample\n";
+    for body in ["", "<html><body>Sign in</body></html>\n", broken] {
+        for args in [&["day", "log"][..], &["day", "end"]] {
+            restore(&h);
+            std::fs::write(h.home.join("sample.ics"), body).unwrap();
+            assert_ne!(
+                observe(&h, args, &Side::Native).code,
+                Some(if args[1] == "log" { 1 } else { 2 }),
+                "{args:?}: {body:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn day_end_of_an_ended_day_reads_no_calendar() {
+    strict(NOW);
+    let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";
+    let record =
+        "{\"end\": {\"at\": \"2026-12-03T09:00:00-05:00\", \"by\": \"owner\", \"loops\": {}, \"pm\": {}}}\n";
+    let h = damaged("day/calendars.yaml", text);
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .write_text(&h.data.join("day/work-2026-12-03.json"), record)
+        .unwrap();
+    let got = observe(&h, &["day", "end"], &Side::Native);
+    assert!(
+        !got.stdout.contains("cannot read day/calendars.yaml;"),
+        "{}",
+        got.stdout
+    );
 }

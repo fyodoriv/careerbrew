@@ -14061,8 +14061,9 @@ Where native differs from Python:
 
 A hand-over writes nothing (#2262):
 
-- `day start` and `day run` make the `plugins/` folder and save the sign-in ask only past their last hand-over.
-- `day log` and `day end` stop on an `ics` calendar whose `me` is a number, when its local file can be read.
+- `day start` and `day run` make the `plugins/` folder only past their last hand-over, the check of the sign-in ask included.
+- `day log` and `day end` stop on an `ics` calendar whose `me` is a number, when its local file parses as a calendar.
+  `day end` of an ended day reads no calendar, as in Python.
   Python stops there with exit 1; native exits 2 (`day log`: 1).
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
