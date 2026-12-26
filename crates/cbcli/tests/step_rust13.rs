@@ -1150,6 +1150,74 @@ fn day_inbox_reads_jira_and_github_connectors() {
     }
 }
 
+/// A Jira connector is asked before a plugin's Jira source (#2517).
+#[test]
+fn day_inbox_asks_a_jira_connector_before_a_plugin_source() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-connector-before-plugin",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", JIRA_CONNECTOR),
+            PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+            ),
+            (
+                "plugins/demo/sources.yaml",
+                "sources:\n- {kind: jira, base_url: 'https://other.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+            ),
+            CONNECTOR_TICKET,
+            OTHER_TICKET,
+        ],
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let fixtures = home.data.join("fixtures");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let args = ["day", "inbox"];
+    assert_same(&home, &args, true, "day.inbox connector before plugin");
+    assert_same_tty(&home, &args, "day.inbox connector before plugin");
+    let out = observe_tty(&home, &args, &Side::Native);
+    assert!(out.stdout.contains("ABC-7"), "{out:?}");
+    assert!(!out.stdout.contains("XYZ-1"), "{out:?}");
+}
+
+/// A GitHub connector gives a proposed repository its link.
+#[test]
+fn day_inbox_links_a_proposed_repo_from_a_gh_connector() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-gh-connector-link",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: gh, host: git.example.invalid}\n",
+            ),
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    memory: /synthetic/notes.md\n    sources: []\n    proposed:\n    - {kind: repo, ref: sample/demo}\n",
+            ),
+        ],
+    });
+    let args = ["day", "inbox"];
+    assert_same(&home, &args, true, "day.inbox gh connector link");
+    assert_same_tty(&home, &args, "day.inbox gh connector link");
+    let out = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        out.stdout
+            .contains("https://git.example.invalid/sample/demo"),
+        "{out:?}"
+    );
+}
+
 /// One `day inbox` asks a Jira connector for assigned tickets one time.
 #[test]
 fn day_inbox_asks_a_jira_connector_once() {
