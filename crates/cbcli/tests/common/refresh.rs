@@ -99,9 +99,18 @@ pub fn masked_files(h: &Home) -> Vec<String> {
     // A cache entry's name hashes the repository path, which differs on
     // every run, and its text holds the time.
     for line in files.iter_mut() {
-        if line.starts_with("cache/") {
-            *line = "cache/entry".into();
-        }
+        let Some(rel) = line.strip_prefix("cache/") else {
+            continue;
+        };
+        let rel = rel.split(' ').next().unwrap();
+        let bytes = std::fs::read(h.data.join("cache").join(rel)).unwrap();
+        *line = if bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n") {
+            "cache/entry sealed".into()
+        } else {
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value.as_object_mut().unwrap().remove("at");
+            format!("cache/entry {value}")
+        };
     }
     files.sort();
     files

@@ -343,8 +343,8 @@ fn a_work_turn_notes_a_company_change_like_python() {
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
-/// The evidence step collects a local repository; the next turn collects it
-/// again and finds nothing new.
+/// The evidence step collects a local repository. The next turn reads the
+/// cache; a turn without the cache collects again and finds nothing new.
 #[test]
 fn a_work_turn_with_a_git_source_is_like_python() {
     strict(NOW);
@@ -381,11 +381,40 @@ fn a_work_turn_with_a_git_source_is_like_python() {
         }
     });
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    let cache = cache_entries(&h);
+    assert!(!cache.is_empty());
+    let cached = one_turn(&h, &Side::Native);
+    assert!(
+        cached.events.iter().any(|e| e.contains("work.collect"))
+            && !cached
+                .events
+                .iter()
+                .any(|e| e.contains("work.collect.error")),
+        "{:?}",
+        cached.events
+    );
+    // A miss would write the entry again, with a new time.
+    assert_eq!(cache_entries(&h), cache, "the turn reads the cache");
+    restore(&h);
     // A cache file name hashes the temporary repository path, so it would
     // change the signature of the recorded case on every run.
     std::fs::remove_dir_all(h.data.join("cache")).unwrap();
     age_cursors(&h);
     same_turn(&h, "rust29f-work-git-again");
+}
+
+/// Each cache file with its bytes.
+fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
+    let mut entries: Vec<_> = std::fs::read_dir(h.data.join("cache"))
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            (entry.file_name(), std::fs::read(entry.path()).unwrap())
+        })
+        .collect();
+    entries.sort();
+    entries
 }
 
 /// A start turns the watcher on, and its turn serves an active job search.

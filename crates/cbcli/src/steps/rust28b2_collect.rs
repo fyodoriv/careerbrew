@@ -1180,12 +1180,16 @@ pub(super) fn git_sources(
     if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
         return None;
     }
-    for (origin, item) in &items {
-        if !matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "git") {
-            return None;
-        }
-        let source = git_source(item, origin)?;
-        let got = collect_git(&source, root, store, &mut read.writes, &mut read.cache_dir)?;
+    // Every source is checked before git runs for the first one.
+    let sources = items
+        .iter()
+        .map(|(origin, item)| {
+            matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "git")
+                .then(|| git_source(item, origin))?
+        })
+        .collect::<Option<Vec<_>>>()?;
+    for source in &sources {
+        let got = collect_git(source, root, store, &mut read.writes, &mut read.cache_dir)?;
         match got {
             Ok(rows) => read.rows.extend(rows),
             Err(_) => read.failed += 1,
