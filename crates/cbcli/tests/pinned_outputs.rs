@@ -298,27 +298,32 @@ fn every_later_record_has_the_pinned_time() {
             wrong.push(format!("{args:?}: {code} {out}"));
         }
     }
-    // A lesson that did not stick is a mistake. Earlier steps are skipped.
+    // A lesson that did not stick is a mistake. A home with no cards of its
+    // own reaches one: a card before it is rated, another step is skipped.
+    let fresh = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    fresh.ok(&["goals", "set", "Learn hashing", "--kind", "learn"]);
+    let mut kinds = Vec::new();
     for _ in 0..30 {
-        let step: Value = serde_json::from_str(&home.ok(&["teach", "next", "--json"])).unwrap();
-        let id = step["id"].as_str().unwrap();
-        if step["kind"] == "lesson" {
-            home.ok(&[
-                "teach",
-                "complete",
-                id,
-                "--confirm",
-                "not-yet",
-                "--seconds",
-                "60",
-            ]);
+        let step: Value = serde_json::from_str(&fresh.ok(&["teach", "next", "--json"])).unwrap();
+        let id = step["id"].as_str().unwrap_or_default();
+        let kind = step["kind"].as_str().unwrap_or_default().to_owned();
+        let answer: &[&str] = match kind.as_str() {
+            "lesson" => &["--confirm", "not-yet"],
+            "card" => &["--rating", "good"],
+            _ => &["--skip"],
+        };
+        let mut args = vec!["teach", "complete", id, "--seconds", "5"];
+        args.extend(answer);
+        fresh.ok(&args);
+        let done = kind == "lesson";
+        kinds.push(kind);
+        if done {
             break;
         }
-        home.ok(&["teach", "complete", id, "--skip", "--seconds", "5"]);
     }
-    let saved = home.read("tutor/mistakes.jsonl");
+    let saved = fresh.read("tutor/mistakes.jsonl");
     if !saved.contains("2026-01-05T13:00") {
-        wrong.push(format!("mistake: {saved}"));
+        wrong.push(format!("mistake: {kinds:?} {saved}"));
     }
     // The bundle is sealed with the pairing key.
     home.ok(&["pair", "init"]);
@@ -441,7 +446,9 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let id = companies.keys().next().unwrap().clone();
     companies.insert(id, json!("0000000000000000"));
     home.write("changes/snapshot.json", &snapshot.to_string());
-    // The watcher reads the company data again after an hour.
+    // The watcher reads the company data again an hour of real time later, so
+    // the record of its last read goes.
+    fs::remove_file(home.data.join("day/cursors.json")).unwrap();
     home.now = "2026-01-05T11:00:00".to_owned();
     let out = watch(&home);
     let results = texts(&home.data.join("day"));
