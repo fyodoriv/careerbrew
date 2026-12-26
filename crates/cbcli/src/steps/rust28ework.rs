@@ -149,7 +149,8 @@ const COLUMNS: &str = "name, title, group, parent, links, trackers";
 
 fn sheet_refusal(ctx: &Ctx, message: &str) -> Option<Outcome> {
     let mut refusal = command_error(ctx, "connectorerror", message)?;
-    refusal.stderr = format!("The plugin policy blocks this sheet ({message}). To import locally, download the sheet as CSV and import the file.\n");
+    refusal.stderr =
+        "To import locally, download the sheet as CSV and import the file.\n".to_owned();
     Some(refusal)
 }
 

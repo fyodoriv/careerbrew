@@ -15176,5 +15176,6 @@ Download the sheet as CSV and import the local file.
 A fetch failure without an HTTP status reports the error class and the same
 recovery step. Neither message includes the sheet link.
 
-A blocked redirect names the refused host and records `connectorerror`.
+A blocked redirect records `connectorerror`. The policy error on stdout masks
+sensitive host names. The recovery hint on stderr omits the host entirely.
 The importer stops before connecting to that host and does not repeat the fetch.
