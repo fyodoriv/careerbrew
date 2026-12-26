@@ -223,8 +223,6 @@ pub struct Tracked {
     pub failed: usize,
 }
 
-/// `track_in_zone` with the save given, so a test can make one save fail.
-/// One bad item never drops the rest.
 /// The `work.promise` rows of one tracking pass, as `promises.track_safely`
 /// logs them: `ok` with the saved count, then `error` with the failed count.
 pub fn log_rows(result: std::result::Result<&Tracked, &str>) -> Vec<Vec<(&'static str, Canon)>> {
@@ -257,6 +255,8 @@ pub fn log_rows(result: std::result::Result<&Tracked, &str>) -> Vec<Vec<(&'stati
     }
 }
 
+/// `track_in_zone` with the save given, so a test can make one save fail.
+/// One bad item never drops the rest.
 pub fn track_with(
     root: &Path,
     rows: &[Value],

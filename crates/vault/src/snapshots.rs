@@ -470,7 +470,7 @@ impl Backups<'_> {
             let mut answer = self.restored(count, typed)?;
             for path in left {
                 answer.push_str(&format!(
-                    "left by a stopped restore, not touched: {} (delete it when no restore runs)\n",
+                    "temp file of another restore, not touched: {} (delete it when no restore runs)\n",
                     path.display()
                 ));
             }

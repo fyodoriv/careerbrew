@@ -970,7 +970,7 @@ fn a_restore_takes_a_long_file_name_and_names_what_a_stopped_one_left() {
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&used.join(&long)), "made-up\n");
     assert!(
-        out.contains("left by a stopped restore") && out.contains(".restore.123.0a1b2c3d.tmp"),
+        out.contains("temp file of another restore") && out.contains(".restore.123.0a1b2c3d.tmp"),
         "{out}"
     );
     assert_eq!(text(&left), "half\n");
@@ -1031,7 +1031,7 @@ fn a_leftover_is_named_under_another_letter_case() {
     .unwrap();
     let (code, out) = restore_on_corporate(&from, &from, &archive, &from.base.join("USED"));
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("left by a stopped restore"), "{out}");
+    assert!(out.contains("temp file of another restore"), "{out}");
 }
 
 #[test]

@@ -270,7 +270,7 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
     if snapshots::signal() != 0 {
         return Outcome {
             stdout: redact(&completed),
-            stderr: interrupted_line(result.as_ref().err()),
+            stderr: interrupted_line(name, result.as_ref().err()),
             code: 128 + snapshots::signal(),
             emit_event: false,
         };
@@ -365,6 +365,24 @@ pub fn export_home(args: &[String], caps: &events::Caps) {
     }
 }
 
+/// What an interrupted backup command says. A restore that knows it replaced
+/// nothing says so. Any other stopped restore can have replaced files.
+fn interrupted_line(
+    command: &str,
+    failure: Option<&careerbrew_vault::transfer::TransferError>,
+) -> String {
+    match failure {
+        Some(failure) if failure.class == "KeyboardInterrupt" => {
+            format!("error: {}\n", failure.message)
+        }
+        _ if command == "backup.restore" => {
+            "error: restore interrupted; some or all files can be replaced already; run the restore again\n"
+                .into()
+        }
+        _ => "error: backup interrupted\n".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::without_dot_steps;
@@ -390,18 +408,6 @@ mod tests {
         }
     }
 }
-
-/// What an interrupted backup command says. A restore that knows it replaced
-/// nothing says so.
-fn interrupted_line(failure: Option<&careerbrew_vault::transfer::TransferError>) -> String {
-    match failure {
-        Some(failure) if failure.class == "KeyboardInterrupt" => {
-            format!("error: {}\n", failure.message)
-        }
-        _ => "error: backup interrupted\n".into(),
-    }
-}
-
 #[cfg(test)]
 mod interrupted {
     use super::interrupted_line;
@@ -411,15 +417,22 @@ mod interrupted {
     fn a_restore_that_replaced_nothing_says_so() {
         let said = TransferError::new(
             "KeyboardInterrupt",
-            "restore interrupted; nothing was replaced",
+            "restore interrupted; nothing was replaced; run the restore again",
         );
         assert_eq!(
-            interrupted_line(Some(&said)),
-            "error: restore interrupted; nothing was replaced\n"
+            interrupted_line("backup.restore", Some(&said)),
+            "error: restore interrupted; nothing was replaced; run the restore again\n"
         );
+    }
+
+    #[test]
+    fn a_signal_after_the_last_check_says_files_can_be_replaced() {
         let other = TransferError::new("OSError", "could not read");
         for failure in [None, Some(&other)] {
-            assert_eq!(interrupted_line(failure), "error: backup interrupted\n");
+            let restore = interrupted_line("backup.restore", failure);
+            assert!(restore.contains("can be replaced already; run the restore again"));
+            let create = interrupted_line("backup.create", failure);
+            assert_eq!(create, "error: backup interrupted\n");
         }
     }
 }

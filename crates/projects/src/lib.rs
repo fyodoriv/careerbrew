@@ -52,6 +52,13 @@ impl ProjectError {
 fn os_class(error: &std::io::Error) -> &'static str {
     match error.kind() {
         std::io::ErrorKind::PermissionDenied => "PermissionError",
+        std::io::ErrorKind::NotFound => "FileNotFoundError",
+        std::io::ErrorKind::AlreadyExists => "FileExistsError",
+        std::io::ErrorKind::IsADirectory => "IsADirectoryError",
+        std::io::ErrorKind::NotADirectory => "NotADirectoryError",
+        std::io::ErrorKind::Interrupted => "InterruptedError",
+        std::io::ErrorKind::TimedOut => "TimeoutError",
+        std::io::ErrorKind::BrokenPipe => "BrokenPipeError",
         _ => "OSError",
     }
 }
@@ -254,6 +261,13 @@ mod os_names {
     fn a_file_system_failure_has_python_s_name() {
         for (kind, name) in [
             (ErrorKind::PermissionDenied, "PermissionError"),
+            (ErrorKind::NotFound, "FileNotFoundError"),
+            (ErrorKind::AlreadyExists, "FileExistsError"),
+            (ErrorKind::IsADirectory, "IsADirectoryError"),
+            (ErrorKind::NotADirectory, "NotADirectoryError"),
+            (ErrorKind::Interrupted, "InterruptedError"),
+            (ErrorKind::TimedOut, "TimeoutError"),
+            (ErrorKind::BrokenPipe, "BrokenPipeError"),
             (ErrorKind::StorageFull, "OSError"),
             (ErrorKind::ReadOnlyFilesystem, "OSError"),
         ] {

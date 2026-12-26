@@ -29,13 +29,15 @@ pub enum BackupError {
     DestinationLink,
     Role,
     Interrupted,
+    /// A rename failed after the first one could have happened.
+    PartlyReplaced,
     Key(keyfile::KeyError),
 }
 
 impl BackupError {
     pub fn python_kind(&self) -> &'static str {
         match self {
-            Self::Io | Self::RestoreDestination => "OSError",
+            Self::Io | Self::RestoreDestination | Self::PartlyReplaced => "OSError",
             Self::Value => "ValueError",
             Self::Verification | Self::HashMismatch | Self::NameMismatch => "RuntimeError",
             Self::ReadArchive => "ReadError",
@@ -63,7 +65,8 @@ impl BackupError {
             Self::Role => "this backup holds job-hunt data; restore it on your personal machine, never on a corporate one".into(),
             Self::Key(error) => error.to_string(),
             Self::Value => "invalid backup key".into(),
-            Self::Interrupted => "restore interrupted; nothing was replaced".into(),
+            Self::Interrupted => "restore interrupted; nothing was replaced; run the restore again".into(),
+            Self::PartlyReplaced => "restore failed; some files can be replaced already; fix the destination and run the restore again".into(),
             Self::ReadArchive => "backup archive cannot be read".into(),
             Self::Io | Self::RestoreDestination => "backup file operation failed".into(),
         }
@@ -442,7 +445,7 @@ impl Prepared {
         let count = self.files.len();
         self.folders.clear();
         for (staged, path) in self.files.drain(..) {
-            std::fs::rename(&staged.0, path).map_err(|_| BackupError::RestoreDestination)?;
+            std::fs::rename(&staged.0, path).map_err(|_| BackupError::PartlyReplaced)?;
         }
         Ok(count)
     }
@@ -610,7 +613,30 @@ mod tests {
     #[test]
     fn an_interrupted_restore_says_nothing_was_replaced() {
         let message = BackupError::Interrupted.message(Path::new("made-up.cbk"));
-        assert_eq!(message, "restore interrupted; nothing was replaced");
+        assert_eq!(
+            message,
+            "restore interrupted; nothing was replaced; run the restore again"
+        );
+    }
+
+    #[test]
+    fn a_failed_rename_says_files_can_be_replaced() {
+        let folder = std::env::temp_dir().join(format!("cbk-rename-{}", std::process::id()));
+        let target = folder.join("target");
+        std::fs::create_dir_all(target.join("inside")).unwrap();
+        let staged = stage_bytes(&folder.join("restore"), b"made up", 0o600, |_| Ok(())).unwrap();
+        let prepared = Prepared {
+            files: vec![(staged, target)],
+            folders: Vec::new(),
+            leftovers: Vec::new(),
+        };
+        let failure = prepared.publish().unwrap_err();
+        let message = failure.message(Path::new("made-up.cbk"));
+        assert!(
+            message.contains("some files can be replaced already"),
+            "{message}"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

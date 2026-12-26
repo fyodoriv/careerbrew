@@ -910,7 +910,7 @@ checkup,"A checkup or a reading refresh with a project name or kind outside prin
 checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
 start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2381
-work.feed.add,"On a terminal, the work project file holds a list or a bare value, or cannot be opened, so Python prints the added line before it stops.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,port,#2496
+work.feed.add,"On a terminal, the work project file holds a list or a bare value, or cannot be opened. Python prints the added line first, and then stops unless the value is empty, such as [] or false or 0.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,port,#2496
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 work.project.set,"The new parent makes a loop, so choose a parent that is not below this project.",crates/cbcli/src/steps/rust24.rs::project_set,rare,refuse,
