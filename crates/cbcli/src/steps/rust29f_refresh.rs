@@ -1044,12 +1044,21 @@ pub(super) fn pop_up(root: &Path, message: &str) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
+    pop_up_through(root, message, &show)
+}
+
+/// `pop_up` without the platform gate, with `send` in place of `osascript`.
+pub(super) fn pop_up_through(
+    root: &Path,
+    message: &str,
+    send: &dyn Fn(&[String]) -> Option<()>,
+) -> Option<()> {
     let (terms, ties) = crate::all_terms(root)?;
-    show(&pop_up_args(&popup_text(message, &terms, ties)))
+    send(&pop_up_args(&popup_text(message, &terms, ties)))
 }
 
 /// The message stays one argument: it is never part of the script.
-pub(super) fn pop_up_args(message: &str) -> Vec<String> {
+fn pop_up_args(message: &str) -> Vec<String> {
     [
         "-e",
         "on run argv",

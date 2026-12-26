@@ -14808,7 +14808,10 @@ None of the five rows closes yet.
 The daily work records are ported after this table (#2456).
 The watcher and `start` pass over the sessions, loops, team, growth days, day work files and a readable `machine.yaml`, as `day log` does.
 A damaged record gives Python's answer.
-A `machine.yaml` that is not a mapping and a cut `work/team.yaml` hand over before the first write, because Python logs a source error for them.
+A `machine.yaml` or `work/team.yaml` that Python cannot read hands over before the first write, because Python logs a source error for it: a cut file, a value that is not a mapping, or a `team` that is a number.
+An empty file is fine, and Python reads an empty `machine.yaml` as personal.
+The check runs before every watcher turn and `start`, not only at the day log save, so a later run of the day has it too.
+A team file next to a meeting that ended today still hands over (#1995, its own ledger row).
 `day watch once` takes the work turn in the same homes as the watcher loop, so planned tasks with no project file no longer hand over.
 In the same throwaway build, the used watcher then has no reason left, and the used `start` has only `run_pages`.
 The seeded homes keep the connector, the git source, `notify_events` and, for `start`, `stt_command`.

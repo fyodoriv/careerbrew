@@ -10,7 +10,7 @@
 //! turn is one Python process (`careerbrew.day.watch --turn`), and
 //! `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
-use super::refresh::{pop_up, pop_up_args};
+use super::refresh::pop_up;
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
     watch_ready, watch_running,
@@ -350,6 +350,13 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let field = crate::steps::rust14::get;
+
+    // Here, not only at the day log save: a later run of the day can write
+    // without one.
+    ["machine.yaml", "work/team.yaml"]
+        .iter()
+        .all(|rel| python_reads(store, root, rel))
+        .then_some(())?;
 
     // Saving new results reads each stored row.
     let results_read = rows(&format!("day/{today}.jsonl"))?.iter().all(|row| {
@@ -707,18 +714,7 @@ fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option
     )
 }
 
-/// The `osascript` arguments of a next-step pop-up: the message is redacted,
-/// cut at 180 characters and passed as one argument, never part of the script.
-pub fn suggestion_popup(kind: &str, title: &str, text: &str, terms: &[String]) -> Vec<String> {
-    let said: String = crate::steps::say_text(&suggestion_message(kind, title, text), terms)
-        .trim_end_matches('\n')
-        .chars()
-        .take(180)
-        .collect();
-    pop_up_args(&said)
-}
-
-/// The text of that pop-up before redaction.
+/// The text of a next-step pop-up before redaction.
 fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
     if kind == "gate" {
         "Next: close the open prep gate in today's plan.".to_owned()
@@ -730,28 +726,52 @@ fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
 }
 
 /// The records of daily work that the day log save passes over (#2456):
-/// Python writes the same files with each one whole or cut. A `machine.yaml`
-/// that is not a mapping and a cut `work/team.yaml` stay with Python, which
-/// logs a source error for them.
+/// Python writes the same files with each one whole or cut. A machine record
+/// or team file that Python cannot read stays with it (`python_reads`).
 pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
     match rel {
         "work/sessions.json" | "work/agents/events.jsonl" | "work/agents/.lock" => true,
         "day/loops.json" | "day/work-history.json" => true,
         "growth/days.jsonl" => true,
         "machine.yaml" | "work/team.yaml" => careerbrew_vault::transfer::Context::from_env()
-            .is_ok_and(|context| {
-                let saved = context
-                    .store()
-                    .read_yaml(&root.join(rel), Canon::Null, false);
-                // An empty team file is an empty team.
-                matches!(saved, Ok(Canon::Map(_)))
-                    || (rel == "work/team.yaml" && matches!(saved, Ok(Canon::Null)))
-            }),
+            .is_ok_and(|context| python_reads(&context.store(), root, rel)),
         _ => rel
             .strip_prefix("day/work-")
             .and_then(|name| name.strip_suffix(".json"))
             .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok()),
     }
+}
+
+/// What Python's `or {}` and `or []` take for an absent value.
+fn empty(value: &Canon) -> bool {
+    match value {
+        Canon::Null | Canon::Bool(false) => true,
+        Canon::Int(number) => number.to_string() == "0",
+        Canon::Float(number) => *number == 0.0,
+        Canon::Str(text) => text.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        _ => false,
+    }
+}
+
+/// True when Python reads `machine.yaml` or `work/team.yaml` with no error:
+/// its sources log one for a file they cannot read, or for a `team` that
+/// cannot be walked. An absent or empty file is fine.
+fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
+    let Ok(saved) = store.read_yaml(&root.join(rel), Canon::Null, false) else {
+        return false;
+    };
+    if empty(&saved) {
+        return true;
+    }
+    if !matches!(saved, Canon::Map(_)) {
+        return false;
+    }
+    rel != "work/team.yaml"
+        || crate::steps::rust14::get(&saved, "team").is_none_or(|team| {
+            empty(team) || matches!(team, Canon::List(_) | Canon::Str(_) | Canon::Map(_))
+        })
 }
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
@@ -1302,8 +1322,11 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
 
 #[cfg(test)]
 mod popup_tests {
+    use super::super::refresh::pop_up_through;
+
     /// `test_v2_grader.py`: the employer of `profile.yaml` and the terms of
-    /// `sensitive-terms.txt` leave a suggestion pop-up.
+    /// `sensitive-terms.txt` leave a pop-up, and the message is one argument.
+    /// Both pop-ups go through `pop_up`, which redacts once.
     #[test]
     fn a_suggestion_pop_up_hides_the_terms_of_your_files() {
         let home = tempfile::tempdir().unwrap();
@@ -1312,15 +1335,38 @@ mod popup_tests {
         std::env::set_var("CAREERBREW_KEY_FILE", root.join("backup.key"));
         std::fs::write(root.join(".plaintext"), "").unwrap();
         std::fs::write(root.join("profile.yaml"), "employer: CANARYCORP\n").unwrap();
-        std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\n").unwrap();
-        let terms = crate::say_terms(&root).unwrap();
-        let title = "migrate PROJECTZEBRA for CANARYCORP";
-        let args = super::suggestion_popup("task", title, "Work on t001 now.", &terms);
+        // `act` is also inside `[REDACTED]`: a second pass would match it.
+        std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\nact\n").unwrap();
+        let sent = |message: &str| {
+            let args = std::cell::RefCell::new(Vec::new());
+            pop_up_through(&root, message, &|given| {
+                *args.borrow_mut() = given.to_vec();
+                Some(())
+            })
+            .unwrap();
+            args.into_inner()
+        };
+
+        let title = r#"migrate PROJECTZEBRA for CANARYCORP "quoted" \"#;
+        let args = sent(&super::suggestion_message("task", title, "Work on t001."));
+        let (message, script) = args.split_last().unwrap();
+        assert!(message.starts_with("Next: migrate"), "{message}");
+        assert!(message.contains("\"quoted\""), "{message}");
         let all = args.join(" ");
-        assert!(all.contains("Next: migrate"), "{all}");
         assert!(
             !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
             "{all}"
+        );
+        let script = script.join(" ");
+        assert!(
+            script.contains("item 1 of argv") && !script.contains("migrate"),
+            "{script}"
+        );
+
+        let args = sent("1 change(s) for CANARYCORP: act now.");
+        assert_eq!(
+            args.last().unwrap(),
+            "1 change(s) for [REDACTED]: [REDACTED] now."
         );
     }
 }

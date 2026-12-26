@@ -936,4 +936,4 @@ work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Py
 work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
 day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,port,#2088
 work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
-start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, team, growth days, machine or day work files), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#2513
+start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, loops, growth days, machine or day work files, and a team file with no meeting that ended today), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#2513

@@ -92,14 +92,11 @@ const CUT_HISTORY: Files = &[PLAIN, TASKS, ("day/work-history.json", "{\"days\":
 
 /// The pinned Python runs from another checkout than the built program.
 fn used(id: &'static str, files: Files) -> Home {
-    let mut h = home(
-        Setup {
-            id,
-            cli: &[&["init"]],
-            files,
-        },
-        false,
-    );
+    after(id, files, &[&["init"]])
+}
+
+fn after(id: &'static str, files: Files, cli: &'static [&'static [&'static str]]) -> Home {
+    let mut h = home(Setup { id, cli, files }, false);
     native_checkout(&mut h);
     h
 }
@@ -123,12 +120,17 @@ fn compare(h: &Home, args: &[&str], label: &str) {
         },
     );
     assert_eq!(want["args"], serde_json::json!(args));
-    // A damaged machine record or team file stays with Python, before the
-    // first write.
-    if ["day-records-machine", "day-records-team"]
-        .iter()
-        .any(|id| label.starts_with(id))
-    {
+    // A machine record or team file that Python cannot read stays with it,
+    // before the first write.
+    let cut = [
+        "day-records-machine-",
+        "day-records-team-",
+        "day-records-team-number-",
+        "day-records-second-",
+    ]
+    .iter()
+    .any(|start| label.starts_with(start));
+    if cut && !label.starts_with("day-records-machine-empty-") {
         assert_refused_unwritten(h, args, label);
         return;
     }
@@ -158,6 +160,49 @@ fn daily_work_records_need_no_python() {
             keep(&h);
         }
         compare(&h, START, &format!("{id}-start"));
+        compare(&h, ONCE, &format!("{id}-once"));
+    }
+}
+
+/// Written after the setup.
+const NUMBER_TEAM: (&str, &str) = ("work/team.yaml", "team: 5\n");
+const EMPTY_MACHINE: (&str, &str) = ("machine.yaml", "");
+const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\nlabel: work\n");
+const CUT_TEAM_LATE: (&str, &str) = ("work/team.yaml", "team:\n- name: [\n");
+
+/// Writes `file` into the home after its setup.
+fn late(h: &Home, file: (&str, &str)) {
+    let path = h.data.join(file.0);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, file.1).unwrap();
+    keep(h);
+}
+
+#[test]
+fn a_team_number_hands_over_and_other_machine_records_need_no_python() {
+    strict(NOW);
+    for (id, file) in [
+        ("day-records-team-number", NUMBER_TEAM),
+        ("day-records-machine-empty", EMPTY_MACHINE),
+        ("day-records-corporate", CORPORATE),
+    ] {
+        let h = used(id, &[PLAIN, TASKS]);
+        late(&h, file);
+        compare(&h, START, &format!("{id}-start"));
+        compare(&h, ONCE, &format!("{id}-once"));
+    }
+}
+
+/// A later run of the day has today's log and may not save one again.
+#[test]
+fn a_second_run_reads_the_team_and_machine_records_first() {
+    strict(NOW);
+    for (id, file) in [
+        ("day-records-second-team", CUT_TEAM_LATE),
+        ("day-records-second-machine", CUT_MACHINE),
+    ] {
+        let h = after(id, &[PLAIN, TASKS], &[&["init"], &["day", "watch", "once"]]);
+        late(&h, file);
         compare(&h, ONCE, &format!("{id}-once"));
     }
 }
