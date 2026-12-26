@@ -192,7 +192,7 @@ fn day_watch_status_redacts_plugin_terms_in_the_summary() {
 }
 
 /// The controls (#2345). `pause` writes the clock, so only its refusal is
-/// compared here; `watch_controls.rs` holds its success.
+/// compared here; `watch_loop.rs` holds its success.
 const ON_STATE: (&str, &str) = (
     "day/watch.json",
     r#"{"state":"on","version":2,"pid":123,"reloads":2,"cpu_history":[]}"#,
@@ -216,10 +216,10 @@ fn day_watch_controls_without_a_watcher() {
         let h = home(id, files);
         for action in ["off", "resume", "reload"] {
             let args = ["day", "watch", action];
-            assert_same(&h, &args, false, &format!("{id} {action}"));
+            assert_same(&h, &args, true, &format!("{id} {action}"));
         }
         let args = ["day", "watch", "off", "--interval", "5"];
-        assert_same(&h, &args, false, &format!("{id} off interval"));
+        assert_same(&h, &args, true, &format!("{id} off interval"));
     }
 }
 
@@ -232,6 +232,6 @@ fn a_folder_as_the_loop_file_refuses_every_control() {
     );
     for action in ["on", "off", "pause", "resume", "reload"] {
         let args = ["day", "watch", action];
-        assert_same(&h, &args, false, &format!("folder {action}"));
+        assert_same(&h, &args, true, &format!("folder {action}"));
     }
 }
