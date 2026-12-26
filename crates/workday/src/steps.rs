@@ -2,6 +2,7 @@
 
 use crate::{field, step_error, text, Result};
 use careerbrew_policy::approvals::py_repr;
+use careerbrew_policy::text::strip;
 use careerbrew_vault::cli::editor_argv;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -81,7 +82,7 @@ fn strings(value: Option<&Value>, field_name: &str, where_: &str) -> Result<Vec<
 }
 
 fn check_verify(verify: &str, where_: &str) -> Result<()> {
-    if verify.trim().is_empty() {
+    if strip(verify).is_empty() {
         return Err(step_error(format!(
             "{where_}: `verify` must be a command, such as `careerbrew feed check`"
         )));
@@ -240,7 +241,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
             )));
         }
     }
-    if let Some(verify) = fields.get("verify") {
+    if let Some(verify) = fields.get("verify").filter(|value| !value.is_null()) {
         let Some(verify) = verify.as_str() else {
             return Err(step_error(format!(
                 "{where_}: `verify` must be a command, such as `careerbrew feed check`"
@@ -256,24 +257,25 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     {
         return Err(step_error(format!("{where_}: `about` is one plain line of at most {MAX_ABOUT_WORDS} words that says what the step does")));
     }
-    let timeout = fields
-        .get("timeout")
-        .and_then(Value::as_i64)
-        .or(if operator_turn { Some(3) } else { None });
-    if fields
-        .get("timeout")
-        .is_some_and(|value| value.is_boolean() || value.as_i64().is_none())
-    {
-        return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
-    }
-    if timeout.is_some() && long_running {
+    let default_timeout = if operator_turn {
+        Value::from(3)
+    } else {
+        Value::Null
+    };
+    let timeout = fields.get("timeout").unwrap_or(&default_timeout);
+    if !timeout.is_null() && long_running {
         return Err(step_error(format!(
             "{where_}: a long-running step never ends, so it takes no `timeout`"
         )));
     }
-    if timeout.is_some_and(|value| !(1..=MAX_TIMEOUT).contains(&value)) {
+    if !timeout.is_null()
+        && !timeout
+            .as_i64()
+            .is_some_and(|value| (1..=MAX_TIMEOUT).contains(&value))
+    {
         return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
     }
+    let scope = strings(fields.get("scope"), "scope", &where_)?;
     let after = strings(fields.get("after"), "after", &where_)?
         .iter()
         .map(|value| normalize(value))
@@ -291,12 +293,12 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     let mut out = json!({
         "step": step,
         "from": origin,
-        "scope": strings(fields.get("scope"), "scope", &where_)?,
+        "scope": scope,
         "after": after,
         "long_running": long_running,
         "operator_turn": operator_turn,
         "uses": uses,
-        "verify": fields.get("verify").and_then(Value::as_str).unwrap_or("").trim(),
+        "verify": strip(fields.get("verify").and_then(Value::as_str).unwrap_or("")),
         "timeout": timeout,
         "about": about.trim(),
         "cycle": "",

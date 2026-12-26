@@ -1617,8 +1617,9 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
+            "verify" | "timeout" if opts.step_errors || value.is_null() => true,
             "verify" => value.as_str().is_some_and(|verify| {
-                verify.is_empty() || super::rust28b::day::rest::probe_ok(verify).is_some()
+                verify.is_empty() || careerbrew_vault::cli::editor_argv(verify).is_ok()
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
@@ -1952,6 +1953,8 @@ pub(super) struct Opts {
     pub(super) growth: bool,
     /// The dated plan files the day's first end saved: a repeated end reads none.
     pub(super) kept_plans: bool,
+    /// Check and update report invalid step declarations to the caller.
+    pub(super) step_errors: bool,
 }
 
 impl Opts {
@@ -1968,6 +1971,10 @@ fn plan_store_ok(root: &Path) -> Option<bool> {
 
 /// `plan`, with the extra records `opts` names.
 pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
+    plan_result(ctx, opts)?.ok()
+}
+
+fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
     let root = ctx.root.as_path();
     if !opts.started && !plan_store_ok(root)? {
         return None;
@@ -2086,7 +2093,32 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .and_then(Value::as_i64)
         .unwrap_or(30);
     let sets = plugin_steps(&installed);
-    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    let found = match careerbrew_workday::steps::declared(root, &configured, &sets, timeout) {
+        Ok(found) => found,
+        // Python validates an installed plugin's manifest before reading its
+        // steps, and words a manifest error differently from a settings error.
+        Err(error)
+            if opts.step_errors
+                && careerbrew_workday::steps::validate(&configured, "settings")
+                    .err()
+                    .as_ref()
+                    == Some(&error) =>
+        {
+            return Some(Err(error));
+        }
+        Err(_) => return None,
+    };
+    if opts.step_errors
+        && !plan_settings_ok(
+            &settings,
+            Opts {
+                step_errors: false,
+                ..opts
+            },
+        )
+    {
+        return None;
+    }
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if opts.after_start() && signin_failed(root, day)? {
@@ -2103,7 +2135,10 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             }
         }
     }
-    let (steps, stages) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    let (steps, stages) = match careerbrew_workday::stages::build(&found, &late) {
+        Ok(plan) => plan,
+        Err(error) => return Some(Err(error)),
+    };
     let stages = stages.len();
     let names = steps
         .iter()
@@ -2112,14 +2147,14 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
         work_days.contains(&weekday(date))
     });
-    Some(Plan {
+    Some(Ok(Plan {
         steps,
         stages,
         names,
         prior: prior.to_string(),
         work_days,
         installed,
-    })
+    }))
 }
 
 /// Each plugin's `work_steps`, under the origin Python gives them.
@@ -2404,7 +2439,18 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    let plan = plan(ctx)?;
+    let opts = Opts {
+        team: true,
+        step_errors: true,
+        ..day_opts()
+    };
+    let plan = match plan_result(ctx, opts)? {
+        Ok(plan) => plan,
+        Err(error) if error.class == "StepError" => {
+            return super::said(workday_fail(&error.message, "US-100"), terms, Said::One);
+        }
+        Err(_) => return None,
+    };
     // `workflow_check.plugin_preflight`: before the gate's writes.
     let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
     let day = careerbrew_workday::today();
@@ -2526,6 +2572,19 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 // ---------- day update ----------
 
+fn day_update_error(message: &str) -> Outcome {
+    let us100 = [
+        "blocked needs",
+        "failed needs",
+        "error class",
+        "--error-class",
+        "--allow-exec",
+    ]
+    .iter()
+    .any(|word| message.contains(word));
+    workday_fail(message, if us100 { "US-100" } else { "US-94" })
+}
+
 /// A `--handled` item `status.HANDLED` accepts, with no whitespace at all
 /// (Python's `$` also matches before a final line break).
 fn handled_ok(item: &str) -> bool {
@@ -2620,7 +2679,17 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx, true, false)?;
+    let opts = Opts {
+        team: true,
+        linked_day: true,
+        step_errors: true,
+        ..day_opts()
+    };
+    let plan = match plan_result(ctx, opts)? {
+        Ok(plan) => plan,
+        Err(error) if error.class == "StepError" => return Some(day_update_error(&error.message)),
+        Err(_) => return None,
+    };
     plan_locks_ready(root, &plan)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
     let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
@@ -2648,7 +2717,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 "US-100",
             ));
         }
-        super::rust28b::day::rest::probe_ok(command)?;
+        careerbrew_vault::cli::editor_argv(command).ok()?;
         Some(command)
     } else {
         None
@@ -2684,19 +2753,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
         Ok(row) => row,
-        Err(error) if error.class == "ValueError" => {
-            let us100 = [
-                "blocked needs",
-                "failed needs",
-                "error class",
-                "--error-class",
-                "--allow-exec",
-            ]
-            .iter()
-            .any(|w| error.message.contains(w));
-            let story = if us100 { "US-100" } else { "US-94" };
-            return Some(workday_fail(&error.message, story));
-        }
+        Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
     };
     if needs_you.is_some() || status.is_some() {

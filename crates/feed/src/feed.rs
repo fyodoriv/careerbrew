@@ -85,11 +85,12 @@ fn valid_source(source: &str) -> bool {
 }
 
 pub fn source_name(value: &str) -> Result<String> {
-    let source = value.trim().to_lowercase();
+    let source = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     if !valid_source(&source) {
+        let shown = source.chars().take(40).collect::<String>();
         return Err(FeedError::feed(format!(
-            "source {:?} must be a short lowercase name such as slack or jira",
-            source.chars().take(40).collect::<String>()
+            "source {} must be a short lowercase name such as slack or jira",
+            careerbrew_policy::approvals::py_repr(&shown)
         )));
     }
     Ok(source)
