@@ -648,11 +648,11 @@ const STEPS: [(&str, &str, &str, &str, &str); 6] = [
 /// The checkout this binary was built from has no base sources folder
 /// (`knowledge/evidence_sources`), and Python reads the same checkout.
 fn no_base_sources() -> bool {
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/evidence_sources");
+    let base = careerbrew_vault::checkout::program().join("knowledge/evidence_sources");
     let same_repo = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
         None => true,
         Some(repo) => {
-            let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let built = careerbrew_vault::checkout::program();
             matches!(
                 (Path::new(&repo).canonicalize(), built.canonicalize()),
                 (Ok(a), Ok(b)) if a == b

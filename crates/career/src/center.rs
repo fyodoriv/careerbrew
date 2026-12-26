@@ -940,12 +940,17 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
 }
 
 /// `_plain_number(value)`: the number in range, else Python's message.
-/// None for text, which `float()` reads in ways this port does not.
+/// None for text outside ASCII.
 fn plain_number(value: &Canon, name: &str, low: f64, high: f64) -> Option<Result<f64, String>> {
     let number = match value {
         Canon::Int(n) => search::int_f64(n)?,
         Canon::Float(x) => *x,
-        Canon::Str(_) => return None,
+        // `float()` also reads digits outside ASCII, which this port does not.
+        Canon::Str(text) if !text.is_ascii() => return None,
+        Canon::Str(text) => match py_float(text) {
+            Some(x) => x,
+            None => return Some(Err(format!("{name} must be a number"))),
+        },
         _ => return Some(Err(format!("{name} must be a number"))),
     };
     if number.is_finite() && (low..=high).contains(&number) {
@@ -989,15 +994,28 @@ fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
     })
 }
 
+/// One `key: [` line and no more: PyYAML cannot read that either.
+fn opens_a_flow_and_ends(text: &str) -> bool {
+    let text = text.trim();
+    (text.ends_with(": [") || text.ends_with(": {")) && !text.contains(['\n', '"', '\'', '#'])
+}
+
 /// `income_per_hour()`: the ratio, or why there is none. The messages name
-/// keys, never values. None where the file is not valid YAML.
-fn income(source: &Io) -> Option<Result<f64, String>> {
+/// keys, never values. None where the file cannot be read here.
+pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
     let path = source.jobs("preferences-2027.yaml")?;
     if second_mark(source, &path)? {
         return Some(Err(format!(
             "income-per-hour: {} (careerbrew data edit {PREFERENCES})",
             mark_problem(PREFERENCES)
         )));
+    }
+    let text = source.store().read_text(&path, None, true).ok()?;
+    let unread = |text: &String| careerbrew_vault::json_yaml::yaml_error_line(text).is_some();
+    if let Some(text) = text.filter(unread) {
+        // PyYAML reads some files this reader does not: those stay with Python.
+        return opens_a_flow_and_ends(&text)
+            .then(|| Err(format!("income-per-hour: {PREFERENCES} is not valid YAML")));
     }
     let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let set = "set current_pay_cad_year and current_hours_week there";
@@ -1077,7 +1095,7 @@ fn hours(source: &Io, data: &J) -> Option<Hours> {
     } else {
         J::Float(py_round(total.num() / target.num() * 100.0, 1))
     };
-    let income = match income(source)? {
+    let income = match income_per_hour(source)? {
         Ok(value) => J::map(vec![("value", J::Float(value)), ("why", J::Null)]),
         Err(why) => J::map(vec![("value", J::Null), ("why", J::Str(why))]),
     };
