@@ -1122,7 +1122,30 @@ fn tagged_claims_and_nonfinite_metadata_keep_the_real_proof() {
     let folder = fx.0.base.join("cache");
     let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
     assert_eq!(got["added"], 2, "{got}");
-    let records = fx.0.read("work/proofs/records.jsonl");
-    assert!(records.contains("123") && records.contains("second") && records.contains("inf"));
-    assert!(!records.contains("surrogate"));
+    let records = fx.records();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["claim"], "123");
+    assert_eq!(records[1]["claim"], "second");
+    assert_eq!(records[1]["metric"], "inf");
+}
+
+#[test]
+fn cache_import_preserves_yaml_literals_and_json_snapshot_bytes() {
+    let fx = open();
+    fx.file("cache/index.yaml", "- claim: literal \\ud800\n");
+    fx.file("cache/rows.jsonl", r#"{"claim":"pair","url":"https://example.com/pair","snapshot":"\ud83d\ude00","note":"\ud800"}
+{"claim":"invalid","round":NaN}
+{"claim":"structured","url":"https://example.com/object","snapshot":{"nested":[Infinity,-Infinity,NaN]}}
+"#);
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 3, "{got}");
+    assert_eq!(got["skipped"], 1, "{got}");
+    let rows = fx.records();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["claim"], r"literal \ud800");
+    for (claim, text) in [("pair", "😀"), ("structured", r#"{"nested": [Infinity, -Infinity, NaN]}"#)] {
+        let row = rows.iter().find(|r| r["claim"] == claim).unwrap();
+        assert_eq!(fx.snapshot(&row["sources"][0]["snapshot"]), text);
+    }
 }

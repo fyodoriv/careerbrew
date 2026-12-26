@@ -332,6 +332,21 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         }
         command
     };
+    // A date in a project field still needs the buffered reader.
+    let tree = || {
+        let mut files = Vec::new();
+        walk(&h.data, &h.data, &mut files);
+        files.sort();
+        (files, fs::read(h.data.join("logs/events.jsonl")).ok())
+    };
+    let before = tree();
+    let unsupported = "- claim: kept\n  project: 2026-11-03\n";
+    let result = piped(native(true), unsupported);
+    assert_eq!(result.status.code(), Some(64));
+    assert!(result.stdout.is_empty() && result.stderr.is_empty());
+    assert_eq!(tree(), before);
+    assert_eq!(piped(native(false), unsupported).status.code(), Some(2));
+
     // An unused note cannot change a saved proof.
     let noted =
         r#"[{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","note":"\ud800"}]"#;
