@@ -13475,7 +13475,7 @@ Every GET that follows `urllib` (a connector read, a saved link and each redirec
 `NO_PROXY` and the host are compared in Unicode lower case, as in Python.
 A proxy port in digits of another script is read.
 These go to Python before the first request (#2327): a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
-Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
+One difference stays (#2327): the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs` and, against the running Python, `checkup_odd_host_live.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
@@ -14457,7 +14457,7 @@ A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only vo
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
 An IPv6 address in brackets still hands over.
-So does a reading refresh of a host with text outside ASCII, or with a character that is no letter, digit, `.`, `-` or `_`.
+So does a reading refresh of a host with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a tracker, chat or repo ref, or a doc ref that is no local file, still holds only the characters its reader takes: a `port` row in `config/handover-ledger.csv`, under #1835.
 With `PYTHONIOENCODING` set, `checkup` hands over a home whose projects hold text outside ASCII.

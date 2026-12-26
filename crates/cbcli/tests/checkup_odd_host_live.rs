@@ -68,11 +68,6 @@ fn repo() -> PathBuf {
 
 /// A project whose one saved `url` source is `saved`.
 fn home(saved: &str) -> Home {
-    home_with("url", ADDED, saved)
-}
-
-/// A project whose one source of `kind` is added as `added` and reads `saved`.
-fn home_with(kind: &str, added: &str, saved: &str) -> Home {
     let home = Home::new(&[SETTINGS]);
     let plugin = home.base.join("policy-plugin");
     std::fs::create_dir_all(&plugin).unwrap();
@@ -84,10 +79,10 @@ fn home_with(kind: &str, added: &str, saved: &str) -> Home {
     .unwrap();
     home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
     home.ok(NOW, &["work", "project", "add", "billing"]);
-    home.ok(NOW, &["work", "project", "source", "billing", kind, added]);
+    home.ok(NOW, &["work", "project", "source", "billing", "url", ADDED]);
     let ledger = home.read(LEDGER);
-    assert!(ledger.contains(added), "{ledger}");
-    home.write(LEDGER, &ledger.replace(added, saved));
+    assert!(ledger.contains(ADDED), "{ledger}");
+    home.write(LEDGER, &ledger.replace(ADDED, saved));
     home
 }
 
@@ -317,31 +312,25 @@ fn a_refused_redirect_sends_the_proxy_password_nowhere_else() {
     );
 }
 
-/// A redirect that would take a connector's token to another server is
-/// refused: that server gets no connection.
+/// A redirect that would take a token to another server is refused: that
+/// server gets no connection.
 #[test]
 fn a_refused_redirect_sends_the_token_nowhere_else() {
-    let rows = [true, false].map(|python| {
-        let (other, followed) = server(vec![HELLO.to_owned()]);
-        let (port, asked) = server(vec![redirect(&format!("http://127.0.0.1:{other}/next"))]);
-        let home = home_with("tracker", "ABC-1", "ABC-1");
-        home.write(
-            "work/connectors.yaml",
-            &format!(
-                "connectors:\n- kind: jira\n  base_url: http://127.0.0.1:{port}\n  email: you@example.com\n  token: env:SYNTH_TOKEN\n"
-            ),
-        );
-        let row = checkup(&home, python, &[("SYNTH_TOKEN", "made-up")]);
-        let asked = asked.lock().unwrap();
-        assert!(!asked.is_empty(), "python={python}: {row}");
-        for lines in asked.iter() {
-            assert!(
-                lines.iter().any(|line| line.starts_with(b"Authorization: ")),
-                "python={python}: {lines:?}"
-            );
-        }
-        assert!(followed.lock().unwrap().is_empty(), "python={python}: {row}");
-        row
-    });
-    assert_eq!(rows[1], rows[0]);
+    let (other, followed) = server(vec![HELLO.to_owned()]);
+    let (port, asked) = server(vec![redirect(&format!("http://127.0.0.1:{other}/next"))]);
+    let error = careerbrew_sources::transport::Transport::Network { deadline: None }
+        .get_as_urllib(
+            &format!("http://127.0.0.1:{port}/start"),
+            &[("Authorization", "Bearer made-up".to_owned())],
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(error.class, "ConnectorError", "{error:?}");
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(
+        asked[0].contains(&b"Authorization: Bearer made-up\r\n".to_vec()),
+        "{asked:?}"
+    );
+    assert!(followed.lock().unwrap().is_empty());
 }

@@ -868,7 +868,7 @@ fn an_address_is_read_as_urllib_reads_it() {
             "http://pages.example.net/plan#part",
             "http",
             "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            Some("GET http://pages.example.net/plan#part HTTP/1.1"),
         ),
         (
             "http://pages.example.net/plan/\u{e9}",
@@ -885,8 +885,8 @@ fn an_address_is_read_as_urllib_reads_it() {
         (
             "http://pages.example.net/plan#caf\u{e9}",
             "http",
-            "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            failed("UnicodeEncodeError"),
+            None,
         ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
@@ -1467,18 +1467,22 @@ fn an_allowed_entry_with_other_characters_allows_its_host() {
     assert_eq!(home.read(LEDGER), saved);
 }
 
-/// A reading refresh of a host outside ASCII goes to Python before any
-/// request or write.
+/// An entry outside ASCII allows its host, written in capitals, and the
+/// reading refresh tunnels to the IDNA name.
 #[test]
-fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
+fn a_reading_refresh_of_an_allowed_host_outside_ascii_is_sent() {
+    let (address, asked) = proxy(|_| "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
     let home = one_host(
         "b\u{fc}cher.example",
         "https://docs.B\u{dc}cher.example/plan",
     );
-    let saved = home.read(LEDGER);
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
+    let (code, out, err) = home.run_with(NOW, &[("https_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(
+        asked.lock().unwrap().as_slice(),
+        ["CONNECT docs.xn--bcher-kva.example:443 HTTP/1.1"],
+        "{out}{err}"
+    );
 }
 
 /// The whole host is made small, after `%` too, and an entry is not.

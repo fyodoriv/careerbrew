@@ -107,13 +107,6 @@ fn any_host(netloc: &str) -> String {
     }
 }
 
-/// True for a link whose host is ASCII: the request rules lowercase and
-/// compare ASCII only.
-pub(in crate::steps) fn ascii_host(reference: &str) -> bool {
-    let url = cleaned(reference);
-    split(&url).is_some_and(|u| u.netloc.is_ascii())
-}
-
 /// `host` with each character but a lowercase ASCII letter, a digit, `.`,
 /// `_` and `-` spelled as its number between `|` marks. Two texts stay equal,
 /// or one stays the dot suffix of the other, as they were.
