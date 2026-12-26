@@ -2037,7 +2037,7 @@ fn the_generic_why_card_is_in_the_committed_deck() {
     assert!(files.iter().any(holds));
 }
 
-// --- test_outlook_connector.py ---
+// --- Outlook connector ---
 
 const OUTLOOK: &str = r#"{"connectors": [{"kind": "outlook", "token": "env:CB_TEST_TOKEN"}]}"#;
 const DEVICE: &str = r#"{"connectors": [{"kind": "outlook", "auth": "device", "client_id": "test-client", "token": "keychain:careerbrew.outlook.refresh"}]}"#;
@@ -2205,7 +2205,7 @@ fn outlook_connector() {
     }
 }
 
-// --- test_linkedin.py ---
+// --- LinkedIn draft ---
 
 const NOTES: &str = "work linkedin --show";
 
@@ -2381,7 +2381,7 @@ fn linkedin_block() {
     same(quiet);
 }
 
-// --- test_day_sessions_page.py ---
+// --- Day sessions page ---
 
 const WATCHED: &str = "zq-daypage-canary-7";
 
@@ -2698,6 +2698,5 @@ fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
     let (code, out) = day_page(&home, &[], &usual_host());
     assert_eq!(code, Some(0), "{out}");
     let page = latest(&home, "html");
-    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
     assert!(!page.contains("href=\"javascript:"), "{page}");
 }

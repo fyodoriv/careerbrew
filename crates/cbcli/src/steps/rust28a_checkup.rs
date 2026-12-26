@@ -1150,8 +1150,12 @@ mod tests {
             stamp(input, 30);
             let stale = web_row(web).unwrap();
             assert!(!stale.ok, "{input}");
-            assert_eq!(stale.fix.contains("npm ci"), input == "package-lock.json");
-            assert!(stale.fix.ends_with("npm run build"));
+            let expected = if input == "package-lock.json" {
+                "cd web && npm ci && npm run build"
+            } else {
+                "cd web && npm run build"
+            };
+            assert_eq!(stale.fix, expected, "{input}");
             stamp("dist/index.html", 30);
             let rebuilt = web_row(web).unwrap();
             assert!(rebuilt.ok, "{input}");
