@@ -202,8 +202,17 @@ fn a_start_reads_the_repository_in_place_and_seals_the_fetched_text() {
     let stored = toy.home.data.join("learn/toy/inputs/doc/runbook.md");
     let sealed = std::fs::read(&stored).unwrap();
     assert!(!sealed.windows(9).any(|part| part == b"make ship"));
-    let manifest = std::fs::read(toy.home.data.join("learn/toy/manifest.json")).unwrap();
-    assert!(!manifest.is_empty());
+    let keys = |create| {
+        let key = std::path::Path::new(&toy.home.key);
+        careerbrew_vault::synthetic::key_for_data(&toy.home.data, key, create)
+    };
+    let store = careerbrew_vault::store::Store::new(&toy.home.data, true, &keys);
+    let read = |path: &std::path::Path| store.read_text(path, None, false).unwrap().unwrap();
+    assert_eq!(read(&stored), "Deploy with make ship.\n");
+    let manifest = read(&toy.home.data.join("learn/toy/manifest.json"));
+    for source in ["repo:toyrepo", "doc:runbook"] {
+        assert!(manifest.contains(source), "{manifest}");
+    }
     assert_eq!(toy.status(T0)["sources"], 2);
 }
 
@@ -338,8 +347,10 @@ fn each_section_starts_with_a_pretest_and_prerequisites_come_first() {
 #[test]
 fn the_learn_deck_and_the_interview_deck_stay_apart() {
     let toy = Toy::staged("learn-decks");
-    toy.ok(T0, &["cards", "add", "Two sum?", "A hash map."]);
     toy.answer(T0, "queue", "correct", "high", "understand", "quiz");
+    // A learn answer keeps no review state in the interview deck.
+    assert!(!toy.home.data.join("tutor/card-state.json").exists());
+    toy.ok(T0, &["cards", "add", "Two sum?", "A hash map."]);
     // A month later each deck offers its own cards only.
     assert_eq!(toy.status(DAY_30)["due_reviews"], 1);
     assert_eq!(toy.next(DAY_30), step("review", "queue"));

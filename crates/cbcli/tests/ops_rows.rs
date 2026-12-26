@@ -239,11 +239,12 @@ fn install_names_a_missing_tool_before_it_makes_a_checkout() {
 #[test]
 fn install_marks_the_data_root_and_a_mode_repairs_a_lost_marker() {
     let mut ops = Ops::new("ops-marker", INSTALLED);
-    ops.tools("v22.13.0", pin(), "exit 0");
+    ops.tools("v22.13.0", pin(), "echo npm >> \"$HOME/npm-ran\"");
     let marked = |ops: &Ops| ops.json(&["ops", "status", "--json"])["data_marker"].clone();
     assert_eq!(marked(&ops), false);
     let (code, text) = ops.run(&["ops", "install"]);
     assert_eq!(code, 0, "{text}");
+    assert!(ops.npm_ran());
     assert_eq!(ops.marker().unwrap(), format!("{}\n", ops.data_root()));
     assert_eq!(marked(&ops), true);
     let off = ops.home.data.join("career-ops/data/.community-asks/off");
@@ -261,6 +262,7 @@ fn install_marks_the_data_root_and_a_mode_repairs_a_lost_marker() {
 fn each_reachable_mode_opens_its_prompts_and_shared_context_does_not() {
     let ops = Ops::new("ops-modes", INSTALLED);
     let manifest = yaml_read(MANIFEST).unwrap();
+    assert_eq!(manifest["features"]["mode:onboarding"]["via"], "mode");
     let mut opened = 0;
     for (key, entry) in manifest["features"].as_object().unwrap() {
         if entry["via"] != "mode" {
@@ -295,9 +297,11 @@ fn each_reachable_mode_opens_its_prompts_and_shared_context_does_not() {
         .count();
     assert_eq!(coverage["reachable"], opened + scripts, "{coverage}");
     ops.put("checkout/modes/_shared.md", "x\n");
-    let (code, text) = ops.run(&["ops", "mode", "_shared"]);
-    assert_eq!(code, 2, "{text}");
-    assert!(text.contains("is not a career-ops mode"), "{text}");
+    for name in ["_onboarding", "_shared", "shared"] {
+        let (code, text) = ops.run(&["ops", "mode", name]);
+        assert_eq!(code, 2, "{name}: {text}");
+        assert!(text.contains("is not a career-ops mode"), "{text}");
+    }
 }
 
 #[test]
@@ -314,6 +318,12 @@ fn the_shipped_map_covers_every_feature_of_the_pinned_release() {
         .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
         .count();
     assert_eq!(got["total"], listed);
+    assert!(listed > 100, "{listed}");
+    let manifest = yaml_read(MANIFEST).unwrap();
+    assert_eq!(
+        manifest["upstream"],
+        "https://github.com/career-ops-hq/career-ops.git"
+    );
 }
 
 #[test]
@@ -407,7 +417,7 @@ fn turn(ops: &mut Ops, at: &str) -> Value {
 
 fn scanner(ops: &mut Ops, said: &str) {
     let npm = format!(
-        "echo \"$*\" >> \"$HOME/npm-ran\"\necho 'log line'\necho '{{not json'\necho '{said}'\nexit 2"
+        "echo \"$*\" >> \"$HOME/npm-ran\"\n{{ pwd -P; echo \"$CAREER_OPS_ROOT\"; }} > \"$HOME/scan-env\"\necho 'log line'\necho '{{not json'\necho '{said}'\nexit 2"
     );
     ops.tools("v22.13.0", pin(), &npm);
 }
@@ -428,10 +438,17 @@ fn the_watcher_scans_once_a_day_and_keeps_counts_only() {
     let off = turn(&mut ops, MONDAY);
     assert_eq!(off["last"], Value::Null, "{off}");
     assert_eq!(scans(&ops), Vec::<String>::new());
+    assert!(!ops.home.data.join("jobs/daily-scan.json").exists());
 
     assert_eq!(ops.run(&["config", "set", "jobs_scan_daily", "true"]).0, 0);
     let first = turn(&mut ops, MONDAY);
     assert_eq!(scans(&ops), ["run --silent scan -- --json"]);
+    let ran_in = std::fs::read_to_string(ops.home.home.join("scan-env")).unwrap();
+    let checkout = ops.checkout.canonicalize().unwrap();
+    assert_eq!(
+        ran_in.lines().collect::<Vec<_>>(),
+        [checkout.to_str().unwrap(), &ops.data_root()]
+    );
     let row = &first["last"];
     assert_eq!(row["result"], "ok", "{row}");
     assert_eq!(row["exit"], 2);
