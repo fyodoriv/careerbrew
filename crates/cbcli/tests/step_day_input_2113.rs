@@ -59,22 +59,25 @@ fn an_invalid_plugin_step_stops_day_check_and_update_by_name() {
         ("plugin-bad-verify", "verify: ''"),
         ("plugin-bad-timeout", "timeout: 0"),
     ] {
+        // The home is restored before each command, so the manifest is one of
+        // its files.
         let manifest =
             format!("name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n    {field}\n");
         let h = prepare_setup(&Setup {
             id,
             cli: &[],
-            files: &[
+            files: Box::leak(Box::new([
                 (".plaintext", ""),
                 (
                     "plugins.lock.json",
                     r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
                 ),
-            ],
+                (
+                    "plugins/sample/careerbrew-plugin.yaml",
+                    Box::leak(manifest.into_boxed_str()),
+                ),
+            ])),
         });
-        let folder = h.data.join("plugins/sample");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("careerbrew-plugin.yaml"), manifest).unwrap();
         for args in [CHECK, UPDATE] {
             common::assert_stopped_unwritten(&h, args, id);
             let got = observe_current(&h, args, &Side::Native);
