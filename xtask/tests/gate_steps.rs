@@ -643,6 +643,17 @@ fn a_table_that_holds_the_incoming_rows_dropped_nothing() {
     // A row that the incoming side removed is still there.
     let removed = "id\na\nc\nd\ne\nf\ng\nh\n";
     whole_file_merge("list.csv", base, removed, lost, false);
+    // A second copy of a row came in: one copy in the branch loses it.
+    let doubled = "id\na\na\nb\nc\nd\ne\nf\ng\nh\n";
+    whole_file_merge("list.csv", base, doubled, lost, false);
+    let both = "id\na\nb\nc\nd\ne\nf\ng\nh\nown\na\n";
+    whole_file_merge("list.csv", base, doubled, both, true);
+    // The incoming side changed the header: the old one is not enough.
+    let renamed = "id,note\na\nnew\nb\nc\nd\ne\nf\ng\nh\n";
+    whole_file_merge("list.csv", base, renamed, holds, false);
+    // Only the case of the header differs.
+    let shouted = "ID\na\nnew\nb\nc\nd\ne\nf\ng\nh\n";
+    whole_file_merge("list.csv", base, shouted, holds, true);
     // The order of lines matters in any other file.
     whole_file_merge("list.txt", base, added, holds, false);
 }
