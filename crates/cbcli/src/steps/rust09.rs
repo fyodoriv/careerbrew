@@ -108,7 +108,7 @@ fn shown(value: &Canon) -> Option<String> {
 
 /// `cli.main` on a caught error: `error: <message>`, exit 2, one
 /// `cli.error` row and no `cli.run` row.
-fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
+pub(super) fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
     work::emit(
         ctx,
         "cli.error",
@@ -137,12 +137,16 @@ fn unknown_task(ctx: &Ctx, command: &str, id: &str) -> Option<Outcome> {
 }
 
 /// `priorities.hours(value)`: the hours, or the `ValueError` text.
-fn hours(text: &str) -> Option<Result<f64, String>> {
+pub(super) fn hours(text: &str) -> Option<Result<f64, String>> {
     let h: f64 = text.parse().ok()?;
     if h.is_finite() && (0.05..=MAX_HOURS).contains(&h) {
         return Some(Ok(h));
     }
-    let shown = float_repr(h)?;
+    // From 1e-5 to 1e-4 Python writes an exponent and Rust does not.
+    if (1e-5..1e-4).contains(&h.abs()) {
+        return None;
+    }
+    let shown = careerbrew_career::py::float_repr(h);
     Some(Err(format!(
         "hours must be a number from 0.05 to 200, not {shown}"
     )))

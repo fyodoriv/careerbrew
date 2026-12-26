@@ -146,15 +146,6 @@ pub fn start(home: &Home, args: &[&str]) -> String {
     start_with(home, args, |_, text| text)
 }
 
-thread_local!(static DATA_UNSIGNED: Cell<bool> = const { Cell::new(false) });
-
-/// For one test whose home has a new key and commit in each run, so that no
-/// recording can match its data folder. The fixture name stays signed.
-#[allow(dead_code)]
-pub fn leave_data_unsigned() {
-    DATA_UNSIGNED.set(true);
-}
-
 // Only generated state can contain variable timing fields. Always sign
 // the original setup, including any declared clock values, verbatim.
 pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) -> String {
@@ -202,11 +193,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let live = home.home.parent().unwrap();
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
-    let files = if DATA_UNSIGNED.get() {
-        json!({})
-    } else {
-        snapshot(&data, &key, normalize, mask)
-    };
+    let files = snapshot(&data, &key, normalize, mask);
     let mut inputs = json!([
         normalize(&home.fixture),
         files,
@@ -283,6 +270,8 @@ fn note(name: &str, value: &Value) {
 /// The parts of one `start`: the fixture, each data file, each variable, the arguments and
 /// each tool script or outside file.
 fn note_start(inputs: &Value) {
+    // The list is of one signing: the last one is the one a case checks.
+    SIGNED.with_borrow_mut(Vec::clear);
     for (at, part) in inputs.as_array().into_iter().flatten().enumerate() {
         match (at, part) {
             (0, _) => note("fixture", part),
@@ -302,6 +291,33 @@ fn note_start(inputs: &Value) {
             }
             _ => note("input", part),
         }
+    }
+}
+
+#[test]
+fn the_list_of_signed_inputs_prints_no_value() {
+    note("an input of an earlier signing", &json!("zebrafinch"));
+    note_start(&json!([
+        "fixture zebrafinch",
+        {"saved.yaml": ["file", false, "zebrafinch"]},
+        [["SYNTHETIC_TOKEN", "zebrafinch"]],
+        ["zebrafinch"],
+        {"tool": [493, "echo zebrafinch"]},
+        "zebrafinch"
+    ]));
+    let text = SIGNED.with_borrow(|lines| lines.join("\n"));
+    assert!(!text.contains("zebrafinch"), "{text}");
+    assert!(!text.contains("earlier"), "{text}");
+    let names = [
+        "fixture ",
+        "file saved.yaml ",
+        "env SYNTHETIC_TOKEN ",
+        "args ",
+        "file tool ",
+        "input ",
+    ];
+    for name in names {
+        assert!(text.contains(name), "{name}: {text}");
     }
 }
 
