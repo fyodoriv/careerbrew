@@ -525,6 +525,8 @@ fn an_agent_append_during_a_removal_is_kept() {
     })
     .unwrap();
     assert!(done);
+    // The first call removes the note: check before any second write.
+    assert!(!fx.text().contains("Mention from sam"), "{}", fx.text());
     assert!(fx.text().ends_with("trackers: PROJ-9\n"), "{}", fx.text());
     fx.write();
     assert!(!fx.text().contains("Mention from sam"));

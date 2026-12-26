@@ -505,6 +505,13 @@ fn a_refused_correction_says_why_and_changes_nothing() {
     assert_eq!(code, 2);
     assert!(out.contains("no proof has this id"), "{out}");
     assert_eq!(fx.only()["history"], json!([]));
+    let with_metric =
+        json!({"claim": "with a metric", "metric": "4", "metric_scope": "errors a day"});
+    let second = fx.pass(&[proof(with_metric)]);
+    let second = second["ids"][0].as_str().unwrap();
+    let (code, out, _) = fx.correct(second, "metric-scope", "", "r");
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("correct metric to empty first"), "{out}");
 }
 
 fn cache(fx: &Fx) -> PathBuf {

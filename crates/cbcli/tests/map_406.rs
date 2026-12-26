@@ -382,7 +382,8 @@ fn direct_intake_gives_an_existing_result_its_source_and_a_pass_keeps_it() {
     fx.cycle();
     assert_eq!(fx.today().len(), 1);
     assert_eq!(fx.today()[0]["feed_source"], "pagerduty");
-    let (_, out, err) = fx.run(&["day", "loop", "pass", "--json"]);
+    let (code, out, err) = fx.run(&["day", "loop", "pass", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
     assert_eq!(fx.today()[0]["feed_source"], "pagerduty", "{out}{err}");
 }
 

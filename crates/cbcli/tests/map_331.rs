@@ -92,6 +92,10 @@ impl Fx {
     fn items(&self) -> Vec<Value> {
         self.plan(&[])["items"].as_array().unwrap().clone()
     }
+    fn written(&self) -> std::time::SystemTime {
+        let file = self.root.join("work/projects.yaml");
+        std::fs::metadata(file).unwrap().modified().unwrap()
+    }
     fn draft(&self, learned: Option<&Value>) -> String {
         let weekday = |d| chrono::Datelike::weekday(&d).num_days_from_monday() < 5;
         let day =
@@ -115,7 +119,13 @@ fn sent_bullets_become_three_next_workday_promises_once() {
     let fx = setup();
     fx.save(TEXT);
     let first = fx.file();
+    let written = fx.written();
     fx.save(TEXT);
+    assert_eq!(
+        fx.written(),
+        written,
+        "a repeat save writes no project file"
+    );
     assert_eq!(fx.file(), first, "a repeat save keeps the project version");
     let rows = fx.open();
     assert_eq!(rows.len(), 3, "{rows:?}");
@@ -149,7 +159,21 @@ fn the_next_plan_covers_every_promise_and_a_missing_update_is_explicit() {
     let billing = items.iter().find(|r| r["project"] == "billing").unwrap();
     assert_eq!(billing["covered"], true, "{plan}");
     assert_eq!(billing["session_project"], "billing", "{plan}");
-    assert!(items.iter().all(|r| r["session_project"] != ""), "{plan}");
+    assert!(
+        items
+            .iter()
+            .all(|r| r["session_project"].as_str().is_some_and(|s| !s.is_empty())),
+        "{plan}"
+    );
+    let covered = || {
+        let out = fx.run(&["day", "run", "--json"]);
+        let run: Value = serde_json::from_str(&out).unwrap();
+        let rows = run["pm_promises"]["items"].as_array().unwrap().clone();
+        rows.iter().filter(|r| r["covered"] == true).count()
+    };
+    assert_eq!(covered(), 0, "no session is open yet");
+    careerbrew_sessions::sessions::open_session(&fx.root, "billing", "billing-session").unwrap();
+    assert_eq!(covered(), 1, "the open session covers its promise");
 
     let out = fx.run(&["day", "run", "--json"]);
     let run: Value = serde_json::from_str(&out).unwrap();
@@ -186,6 +210,30 @@ fn the_next_draft_names_every_promise_and_learned_style_cannot_drop_one() {
     for part in ["Deliver billing export", "Share hiring notes"] {
         assert!(draft.contains(part), "{part}: {draft}");
     }
+
+    // The PM draft itself, after the owner cut the promise lines twice.
+    let raw = fx.draft(None);
+    for day in ["2026-10-28", "2026-10-29"] {
+        pm_learn::remember(&fx.root, day, &raw, &raw).unwrap();
+        pm_learn::record(&fx.root, day, "- Notes: Prototype work", "sent").unwrap();
+    }
+    let learned = pm_learn::rules(&fx.root, None).unwrap();
+    assert!(
+        learned["cut"].to_string().contains("Yesterday's promise"),
+        "{learned}"
+    );
+    let weekday = |d| chrono::Datelike::weekday(&d).num_days_from_monday() < 5;
+    let settings = pm_report::Settings {
+        title: "PM update",
+        via: "email",
+        to: "",
+        slack_source: false,
+        ladder: ("generic-swe", "senior"),
+    };
+    let day = json!({"day": "2026-11-02", "done": {"Notes": ["Prototype work"]}, "details": {}});
+    let drafted = pm_report::draft(&fx.root, &day, &settings, &[], &weekday).unwrap();
+    let shown = drafted.answer["draft"].as_str().unwrap();
+    assert!(shown.contains("Share hiring notes"), "{shown}");
 }
 
 #[test]
@@ -510,7 +558,30 @@ fn a_url_keeps_its_authority_and_the_explicit_target() {
     let query = "https://tracker.example.test/work/41?";
     let fragment = "https://tracker.example.test/work/41#";
     let repo = "acme/billing";
+    let done_query = "https://tracker.example.test/work/41?q=done";
+    let done_fragment = "https://tracker.example.test/work/41#done";
     let cases = [
+        (
+            "url",
+            url,
+            "HTTPS://unrelated.example.test/ledger-tools/overview",
+            "",
+        ),
+        ("url", url, "HTTPS://TRACKER.example.test/work/41", "ledger"),
+        ("url", url, "https://tracker.example.test/work/41.", ""),
+        ("url", url, "https://tracker.example.test/work/41)", ""),
+        (
+            "url",
+            done_query,
+            "https://tracker.example.test/work/41?q=done.",
+            "",
+        ),
+        (
+            "url",
+            done_fragment,
+            "https://tracker.example.test/work/41#done)",
+            "",
+        ),
         (
             "url",
             "https://tracker.example.test:8443/work/41",
@@ -747,8 +818,11 @@ fn prose_that_looks_like_a_url_key_never_takes_a_url_identity() {
     let items = fx.items();
     assert_eq!(items.len(), 2);
     assert_ne!(items[0]["promise"], items[1]["promise"]);
+    let shown: BTreeSet<String> = items.iter().map(|r| text(&r["title"])).collect();
+    assert_eq!(shown, [REPO, PROSE].map(str::to_owned).into());
     let draft = fx.draft(None);
     assert!(draft.contains(REPO) && draft.contains(PROSE), "{draft}");
+    assert_eq!(draft.matches("Yesterday's promise:").count(), 2, "{draft}");
 
     drop(fx);
     let fx = bare(&[]);
@@ -922,6 +996,8 @@ fn a_future_section_heading_starts_the_promises_once() {
             (&items[0]["promise"], &items[0]["recorded"]),
             (&row["name"], &json!(true))
         );
+        assert_eq!(items[0]["title"], "Ship the sample", "{heading}");
+        assert!(fx.draft(None).contains("Ship the sample"), "{heading}");
     }
 }
 

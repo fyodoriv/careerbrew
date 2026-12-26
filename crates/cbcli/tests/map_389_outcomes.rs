@@ -152,7 +152,7 @@ impl Fx {
 
 #[test]
 fn the_web_accept_form_needs_one_confirmation() {
-    let _fx = home(HISTORIES);
+    let (fx, original) = setup();
     std::env::set_var(
         "CAREERBREW_NATIVE_BIN",
         env!("CARGO_BIN_EXE_careerbrew-native"),
@@ -166,6 +166,37 @@ fn the_web_accept_form_needs_one_confirmation() {
     .unwrap_err();
     assert_eq!(status, 400, "{why}");
     assert!(why.ends_with(": confirm to run it"), "{why}");
+
+    // A confirmed post runs, and a stale or used proposal is refused.
+    fx.next("O01");
+    let old = fx.id(&original);
+    fx.next("O02");
+    let moved = fx.id(&original);
+    let token = json!({"token": "synthetic-stored-token", "created": "2026-11-03T12:00:00-04:00"});
+    std::fs::write(fx.root.join("day/web-token.json"), token.to_string()).unwrap();
+    let decide = |id: &str| {
+        let answer = careerbrew_web::actions_run::post(
+            "/api/actions/work.promise.accept",
+            &json!({"values": {"proposal_id": id}, "confirm": true}),
+        )
+        .expect("served natively")
+        .expect("ran");
+        let body: Value = serde_json::from_str(&careerbrew_web::json::dumps(&answer)).unwrap();
+        body["exit"].clone()
+    };
+    let before = fx.file();
+    assert_eq!(decide(&old), 2, "a stale proposal");
+    assert_eq!(fx.file(), before);
+    assert_eq!(decide(&moved), 0);
+    let kept = fx.file();
+    assert_eq!(decide(&moved), 2, "a proposal applies once");
+    assert_eq!(fx.file(), kept);
+}
+
+/// `accept` refused because the proposal is no longer the current one.
+fn stale(root: &Path, id: &str) {
+    let error = accept(root, id).unwrap_err();
+    assert_eq!(error.message, "PM promise proposal is no longer current");
 }
 
 #[test]
@@ -203,10 +234,24 @@ fn an_interrupted_sent_save_retires_the_old_proposal() {
     );
     assert!(stopped.is_err());
     assert!(fx.outcomes().iter().all(|row| row["id"] != old.as_str()));
-    assert!(accept(&fx.root, &old).is_err());
+    stale(&fx.root, &old);
     assert!(fx.record(&original)["promise"].get("closed").is_none());
     fx.next("O02");
     assert_eq!(fx.row(&original)["state"], "moved");
+
+    // The files a save leaves when it stops at the receipt or at the
+    // revision: the new text, the receipt and no revision.
+    fx.next("O01");
+    let before_stop = fx.id(&original);
+    let sent = fx.root.join(pm_learn::sent_relative(&day));
+    std::fs::write(sent, format!("{}\n", text(&fx.d["O02"]["sent"]).trim())).unwrap();
+    std::fs::remove_file(fx.root.join(pm_learn::outcome_relative(&day))).unwrap();
+    assert!(fx
+        .outcomes()
+        .iter()
+        .all(|row| row["id"] != before_stop.as_str()));
+    stale(&fx.root, &before_stop);
+    fx.next("O02");
 
     // Stopped earlier: a save removes the revision before it writes anything.
     let moved = fx.id(&original);
@@ -302,6 +347,43 @@ fn accept_takes_the_feed_lock_so_no_message_changes_under_it() {
     drop(held);
     assert!(deciding.join().unwrap());
     assert!(!early, "accept did not wait for the feed writer");
+}
+
+#[test]
+fn accept_holds_the_feed_lock_while_it_decides() {
+    let (fx, original) = setup();
+    fx.next("O01");
+    let proposal = fx.id(&original);
+    let (entered, seen) = channel();
+    let (release, held) = channel();
+    let root = fx.root.clone();
+    let projects_held = std::thread::spawn(move || {
+        projects::with_lock(&root, || {
+            entered.send(()).unwrap();
+            held.recv_timeout(WAIT).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    });
+    seen.recv_timeout(WAIT).unwrap();
+    let root = fx.root.clone();
+    let deciding = std::thread::spawn(move || accept(&root, &proposal).map(|()| true).unwrap());
+    std::thread::sleep(Duration::from_millis(300));
+    let early = deciding.is_finished();
+    let lock = careerbrew_feed::feed::feed_dir(&fx.root).join(".lock");
+    let (got, wrote) = channel();
+    let writer = std::thread::spawn(move || {
+        let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+        got.send(()).unwrap();
+        drop(held);
+    });
+    let free = wrote.recv_timeout(Duration::from_millis(300)).is_ok();
+    release.send(()).unwrap();
+    projects_held.join().unwrap();
+    assert!(deciding.join().unwrap());
+    writer.join().unwrap();
+    assert!(!early, "accept decided without the projects lock");
+    assert!(!free, "a feed writer ran while accept was deciding");
 }
 
 #[test]
@@ -415,16 +497,9 @@ fn stats_count_only_the_window_and_give_the_median_days_to_keep() {
             want["median_days_to_keep"].as_f64(),
             "{case}: {got}"
         );
-        for key in [
-            "made",
-            "kept_on_time",
-            "kept_late",
-            "moved",
-            "dropped",
-            "not_mentioned",
-        ] {
-            assert_eq!(got[key], want[key], "{case} {key}: {got}");
-        }
+        let mut whole = got.clone();
+        whole["median_days_to_keep"] = want["median_days_to_keep"].clone();
+        assert_eq!(whole, want, "{case}: {got}");
     }
 }
 

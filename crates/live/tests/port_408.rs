@@ -474,6 +474,8 @@ fn a_source_that_expires_before_completion_is_stale() {
             cycle(&h)
         };
         assert_eq!(rec["status"], "failed", "{delayed}: {rec}");
+        let missed = rec["not_stored"].as_array().unwrap();
+        assert!(missed.contains(&json!("tickets")), "{delayed}: {rec}");
         let got = &rec["sources"]["tickets"];
         assert_eq!(got["health"], "stale", "{delayed}: {got}");
         assert_eq!(got["age_seconds"].as_f64(), Some(960.0));

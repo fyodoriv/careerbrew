@@ -108,6 +108,13 @@ fn a_behind_checkout_is_fast_forwarded_by_day_start() {
     );
     let plan = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
     let start = &plan["start_of_day"];
+    let listed = start["checkouts"].as_array().unwrap();
+    assert_eq!(
+        listed.len(),
+        1,
+        "careerbrew's own checkout is left out: {start}"
+    );
+    assert_eq!(listed[0]["path"], app.to_str().unwrap());
     assert_eq!(start["ran_at"], "2026-10-28T09:00:00+00:00");
     assert_eq!(start["refresh"][0]["status"], "fast-forwarded");
     assert_eq!(start["refresh"][0]["after"], head[..12]);
@@ -119,16 +126,23 @@ fn a_behind_checkout_is_fast_forwarded_by_day_start() {
 #[test]
 fn sign_in_steps_without_a_probe_are_named_and_others_ask_nothing() {
     strict(NOW);
-    for (id, step, said) in [
+    for (id, step, probe, said) in [
         (
             "map-260-no-probe",
             "{step: /synth-a, uses: [browser:sso]}",
+            "",
             "sign-in: no probe set for /synth-a",
         ),
-        ("map-260-none-needed", "/synth-a", "sign-in none needed"),
+        ("map-260-none-needed", "/synth-a", "", "sign-in none needed"),
+        (
+            "map-260-probe-unused",
+            "/synth-a",
+            "false",
+            "sign-in none needed",
+        ),
     ] {
         let settings = format!(
-            "timezone: Etc/UTC\nwork_checkouts: []\nwork_signin_probe: ''\nwork_steps:\n- {step}\n"
+            "timezone: Etc/UTC\nwork_checkouts: []\nwork_signin_probe: '{probe}'\nwork_steps:\n- {step}\n"
         );
         let h = home(id, &settings);
         let out = ok(&h, &["day", "start"]);
@@ -142,9 +156,11 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
     let (bare, folder) = remote_with_clone(&root, &format!("careerbrew-{CANARY}"));
+    let (_, tools) = remote_with_clone(&root, &format!("{CANARY}-tools"));
+    let uses = format!("uses: ['checkout:{}']", tools.display());
     fs::write(
         folder.join("careerbrew-plugin.yaml"),
-        "name: start-co\nversion: '1.0.0'\nwork_steps:\n- {step: /team-sync, scope: team}\nprovides: {skills: skills}\n",
+        format!("name: start-co\nversion: '1.0.0'\nwork_steps:\n- {{step: /team-sync, scope: team}}\n- {{step: /tidy, {uses}}}\n- {{step: /tidy-too, {uses}}}\nprovides: {{skills: skills}}\n"),
     )
     .unwrap();
     for skill in ["team-sync", "notes"] {
@@ -158,7 +174,10 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     let managed = clone(&root, &bare, "managed-clone");
     let h = home(
         "map-260-sources",
-        "timezone: Etc/UTC\nwork_checkouts: [careerbrew]\nwork_steps: [/notes]\n",
+        &format!(
+            "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\nwork_steps: [/notes]\n",
+            tools.display()
+        ),
     );
     let skills = h.home.join(".claude/skills");
     fs::create_dir_all(&skills).unwrap();
@@ -223,5 +242,6 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
             out.stdout
         );
         assert!(out.stdout.contains("plugin:start-co"), "{args:?}");
+        assert!(out.stdout.contains("setting"), "{args:?}");
     }
 }
