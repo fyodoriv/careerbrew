@@ -412,6 +412,29 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
 /// is adopted or written natively, as `server._token` does (#1952).
 #[test]
 fn open_adopts_or_writes_the_token_it_needs() {
+    // Stop immediately before spawn so the replacement cannot overwrite the old state.
+    let setting = Box::leak(format!("serve_port: {}\n", free_port()).into_boxed_str());
+    let state = r#"{"pid":999999,"port":1,"token":"synthetic-old-token-0123456789"}"#;
+    let old = rust_home(
+        "rust28a-before-restart",
+        vec![("settings.yaml", &*setting), PLAIN, ("day/web.json", state)],
+    );
+    std::fs::create_dir_all(old.data.join("logs/web.log")).unwrap();
+    let stopped = run(&old, &fake_browser(&old.home), &["open"], true);
+    assert!(matches!(stopped.code, Some(1 | 2)));
+    let read = |name: &str| {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(old.data.join(name)).unwrap())
+            .unwrap()
+    };
+    assert_eq!(
+        read("day/web.json"),
+        serde_json::json!({"pid":999999,"port":1})
+    );
+    assert_eq!(
+        read("day/web-token.json")["token"],
+        "synthetic-old-token-0123456789"
+    );
+
     for (id, path, text, kept) in [
         (
             "rust28a-token-adopt",

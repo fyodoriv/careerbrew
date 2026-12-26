@@ -73,6 +73,18 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
 
     open();
     let first = pid();
+    #[cfg(target_os = "linux")]
+    {
+        // Only the child of this synthetic home. Never print environment values.
+        let child_env = std::fs::read(format!("/proc/{first}/environ")).unwrap();
+        assert!(!child_env.is_empty());
+        assert!(!child_env
+            .split(|byte| *byte == 0)
+            .any(|entry| entry.starts_with(b"CAREERBREW_SERVE_TOKEN=")));
+        assert!(!child_env
+            .windows(TOKEN.len())
+            .any(|window| window == TOKEN.as_bytes()));
+    }
     let tab = server(port);
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(

@@ -147,7 +147,9 @@ fn an_alternate_index_keeps_odd_paths_symlinks_and_private_paths() {
     let mut cmd = scan(&home, &repo, true);
     cmd.env("GIT_INDEX_FILE", &index);
     let text = result(cmd, 1);
-    assert!(text.contains("linked-draft:1:") && text.contains("path-under-private"));
+    assert!(
+        text.contains("linked-draft:1:") && text.contains("private/record.txt: path-under-private")
+    );
     for name in &names {
         assert!(text.contains(name.to_string_lossy().as_ref()), "{text:?}");
     }
@@ -217,6 +219,27 @@ fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
     assert!(text.contains("1 finding(s)"), "{text}");
     // The one finding is the term in the whole path, not a failed scan.
     assert!(text.contains("odd-\u{fffd}\nname.txt"), "{text}");
+    // These distinct index names render alike. Neither finding may hide the other.
+    let second = git_cmd(&repo)
+        .args(["update-index", "--add", "--cacheinfo", "100644", oid.trim()])
+        .arg(OsStr::from_bytes(b"odd-\xfe\nname.txt"))
+        .output()
+        .unwrap();
+    assert!(second.status.success());
+    let report = careerbrew_setup::leak_check::scan_repo(&repo, true, &[TERM.to_owned()]);
+    let mut paths: Vec<_> = report
+        .findings
+        .iter()
+        .map(|(path, _)| path.as_bytes())
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            b"odd-\xfe\nname.txt".as_slice(),
+            b"odd-\xff\nname.txt".as_slice()
+        ]
+    );
     assert!(!text.contains("scan-incomplete"), "{text}");
 }
 
@@ -323,6 +346,7 @@ fn staged_pngs_need_the_snapshot_path_bounded_shape_and_clean_pixels() {
     let trailing = [clean.as_slice(), b"trailing"].concat();
     let utf16 = utf16le(&format!("{TERM}\n{NON_TERM}\n"));
     for data in [
+        b"not an image",
         TERM.as_bytes(),
         &utf16,
         &clean[..9],

@@ -9,8 +9,16 @@ cd "$ROOT/web"
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line e2e/signin.spec.ts 2>&1)" || { echo "$out"; fail "browser sign-in across a restart"; }
 expect "$out" "3 passed" "an old tab and a bookmark work after a restart; a cross-site page is refused; rotate-token signs tabs out and the sign-in page signs them in"
 for shot in signin-page signin-bookmark; do [ -s "$CAREERBREW_E2E_OUT/$shot.png" ] || fail "screenshot $shot"; done
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider -rs tests/unit/test_issue_141.py 2>&1)" || { echo "$out"; fail "web token tests"; }
-expect "$out" " passed" "stable token, cookie attributes, cross-site refusal, rotate, max age, and no token in logs"
+out="$(cd "$ROOT" && {
+  cargo test --locked -p careerbrew-cli --test web_sign_in &&
+  cargo test --locked -p careerbrew-cli --test step_rust28a -- --exact \
+    open_adopts_or_writes_the_token_it_needs open_renews_an_expired_token \
+    open_and_notify_open_write_the_first_token_as_python_does
+} 2>&1)" || { echo "$out"; fail "web token tests"; }
+expect_tests "$out" a_started_server_keeps_the_stored_token_across_a_restart \
+  a_folder_at_the_token_path_answers_500_and_logs_its_class \
+  open_adopts_or_writes_the_token_it_needs open_renews_an_expired_token \
+  open_and_notify_open_write_the_first_token_as_python_does
 
 # The real CLI on the story's synthetic home: the confirm, the setting, encryption at rest, and content-free events.
 cb init >/dev/null

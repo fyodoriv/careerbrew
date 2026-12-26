@@ -475,7 +475,11 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     // can appear in the repo by chance.
     let terms = careerbrew_setup::redaction::plugin_terms(&plugins, 1)?;
     let report = careerbrew_setup::leak_check::scan_repo(&repo_root()?, false, &terms);
-    let mut scan_files: Vec<String> = report.findings.iter().map(|(p, _)| p.clone()).collect();
+    let mut scan_files: Vec<String> = report
+        .findings
+        .iter()
+        .map(|(p, _)| p.to_string_lossy().into_owned())
+        .collect();
     scan_files.sort();
     scan_files.dedup();
     Some(json!({
