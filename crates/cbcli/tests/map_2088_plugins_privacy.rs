@@ -72,7 +72,9 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
     let path = Some(path.as_str());
     let add = ["plugin", "add", source.to_str().unwrap()];
     ok(&home, path, &add);
-    let said = ok(&home, path, &["work", "collect"]);
+    // A source that may not run is an error, and the command exits 1.
+    let (code, said) = run(&home, path, &["work", "collect"]);
+    assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains("0 new") && said.contains("1 source error(s)"),
         "{said}"
