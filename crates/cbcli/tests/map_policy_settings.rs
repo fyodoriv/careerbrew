@@ -703,14 +703,17 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     );
     assert_eq!(std::fs::read_dir(&trap).unwrap().count(), 1);
 
-    // A link to an empty folder means that folder.
+    // A linked destination gets nothing, even when its folder is empty.
     let real = from.base.join("real");
     let via = from.base.join("via");
     std::fs::create_dir(&real).unwrap();
     std::os::unix::fs::symlink(&real, &via).unwrap();
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(text(&real.join("work/note.md")), "made-up\n");
+    assert!(
+        code != 0 && out.contains("could not restore"),
+        "{code} {out}"
+    );
+    assert_eq!(std::fs::read_dir(&real).unwrap().count(), 0);
 }
 
 #[test]
