@@ -807,7 +807,14 @@ fn check_emissions(
                         && previous(3).as_deref() == Some(":"))
                     || (group.stream().to_string().starts_with("(\"action\",")
                         && previous(4).as_deref() == Some("fields"))));
-        if inside && matches!(group.delimiter(), Delimiter::Parenthesis | Delimiter::Brace) {
+        // In event("cli.run", timestamp, ...), the arguments are not a
+        // field tuple. Still descend into the call to check its fields.
+        let tuple = group.delimiter() == Delimiter::Parenthesis
+            && !matches!(
+                i.checked_sub(1).and_then(|j| tokens.get(j)),
+                Some(TokenTree::Ident(_))
+            );
+        if inside && (tuple || group.delimiter() == Delimiter::Brace) {
             let mut parts = group.stream().into_iter();
             while let Some(token) = parts.next() {
                 let TokenTree::Literal(key) = token else {
@@ -907,7 +914,16 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
         assert!(name == "start" || names.contains(name), "{name}");
     }
     let mut actions = std::collections::BTreeSet::new();
+    check_emissions(
+        r#"let events = vec![event("cli.run", "1970-01-02T00:00:00Z", "start")];"#
+            .parse()
+            .unwrap(),
+        false,
+        &mut actions,
+    )
+    .unwrap();
     for bad in [
+        r#"events.push(event("work.project", vec![("action", name)]));"#,
         r#"emit(ctx, "work.project", &[("action", name)]);"#,
         r#"emit_json(ctx, "work.project", &[("action", quoted("private"))]);"#,
         r#"emit(root, "work.session", json!({"title":"private"}));"#,
