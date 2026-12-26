@@ -804,7 +804,12 @@ fn proposed_home(id: &'static str, plain: bool, command: &str) -> Home {
         files: Box::leak(files.to_vec().into_boxed_slice()),
     });
     // A replay has almost nothing on PATH, so give it the measure commands.
-    common::fake_tools(&mut home, &[("echo", "echo \"$@\""), ("false", "exit 1")]);
+    let tools = [
+        ("echo", "echo \"$@\""),
+        ("false", "exit 1"),
+        ("true", "exit 0"),
+    ];
+    common::fake_tools(&mut home, &tools);
     plant(&home, "repo/keep", "");
     plant(
         &home,
