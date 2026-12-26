@@ -122,11 +122,17 @@ fn every_view_answers_and_the_interviews_count_five_companies() {
         &json!({"title": "write design doc", "hours": 1, "competencies": ["design"]}),
     );
     assert_eq!(added.status, 200, "{}", added.body);
-    cli(
+    // `work note` reads the ladders, so it takes the built checkout, not the
+    // linked copy the server serves.
+    let noted = command(
         &home,
         AT,
         &["work", "note", "feat: shipped search", "--tags", "delivery"],
-    );
+    )
+    .env("CAREERBREW_NATIVE_REPO", repo())
+    .output()
+    .unwrap();
+    assert!(noted.status.success(), "{noted:?}");
     for path in [
         "/api/overview",
         "/api/today",
