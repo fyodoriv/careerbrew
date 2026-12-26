@@ -1141,18 +1141,31 @@ fn weekly_numbers_over_untimed_evidence_like_python() {
 #[test]
 fn a_work_turn_reads_null_and_empty_evidence_times_like_python() {
     strict(NOW);
-    for (id, evidence) in [
-        ("rust29f-null-times", NULL_TIMES.to_owned()),
-        ("rust29f-null-and-timed", format!("{NULL_TIMES}{TIMED}")),
+    for (id, evidence, skips) in [
+        ("rust29f-null-times", NULL_TIMES.to_owned(), true),
+        (
+            "rust29f-null-and-timed",
+            format!("{NULL_TIMES}{TIMED}"),
+            false,
+        ),
     ] {
         let mut h = started(Setup {
             id,
             cli: &[ARGS],
             files: &[PLAIN],
         });
-        let out = weekly_due(&mut h, "{\"machine_id\": \"0123456789abcdef\"}");
-        plant(&h, &[("work/evidence.jsonl", &evidence)]);
+        let out = weekly_due(
+            &mut h,
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            &[("work/evidence.jsonl", &evidence)],
+        );
         same_turn(&h, id);
+        let turn = one_turn(&h, &Side::Native);
+        let skipped = turn
+            .events
+            .iter()
+            .any(|e| e.contains("metrics.weekly.skip"));
+        assert_eq!(skipped, skips, "{id}: {:?}", turn.events);
         assert!(out.join("weekly-2026-W49.json").is_file(), "{id}");
     }
 }
@@ -1192,7 +1205,7 @@ fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
         std::fs::write(code.join("calibrate.mjs"), "").unwrap();
         with_env(&mut h, "CAREERBREW_CAREER_OPS_DIR", code.to_str().unwrap());
         std::fs::create_dir_all(h.data.join("career-ops")).unwrap();
-        weekly_due(&mut h, machine);
+        weekly_due(&mut h, machine, &[]);
         if starts == 1 {
             let done = observe(&h, args, &Side::Native);
             assert_eq!(done.code, Some(0), "{id}: {done:?}");
@@ -1205,13 +1218,15 @@ fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
 }
 
 /// A work turn that owes the week's numbers; the folder they go to.
-fn weekly_due(h: &mut Home, machine: &str) -> std::path::PathBuf {
+fn weekly_due(h: &mut Home, machine: &str, kept: &[(&str, &str)]) -> std::path::PathBuf {
     let out = h.home.join("weekly");
     with_env(h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
     plant(
         h,
         &[("work/tasks.yaml", TASKS), ("metrics-share.json", machine)],
     );
+    // Before `age_cursors`, which saves the home that each turn restores.
+    plant(h, kept);
     let settings = h.data.join("settings.yaml");
     let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
     text.push_str("metrics_share: true\n");
