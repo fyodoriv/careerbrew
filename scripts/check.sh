@@ -274,12 +274,14 @@ if [ -f Cargo.toml ]; then
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
+          cargo build -p careerbrew-cli --bin careerbrew-native &&
           cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast
         ;;
       new-user | workspace-rest)
         local filter=(new_user)
         if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
         cargo build -p careerbrew-xtask --bins &&
+          cargo build -p careerbrew-cli --bin careerbrew-native &&
           cargo test --workspace --exclude careerbrew-xtask --no-fail-fast -- "${filter[@]}"
         ;;
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;

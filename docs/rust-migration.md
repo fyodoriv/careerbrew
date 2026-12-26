@@ -1397,14 +1397,12 @@ and write nothing (#2118).
 `[A-Za-z0-9_.-]` made one `_`, `root` for no path, query and fragment
 dropped), `http-fixture-read` (the file `connectors.http_get` reads from
 synthetic fixtures: `.json`, then `.xml`, `.html`, `.csv`; no match is an
-error), `lock-probe` (flock exclusion across processes and languages: a Rust
-`File::lock` holder against a Python `fcntl.flock` peer process, and a
-Python holder against a Rust probe; exclusive and shared modes, and a
-released lock) and `run-limited` (the `exercises._limits` CPU and memory
+error), `lock-probe` (flock exclusion across processes: a `File::lock` holder
+against a second process of the same program, in both directions; exclusive
+and shared modes, and a released lock) and `run-limited` (the `exercises._limits` CPU and memory
 limits and the `exercises._child` wall timeout and outcome rules, on fixed
-`/bin/sh` programs: ok, exit 3, a CPU spin, a sleep). The lock peer on the
-Rust side is `.venv/bin/python` under the repo root (verify runs the
-candidate there), or `CAREERBREW_DEPVEC_PYTHON`.
+`/bin/sh` programs: ok, exit 3, a CPU spin, a sleep). The lock peer is
+`careerbrew-depvec lock-peer` (#2463: no Python).
 
 Known gaps for `runtime`: hosts with capitals and URLs with non-ASCII or
 space characters in the path (`http::Uri` refuses some that `urlsplit`
