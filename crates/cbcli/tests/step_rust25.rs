@@ -3784,10 +3784,12 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
             if file.exists() {
                 std::fs::rename(&file, &kept).unwrap();
             } else {
-                std::fs::write(&kept, "").unwrap();
+                std::fs::write(&kept, if rel.ends_with(".json") { "{}" } else { "" }).unwrap();
             }
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::os::unix::fs::symlink(&kept, &file).unwrap();
+            // Relative: each run works on its own copy of the snapshot.
+            let up = "../".repeat(rel.split('/').count());
+            std::os::unix::fs::symlink(format!("{up}kept"), &file).unwrap();
         }
         let run = std::panic::AssertUnwindSafe(|| assert_same(&home, &["changes"], true, &name));
         if std::panic::catch_unwind(run).is_err() {
@@ -3799,6 +3801,7 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
         if tasks {
             base.push(TASK);
         }
+        check(format!("control, tasks {tasks}"), base.clone(), None);
         for (name, odd) in ODD {
             let mut files = base.clone();
             files.extend_from_slice(odd);
