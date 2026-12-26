@@ -287,3 +287,343 @@ fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
         .starts_with("Moves the task from proposed to open"));
     assert!(row["dismiss"].as_str().unwrap().contains("never planned"));
 }
+
+/// The `test_issue_110.py` cases the recorded view above does not hold.
+#[test]
+fn standup_merges_across_sources_and_keeps_private_events_out() {
+    let _home = WEB_HOME.lock().unwrap();
+    common::strict_here(NOW);
+    let pull = |n: u32| format!("https://github.example.com/acme/shop/pull/{n}");
+    let ticket = |key: &str| format!("https://jira.example.com/browse/{key}");
+    let evidence = |id: &str, kind: &str, repo: &str, title: &str, url: String| json!({"id":id,"kind":kind,"repo":repo,"title":title,"url":url,"at":"2026-10-16T13:00:00-04:00","tags":[],"origin":"user"});
+    let feed = |id: &str, source: &str, kind: &str, title: &str, url: String| json!({"id":id,"source":source,"kind":kind,"title":title,"url":url,"actor":"me","at":"2026-10-16T17:30:00Z"});
+    let evidence_rows = jsonl(&[
+        evidence(
+            "git:shop:eee555",
+            "commit",
+            "shop",
+            "fix: retry the export (#15)",
+            String::new(),
+        ),
+        evidence("pr:acme/shop#1", "pr", "acme/shop", "fix: typo", pull(1)),
+        evidence(
+            "git:shop:aaa000",
+            "commit",
+            "shop",
+            "fix: typo",
+            String::new(),
+        ),
+        evidence("pr:acme/shop#2", "pr", "acme/shop", "fix: typo", pull(2)),
+        evidence("jira:e1", "jira", "", "Closed a ticket", ticket("PROJ-1")),
+        evidence(
+            "note:c",
+            "note",
+            "",
+            "Reviewed the queue design",
+            String::new(),
+        ),
+    ]);
+    let mut personal = feed(
+        "x:1",
+        "jira",
+        "transition",
+        "Dentist booking",
+        String::new(),
+    );
+    personal["personal"] = json!(true);
+    let mut other = feed(
+        "x:3",
+        "jira",
+        "transition",
+        "Sam moved a ticket",
+        String::new(),
+    );
+    other["actor"] = json!("other");
+    let mut early = feed(
+        "x:4",
+        "jira",
+        "transition",
+        "Before the window",
+        String::new(),
+    );
+    early["at"] = json!("2026-10-15T15:00:00Z");
+    let feed_rows = jsonl(&[
+        feed("gh:merge:15", "github", "merge", "Merged PR #15", pull(15)),
+        feed(
+            "jira:f2",
+            "jira",
+            "transition",
+            "Closed a ticket",
+            ticket("PROJ-2"),
+        ),
+        feed(
+            "gdocs:c1",
+            "gdocs",
+            "comment",
+            "Reviewed the queue design",
+            String::new(),
+        ),
+        personal,
+        feed("x:2", "slack", "dm", "DM to Sam: lunch?", String::new()),
+        other,
+        early,
+    ]);
+    let rows = json!({
+        "rows": [{"title":"Order export", "status":"In review", "owner":"me", "aliases":["retry"]}],
+        "groups": [],
+        "saved_at": "2026-10-19T09:00:00-04:00"
+    })
+    .to_string();
+    let native = port_home::Home::new(&[
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/standup.json", rows.as_str()),
+        ("work/evidence.jsonl", evidence_rows.as_str()),
+        ("work/feed/events.jsonl", feed_rows.as_str()),
+    ]);
+    let (status, body) = native.get(NOW, PATH).expect("native standup view");
+    assert_eq!(status, 200, "{body}");
+    let actions = |section: &Value| section["actions"].as_array().unwrap().clone();
+    // A commit and a merge event of one PR are one line with the repo and link.
+    let merged = actions(&body["rows"][0]);
+    assert_eq!(merged.len(), 1, "{body}");
+    assert_eq!(
+        (&merged[0]["repo"], &merged[0]["url"], &merged[0]["title"]),
+        (
+            &json!("acme/shop"),
+            &json!(pull(15)),
+            &json!("fix: retry the export (#15)")
+        )
+    );
+    // No row names a ticket project, so no title or link gives a ticket key.
+    assert!(
+        body["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(actions)
+            .all(|action| action["keys"] == json!([])),
+        "{body}"
+    );
+    let got: Vec<String> = body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(actions)
+        .map(|action| {
+            let ids = action["ids"].as_array().unwrap();
+            let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+            ids.join("+")
+        })
+        .collect();
+    // Two PRs with one title stay two lines, so do two sources with two links.
+    // A note and a feed event of one action are one line.
+    // Personal, chat, other people's and older events are left out.
+    assert_eq!(got.len(), 5, "{body}");
+    for alone in ["jira:e1", "jira:f2", "note:c+gdocs:c1"] {
+        assert!(got.iter().any(|ids| ids == alone), "{alone}: {got:?}");
+    }
+    assert!(got.iter().all(|ids| !ids.contains("x:")), "{got:?}");
+
+    let (code, printed, err) = native.run(NOW, &["work", "standup", "--show"]);
+    assert_eq!(code, 0, "{printed}{err}");
+    assert!(!printed.contains("Order export") && !printed.contains("typo"));
+    for line in [
+        "rows: 1 shown (",
+        "your actions: 6 (1 on rows, 5 in Other work)",
+        "out/standup.html",
+    ] {
+        assert!(printed.contains(line), "{line}: {printed}");
+    }
+    let page = native.read("out/standup.html");
+    let section = page.split("class=\"row mine\"").nth(1).expect(&page);
+    let section = section.split("</section>").next().unwrap();
+    let at = |class: &str| section.find(class).expect(section);
+    assert!(at("class=\"talk\"") < at("class=\"status\""), "{section}");
+    assert!(
+        at("class=\"status\"") < at("class=\"evidence\""),
+        "{section}"
+    );
+    assert!(!page.contains("<link") && !page.contains("src="), "{page}");
+}
+
+/// Python names the fix for each of these and writes nothing. Native hands
+/// each one over before any write.
+#[test]
+fn bad_rows_hand_over_and_keep_the_last_good_rows() {
+    let _home = WEB_HOME.lock().unwrap();
+    common::strict_here(NOW);
+    let good = r#"{"rows":[{"title":"Order export","owner":"me"}]}"#;
+    let native = port_home::Home::new(&[(".plaintext", ""), ("settings.yaml", SETTINGS)]);
+    let run = |body: &str| {
+        std::fs::write(native.data.join("rows.json"), body).unwrap();
+        let path = native.data.join("rows.json");
+        native.run(NOW, &["work", "standup", "--rows", path.to_str().unwrap()])
+    };
+    let (code, out, err) = run(good);
+    assert_eq!(code, 0, "{out}{err}");
+    let saved = native.read("work/standup.json");
+    for bad in [
+        "",
+        "[{title: ok}, {status: x}]",
+        "[{title: ok, keys: ['proj 12']}]",
+        "{rows: [{title: ok}], groups: [{label: x}]}",
+        r#"{"rows": [{"title": "cut off""#,
+    ] {
+        let (code, out, err) = run(bad);
+        assert_eq!(code, 64, "{bad}: {out}{err}");
+        assert_eq!(native.read("work/standup.json"), saved, "{bad}");
+    }
+    let missing = native.data.join("missing.json");
+    let args = ["work", "standup", "--rows", missing.to_str().unwrap()];
+    assert_eq!(native.run(NOW, &args).0, 64);
+}
+
+const ZONE_ONLY: &str = "timezone: America/Toronto\n";
+/// Titles hold letters only: the web app hands a title with a number to Python
+/// when it rebuilds the day log.
+const TASKS: [&str; 6] = ["alpha", "beta", "gamma", "delta", "kappa", "sigma"];
+
+/// Proposed tasks an agent added, one line each; `why` groups them.
+fn agent_tasks(count: usize, odd: &[usize]) -> String {
+    let rows: String = (1..=count)
+        .map(|n| {
+            let why = if odd.contains(&n) {
+                "a different reason"
+            } else {
+                "the synthetic sprint needs it"
+            };
+            let word = TASKS[n - 1];
+            format!("- id: t{n:03}\n  title: Synthetic chore {word}\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: {why}\n")
+        })
+        .collect();
+    format!("tasks:\n{rows}")
+}
+
+fn groups(home: &port_home::Home) -> Vec<Value> {
+    home.ok(NOW, &["day", "inbox"]);
+    let (status, body) = home.get(NOW, "/api/inbox").expect("native inbox view");
+    assert_eq!(status, 200, "{body}");
+    body["groups"].as_array().unwrap().clone()
+}
+
+/// The statuses of the saved tasks, in file order.
+fn statuses(home: &port_home::Home) -> Vec<String> {
+    home.read("work/tasks.yaml")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("status: "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The web app's group decision: the status and the body. None when native
+/// hands it to Python.
+fn post(home: &port_home::Home, path: &str, body: &Value) -> Option<(u16, Value)> {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["__web-inbox", path])
+        .env_clear()
+        .env("HOME", &home.base)
+        .env("PATH", "/usr/bin:/bin")
+        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_NOW", NOW)
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("DO_NOT_TRACK", "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    pipe.write_all(body.to_string().as_bytes()).unwrap();
+    drop(pipe);
+    let out = child.wait_with_output().unwrap();
+    if out.status.code() == Some(64) {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (status, rest) = text.split_once('\n').expect(&text);
+    Some((
+        status.parse().unwrap(),
+        serde_json::from_str(rest).unwrap_or(Value::Null),
+    ))
+}
+
+#[test]
+fn dismiss_all_dismisses_each_task_and_a_smaller_set_stays_rows() {
+    let _home = WEB_HOME.lock().unwrap();
+    let tasks = agent_tasks(4, &[4]);
+    let home = port_home::Home::new(&[("settings.yaml", ZONE_ONLY), ("work/tasks.yaml", &tasks)]);
+    let found = groups(&home);
+    let [group] = found.as_slice() else {
+        panic!("one group: {found:?}")
+    };
+    assert_eq!(group["label"], "Plan 3 tasks an agent added");
+    assert_eq!(
+        group["why"],
+        "an agent added them: the synthetic sprint needs it"
+    );
+    assert!(group["dismiss"]
+        .as_str()
+        .unwrap()
+        .contains("Sets all 3 tasks to dismissed"));
+    let id = group["id"].as_str().unwrap();
+    home.ok(NOW, &["day", "dismiss-all", id, "--yes", "--count", "3"]);
+    assert_eq!(
+        statuses(&home),
+        ["dismissed", "dismissed", "dismissed", "proposed"]
+    );
+    assert!(groups(&home).is_empty(), "one alike row is no group");
+}
+
+#[test]
+fn the_web_app_accepts_only_the_rows_the_owner_confirmed() {
+    let _home = WEB_HOME.lock().unwrap();
+    let three = agent_tasks(3, &[]);
+    let home = port_home::Home::new(&[("settings.yaml", ZONE_ONLY), ("work/tasks.yaml", &three)]);
+    let group = groups(&home).remove(0);
+    let path = format!("/api/inbox-group/{}/accept", group["id"].as_str().unwrap());
+    // No yes, or no ids: nothing is decided.
+    for body in [json!({}), json!({"yes": true})] {
+        let got = post(&home, &path, &body);
+        assert!(got.is_none_or(|(status, _)| status != 200), "{body}");
+        assert_eq!(statuses(&home), ["proposed"; 3], "{body}");
+    }
+    // Two alike rows join the group after the owner saw three.
+    home.write("work/tasks.yaml", &agent_tasks(5, &[]));
+    let joined = groups(&home).remove(0);
+    assert_eq!((&joined["id"], &joined["count"]), (&group["id"], &json!(5)));
+    let body = json!({"yes": true, "ids": group["ids"]});
+    let (status, answer) = post(&home, &path, &body).expect("native group accept");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        (&answer["result"]["decided"], &answer["result"]["left"]),
+        (&json!(3), &json!(2)),
+        "{answer}"
+    );
+    assert_eq!(
+        statuses(&home),
+        ["open", "open", "open", "proposed", "proposed"]
+    );
+    // A third alike row makes the group again. None of its rows was confirmed.
+    let mut tasks = home.read("work/tasks.yaml");
+    tasks.push_str("- id: t006\n  title: Synthetic chore sigma\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: the synthetic sprint needs it\n");
+    home.write("work/tasks.yaml", &tasks);
+    assert_eq!(groups(&home)[0]["count"], 3);
+    let got = post(&home, &path, &body);
+    assert!(got.is_none_or(|(status, _)| status != 200));
+    assert_eq!(statuses(&home)[3..], ["proposed"; 3]);
+}
+
+#[test]
+fn the_group_size_is_the_inbox_group_min_setting() {
+    let _home = WEB_HOME.lock().unwrap();
+    let tasks = agent_tasks(3, &[]);
+    let home = port_home::Home::new(&[("settings.yaml", ZONE_ONLY), ("work/tasks.yaml", &tasks)]);
+    assert_eq!(groups(&home).len(), 1);
+    home.write("settings.yaml", &format!("{ZONE_ONLY}inbox_group_min: 4\n"));
+    assert!(groups(&home).is_empty());
+    let before = home.read("settings.yaml");
+    let (code, out, err) = home.run(NOW, &["config", "set", "inbox_group_min", "1"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(home.read("settings.yaml"), before);
+}
