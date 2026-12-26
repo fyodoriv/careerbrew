@@ -1627,6 +1627,64 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     assert!(!replay.contains("mod[[:space:]]+oracle"));
 }
 
+const GUARD: &str = r#"join(".venv/bin/python").is_file()"#;
+
+/// Whether code without spaces asks about a `.venv` path in another form than `GUARD`:
+/// a probe on the path itself, or on a variable that holds it.
+fn other_venv_probe(code: &str) -> bool {
+    const PROBES: [&str; 5] = [
+        ".exists()",
+        ".try_exists()",
+        ".is_file()",
+        ".is_dir()",
+        ".metadata()",
+    ];
+    let code = code.replace(GUARD, "");
+    code.match_indices(".venv").any(|(at, _)| {
+        let after = &code[at..];
+        let after = after.find('"').map_or("", |end| &after[end + 1..]);
+        if PROBES
+            .iter()
+            .any(|p| after.trim_start_matches(')').starts_with(p))
+        {
+            return true;
+        }
+        let start = code[..at].rfind([';', '{', '}']).map_or(0, |end| end + 1);
+        let Some((name, _)) = code[start..at]
+            .strip_prefix("let")
+            .and_then(|binding| binding.split_once('='))
+        else {
+            return false;
+        };
+        let name = name.strip_prefix("mut").unwrap_or(name);
+        PROBES.iter().any(|probe| {
+            let call = format!("{name}{probe}");
+            code.match_indices(&call).any(|(found, _)| {
+                !code[..found].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+            })
+        })
+    })
+}
+
+#[test]
+fn the_guard_rule_sees_the_other_forms_of_the_question() {
+    for code in [
+        r#"ifrepo().join(".venv/bin/python").exists(){}"#,
+        r#"ifPath::new(".venv").is_dir(){}"#,
+        r#"letpy=repo().join(".venv/bin/python");ifpy.is_file(){}"#,
+        r#"letmutpy=root.join(".venv/bin/python");letz=1;py.try_exists()"#,
+    ] {
+        assert!(other_venv_probe(code), "{code}");
+    }
+    for code in [
+        r#"ifrepo().join(".venv/bin/python").is_file(){}"#,
+        r#"letdone=Command::new(repo().join(".venv/bin/python")).output();"#,
+        r#"letvenv=repo.join(".venv/bin");copyvenv.exists();"#,
+    ] {
+        assert!(!other_venv_probe(code), "{code}");
+    }
+}
+
 #[test]
 fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
     let list = |mode: &str| {
@@ -1647,15 +1705,46 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
             .unwrap()
             .split_whitespace()
             .collect();
-        let live = code.contains(r#"join(".venv/bin/python").is_file()"#);
+        // Any other question about `.venv` would skip in the replay with no word.
+        assert!(
+            !other_venv_probe(&code),
+            "{name}: ask for Python only with `{GUARD}`, or teach both rules the new form"
+        );
+        let live = code.contains(GUARD);
         guarded += usize::from(live);
         assert_eq!(skipped.contains(name), !live, "{name}");
     }
     assert!(guarded > 0, "the guard text changed: update both rules");
 }
 
+/// The self-tests of the oracle run inside every recorded suite, next to its cases. A process
+/// variable that one of them sets changes what another case signs (#2485).
+#[test]
+fn no_oracle_self_test_changes_the_environment_of_the_suite() {
+    let code = fs::read_to_string(root().join("crates/cbcli/tests/common/oracle.rs")).unwrap();
+    let tests: Vec<_> = code.split("\n#[test]\n").skip(1).collect();
+    assert!(tests.len() > 3);
+    for test in tests {
+        let body = test.split("\n}\n").next().unwrap();
+        assert!(
+            !body.contains("set_var") && !body.contains(" prepare_setup("),
+            "{body}"
+        );
+    }
+}
+
 #[test]
 fn the_replay_stops_a_suite_at_its_time_limit() {
+    let limits = ["timeout", "gtimeout"].iter().any(|tool| {
+        Command::new(tool)
+            .arg("--version")
+            .output()
+            .is_ok_and(|done| done.status.success())
+    });
+    if !limits {
+        eprintln!("skipped: no timeout or gtimeout on this machine");
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path();
     with_suites(repo, &[("step_hang", "mod oracle;\n")]);

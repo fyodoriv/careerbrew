@@ -275,10 +275,12 @@ replay|hosted)
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
     for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
-    # A hanging test must not wait for the job limit. Without `timeout` (a plain Mac) no limit holds.
+    # A hanging test must not wait for the job limit. A plain Mac has neither tool: no limit holds there.
     seconds=${REPLAY_SUITE_SECONDS:-900}
     limit=()
-    ! command -v timeout >/dev/null || limit=(timeout -k 30 "$seconds")
+    for tool in timeout gtimeout; do
+        ! command -v "$tool" >/dev/null || { limit=("$tool" -k 30 "$seconds"); break; }
+    done
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json-render-diagnostics |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"

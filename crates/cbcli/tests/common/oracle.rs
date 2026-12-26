@@ -340,6 +340,12 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     // A clock pin without an offset takes the machine's zone. The answers
     // must not depend on where they were recorded.
     std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    isolated_setup(setup)
+}
+
+/// `prepare_setup` that leaves the process variables alone, for the self-tests: they run
+/// inside every suite, beside cases that sign the zone (#2485).
+fn isolated_setup(setup: &Setup) -> Home {
     // Sealed plugin locks contain the canonical home path. Its length
     // changes ciphertext size. Keep the same path length on Linux and
     // macOS (where /tmp is a symlink), with a fresh random name per case.
@@ -906,7 +912,7 @@ pub fn job_case_renamed(
 fn replay_signs_files_arguments_and_environment() {
     // Other tests of this binary set the shared clock while this one runs.
     let scenario = |files| {
-        let mut home = prepare_setup(&Setup {
+        let mut home = isolated_setup(&Setup {
             id: "signature",
             cli: &[],
             files,

@@ -472,7 +472,8 @@ nextest puts each test in one share by its name.
 The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, so the three jobs add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
-The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`).
+The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
+A recorded suite asks for Python only in that one form; a test refuses `.exists()`, a variable or any other question about `.venv`.
 An empty list fails the share.
 To compare, add the counts of the two `Summary [` lines.
 The two shares use one Rust cache key.
