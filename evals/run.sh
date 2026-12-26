@@ -21,11 +21,15 @@ if [ "$frozen" != off ] && [ -f "$frozen" ]; then
   EVALS_SKIP="$(tr -c 'A-Za-z0-9_-' ' ' <"$frozen")"
   export EVALS_SKIP
 fi
-# Exercise the normal app entry point until the individual CLI cases have migrated.
+# The cases run the native program of this checkout: no uv or Python.
 # A caller can supply a different executable to exercise the same cases.
-cli="${EVALS_CLI_BIN:-$PWD/.venv/bin/careerbrew}"
-if [ -z "${EVALS_CLI_BIN:-}" ] && [ ! -x "$cli" ]; then
-  uv sync --quiet --locked
+cli="${EVALS_CLI_BIN:-}"
+if [ -z "$cli" ]; then
+  export CAREERBREW_NATIVE_REPO="$PWD"
+  cli="$PWD/target/release/careerbrew-native"
+  # A failed build leaves no program; the check below then says so. SETUP_SKIP_RELEASE=1
+  # skips the build, and the evals then run the program that is there, even an old one.
+  bash scripts/build-native.sh >&2 || true
 fi
 if [ ! -x "$cli" ]; then
   echo 'FAIL  eval CLI executable is missing' >&2

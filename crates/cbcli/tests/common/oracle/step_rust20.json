@@ -2665,7 +2665,7 @@
         ],
         "stdout": "error: skills: manifest says 2, file has 1 (the fetch is incomplete; rerun the notion-import skill)\n"
       },
-      "served": false,
+      "served": true,
       "start": "92cea5ab4cae14cbed64eb8ddb589c1dd25d463ccc4dd47767529f5aa606e098"
     },
     "import_notion_check_matches_python#8": {
@@ -5483,5 +5483,5 @@
       "start": "3f9a2440b818b5b0a81a46b970452f034f44db6f988b118d87ccce71b29af92b"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

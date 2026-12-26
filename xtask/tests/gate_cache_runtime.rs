@@ -74,7 +74,7 @@ impl Repo {
             )
             .unwrap();
         }
-        for name in ["check-docs.sh", "leak-check.sh", "e2e.sh"] {
+        for name in ["check-docs.sh", "leak-check.sh", "e2e.sh", "native.sh"] {
             stub(&scripts.join(name), "exit 0");
         }
         for name in ["uv", "npm", "cargo", "gitleaks"] {

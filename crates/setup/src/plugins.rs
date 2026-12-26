@@ -520,7 +520,7 @@ pub fn read_team_settings(root: &Path, rel: &str) -> Option<Vec<(Canon, Canon)>>
     }
     let Some(Canon::Map(teams)) = std::fs::read_to_string(file)
         .ok()
-        .and_then(|text| careerbrew_vault::json_yaml::yaml_read(&text).ok())
+        .and_then(|text| careerbrew_vault::json_yaml::yaml_read_merged(&text).ok())
     else {
         return None;
     };
@@ -689,10 +689,17 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
     let command = value
         .as_str()
         .ok_or_else(|| error(format!("`{field}` must be a command")))?;
-    if command.trim().is_empty()
-        || command.len() > 500
-        || command.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
-    {
+    if command.trim().is_empty() {
+        let example = if field == "verify" {
+            "careerbrew feed check"
+        } else {
+            "careerbrew work feed cycle"
+        };
+        return Err(error(format!(
+            "`{field}` must be a command, such as `{example}`"
+        )));
+    }
+    if command.len() > 500 || command.chars().any(|c| matches!(c, '\n' | '\r' | '\0')) {
         return Err(error(format!(
             "`{field}` must be one line of at most 500 characters"
         )));
@@ -1209,11 +1216,11 @@ pub fn tree_hash(root: &Path) -> Result<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
+fn copy_tree(source: &Path, dest: &Path, include_git: bool) -> Result<()> {
     std::fs::create_dir_all(dest)?;
     for entry in std::fs::read_dir(source)? {
         let entry = entry?;
-        if entry.file_name() == ".git" {
+        if !include_git && entry.file_name() == ".git" {
             continue;
         }
         let target = dest.join(entry.file_name());
@@ -1221,7 +1228,7 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
         if metadata.file_type().is_symlink() {
             std::os::unix::fs::symlink(std::fs::read_link(entry.path())?, &target)?;
         } else if metadata.is_dir() {
-            copy_tree(&entry.path(), &target)?;
+            copy_tree(&entry.path(), &target, include_git)?;
         } else {
             std::fs::copy(entry.path(), &target)?;
             std::fs::set_permissions(&target, metadata.permissions())?;
@@ -1630,26 +1637,27 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
         .unwrap_or_else(|| PathBuf::from("/"));
     let source_path = crate::expand_user(Path::new(source), &home);
     let local = source_path.is_dir();
-    let staging = plugins_dir(&ctx)?.join(".staging");
-    let _ = std::fs::remove_dir_all(&staging);
+    // Read the candidate before changing anything in the data folder.
+    let scratch = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()?;
+    let candidate = scratch.path().join("candidate");
     if local {
-        copy_tree(&source_path, &staging)?;
+        copy_tree(&source_path, &candidate, false)?;
     } else {
         let done = Command::new("git")
             .args(["clone", "--depth", "1", source])
-            .arg(&staging)
+            .arg(&candidate)
             .stdin(std::process::Stdio::null())
             .output()?;
         if !done.status.success() {
-            let _ = std::fs::remove_dir_all(&staging);
             return Err(error(
                 "could not clone plugin source (fix: check the URL and your git access)",
             ));
         }
     }
-    let manifest_path = staging.join(MANIFEST);
+    let manifest_path = candidate.join(MANIFEST);
     if !manifest_path.exists() {
-        let _ = std::fs::remove_dir_all(&staging);
         return Err(error("no careerbrew-plugin.yaml at the plugin root"));
     }
     let manifest = value::from_canon(&ctx.store().read_yaml(
@@ -1657,9 +1665,24 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
         careerbrew_vault::canon::Canon::Map(Vec::new()),
         true,
     )?);
-    if let Err(problem) = validate_manifest(&manifest, &staging) {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(problem);
+    validate_manifest(&manifest, &candidate)?;
+    let defaults = value::get(&manifest, "settings_defaults")
+        .filter(|_| value::get(&manifest, "team_settings").is_none())
+        .and_then(Value::as_object)
+        .filter(|items| !items.is_empty());
+    if defaults.is_some() {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())
+            .ok_or_else(|| SetupError::new("OSError", "could not read settings.yaml"))?
+            .map_err(|message| SetupError::new("SettingsRewriteError", message))?;
+    }
+    let staging = plugins_dir(&ctx)?.join(".staging");
+    let _ = std::fs::remove_dir_all(&staging);
+    match std::fs::rename(&candidate, &staging) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+            copy_tree(&candidate, &staging, !local)?;
+        }
+        Err(error) => return Err(error.into()),
     }
     let name = value::text(value::get(&manifest, "name"));
     let mut lock = lock(&ctx)?;
@@ -1691,10 +1714,7 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
         .iter()
         .map(|path| Value::String(path.file_name().unwrap().to_string_lossy().into_owned()))
         .collect::<Vec<_>>();
-    if let Some(defaults) = value::get(&manifest, "settings_defaults")
-        .filter(|_| value::get(&manifest, "team_settings").is_none())
-        .and_then(Value::as_object)
-    {
+    if let Some(defaults) = defaults {
         let path = ctx.root.join("settings.yaml");
         let mut settings = value::from_canon(&ctx.store().read_yaml(
             &path,

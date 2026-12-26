@@ -22,7 +22,7 @@ use std::fs;
 use std::process::{Command, Output};
 
 const KEPT: &str = include_str!("../../../tests/fixtures/frozen-native-routes.txt");
-const FIX: &str = "cargo xtask gen-registry";
+const FIX: &str = "cargo xtask gen-registry --python .venv/bin/python";
 #[path = "../../../xtask/src/gen_registry/export.rs"]
 mod export;
 

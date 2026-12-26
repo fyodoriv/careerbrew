@@ -96,8 +96,54 @@ pub fn masked_files(h: &Home) -> Vec<String> {
             };
         }
     }
+    // A cache entry's name hashes the repository path, which differs on
+    // every run, and its text holds the time.
+    for line in files.iter_mut() {
+        let Some(rel) = line.strip_prefix("cache/") else {
+            continue;
+        };
+        let rel = rel.split(' ').next().unwrap();
+        let bytes = std::fs::read(h.data.join("cache").join(rel)).unwrap();
+        *line = if bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n") {
+            "cache/entry sealed".into()
+        } else {
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value.as_object_mut().unwrap().remove("at");
+            format!("cache/entry {value}")
+        };
+    }
     files.sort();
     files
+}
+
+/// A repository with one commit of today in the home, with fixed dates, and
+/// the snapshot that each run restores.
+pub fn git_home(h: &Home) {
+    let repo = h.home.join("sample-repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(repo.join("parser.py"), "x = 1\n").unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "parser.py"],
+        &["commit", "-qm", "feat: ship the parser cleanup (#7)"],
+    ] {
+        let done = Command::new("git")
+            .args(["-c", "user.name=fixture"])
+            .args(["-c", "user.email=sample@example.invalid"])
+            .args(args)
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_DATE", "2026-11-30T08:00:00-05:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-30T08:00:00-05:00")
+            .status()
+            .unwrap();
+        assert!(done.success(), "git {args:?}");
+    }
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
 }
 
 /// An event row with the cycle's usage values masked: `*` for an integer,

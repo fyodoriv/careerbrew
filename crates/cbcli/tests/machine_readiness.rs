@@ -1,5 +1,7 @@
 //! Corporate readiness in a synthetic home before and after encryption.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_setup::{machine, plugins};
 use common::{Home, Setup};
@@ -136,7 +138,7 @@ fn encrypt_without_a_key_matches_python_and_saves_a_private_key() {
     use std::os::unix::fs::PermissionsExt;
 
     common::strict("2026-11-30T09:00:00");
-    let h = common::prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "encrypt-create-key",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: UTC\n")],
@@ -167,5 +169,8 @@ fn encrypt_without_a_key_matches_python_and_saves_a_private_key() {
         );
         out
     };
-    assert_eq!(observe(Side::Native), observe(Side::Python));
+    let want = oracle::answer("encrypt-key", oracle::start(&h, &args), || {
+        oracle::result(&observe(Side::Python))
+    });
+    assert_eq!(oracle::result(&observe(Side::Native)), want);
 }

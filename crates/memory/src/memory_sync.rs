@@ -5,6 +5,7 @@ use crate::{
     write_json_if_changed, write_text, Result,
 };
 use careerbrew_projects::{project_priority, projects};
+use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Duration, FixedOffset, SecondsFormat, TimeZone};
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -602,6 +603,44 @@ pub fn unread_edit(root: &Path, memory: &str) -> Result<bool> {
     Ok(recorded != Some(digest(&text).as_str()))
 }
 
+/// Import one file's unread edit into `every`.
+fn preview_one(
+    root: &Path,
+    state: &Value,
+    key: &str,
+    path: &Path,
+    users: &[(String, String)],
+    every: &mut Value,
+) -> Result<()> {
+    let Ok(Some(content)) = read(root, path) else {
+        return Ok(());
+    };
+    let rec = state["files"]
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
+        let own = own(&rec, &content);
+        import(every, users, &content, &own, "")?;
+    }
+    Ok(())
+}
+
+/// [`preview_in`] for the one memory file `memory`, so a damaged file of
+/// another project changes nothing here.
+pub fn preview_of(root: &Path, memory: &str) -> Result<Value> {
+    let mut every = projects::load(root)?;
+    if !enabled(root)? {
+        return Ok(every);
+    }
+    let state = read_state(root)?;
+    let wanted = key(root, memory);
+    if let Some((path, users)) = files(root)?.get(&wanted) {
+        preview_one(root, &state, &wanted, path, users, &mut every)?;
+    }
+    Ok(every)
+}
+
 /// The projects as [`sync_in`] would save them. It writes nothing. A damaged
 /// record imports nothing, as there.
 pub fn preview_in(root: &Path) -> Result<Value> {
@@ -613,17 +652,7 @@ pub fn preview_in(root: &Path) -> Result<Value> {
         return Ok(every);
     };
     for (key, (path, users)) in files(root)? {
-        let Ok(Some(content)) = read(root, &path) else {
-            continue;
-        };
-        let rec = state["files"]
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| json!({}));
-        if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
-            let own = own(&rec, &content);
-            import(&mut every, &users, &content, &own, "")?;
-        }
+        preview_one(root, &state, &key, &path, &users, &mut every)?;
     }
     Ok(every)
 }
@@ -704,7 +733,8 @@ pub fn local_naive(
 /// Python's `_when`: `datetime.fromisoformat` of the stripped text, a naive
 /// time in the settings zone. A date alone and a time without seconds count.
 fn parse_when(root: &Path, value: &str) -> Option<DateTime<FixedOffset>> {
-    let (naive, offset) = careerbrew_vault::clock::parse(value.trim()).ok()?;
+    let value = careerbrew_policy::text::strip(value).replace('Z', "+00:00");
+    let (naive, offset) = careerbrew_vault::clock::parse(&value).ok()?;
     let zone = local_zone(root);
     match offset {
         Some(offset) => offset
@@ -743,8 +773,46 @@ pub fn aliases(id: &str) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
+/// Python's string form of a JSON value, with repr for nested strings.
+fn evidence_text(value: &Canon, nested: bool) -> String {
+    match value {
+        Canon::Null => "None".into(),
+        Canon::Bool(true) => "True".into(),
+        Canon::Bool(false) => "False".into(),
+        Canon::Int(value) => value.to_string(),
+        Canon::Float(value) if *value == f64::INFINITY => "inf".into(),
+        Canon::Float(value) if *value == f64::NEG_INFINITY => "-inf".into(),
+        Canon::Float(value) => {
+            careerbrew_vault::json_yaml::python_json_float(*value).to_lowercase()
+        }
+        Canon::Str(value) if nested => careerbrew_policy::approvals::py_repr(value),
+        Canon::Str(value) | Canon::Date(value) | Canon::DateTime(value) => value.clone(),
+        Canon::List(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|item| evidence_text(item, true))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Canon::Map(fields) => format!(
+            "{{{}}}",
+            fields
+                .iter()
+                .map(|(key, val)| format!(
+                    "{}: {}",
+                    evidence_text(key, true),
+                    evidence_text(val, true)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
 fn candidates(root: &Path) -> Result<Vec<Value>> {
     let cut = local_now(root)? - Duration::days(NOTE_DAYS);
+    let wall_clock = careerbrew_vault::clock::pinned().is_none_or(|(_, offset)| offset.is_none());
     let feed = read_jsonl(root, "work/feed/events.jsonl")?;
     let mut skip = feed
         .iter()
@@ -761,11 +829,46 @@ fn candidates(root: &Path) -> Result<Vec<Value>> {
             out.push(json!({"id": text(field(row, "id")), "source": if text(field(row, "source")).is_empty() { "feed".into() } else { text(field(row, "source")) }, "title": text(field(row, "title")), "at": text(field(row, "at")), "url": text(field(row, "url")), "channel": text(field(row, "channel")), "team": row.get("team").cloned().unwrap_or_else(|| json!([]))}));
         }
     }
-    for row in read_jsonl(root, "work/evidence.jsonl")? {
-        let id = text(field(&row, "id"));
-        if !skip.contains(&id) && field(&row, "personal") != Some(&Value::Bool(true)) {
+    let context = crate::context()?;
+    for row in context
+        .store()
+        .read_jsonl(&root.join("work/evidence.jsonl"), true)?
+    {
+        let Canon::Map(pairs) = row else {
+            continue;
+        };
+        let raw = |key| {
+            pairs.iter().find_map(|(name, value)| match name {
+                Canon::Str(name) if name == key => Some(value),
+                _ => None,
+            })
+        };
+        let truth = |value: &Canon| match value {
+            Canon::Null => false,
+            Canon::Bool(value) => *value,
+            Canon::Int(value) => value != &0.into(),
+            Canon::Float(value) => *value != 0.0,
+            Canon::Str(value) | Canon::Date(value) | Canon::DateTime(value) => !value.is_empty(),
+            Canon::List(items) => !items.is_empty(),
+            Canon::Map(items) => !items.is_empty(),
+        };
+        let item_text = |key| {
+            raw(key)
+                .filter(|value| truth(value))
+                .map_or_else(String::new, |value| evidence_text(value, false))
+        };
+        let id = item_text("id");
+        if !skip.contains(&id) && !raw("personal").is_some_and(truth) {
             skip.insert(id.clone());
-            out.push(json!({"id": id, "source": if text(field(&row, "kind")).is_empty() { "evidence".into() } else { text(field(&row, "kind")) }, "title": text(field(&row, "title")), "at": text(field(&row, "at")), "url": text(field(&row, "url")), "repo": text(field(&row, "repo"))}));
+            let source = item_text("kind");
+            out.push(json!({
+                "id": id,
+                "source": if source.is_empty() { "evidence".into() } else { source },
+                "title": item_text("title"),
+                "at": item_text("at"),
+                "url": item_text("url"),
+                "repo": item_text("repo"),
+            }));
         }
     }
     for item in &mut out {
@@ -774,7 +877,15 @@ fn candidates(root: &Path) -> Result<Vec<Value>> {
             .map(|value| json!(value.to_rfc3339()))
             .unwrap_or(Value::Null);
     }
-    out.retain(|item| parse_when(root, &text(field(item, "when"))).is_some_and(|when| when >= cut));
+    out.retain(|item| {
+        parse_when(root, &text(field(item, "when"))).is_some_and(|when| {
+            if wall_clock {
+                when.naive_local() >= cut.naive_local()
+            } else {
+                when >= cut
+            }
+        })
+    });
     out.sort_by_key(|item| {
         (
             parse_when(root, &text(field(item, "when"))),

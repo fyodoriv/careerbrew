@@ -1,0 +1,252 @@
+//! The day-start cases of `tests/unit/test_issue_260.py` that need real git
+//! checkouts (#2088 Part A). The expected values are the ones the Python
+//! tests assert. Every repository here is a temporary one with a local bare
+//! remote.
+mod common;
+#[allow(dead_code)]
+use common::*;
+use serde_json::{json, Value};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+const NOW: &str = "2026-10-28T09:00:00+00:00";
+const CANARY: &str = "zebraquartz";
+
+fn home(id: &'static str, settings: &str) -> Home {
+    strict(NOW);
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[],
+    });
+    fs::create_dir_all(&h.data).unwrap();
+    fs::write(h.data.join(".plaintext"), "").unwrap();
+    fs::write(h.data.join("settings.yaml"), settings).unwrap();
+    with_env(&mut h, "GIT_CONFIG_GLOBAL", "/dev/null");
+    with_env(&mut h, "GIT_CONFIG_NOSYSTEM", "1");
+    with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    h
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .current_dir(dir)
+        .args([
+            "-c",
+            "user.name=Synthetic",
+            "-c",
+            "user.email=synthetic@example.com",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+fn commit(repo: &Path, file: &str) {
+    fs::create_dir_all(repo.join(file).parent().unwrap()).unwrap();
+    fs::write(repo.join(file), "synthetic\n").unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-q", "-m", "fixture"]);
+}
+
+fn clone(root: &Path, bare: &Path, name: &str) -> std::path::PathBuf {
+    git(root, &["clone", "-q", bare.to_str().unwrap(), name]);
+    root.join(name)
+}
+
+/// (bare remote, a clone with one commit on main that tracks origin/main).
+fn remote_with_clone(root: &Path, name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let bare = root.join(format!("{name}.git"));
+    git(
+        root,
+        &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()],
+    );
+    let local = clone(root, &bare, name);
+    git(&local, &["checkout", "-q", "-b", "main"]);
+    commit(&local, "README.md");
+    git(&local, &["push", "-q", "-u", "origin", "main"]);
+    (bare, local)
+}
+
+fn ok(h: &Home, args: &[&str]) -> Observed {
+    let out = observe_current(h, args, &Side::Native);
+    assert_eq!(out.code, Some(0), "{args:?}: {out:?}");
+    out
+}
+
+fn parsed(text: &str) -> Value {
+    serde_json::from_str(text.trim()).unwrap_or_else(|why| panic!("{why}: {text}"))
+}
+
+#[test]
+fn a_behind_checkout_is_fast_forwarded_by_day_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let (bare, app) = remote_with_clone(&root, "app");
+    let other = clone(&root, &bare, "other");
+    commit(&other, "one.txt");
+    commit(&other, "two.txt");
+    git(&other, &["push", "-q", "origin", "main"]);
+    let head = git(&other, &["rev-parse", "HEAD"]);
+    let settings = format!("timezone: Etc/UTC\nwork_checkouts: ['{}']\n", app.display());
+    let h = home("map-260-ff", &settings);
+    let out = ok(&h, &["day", "start"]);
+    assert_eq!(git(&app, &["rev-parse", "HEAD"]), head);
+    assert!(out.stdout.contains("fast-forwarded 2 commit(s)"), "{out:?}");
+    assert!(
+        out.stdout.contains("1 fast-forwarded, 0 not touched"),
+        "{out:?}"
+    );
+    let plan = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
+    let start = &plan["start_of_day"];
+    let listed = start["checkouts"].as_array().unwrap();
+    assert_eq!(
+        listed.len(),
+        1,
+        "careerbrew's own checkout is left out: {start}"
+    );
+    assert_eq!(listed[0]["path"], app.to_str().unwrap());
+    assert_eq!(start["ran_at"], "2026-10-28T09:00:00+00:00");
+    assert_eq!(start["refresh"][0]["status"], "fast-forwarded");
+    assert_eq!(start["refresh"][0]["after"], head[..12]);
+    for row in plan["dashboard"]["rows"].as_array().unwrap() {
+        assert_eq!(row["status"], "waiting", "{row}");
+    }
+}
+
+#[test]
+fn sign_in_steps_without_a_probe_are_named_and_others_ask_nothing() {
+    strict(NOW);
+    for (id, step, probe, said) in [
+        (
+            "map-260-no-probe",
+            "{step: /synth-a, uses: [browser:sso]}",
+            "",
+            "sign-in: no probe set for /synth-a",
+        ),
+        ("map-260-none-needed", "/synth-a", "", "sign-in none needed"),
+        (
+            "map-260-probe-unused",
+            "/synth-a",
+            "false",
+            "sign-in none needed",
+        ),
+    ] {
+        let settings = format!(
+            "timezone: Etc/UTC\nwork_checkouts: []\nwork_signin_probe: '{probe}'\nwork_steps:\n- {step}\n"
+        );
+        let h = home(id, &settings);
+        let out = ok(&h, &["day", "start"]);
+        assert!(out.stdout.contains(said), "{out:?}");
+        assert!(out.stdout.contains("0 question(s)"), "{out:?}");
+    }
+}
+
+#[test]
+fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let (bare, folder) = remote_with_clone(&root, &format!("careerbrew-{CANARY}"));
+    let (_, tools) = remote_with_clone(&root, &format!("{CANARY}-tools"));
+    let uses = format!("uses: ['checkout:{}']", tools.display());
+    fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        format!("name: start-co\nversion: '1.0.0'\nwork_steps:\n- {{step: /team-sync, scope: team}}\n- {{step: /tidy, {uses}}}\n- {{step: /tidy-too, {uses}}}\nprovides: {{skills: skills}}\n"),
+    )
+    .unwrap();
+    for skill in ["team-sync", "notes"] {
+        let file = folder.join("skills").join(skill).join("SKILL.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("---\nname: {skill}\n---\n")).unwrap();
+    }
+    git(&folder, &["add", "."]);
+    git(&folder, &["commit", "-q", "-m", "plugin"]);
+    git(&folder, &["push", "-q"]);
+    let managed = clone(&root, &bare, "managed-clone");
+    let h = home(
+        "map-260-sources",
+        &format!(
+            "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\nwork_steps: [/notes]\n",
+            tools.display()
+        ),
+    );
+    let skills = h.home.join(".claude/skills");
+    fs::create_dir_all(&skills).unwrap();
+    std::os::unix::fs::symlink(managed.join("skills/notes"), skills.join("notes")).unwrap();
+    ok(&h, &["plugin", "add", folder.to_str().unwrap()]);
+
+    let plan = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
+    let step = |name: &str| {
+        plan["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["step"] == name)
+            .unwrap_or_else(|| panic!("no step {name}: {plan}"))
+            .clone()
+    };
+    let head = git(&folder, &["rev-parse", "--short=12", "HEAD"]);
+    assert!(step("/careerbrew")["source"]["commit"].is_string());
+    assert_eq!(
+        step("/team-sync")["source"],
+        json!({"path": folder.to_str().unwrap(), "commit": head}),
+        "the plugin's folder, not the installed copy"
+    );
+    assert_eq!(
+        step("/notes")["source"]["path"],
+        managed.to_str().unwrap(),
+        "the clone a linked skill points into"
+    );
+    let start = &plan["start_of_day"];
+    let checkout = |path: &Path| {
+        start["checkouts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["path"] == path.to_str().unwrap())
+            .unwrap_or_else(|| panic!("no checkout {path:?}: {start}"))
+            .clone()
+    };
+    assert_eq!(
+        checkout(&folder)["for"],
+        json!([
+            "plugin:start-co",
+            "step:/team-sync",
+            "step:/tidy",
+            "step:/tidy-too"
+        ])
+    );
+    assert_eq!(checkout(&managed)["for"], json!(["step:/notes"]));
+    assert_eq!(checkout(&managed)["duplicate_of"], folder.to_str().unwrap());
+    let watched = start["watch"].as_array().unwrap();
+    assert!(watched.contains(&json!(folder.to_str().unwrap())));
+    assert!(!watched.contains(&json!(managed.to_str().unwrap())));
+    assert!(
+        !plan.to_string().contains(bare.to_str().unwrap()),
+        "no remote URL"
+    );
+
+    for args in [
+        &["day", "run", "--json"][..],
+        &["day", "start"],
+        &["day", "start", "--json"],
+    ] {
+        let out = ok(&h, args);
+        assert!(
+            !out.stdout.to_lowercase().contains(CANARY),
+            "{args:?}: {}",
+            out.stdout
+        );
+        assert!(out.stdout.contains("plugin:start-co"), "{args:?}");
+        assert!(out.stdout.contains("setting"), "{args:?}");
+    }
+}
