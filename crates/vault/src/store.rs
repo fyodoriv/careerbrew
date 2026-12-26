@@ -227,16 +227,27 @@ impl<'a> Store<'a> {
     }
 
     pub fn read_bytes(&self, path: &Path, create_key: bool) -> Result<Option<Vec<u8>>, StoreError> {
+        Ok(self.read_record(path, create_key)?.map(|(bytes, _)| bytes))
+    }
+
+    /// Return opened bytes and whether this exact record was sealed. A sealed
+    /// file has no useful physical line number for an editor.
+    pub fn read_record(
+        &self,
+        path: &Path,
+        create_key: bool,
+    ) -> Result<Option<(Vec<u8>, bool)>, StoreError> {
         let raw = match std::fs::read(path) {
             Ok(raw) => raw,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
         if !raw.starts_with(crate::MAGIC) {
-            return Ok(Some(raw));
+            return Ok(Some((raw, false)));
         }
         let key = self.key(create_key)?;
-        self.open_sealed_bytes(path, &key, &raw).map(Some)
+        self.open_sealed_bytes(path, &key, &raw)
+            .map(|bytes| Some((bytes, true)))
     }
 
     /// Open sealed file bytes, retaining appended lines in the root terms file.

@@ -491,6 +491,10 @@ The web route returns the same message in its error JSON. A watcher logs it once
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
+Day planning accepts compact dates and ISO week dates saved as text by `work task`.
+A number in place of that text is a damaged edit. Week and Today reject collections and binary due dates before reading the view cache.
+The day watcher checks the plan inputs before each turn. `day watch status` checks the same inputs and shows the repair until the file is fixed.
+
 The comparison still recognizes legacy hand-overs during migration. A completed damaged-input row must refuse by name with nothing written. Supported inputs keep Python's exit code, output and saved files.
 A failure prints one table: command, file, damage, Python, Rust.
 
