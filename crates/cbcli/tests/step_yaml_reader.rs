@@ -214,6 +214,20 @@ const CASES: &[(&str, &str)] = &[
     ("closing bracket alone", "]\n"),
     ("tab inside quotes", "a: \"x\ty\"\n"),
     ("tab before a comment", "a: 1\t# note\n"),
+    // Tabs next to a `-`, `?` or `:` marker (review of #2296).
+    ("tab dash behind a question mark", "? - \ta\n: 1\n"),
+    ("tab dash behind a colon", "? a\n: -\ta\n"),
+    ("tab after a nested dash", "- - \ta\n"),
+    ("tab after a dash and a space", "- \ta\n"),
+    ("tab after a question mark", "?\ta\n: 1\n"),
+    ("tab after a dash in a map", "a:\n- \tb\n"),
+    ("tab before a dash", "a:\n- b\n\t- c\n"),
+    ("tab between flow items", "a: [1,\t2]\n"),
+    ("tab in plain text", "a: b\tc\n"),
+    ("tab before a quoted value", "a: \t'b'\n"),
+    ("tab in a comment", "a: 1 #\tnote\n"),
+    ("tab after a block header", "a: |\t\n  b\n"),
+    ("tab alone before a value", "\ta: 1\n"),
 ];
 
 fn ask_python(texts: &[&str]) -> Value {
