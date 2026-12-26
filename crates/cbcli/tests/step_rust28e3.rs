@@ -346,6 +346,77 @@ fn the_first_run_makes_a_machine_id() {
     assert!(native.stdout.contains(&format!("\"machine_id\": \"{id}\"")));
 }
 
+/// The shared file holds numbers only, under five fixed keys.
+#[test]
+fn every_shared_metric_is_a_number() {
+    strict(NOW);
+    let on = home("weekly-numbers", &[SHARE_ON, PLAIN, ID], true);
+    assert_eq!(
+        observe(&on, &["metrics", "weekly"], &Side::Native).code,
+        Some(0)
+    );
+    let file = on
+        .home
+        .join(".local/share/careerbrew/metrics/weekly-2026-W47.json");
+    let shared: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let keys: Vec<&String> = shared.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["machine_id", "metrics", "tool", "version", "week"]);
+    let metrics = shared["metrics"].as_object().unwrap();
+    assert!(!metrics.is_empty());
+    for (name, value) in metrics {
+        assert!(value.is_number(), "{name}: {value}");
+    }
+}
+
+/// A replace that fails keeps what was there and leaves no temporary file.
+#[test]
+fn a_failed_replace_keeps_the_entry_and_cleans_the_temporary_file() {
+    strict(NOW);
+    let on = home("weekly-blocked", &[SHARE_ON, PLAIN, ID], true);
+    let dir = on.home.join("out");
+    let blocked = dir.join("weekly-2026-W47.json");
+    std::fs::create_dir_all(&blocked).unwrap();
+    std::fs::write(blocked.join("kept"), "synthetic original").unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &on);
+    let ran = cmd
+        .env("CAREERBREW_METRICS_DIR", &dir)
+        .args(["metrics", "weekly"])
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(2), "{ran:?}");
+    let entries: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(entries, ["weekly-2026-W47.json"]);
+    assert_eq!(
+        std::fs::read_to_string(blocked.join("kept")).unwrap(),
+        "synthetic original"
+    );
+}
+
+/// Python refuses only a folder whose files it would encrypt, so `plugins/`
+/// and `out/` inside the data folder take the file.
+#[test]
+fn metrics_weekly_writes_into_the_plaintext_folders_of_the_data_folder() {
+    strict(NOW);
+    for (id, folder) in [("weekly-plugins", "plugins"), ("weekly-out", "out")] {
+        let mut on = home(id, &[SHARE_ON, PLAIN, ID], true);
+        let dir = on.data.join(folder).join("metrics");
+        with_env(&mut on, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
+        same(&on, &["metrics", "weekly"], folder);
+        assert_eq!(
+            observe(&on, &["metrics", "weekly"], &Side::Native).code,
+            Some(0)
+        );
+        let file = on.data.join(folder).join("metrics/weekly-2026-W47.json");
+        let mode = std::os::unix::fs::PermissionsExt::mode(&file.metadata().unwrap().permissions());
+        assert_eq!(mode & 0o777, 0o600, "{folder}");
+    }
+}
+
 /// Inputs that once went to Python, compared with it (#1838).
 #[test]
 fn metrics_weekly_answers_what_went_to_python() {
