@@ -10,6 +10,10 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use web::*;
 
+/// An owner proof is judged by the wall clock too, so the stored synthetic
+/// token must not age out.
+const FRESH: &str = "web_token_max_days: 36500\n";
+
 fn run(server: &Server, name: &str, body: Value) -> Reply {
     let path = format!("/api/actions/{name}");
     ask(server, "POST", &path, &[token(TOKEN)], &body.to_string())
@@ -45,7 +49,7 @@ fn names<'a>(rows: impl IntoIterator<Item = &'a Value>) -> BTreeSet<String> {
 /// points agents at it.
 #[test]
 fn agents_get_the_catalog_the_web_app_shows() {
-    let home = home("");
+    let home = home(FRESH);
     let server = serve(&home, NOW);
     let cli = |args: &[&str]| -> Vec<Value> {
         let out = command(&home, NOW, args).output().unwrap();
@@ -180,7 +184,7 @@ fn the_registry_keeps_its_confirm_and_list_rules() {
 
 #[test]
 fn decrypt_needs_a_confirm_and_then_opens_the_files() {
-    let home = home("");
+    let home = home(FRESH);
     std::fs::write(home.data.join("profile.yaml"), "name: Synthetic test\n").unwrap();
     let sealed = command(&home, NOW, &["data", "encrypt"]).output().unwrap();
     assert!(sealed.status.success(), "{sealed:?}");
@@ -202,7 +206,7 @@ fn decrypt_needs_a_confirm_and_then_opens_the_files() {
 
 #[test]
 fn a_bad_value_or_folder_fails_in_the_action_output() {
-    let home = home("");
+    let home = home(FRESH);
     let server = serve(&home, NOW);
     let body = json!({"values": {"name": "demo", "slot": "0"}, "confirm": true});
     assert_eq!(
@@ -237,7 +241,7 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
 
 #[test]
 fn a_confirmed_action_writes_and_a_terminal_only_one_does_not_run() {
-    let home = home("");
+    let home = home(FRESH);
     let server = serve(&home, NOW);
     let refused = run(&server, "secret.set", json!({"values": {"service": "x"}}));
     assert_eq!(refused.status, 400);
@@ -264,7 +268,7 @@ fn a_confirmed_action_writes_and_a_terminal_only_one_does_not_run() {
 
 #[test]
 fn the_owners_web_app_shows_titles_a_piped_command_does_not() {
-    let home = home("");
+    let home = home(FRESH);
     std::fs::create_dir_all(home.data.join("work")).unwrap();
     std::fs::write(
         home.data.join("work/tasks.yaml"),
@@ -285,7 +289,7 @@ fn the_owners_web_app_shows_titles_a_piped_command_does_not() {
 /// each answer has only its own output.
 #[test]
 fn a_waiting_action_does_not_block_or_mix_with_another() {
-    let home = home("");
+    let home = home(FRESH);
     std::fs::create_dir_all(home.data.join("work")).unwrap();
     std::fs::write(home.data.join("work/tasks.yaml"), "tasks: []\n").unwrap();
     let server = serve(&home, NOW);
@@ -313,7 +317,7 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
 /// with an exit code and no crash. A hand-over to Python fails here.
 #[test]
 fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
-    let home = home("start_watch: false\nstart_web: false\n");
+    let home = home(&format!("{FRESH}start_watch: false\nstart_web: false\n"));
     let fixtures = repo().join("tests/fixtures/http");
     let commands = home.home.join("commands");
     let envs = [
