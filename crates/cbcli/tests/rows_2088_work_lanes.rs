@@ -335,6 +335,29 @@ fn the_whole_course_on_a_corporate_machine() {
     assert!(hits.is_empty(), "{hits:#?}");
 }
 
+/// A card of another subject that falls due again stays off a work machine.
+fn a_work_machine_shows_only_cards_of_the_ai_areas() {
+    let home = Home::new(
+        "queue:\n- {id: g, kind: learn, title: AI engineering, topics: [ai engineering], minutes_per_day: 600}\n",
+        None,
+    );
+    // Graded while the machine was personal: a behavioural card.
+    home.write("machine.yaml", "role: personal\n");
+    std::env::set_var("CAREERBREW_NOW", "2027-01-04T09:00");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["cards", "grade", "kb-182800cfcc4c", "again"])
+        .current_dir(repo())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    home.write("machine.yaml", "role: corporate\n");
+    std::env::set_var("CAREERBREW_NOW", "2027-01-06T09:00+00:00");
+    let step = home.next();
+    let tags = tags();
+    let of_the_areas = list(&step["card"]["tags"]).iter().any(|t| tags.contains(t));
+    assert!(step["kind"] != "card" || of_the_areas, "{step}");
+}
+
 fn text_or_empty(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
@@ -344,4 +367,5 @@ fn text_or_empty(value: &Value) -> String {
 fn the_work_course_is_complete_on_both_walks() {
     the_work_lane_serves_the_whole_ai_course_and_nothing_else();
     the_whole_course_on_a_corporate_machine();
+    a_work_machine_shows_only_cards_of_the_ai_areas();
 }
