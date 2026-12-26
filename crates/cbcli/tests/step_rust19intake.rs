@@ -107,7 +107,7 @@ fn proof_refusals_name_the_field() {
         r#"{"claim":"c","co_owners":5}"#,
     ] {
         fs::write(&file, format!("[{CLAIM},{bad}]")).unwrap();
-        assert_same(&h, &args, true, "proof refusal");
+        assert_same(&h, &args, true, &format!("proof refusal of {bad:.120}"));
     }
 }
 

@@ -428,7 +428,8 @@ fn index_entries(data: Value) -> Option<Vec<Value>> {
             } else if data.is_string() || data.is_array() {
                 Some(json!({"claim":claim,"files":data}))
             } else {
-                None
+                // Not an entry: the import counts it as skipped.
+                Some(Value::Null)
             }
         })
         .collect()
