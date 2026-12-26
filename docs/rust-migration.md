@@ -14675,3 +14675,16 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## The browser seed is native (#2246)
+
+`xtask/src/bin/web-seed.rs` replaces the seeding part of `tests/e2e/web_seed.py`.
+Each step is one `careerbrew` command, run by the release program.
+Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
+`web_seed.py` keeps the two Python servers of the suite.
+The `python_need` census still seeds with Python, so its homes do not change.
+
+- **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
+- **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
+- **Pivot**: more than 10 pictures differ.
+- **Anchor**: Humble and Farley, "Continuous Delivery", 2010.

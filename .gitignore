@@ -478,6 +478,7 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/bin/story-data.rs
+!/xtask/src/bin/web-seed.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
