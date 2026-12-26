@@ -517,6 +517,12 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
 
+For feed imports, fix the named field and repeat the whole import.
+For a transcript, restore the mapped reply, roster or sync file before retrying.
+Give each learning card one scalar id.
+For a damaged calendar, restore the ICS export or correct the list of addresses in `day/calendars.yaml`.
+`day watch status` checks the file again, so the warning clears after repair.
+
 On 26 December 2026 the owner decided that native code must stop on damaged data before any write or external action.
 Keep accepting all forms that careerbrew, plugins and calendar exports write or that the docs allow.
 Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a schema key and one repair.
@@ -11844,6 +11850,15 @@ These still hand over to Python before the first write:
 `/api/today`, `/api/week`, `/api/focus` and the planner blocks still use Python.
 No census row changes: the three commands were already native, for fewer homes.
 
+Update (#2371): a subscribed calendar link is now read as Python reads it.
+It has no size bound, and its 30 seconds limit each network step, not the whole read.
+The time a link takes does not count against the Outlook sign-in.
+Requests that wait for the same web cache wait with the calendar fetch.
+A link is fetched once: when the native program cannot read what it got, it stops with one sentence and does not hand over to Python.
+A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is reported as `ValueError`.
+A Windows zone block that differs from its zone gives the times of its events by its own offsets.
+A 401 or 404 is reported at once, and redirects follow the `urllib` rules.
+
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
 - **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
 - **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
@@ -14456,18 +14471,28 @@ With `--since`, it names a damaged line or saved feed file.
 
 Where Python stops with a traceback, the command says so in one sentence:
 
-- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines (other broken YAML still goes to Python);
+- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines;
 - a mapped reply holds a list or mapping as the `type` of a block;
 - the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
-Python reads each of these forms and this app does not yet.
-They go to Python before any write (`port` rows, #2380):
+Native stops before writing on the following damaged inputs (#2380).
+For a project file, distinguish a syntax error from a valid form the feed reader cannot load.
+Check for duplicate anchors before import, even when the storage reader accepts the project file.
+An open sequence or mapping at the end of the YAML stream is damaged.
+Other uncertain forms still go to Python before any write.
+
+- **Hypothesis**: Checking a rejected project file with the shared YAML reader prevents partial feed imports.
+- **Measurement**: Run `gh workflow run ci.yml --ref fix/2380-input-forms -f part=native-cli -f suites=step_input_forms` and compare the home before and after the refusal.
+- **Success**: 0 changed files on an unclosed collection or duplicate anchor and exactly 1 matching event stored after repair.
+- **Pivot**: Revise the check after 1 changed file or 1 valid alias reported as damage.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2381
 
 | Form | Example |
 |---|---|
+| Invalid project YAML during feed import | `projects: *missing` |
 | A card id that is a list or mapping holding a date | `id: [2026-01-01]` |
-| A YAML form that the YAML reader refuses, or JSON nested too deep | a time as a key |
-| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a reply, or a Codex line with `NaN` | `{"n": NaN}` |
+| Broken YAML or JSON nested too deep | an undefined alias |
+| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a mapped reply | `{"n": NaN}` |
 | A teammate value that is a list or mapping | `name: [sam]` |
 | A damaged `work/memory-sync.json`, or a damaged file in a run that stores no event | `[1` |
 

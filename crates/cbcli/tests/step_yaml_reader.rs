@@ -367,7 +367,6 @@ fn recorded() -> Vec<Value> {
 /// A refusal is safe: the caller does not decide for PyYAML.
 const REFUSED: &[&str] = &[
     "two nan keys",
-    "unclosed bracket",
     "bare carriage return",
     "next line character",
     "line separator",
@@ -402,6 +401,9 @@ const REFUSED: &[&str] = &[
 /// Where the two loaders differ, or PyYAML gives a type with no native form,
 /// only a refusal agrees. A refusal of anything else must be listed.
 fn agrees(name: &str, got: &Result<Canon, NoValue>, answer: &Value) -> bool {
+    if name == "unclosed bracket" && !matches!(got, Err(NoValue::Error)) {
+        return false;
+    }
     let refused = matches!(got, Err(NoValue::Refused(_)));
     let (pure, c) = (&answer["pure"], &answer["c"]);
     if pure != c || !pure["other"].is_null() {

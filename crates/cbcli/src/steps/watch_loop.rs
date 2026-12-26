@@ -995,6 +995,12 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
             None => return python_turn(store, &ctx.root, interval, lock),
         }
     }
+    if let Some(error) = std::env::var_os("HOME").and_then(|home| {
+        careerbrew_day::meetings::damage::local_problem(store, &ctx.root, Path::new(&home))
+    }) {
+        log(&error);
+        return Some(0);
+    }
     native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 

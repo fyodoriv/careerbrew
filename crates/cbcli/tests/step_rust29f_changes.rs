@@ -662,6 +662,18 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
     age_cursors(&h);
     same_turn(&h, "rust29f-work-calendar-again");
+    // Replay the same ended meetings beside a team file. A roster must
+    // neither lose the meeting nor start a fallback process.
+    restore(&h);
+    let results = h.data.join("day/2026-11-30.jsonl");
+    std::fs::remove_file(&results).unwrap();
+    std::fs::write(h.data.join("work/team.yaml"), "team: [{name: Sample}]\n").unwrap();
+    keep(&h);
+    let turn = observe(&h, &["day", "watch", "once"], &Side::Native);
+    assert_eq!(turn.code, Some(0), "{turn:?}");
+    assert!(std::fs::read_to_string(results)
+        .unwrap()
+        .contains("Weekly review"));
 }
 
 /// Calendar files and `me` values Python reads or names in a note: a folder,
