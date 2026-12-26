@@ -1631,39 +1631,35 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     }
 }
 
-/// The `careerbrew` package of the stand-in: it answers every request on
-/// `--port`, as a running Python server answers a ping.
-const STAND_IN: &str = r#"import http.server, socketserver, sys, threading
-
-class Answer(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.send_header("Content-Length", "11")
-        self.end_headers()
-        self.wfile.write(b'{"ok":true}')
-
-    def log_message(self, *args):
-        pass
-
-socketserver.TCPServer.allow_reuse_address = True
-server = socketserver.ThreadingTCPServer(("127.0.0.1", int(sys.argv[-1])), Answer)
-threading.Timer(60, server.shutdown).start()
-server.serve_forever()
+/// The server of the stand-in: it answers every request on the port that is
+/// its last argument, as a running Python server answers a ping.
+const STAND_IN: &str = r#"use strict;
+use IO::Socket::INET;
+my $server = IO::Socket::INET->new(
+    LocalAddr => '127.0.0.1', LocalPort => $ARGV[-1], Listen => 16, ReuseAddr => 1
+) or die "bind: $!";
+$SIG{PIPE} = 'IGNORE';
+alarm 60;
+while (my $client = $server->accept) {
+    while (defined(my $line = <$client>)) { last if $line =~ /^\r?\n$/ }
+    print $client "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}";
+    close $client;
+}
 "#;
 
-/// A Python server as an older version started and saved it, with the command
-/// line Python uses (`python -m careerbrew serve --port N`), and its
-/// `day/web.json`.
+/// A Python server as an older version started and saved it, and its
+/// `day/web.json`. Its command line holds what Python's holds
+/// (`python3 … -m careerbrew serve --port N`). Perl serves, because a replay
+/// run refuses a live Python.
 fn older_python_server(h: &Home, port: u16) -> Child {
-    let root = h._dir.path().join("python-stand-in");
-    std::fs::create_dir_all(root.join("careerbrew")).unwrap();
-    std::fs::write(root.join("careerbrew/__main__.py"), STAND_IN).unwrap();
-    let mut cmd = Command::new("/usr/bin/python3");
+    use std::os::unix::process::CommandExt;
+    let script = h._dir.path().join("python-stand-in.pl");
+    std::fs::write(&script, STAND_IN).unwrap();
+    let mut cmd = Command::new("/usr/bin/perl");
+    cmd.arg0("/usr/bin/python3").arg(&script);
     cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
     base(&mut cmd, h);
-    cmd.current_dir(&root)
-        .env("PYTHONPATH", &root)
-        .stdout(std::process::Stdio::null());
+    cmd.stdout(std::process::Stdio::null());
     let child = Child(cmd.spawn().unwrap());
     for _ in 0..200 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
