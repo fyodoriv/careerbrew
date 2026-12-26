@@ -163,3 +163,63 @@ fn a_rules_file_in_rare_yaml_reads_as_python_reads_it() {
         assert_eq!(proposed(id, text), want, "{id}");
     }
 }
+
+/// A rare file whose value JSON cannot hold stays with Python.
+#[test]
+fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
+    for (id, text) in [
+        (
+            "rules-rare-date",
+            "base: &base {channel: release-bot}\nsince: 2026-01-01\nrules:\n- {when: {<<: *base}, triage: fyi}\n",
+        ),
+        (
+            "rules-rare-number-key",
+            "base: &base {channel: release-bot}\n1: note\nrules:\n- {when: {<<: *base}, triage: fyi}\n",
+        ),
+        (
+            "rules-rare-huge-number",
+            "base: &base {channel: release-bot}\ncount: 99999999999999999999\nrules:\n- {when: {<<: *base}, triage: fyi}\n",
+        ),
+        (
+            "rules-tab-indent",
+            "rules:\n\t- {when: {channel: release-bot}, triage: fyi}\n",
+        ),
+    ] {
+        require_refusal(&home(id, text), &["day", "inbox"], id);
+    }
+}
+
+/// `day accept` writes the proposed rule into a rules file in rare YAML and
+/// keeps the owner's text, as Python does.
+#[test]
+fn accept_keeps_a_rules_file_in_rare_yaml_as_python_does() {
+    strict(NOW);
+    for (id, text) in [
+        (
+            "accept-merge",
+            "# my rules\nbase: &base {source: pagerduty}\nrules:\n  - {when: {<<: *base}, triage: noise}\n",
+        ),
+        (
+            "accept-alias",
+            "# my rules\nquiet: &quiet noise\nrules:\n- {when: {source: pagerduty}, triage: *quiet}\n",
+        ),
+    ] {
+        let files = vec![PLAIN, MARKED, (RULES, text)];
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[&["day", "inbox"]],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        native_checkout(&mut h);
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+        let inbox: serde_json::Value = serde_json::from_str(&inbox).unwrap();
+        let rule = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["kind"] == "feed-rule")
+            .unwrap();
+        let rule = rule["id"].as_str().unwrap().to_owned();
+        assert_same(&h, &["day", "accept", &rule], false, id);
+    }
+}
