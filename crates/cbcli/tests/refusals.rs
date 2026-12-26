@@ -327,8 +327,8 @@ const CASES: &[Case] = &[
         "rows have missing IDs or duplicate IDs",
     ),
     (
-        &[("empty.json", "")],
-        &["work", "standup", "--rows", "empty.json"],
+        &[("rows.json", r#"{"rows": 5}"#)],
+        &["work", "standup", "--rows", "rows.json"],
         "The --rows input cannot be used",
     ),
     (

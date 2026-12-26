@@ -1757,7 +1757,6 @@ fn standup_rows_that_python_refuses_save_nothing() {
         files: &[
             ZONE,
             PLAIN,
-            ("title.json", r#"{"rows":[{"title":" "}]}"#),
             (
                 "taken.json",
                 r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]},{"label":"tools","repos":["b"]}]}"#,
@@ -1771,10 +1770,6 @@ fn standup_rows_that_python_refuses_save_nothing() {
                 r#"{"rows":[],"groups":[{"label":" ","repos":["a"]}]}"#,
             ),
             (
-                "matchless.json",
-                r#"{"rows":[],"groups":[{"label":"Tools","repos":[" "]}]}"#,
-            ),
-            (
                 "valid.json",
                 r#"{"rows":[{"title":"Synthetic task"}],"groups":[{"label":"Tools","repos":["a"]}]}"#,
             ),
@@ -1782,11 +1777,9 @@ fn standup_rows_that_python_refuses_save_nothing() {
     });
     let file = |name: &str| home.data.join(name).display().to_string();
     for name in [
-        "title.json",
         "taken.json",
         "reserved.json",
         "unnamed.json",
-        "matchless.json",
     ] {
         let path = file(name);
         require_refusal(&home, &["work", "standup", "--rows", &path], name);

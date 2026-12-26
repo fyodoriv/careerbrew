@@ -1170,6 +1170,15 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         } else {
             None
         };
+        if let Some((kind, message)) = rows_refusal(args, input) {
+            super::rust04::error_row(ctx, "work.standup", kind);
+            return Some(Outcome {
+                stdout: super::say_text(&format!("error: {message}"), terms),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
+        }
         if notes_without_rows(args, ctx, input) {
             super::rust04::error_row(ctx, "work.standup", "standuperror");
             return Some(Outcome {
@@ -1277,6 +1286,148 @@ fn open_stream(args: &Parsed, stream: &str) -> Option<Box<dyn std::io::Read>> {
         }
     }
     Some(Box::new(std::fs::File::open(input_path(name)?).ok()?))
+}
+
+/// Python's `FIX` hint for a refused `--rows` input.
+const ROWS_FIX: &str = r#"fix: pass a JSON list of rows, each with a title, for example [{"title": "Order export", "status": "In review", "owner": "me", "keys": ["PROJ-12"]}]"#;
+
+/// Python's error class and message for a `--rows` input that both refuse,
+/// when native can say it exactly. None leaves the input to the usual path.
+fn rows_refusal(args: &Parsed, stdin: Option<(&str, &[u8])>) -> Option<(&'static str, String)> {
+    let name = given(args, "rows")?;
+    let text = match stdin.filter(|(stream, _)| *stream == "rows") {
+        Some((_, bytes)) => std::str::from_utf8(bytes).ok()?.replace('\r', "\n"),
+        None => {
+            if name == "-" {
+                return None;
+            }
+            let path = input_path(name)?;
+            // Python prints the path as `pathlib` writes it.
+            let plain = path.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
+                && !path.contains(['\'', '\\'])
+                && !path.contains("//")
+                && !path.contains("/./")
+                && !path.starts_with("./")
+                && !path.ends_with('/')
+                && !path.ends_with("/.");
+            match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound && plain => {
+                    return Some((
+                        "filenotfounderror",
+                        format!("[Errno 2] No such file or directory: '{path}'"),
+                    ));
+                }
+                Err(_) => return None,
+            }
+        }
+    };
+    Some(("standuperror", rows_message(&text)?))
+}
+
+/// The first thing Python says is wrong with these rows, for the faults native
+/// reads the same way: no rows, a cut-off list, a missing title, a bad key,
+/// and a group that matches nothing.
+fn rows_message(text: &str) -> Option<String> {
+    let none = format!("no rows ({ROWS_FIX}; an empty list [] clears them)");
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Some(none);
+    }
+    let Ok(canon) = careerbrew_vault::json_yaml::yaml_read(text) else {
+        // A list or map that never closes is not YAML either.
+        let cut = trimmed.starts_with(['{', '['])
+            && !trimmed.ends_with(['}', ']'])
+            && !trimmed.ends_with("...")
+            && !trimmed.contains('#');
+        return cut.then(|| format!("the rows are not JSON or YAML ({ROWS_FIX})"));
+    };
+    if !super::rust16::plain_canon(&canon) {
+        return None;
+    }
+    let data = careerbrew_setup::value::from_canon(&canon);
+    let rows = if data.is_array() {
+        &data
+    } else if data.is_object() && !data["rows"].is_null() {
+        &data["rows"]
+    } else {
+        return Some(none);
+    };
+    let rows = rows.as_array().filter(|rows| rows.len() <= 300)?;
+    if !data["ticket_projects"].is_null() {
+        return None;
+    }
+    let groups = match &data["groups"] {
+        Value::Null => &[][..],
+        groups => groups.as_array()?.as_slice(),
+    };
+    let parsed = |rows: Value, groups: Value| {
+        standup::parse_rows(&serde_json::json!({"rows": rows, "groups": groups}), "")
+    };
+    let blank = |v: &Value| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty());
+    for (n, row) in (1..).zip(rows) {
+        let map = row.as_object()?;
+        if blank(&row["title"]) {
+            return Some(format!(
+                "row {n}: missing title (fix: every row needs a title)"
+            ));
+        }
+        if parsed(serde_json::json!([row]), Value::Null).is_some() {
+            continue;
+        }
+        // Only the keys are at fault when the row reads without them.
+        let mut rest = map.clone();
+        rest.remove("keys");
+        rest.remove("key");
+        parsed(serde_json::json!([rest]), Value::Null)?;
+        let mut keys = Vec::new();
+        for field in ["keys", "key"] {
+            match &row[field] {
+                Value::Null => {}
+                Value::String(key) => keys.push(key.as_str()),
+                list => {
+                    for key in list.as_array()? {
+                        keys.push(key.as_str()?);
+                    }
+                }
+            }
+        }
+        let valid = regex::Regex::new(r"^[A-Za-z][A-Za-z0-9]+-[0-9]+$").ok()?;
+        let bad = keys
+            .iter()
+            .map(|key| key.split_whitespace().collect::<Vec<_>>().join(" "))
+            .find(|key| !key.is_empty() && !valid.is_match(key))?;
+        let shown: String = bad.chars().take(40).collect();
+        let plain = shown.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
+            && !shown.contains(['\'', '\\']);
+        return plain
+            .then(|| format!("row {n}: key '{shown}' is not a ticket key such as PROJ-12"));
+    }
+    let mut taken = vec!["other work".to_owned()];
+    for (n, group) in (1..).zip(groups) {
+        let map = group.as_object()?;
+        let label = group["label"].as_str()?.to_ascii_lowercase();
+        let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
+        if label.is_empty() || !label.is_ascii() || taken.contains(&label) {
+            return None;
+        }
+        taken.push(label);
+        if map.get("never_rows").is_some_and(|v| !v.is_boolean()) {
+            return None;
+        }
+        let read = parsed(serde_json::json!([]), serde_json::json!([group]))?;
+        let read = &read["groups"][0];
+        let matchless = group["project"].is_null()
+            && ["keys", "repos", "aliases"]
+                .iter()
+                .all(|field| read[*field].as_array().is_some_and(Vec::is_empty));
+        if matchless {
+            return Some(format!(
+                "group {n}: a group needs at least one of project, keys, repos, aliases (fix: for example {{label: Tooling, repos: [agentbrew], never_rows: true}})"
+            ));
+        }
+    }
+    None
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It

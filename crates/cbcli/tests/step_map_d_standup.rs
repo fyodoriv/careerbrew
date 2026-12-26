@@ -447,34 +447,3 @@ fn standup_merges_across_sources_and_keeps_private_events_out() {
     assert!(!page.contains("<link") && !page.contains("src="), "{page}");
 }
 
-/// Python names the fix for each of these and writes nothing. Native hands
-/// each one over before any write.
-#[test]
-fn bad_rows_hand_over_and_keep_the_last_good_rows() {
-    let _home = WEB_HOME.lock().unwrap();
-    common::strict_here(NOW);
-    let good = r#"{"rows":[{"title":"Order export","owner":"me"}]}"#;
-    let native = port_home::Home::new(&[(".plaintext", ""), ("settings.yaml", SETTINGS)]);
-    let run = |body: &str| {
-        std::fs::write(native.data.join("rows.json"), body).unwrap();
-        let path = native.data.join("rows.json");
-        native.run(NOW, &["work", "standup", "--rows", path.to_str().unwrap()])
-    };
-    let (code, out, err) = run(good);
-    assert_eq!(code, 0, "{out}{err}");
-    let saved = native.read("work/standup.json");
-    for bad in [
-        "",
-        "[{title: ok}, {status: x}]",
-        "[{title: ok, keys: ['proj 12']}]",
-        "{rows: [{title: ok}], groups: [{label: x}]}",
-        r#"{"rows": [{"title": "cut off""#,
-    ] {
-        let (code, out, err) = run(bad);
-        assert_eq!(code, 64, "{bad}: {out}{err}");
-        assert_eq!(native.read("work/standup.json"), saved, "{bad}");
-    }
-    let missing = native.data.join("missing.json");
-    let args = ["work", "standup", "--rows", missing.to_str().unwrap()];
-    assert_eq!(native.run(NOW, &args).0, 64);
-}
