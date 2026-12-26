@@ -21,7 +21,8 @@ const ME: [&str; 6] = [
     "synthetic-login",
 ];
 
-// Debug Rust omits the release freshness check.
+// Debug Rust omits the release freshness check. Give the pinned Python
+// checkout the same readiness input without building a second program.
 const CURRENT_BUILD: &str = r#"
 case "${1:-}:${2:-}" in
   */scripts/build-native.sh:--check) exit 0 ;;
@@ -36,6 +37,7 @@ fn home(
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
     synthetic_index(&mut h);
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -54,6 +56,12 @@ fn args<'a>(extra: &[&'a str]) -> Vec<&'a str> {
     out.extend(ME);
     out.extend_from_slice(extra);
     out
+}
+
+fn recorded_python(h: &Home, args: &[&str], label: &str) -> serde_json::Value {
+    oracle::answer(label, oracle::start(h, args), || {
+        oracle::result(&observe(h, args, &Side::Python))
+    })
 }
 
 /// An installed plugin with two tools on a personal machine: the role
@@ -243,15 +251,16 @@ fn new_user_without_a_company_plugin_explains_the_next_step() {
         std::fs::read(h.data.join("profile.yaml")).unwrap(),
         b"name: Saved Name\n"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-    }
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &args, "no-company-plugin")
+    );
 }
 
 #[test]
 fn new_user_records_repositories_from_a_relative_search_root() {
     strict(NOW);
-    let mut h = home(
+    let h = home(
         "new-user-relative-repos",
         &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
         &[
@@ -260,7 +269,6 @@ fn new_user_records_repositories_from_a_relative_search_root() {
         ],
     );
     plant_repos(&h);
-    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     let args = args(&["--repos", "./apps//./"]);
     let run = |side| {
         restore(&h);
@@ -273,19 +281,27 @@ fn new_user_records_repositories_from_a_relative_search_root() {
     let sources = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
     assert!(sources.contains("path: apps/alpha"), "{sources}");
     assert!(sources.contains("path: apps/group/beta"), "{sources}");
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, run(&Side::Python));
-        assert_eq!(
-            sources,
-            std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap()
-        );
-    }
+    let want = oracle::answer(
+        "relative-search-root",
+        serde_json::json!([
+            oracle::start(&h, &args),
+            "home",
+            "apps/alpha",
+            "apps/group/beta"
+        ]),
+        || {
+            let output = run(&Side::Python);
+            let saved = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+            serde_json::json!([oracle::result(&output), saved])
+        },
+    );
+    assert_eq!(serde_json::json!([oracle::result(&got), sources]), want);
 }
 
 #[test]
 fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
     strict(NOW);
-    let mut h = home(
+    let h = home(
         "new-user-ordered-connector-defaults",
         &[],
         &[
@@ -305,7 +321,6 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
             ),
         ],
     );
-    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     let args = args(&[]);
     let got = observe(&h, &args, &Side::Native);
     assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
@@ -316,16 +331,18 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
         "{direct}"
     );
     assert!(direct.find("kind: jira").unwrap() < direct.find("kind: github").unwrap());
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-        assert_eq!(direct, std::fs::read_to_string(path).unwrap());
-    }
+    let want = oracle::answer("connector-default-order", oracle::start(&h, &args), || {
+        let output = observe(&h, &args, &Side::Python);
+        let saved = std::fs::read_to_string(path).unwrap();
+        serde_json::json!([oracle::result(&output), saved])
+    });
+    assert_eq!(serde_json::json!([oracle::result(&got), direct]), want);
 }
 
 #[test]
 fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
     strict(NOW);
-    let mut h = home(
+    let h = home(
         "new-user-inherited-ladder",
         &[],
         &[
@@ -346,7 +363,6 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
             ),
         ],
     );
-    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     let args = args(&[]);
     let got = observe(&h, &args, &Side::Native);
     assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
@@ -354,22 +370,54 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
         !got.stdout.contains("the active ladder comes from a plugin"),
         "{got:?}"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
-    }
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &args, "selected-team-ladder")
+    );
 }
 
-/// Unsupported Git transport stays with Python.
 #[test]
-fn new_user_hands_over_what_it_cannot_match() {
+fn new_user_reports_a_failed_clone_without_repeating_it() {
     strict(NOW);
-    let h = home(
+    let mut h = home(
         "rust28b-newuser-url",
         &[],
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
+    with_env(&mut h, "GIT_ALLOW_PROTOCOL", "ftp");
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"
+case " $* " in
+  *" clone "*)
+    echo clone >> "$HOME/clone-attempts"
+    echo "synthetic clone failure" >&2
+    exit 128
+    ;;
+  *) exec /usr/bin/git "$@" ;;
+esac
+"#,
+        )],
+    );
     let url = args(&["--plugin", "ftp://example.com/plugin.git"]);
-    assert_refused(&h, &url, "machine.new-user url");
+    let got = observe(&h, &url, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(
+        got.stdout,
+        "error: could not clone plugin source (fix: check the URL and your git access): synthetic clone failure\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.home.join("clone-attempts")).unwrap(),
+        "clone\n"
+    );
+    assert!(!h.data.join("plugins.lock.json").exists());
+    assert!(!h.data.join("profile.yaml").exists());
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &url, "failed-plugin-clone")
+    );
 }
 
 #[test]
@@ -387,10 +435,9 @@ fn new_user_installs_a_remote_plugin_from_a_synthetic_checkout() {
     plant_repos(&h);
     fake_tools(
         &mut h,
-        &[
-            (
-                "git",
-                r#"
+        &[(
+            "git",
+            r#"
 set -eu
 case " $* " in
   *" clone "*)
@@ -403,9 +450,7 @@ version: 1.0.0
   *) exec /usr/bin/git "$@" ;;
 esac
 "#,
-            ),
-            ("bash", CURRENT_BUILD),
-        ],
+        )],
     );
     let args = args(&["--plugin", "https://example.com/plugin.git"]);
     let got = observe(&h, &args, &Side::Native);
@@ -414,7 +459,169 @@ esac
         .data
         .join("plugins/remote-company/careerbrew-plugin.yaml")
         .is_file());
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&h, &args, &Side::Python));
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &args, "synthetic-remote-plugin")
+    );
+}
+
+#[test]
+fn new_user_inherits_git_config_and_finishes_after_one_clone() {
+    use std::{fs, process::Command};
+
+    strict(NOW);
+    for (extends, repos, version_yaml, lock_version) in [
+        ("", None, "'1'", "1"),
+        ("extends: missing-base\n", Some("./apps"), "'1'", "1"),
+        ("", Some("//synthetic/apps"), "'1'", "1"),
+        ("", Some("./apps"), "true", "True"),
+    ] {
+        let mut h = common::prepare_step(
+            &Setup {
+                id: "new-user-configured-command-plugin",
+                cli: &[],
+                files: &[
+                    (".plaintext", ""),
+                    ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                ],
+            },
+            tempfile::tempdir().unwrap(),
+            |_, _| {},
+        );
+        let origin = h._dir.path().join("remote");
+        fs::create_dir_all(origin.join("commands")).unwrap();
+        let manifest = format!(
+            "name: demo-addon\nversion: {version_yaml}\n{extends}provides: {{commands: [commands/demo-hello.md]}}\n"
+        );
+        fs::write(origin.join("careerbrew-plugin.yaml"), &manifest).unwrap();
+        let command = "# Synthetic command\n";
+        fs::write(origin.join("commands/demo-hello.md"), command).unwrap();
+        for args in [
+            &["init", "--quiet", "--template="][..],
+            &[
+                "add",
+                "--",
+                "careerbrew-plugin.yaml",
+                "commands/demo-hello.md",
+            ],
+            &[
+                "-c",
+                "user.name=Synthetic Author",
+                "-c",
+                "user.email=author@example.com",
+                "commit",
+                "--quiet",
+                "-m",
+                "Synthetic plugin",
+            ],
+        ] {
+            let status = Command::new("/usr/bin/git")
+                .current_dir(&origin)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", &h.home)
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(status.success(), "{args:?}");
+        }
+        let url = "https://example.com/synthetic-addon.git";
+        // Only the inherited Git setting turns this URL into a local clone.
+        // Restrict the fixture to the file transport even if the rewrite breaks.
+        with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+        with_env(&mut h, "GIT_CONFIG_COUNT", "1");
+        with_env(
+            &mut h,
+            "GIT_CONFIG_KEY_0",
+            &format!("url.file://{}.insteadOf", origin.display()),
+        );
+        with_env(&mut h, "GIT_CONFIG_VALUE_0", url);
+        with_env(&mut h, "GIT_TERMINAL_PROMPT", "1");
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        let command_outputs = h.home.join("rendered-commands");
+        with_env(
+            &mut h,
+            "CAREERBREW_COMMANDS_DIR",
+            command_outputs.to_str().unwrap(),
+        );
+        fake_tools(
+            &mut h,
+            &[
+                (
+                    "git",
+                    r#"
+if [ "$1" = clone ]; then
+    printf '%s\n' "${GIT_TERMINAL_PROMPT:-unset}" >> "$HOME/clone-attempts"
+fi
+exec /usr/bin/git "$@"
+"#,
+                ),
+                ("agentbrew", r#"printf '%s\n' "$*" >> "$HOME/command-sync""#),
+            ],
+        );
+        let search = h._dir.path().join("search");
+        let repo_path = search.join("sample");
+        let double_root = format!("/{}", search.display());
+        let repo_arg = repos.unwrap_or_else(|| {
+            fs::create_dir_all(repo_path.join(".git")).unwrap();
+            &double_root
+        });
+        let got = observe(
+            &h,
+            &args(&["--plugin", url, "--repos", repo_arg]),
+            &Side::Native,
+        );
+        assert_eq!(
+            fs::read_to_string(h.home.join("clone-attempts")).unwrap(),
+            "1\n",
+            "{got:?}"
+        );
+        if !extends.is_empty() {
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert_eq!(
+                got.stdout,
+                "error: plugin demo-addon extends missing-base, which is not installed (fix: `careerbrew plugin add <missing-base repo>` first)\n"
+            );
+        } else {
+            assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+            assert!(got
+                .stdout
+                .starts_with("set up for you with plugin demo-addon:"));
+            let path = h.data.join("plugins/demo-addon/commands/demo-hello.md");
+            assert_eq!(fs::read_to_string(&path).unwrap(), command);
+            let fragment = fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+            assert!(fragment.contains(path.to_str().unwrap()), "{fragment}");
+            let lock: serde_json::Value =
+                serde_json::from_slice(&fs::read(h.data.join("plugins.lock.json")).unwrap())
+                    .unwrap();
+            assert_eq!(
+                lock["plugins"]["demo-addon"]["commands"],
+                serde_json::json!(["demo-hello.md"])
+            );
+            assert_eq!(lock["plugins"]["demo-addon"]["version"], lock_version);
+            if repo_arg == "//synthetic/apps" {
+                assert!(got.stdout.contains("0 git repo(s)"), "{got:?}");
+                assert_eq!(
+                    fs::read_to_string(h.data.join("work/sources.yaml")).unwrap(),
+                    "sources: []\n"
+                );
+            }
+            if repos.is_none() {
+                let sources = fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+                assert!(
+                    sources.contains(&format!("path: /{}\n", repo_path.display())),
+                    "{sources}"
+                );
+            }
+            assert_eq!(
+                fs::read_to_string(h.home.join("command-sync")).unwrap(),
+                "sync --only commands\n"
+            );
+            assert!(h.data.join("profile.yaml").is_file());
+            continue;
+        }
+        assert!(!h.data.join("plugins.lock.json").exists());
+        assert!(!h.data.join("profile.yaml").exists());
+        assert!(!h.home.join("command-sync").exists());
     }
 }
