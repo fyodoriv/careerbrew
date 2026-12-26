@@ -180,6 +180,22 @@ fn a_collect_judges_by_the_owner_rules() {
     assert!(evidence.contains("1792591200.000100"), "{evidence}");
 }
 
+/// A `<<` merge key in the rules file means what it means to PyYAML (#2088).
+#[test]
+fn a_rules_file_with_a_merge_key_is_served() {
+    let rules = "base: &b {personal: true}\nrules:\n  - {<<: *b, name: home, when: {text: [dentist], actor: other}}\n";
+    for (case, args) in [
+        ("pull", &["work", "feed", "pull"][..]),
+        ("collect", &["work", "collect"][..]),
+    ] {
+        let h = connected(
+            &format!("2088-merge-{case}"),
+            &[("work/feed-rules.yaml", rules)],
+        );
+        assert_same(&h, args, true, case);
+    }
+}
+
 #[test]
 fn a_bad_rules_file_is_named_with_the_fix() {
     let cases: &[(&str, &'static str)] = &[
