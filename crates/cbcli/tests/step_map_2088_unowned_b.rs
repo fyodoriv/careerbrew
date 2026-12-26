@@ -84,3 +84,28 @@ fn review_uses_the_pinned_day_for_evidence_age_and_the_last_workday() {
     });
     same(&home, &["review"], "review of today's kept evidence");
 }
+
+/// #1995: with no readable machine zone, `review` uses UTC and names the
+/// setting once.
+#[test]
+fn review_names_the_timezone_setting_once_with_no_machine_zone() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "review-no-machine-zone",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    common::with_env(&mut home, "TZ", "Invalid/Zone");
+    same(&home, &["review"], "review with no machine zone");
+    common::restore(&home);
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let ran = cmd.arg("review").output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(
+        said.matches("cannot read this machine's time zone, so times use UTC; fix: careerbrew config set timezone")
+            .count(),
+        1,
+        "{said}"
+    );
+}

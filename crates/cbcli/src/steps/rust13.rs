@@ -2636,6 +2636,47 @@ const INBOX_SETTINGS: [&str; 19] = [
     "work_steps",
 ];
 const DEFAULT_QUESTIONS_PER_DAY: usize = 5;
+const NOT_A_COUNT: &str = "questions_per_day in settings.yaml is not a whole number, so run careerbrew config set questions_per_day 5.";
+
+/// Python's `int(value)` as a number of open questions: text, a decimal
+/// number or a boolean too, and 0 for a negative one. None where `int` raises.
+fn python_count(value: &serde_json::Value) -> Option<usize> {
+    use careerbrew_policy::text::{is_decimal, is_space};
+    match value {
+        serde_json::Value::Bool(flag) => Some(usize::from(*flag)),
+        // `as` cuts a fraction, and a negative number gives 0.
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .or_else(|| n.as_f64().map(|f| f as usize)),
+        serde_json::Value::String(text) => {
+            let text = text.trim_matches(is_space);
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            let mut count = 0usize;
+            let mut length = 0;
+            // One `_` may stand between two digits.
+            for group in digits.split('_') {
+                if group.is_empty() {
+                    return None;
+                }
+                for c in group.chars() {
+                    if !is_decimal(c) {
+                        return None;
+                    }
+                    // Each script's digits are a run of ten that starts at 0.
+                    let before = (1..50)
+                        .take_while(|k| char::from_u32(c as u32 - k).is_some_and(is_decimal))
+                        .count();
+                    count = count.saturating_mul(10).saturating_add(before % 10);
+                    length += 1;
+                }
+            }
+            // Python refuses more than 4300 digits.
+            (length <= 4300).then_some(if text.starts_with('-') { 0 } else { count })
+        }
+        _ => None,
+    }
+}
 
 /// The first Jira source of `work/sources.yaml`, which `evidence.sources_list`
 /// gives before any plugin source. None refuses a shape Python may read.
@@ -3375,7 +3416,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // slots, just as Python's comparison against the open count does.
     let question_limit = match settings.get("questions_per_day") {
         None => DEFAULT_QUESTIONS_PER_DAY,
-        Some(value) => usize::try_from(value.as_i64()?.max(0)).ok()?,
+        Some(value) => match python_count(value) {
+            Some(limit) => limit,
+            None => return cli_error(ctx, "day.inbox", "valueerror", NOT_A_COUNT),
+        },
     };
     // Every file is read and checked before the Jira request, so a refusal
     // here does not make Python ask Jira a second time. Only an agent task,

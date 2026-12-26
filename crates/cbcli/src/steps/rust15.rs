@@ -1474,16 +1474,25 @@ fn pm_promise_ok(promise: &Canon) -> bool {
 }
 
 /// The day command reads today's file and carries from yesterday's. A damaged
-/// one gets another answer, or other words, from Python.
-pub(super) fn recent_day_files_ok(root: &Path) -> bool {
+/// one gets another answer, or other words, from Python. With `any_shape`, one
+/// that parses and is no map passes: Python reads it as empty (#2413).
+pub(super) fn recent_day_files_ok(root: &Path, any_shape: bool) -> bool {
     let today = careerbrew_workday::today();
     [Some(today), today.pred_opt()]
         .into_iter()
         .flatten()
         .all(|day| {
             let rel = format!("day/work-{day}.json");
-            !root.join(&rel).exists() || matches!(read_json(root, &rel), Some(Canon::Map(_)))
+            !root.join(&rel).exists()
+                || read_json(root, &rel)
+                    .is_some_and(|got| any_shape || matches!(got, Canon::Map(_)))
         })
+}
+
+/// Python never reads job-search state on a corporate machine, so a damaged
+/// file there stops nothing (#2411).
+fn unread_search(rel: &str) -> bool {
+    rel == "jobs/search.json" && careerbrew_setup::machine::role().is_ok_and(|r| r == "corporate")
 }
 
 fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
@@ -1614,6 +1623,48 @@ fn small_int(value: &Value) -> bool {
 }
 
 /// A work step with fields the native plan reads. Verify is checked before execution.
+const ALIASES: &[(&str, &str)] = &[
+    ("operator_turn", "operatorTurn"),
+    ("long_running", "longRunning"),
+];
+
+/// Where a settings step spells a field both ways, keeps the spelling written
+/// later, whose value Python takes (#2346).
+fn keep_later_aliases(root: &Path, settings: &mut Value) -> Option<()> {
+    let Some(steps) = settings.get_mut("work_steps").and_then(Value::as_array_mut) else {
+        return Some(());
+    };
+    let both = |step: &Value| {
+        ALIASES
+            .iter()
+            .any(|(a, b)| step.get(a).is_some() && step.get(b).is_some())
+    };
+    if !steps.iter().any(both) {
+        return Some(());
+    }
+    let written = super::rust14::read_yaml(root, "settings.yaml")?;
+    let written = list(get(&written, "work_steps"))?;
+    if written.len() != steps.len() {
+        return None;
+    }
+    for (step, written) in steps.iter_mut().zip(written) {
+        let (Some(step), Canon::Map(pairs)) = (step.as_object_mut(), written) else {
+            continue;
+        };
+        let at = |name: &str| {
+            pairs
+                .iter()
+                .position(|(key, _)| matches!(key, Canon::Str(key) if key == name))
+        };
+        for &(a, b) in ALIASES {
+            if step.contains_key(a) && step.contains_key(b) {
+                step.remove(if at(a)? < at(b)? { a } else { b });
+            }
+        }
+    }
+    Some(())
+}
+
 fn work_step_ok(item: &Value, opts: Opts) -> bool {
     if item.is_string() {
         return true;
@@ -1621,9 +1672,10 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     let Some(map) = item.as_object() else {
         return false;
     };
-    // Python resolves aliases in input order. A sorted map loses that order.
-    let both = |a, b| map.contains_key(a) && map.contains_key(b);
-    if both("operator_turn", "operatorTurn") || both("long_running", "longRunning") {
+    // Python resolves aliases in input order. A sorted map loses that order,
+    // so only a caller of `keep_later_aliases` takes both spellings.
+    let both = |(a, b): &(&str, &str)| map.contains_key(*a) && map.contains_key(*b);
+    if !opts.all_step_fields && ALIASES.iter().any(both) {
         return false;
     }
     map.get("step").is_some_and(Value::is_string)
@@ -1635,7 +1687,11 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
-            "operator_turn" | "operatorTurn" => opts.started && value.is_boolean(),
+            "operator_turn" | "operatorTurn" => {
+                (opts.started || opts.all_step_fields) && value.is_boolean()
+            }
+            // `steps::declared` checks them, and words what is wrong.
+            "cycle" | "review_ask_cycle" | "watch" => opts.all_step_fields,
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
         })
@@ -1879,6 +1935,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            empty_days: true,
             team: true,
             ..day_opts()
         },
@@ -1969,6 +2026,12 @@ pub(super) struct Opts {
     pub(super) kept_plans: bool,
     /// Check and update report invalid step declarations to the caller.
     pub(super) step_errors: bool,
+    /// A status file that is no map reads as empty on every day, as Python
+    /// reads it: `day run` and `day update` (#2413).
+    pub(super) empty_days: bool,
+    /// Settings work steps may declare every field: `day check` and `day
+    /// update` (#2346).
+    pub(super) all_step_fields: bool,
 }
 
 impl Opts {
@@ -2013,7 +2076,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
-            || (opts.records && other_record(root, rel))
+            || (opts.records && (other_record(root, rel) || unread_search(rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
@@ -2030,7 +2093,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || plugin_file(rel)
     })?;
     // A home in daily use holds these; a broken one stops Python.
-    if (opts.used || opts.records) && !recent_day_files_ok(root) {
+    if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days) {
         return None;
     }
     if opts.records {
@@ -2043,7 +2106,10 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root)?;
     }
-    let settings = pin_clock(root)?;
+    let mut settings = pin_clock(root)?;
+    if opts.all_step_fields {
+        keep_later_aliases(root, &mut settings)?;
+    }
     if !plan_settings_ok(&settings, opts)
         || if opts.ending {
             !init_zone_ok(&settings)
@@ -2083,8 +2149,8 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
             // Python reads an older file that is not a map as empty (#2110).
-            // Only `day update` and `day question add` rely on that.
-            let empty_day = opts.linked_day && n > 1 && !data.is_object();
+            // `day question add` takes that only before yesterday.
+            let empty_day = (opts.empty_days || opts.linked_day && n > 1) && !data.is_object();
             if !empty_day && !day_file_shape_ok(&data, opts) {
                 return None;
             }
@@ -2176,6 +2242,33 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
         work_days,
         installed,
     }))
+}
+
+/// Python's message when the configured steps cannot make a plan: a bad
+/// field, or steps that wait for each other or for one that never ends.
+fn staging_fault(ctx: &Ctx) -> Option<String> {
+    let installed = plan_plugins(ctx)?;
+    let settings = pin_clock(&ctx.root)?;
+    let configured = settings.get("work_steps").cloned();
+    let configured = configured.unwrap_or_else(|| Value::Array(Vec::new()));
+    let timeout = settings.get("work_step_timeout").and_then(Value::as_i64);
+    let sets = plugin_steps(&installed);
+    // A bad step of a plugin is a fault of its manifest: Python words that one.
+    if sets
+        .iter()
+        .any(|(origin, raw)| careerbrew_workday::steps::validate(raw, origin).is_err())
+    {
+        return None;
+    }
+    let own = careerbrew_workday::steps::validate(&configured, "settings").err();
+    let found =
+        careerbrew_workday::steps::declared(&ctx.root, &configured, &sets, timeout.unwrap_or(30));
+    found
+        .map_or(own, |found| {
+            careerbrew_workday::stages::build(&found, &Default::default()).err()
+        })
+        .filter(|error| error.class == "StepError")
+        .map(|error| error.message.to_string())
 }
 
 /// Each plugin's `work_steps`, under the origin Python gives them.
@@ -2466,6 +2559,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let opts = Opts {
         team: true,
         step_errors: true,
+        all_step_fields: true,
         ..day_opts()
     };
     let plan = match plan_result(ctx, opts)? {
@@ -2640,8 +2734,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         let rel = format!("day/work-{day}.json");
         match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
             Ok(Canon::Map(_)) => {}
-            // Python reads an older record that is not a map as empty (#2110).
-            Ok(_) if offset > 1 => {}
+            // Python reads a record that is not a map as empty (#2110, #2413).
+            // The plan says which commands take one of today or yesterday.
+            Ok(_) => {}
             Err(
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
@@ -2695,11 +2790,12 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
+    // An item without its prefix gets Python's message from `status::update`.
     let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
-    if !handled.iter().all(|item| prefixed(item)) {
-        return blame("--handled value is not");
-    }
-    if !handled.iter().all(|item| handled_ok(item)) {
+    if !handled
+        .iter()
+        .all(|item| !prefixed(item) || handled_ok(item))
+    {
         return blame("--handled value holds a space");
     }
     if !day_write_ready(root)? {
@@ -2709,9 +2805,14 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         team: true,
         linked_day: true,
         step_errors: true,
+        empty_days: true,
+        all_step_fields: true,
         ..day_opts()
     };
-    let plan = match plan_result(ctx, opts)? {
+    let Some(result) = plan_result(ctx, opts) else {
+        return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));
+    };
+    let plan = match result {
         Ok(plan) => plan,
         Err(error) if error.class == "StepError" => return Some(day_update_error(&error.message)),
         Err(_) => return None,

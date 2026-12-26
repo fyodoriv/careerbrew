@@ -230,6 +230,21 @@ Both are safe: the profile stays as it was (`crates/cbcli/tests/step_partb_412.r
 - A profile shape that the native writer does not support (broken YAML, a repeated key, an anchor, a block value): Python exits 1, and the native binary declines with exit 64.
 - A symlinked profile: both refuse it. Python leaves the lock file `.profile-set.lock` behind, and Rust does not.
 
+### Three more rows without Python (#2088, #2304)
+
+`day inbox` reads `questions_per_day` as Python's `int()` does: text, a decimal number or a boolean.
+A value that is no number gets one sentence that names the fix.
+For text such as `five`, Python prints an error and exits 2, and so does the built program.
+For null, a list or `.inf`, Python stops with a traceback and exits 1, and the built program exits 2.
+`work project sync` makes a configured memory file that is not there yet.
+`work live status` writes `.nan`, `.inf` and keys that are no text into the source identity as Python does.
+
+- **Hypothesis**: these three inputs need no Python.
+- **Measurement**: the count of `port` rows of these three inputs in `config/handover-ledger.csv`, and the hosted `step_ledger_2249` suite.
+- **Success**: the count goes from 2 to 0, with 0 differences from Python in the suite.
+- **Pivot**: if 1 or more differences remain, keep handing that input over.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Unread arguments (#1846)
 
 A native handler must read every argument that the user typed.
@@ -13365,8 +13380,13 @@ It also reads a web page that is no GitHub item, a memory source while project m
 One read of a synced memory file parses every changed file, so a later memory source it stamped is skipped and a source it added is not proposed, as in Python.
 A memory file that is not written yet, CRLF text outside the data folder, and a query with `+ , : ; ! $ ( ) * @` are served.
 A failed sync marks each synced source unreadable and keeps the other answers.
-The evidence collect uses no proxy, so `checkup` with a connector and a proxy hands over before the first request.
-The other shapes that still go to Python have `port` rows (#2327).
+#2327 serves the six shapes that were left.
+An address is requested as `urllib` requests it: no fragment, and the same errors for a space, a non-ASCII path or a user name.
+A proxy is read as `urllib` reads it, `socks5://` and `https://` settings included, and the evidence collect reads through it too.
+A local file source is read in any shape: a symlink, any size, any path and any bytes.
+A sync reads a memory file with Windows line endings, and repairs old source refs.
+Three proxy cases go to Python before the first request (#2327): an `https://` proxy for an `http` address, a setting that cannot be read, and an address with a user name behind a proxy.
+Three differences stay (#2327): `"`, `<`, `>` and `'` in a query are sent percent-encoded, a proxy gets no fragment, and the words of a failed collect request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
@@ -14343,6 +14363,20 @@ An answer this port cannot list, such as a ticket with no key, ends with `could 
 - Pivot: 1 or more refusals cannot move or be answered natively; then stop with a native error there.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+### IPv6 collector, the missing time zone and the #339 map row (#2375, #1995, #2088)
+
+The telemetry preview said it would send to `http://[::1]:<port>`, and the send then refused.
+The policy now reads the host of a bracketed address without its brackets and port, as Python does.
+A machine with no readable time zone already runs `review` natively, on UTC, and names the `timezone` setting once; a test now proves it.
+`map_2088_339.rs` proves the cases of `test_issue_339.py` that the row lacked, apart from the Python action runner.
+The send also posts to its collector over plain HTTP, as Python does, once the host policy allows the host.
+
+- Hypothesis: each open case of the three rows has a native proof or a named reason.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_map_b2_inputs step_map_2088_unowned_b map_2088_339"`.
+- Success: 1 request reaches the IPv6 collector, and at most 1 of the 23 cases stays unproven.
+- Pivot: 2 or more cases need a port; then leave them on Python and name each one.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.
@@ -14422,6 +14456,10 @@ A hand-over writes nothing (#2262):
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
 `day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
+`day run` and `day update` do the same for today's and yesterday's file (#2413); `day question add` still hands those two over.
+On a corporate machine the day commands never read `jobs/search.json`, so a damaged one stops nothing (#2411).
+`day check` and `day update` take every field of a settings work step, and both spellings of an aliased one (#2346).
+Python `day run` crashes on a refused installed plugin, so `day run` and `day start` stop with one line that names the repair (#2353).
 
 ## Stories run the native program (#2246)
 
@@ -14655,3 +14693,17 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 
 `day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
+
+## The browser seed is native (#2246)
+
+`xtask/src/bin/web-seed.rs` replaces the seeding part of `tests/e2e/web_seed.py`.
+Each step is one `careerbrew` command, run by the release program.
+Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
+`web_seed.py` keeps the two Python servers of the suite.
+The `python_need` census still seeds with Python, so its homes do not change.
+
+- **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
+- **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
+- **Pivot**: more than 10 pictures differ.
+- **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
