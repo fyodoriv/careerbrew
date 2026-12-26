@@ -9,6 +9,27 @@ pub const ROOT: &str = "Cargo.toml";
 pub const VERSION: &str = "crates/vault/Cargo.toml";
 pub const PYTHON: &str = "pyproject.toml";
 
+fn inner(table: &Table, key: &str) -> Option<Table> {
+    table.get(key).and_then(Value::as_table).cloned()
+}
+
+fn metadata(read: &impl Fn(&str) -> Option<String>) -> Option<Table> {
+    let root = toml::from_str::<Table>(&read(ROOT)?).ok()?;
+    inner(
+        &inner(&inner(&root, "workspace")?, "metadata")?,
+        "careerbrew",
+    )
+}
+
+/// The file a message about these values names.
+pub fn home(read: impl Fn(&str) -> Option<String>) -> &'static str {
+    if metadata(&read).is_some() {
+        ROOT
+    } else {
+        PYTHON
+    }
+}
+
 /// The values in the shape of `[project]`. `read` takes a repository path.
 pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
     let parse = |path| {
@@ -16,11 +37,7 @@ pub fn table(read: impl Fn(&str) -> Option<String>) -> Table {
             .and_then(|text| toml::from_str::<Table>(&text).ok())
             .unwrap_or_default()
     };
-    let inner = |table: &Table, key: &str| table.get(key).and_then(Value::as_table).cloned();
-    let native = inner(&parse(ROOT), "workspace")
-        .and_then(|workspace| inner(&workspace, "metadata"))
-        .and_then(|metadata| inner(&metadata, "careerbrew"));
-    let Some(mut native) = native else {
+    let Some(mut native) = metadata(&read) else {
         return inner(&parse(PYTHON), "project").unwrap_or_default();
     };
     if let Some(version) = inner(&parse(VERSION), "package").and_then(|p| p.get("version").cloned())

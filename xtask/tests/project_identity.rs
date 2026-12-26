@@ -1,6 +1,6 @@
 //! The project's name, version, license and authors have one home in the Cargo manifests.
 //! Until #304 `pyproject.toml` holds them too, and both must agree (#2461).
-use careerbrew_xtask::project::{self, PYTHON, ROOT};
+use careerbrew_xtask::project::{self, PYTHON, ROOT, VERSION};
 use std::{fs, path::Path};
 use toml::Table;
 
@@ -25,5 +25,19 @@ fn the_cargo_manifests_and_pyproject_name_the_same_project() {
             Some(value),
             "`{key}` differs between {PYTHON} and the Cargo manifests"
         );
+    }
+}
+
+#[test]
+fn the_cargo_values_win_and_need_no_pyproject() {
+    for python in [true, false] {
+        let native = project::table(|path| match path {
+            ROOT => Some("[workspace.metadata.careerbrew]\nname = \"native\"\n".into()),
+            VERSION => Some("[package]\nversion = \"2.0.0\"\n".into()),
+            PYTHON if python => Some("[project]\nname = \"old\"\nversion = \"1.0.0\"\n".into()),
+            _ => None,
+        });
+        assert_eq!(native["name"].as_str(), Some("native"));
+        assert_eq!(native["version"].as_str(), Some("2.0.0"));
     }
 }
