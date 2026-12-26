@@ -15353,3 +15353,17 @@ When no proxy variable applies, Rust reads the system settings with `scutil`.
 If both attempts fail or time out, `jobs levels` and `changes --fetch` stop with the same error before any request.
 A successful read with no configured proxy still permits a direct request.
 Python reads the settings through the macOS API.
+
+### Native refusal messages (#2453)
+
+A nonempty JSON work step list missing its final bracket reports the
+delimiter and position. Other malformed lists keep the general syntax error.
+A failed plugin command sync names the failed operation and the refresh
+command. A failed archive check names the preserved copy. The read-back
+test also verifies that the original command remains in place.
+
+A failed sync uses the terms loaded before installation to mask the error.
+It records one `cli.error` with class `pluginerror` and exits with code 2.
+The command fragment stays available for a retry. A refused step list leaves
+settings unchanged. The delimiter position counts characters across lines,
+including when the last item is `NaN`.

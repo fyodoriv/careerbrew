@@ -274,10 +274,20 @@ impl Ctx<'_> {
     /// terms could read differently from Python.
     pub fn python_error(&self, command: &str, class: &str, message: &str) -> Option<Outcome> {
         let terms = self.say_terms()?;
-        let line = careerbrew_policy::outputs::redact(&format!("error: {message}"), &terms);
+        Some(self.error_with_terms(command, class, message, &terms))
+    }
+
+    fn error_with_terms(
+        &self,
+        command: &str,
+        class: &str,
+        message: &str,
+        terms: &[String],
+    ) -> Outcome {
+        let line = careerbrew_policy::outputs::redact(&format!("error: {message}"), terms);
         let mut outcome = rust14::cli_error(self, command, class, "");
         outcome.stdout = format!("{line}\n");
-        Some(outcome)
+        outcome
     }
 
     /// Python crashes on a refused installed plugin, because `say` loads every
