@@ -931,11 +931,6 @@ fn plan_as(
     } else {
         evidence::Evidence::default()
     };
-    // A change re-assesses the promotion case from the saved evidence, and the
-    // rows of a connector or `gh` are not saved yet.
-    if pivots.is_some() && evidence.collects() {
-        return None;
-    }
     let mut notice = None;
     let mut added = evidence.added;
     if !meetings.0.is_empty() {
@@ -1155,6 +1150,15 @@ impl Refresh {
         snapshot: &str,
     ) -> Option<Result<usize, String>> {
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        // A change re-assesses the promotion case from the saved evidence, and
+        // the rows of a connector or `gh` are saved only by now. The plan
+        // already read this home, and its result stays if this read fails.
+        let late = if self.evidence.collects() {
+            crate::steps::rust25::snapshot_check(ctx, &vault).and_then(|checked| checked.pivots)
+        } else {
+            None
+        };
+        let pivots = late.as_ref().unwrap_or(pivots);
         match pivots.apply(ctx, &vault, snapshot) {
             Ok(()) => {}
             Err(Some(class)) => return Some(Err(class)),

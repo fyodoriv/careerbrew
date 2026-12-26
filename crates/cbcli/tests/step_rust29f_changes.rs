@@ -2627,6 +2627,19 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
     }
 }
 
+/// A company change in a turn that reads a connector re-assesses the case
+/// with the connector's new rows.
+#[test]
+fn a_change_beside_a_connector_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-change";
+    let mut h = connected(id, CONNECTOR);
+    replies(&mut h, FOUND);
+    edit_snapshot(&h, move_companies);
+    age_cursors(&h);
+    connector_turn(&h, id, "changes.pivot", true);
+}
+
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
 const JIRA_TICKETS: &str = r#"{"issues": [{"key": "SYN-1", "fields": {"summary": "Synthetic ticket", "issuetype": {"name": "Bug"}, "resolutiondate": "2026-11-30T08:00:00.000+0000"}}]}"#;
 

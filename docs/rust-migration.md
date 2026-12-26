@@ -14870,7 +14870,7 @@ The first Jira source of `evidence.sources_list()` is asked once, after the writ
 If those checks fail, the turn goes to Python, which skips the tickets.
 
 A plugin that adds only evidence sources (and redaction terms) no longer sends the turn to Python.
-The turn right after a ladder, plugin or company change still goes to Python when a connector is configured: the new assessment needs the connector's rows.
+A ladder, plugin or company change beside a connector runs natively too: the promotion case is re-assessed after the connector rows are saved.
 
 What Python's turn does with a connector, and where it is now:
 
@@ -14890,7 +14890,7 @@ One difference from Python: a reply that is JSON of another shape than GitHub se
 Python stores the odd value, or fails the whole evidence source.
 A cut-off reply, a reply over 16 MiB and a request past 30 s in total also differ; issue #2520 tracks them.
 
-Still on Python: the other connector kinds, a connector from a plugin, a proxy that only Python can use, and a home with no work.
+Still on Python: the other connector kinds, a proxy that only Python can use, and a home with no work.
 
 - Hypothesis: a watcher turn and a start with a `github` connector need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
