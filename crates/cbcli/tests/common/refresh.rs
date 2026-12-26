@@ -152,24 +152,6 @@ pub fn git_home(h: &Home) {
     snapshot_home(h);
 }
 
-/// One more commit, with a message of these bytes.
-pub fn commit_bytes(h: &Home, message: &[u8]) {
-    let repo = h.home.join("sample-repo");
-    let file = h.home.join("message.txt");
-    std::fs::write(&file, message).unwrap();
-    git(
-        &repo,
-        &[
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-F",
-            file.to_str().unwrap(),
-        ],
-    );
-    snapshot_home(h);
-}
-
 /// `git` with a fixed identity and fixed dates, so each run has the same ids.
 fn git(repo: &std::path::Path, args: &[&str]) {
     let done = Command::new("git")

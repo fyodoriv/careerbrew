@@ -570,12 +570,13 @@ fn a_start_with_a_git_source_and_no_work_is_like_python() {
     same(&h, ARGS, false, "rust29f-used-git-no-work");
 }
 
-/// A commit message that is not UTF-8 fails its source, as Python's decode
-/// does, and the start goes on.
+/// A log that is not UTF-8 fails its source, as Python's decode does, and
+/// the start goes on. Git itself rewrites bad commit bytes, so a stand-in
+/// prints them.
 #[test]
 fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
     strict(NOW);
-    let h = used(
+    let mut h = used(
         "rust29f-used-git-bytes",
         &[&["init"]],
         &[PLAIN, USED_TASKS, GIT_SOURCE],
@@ -591,7 +592,13 @@ fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
     let readable = native(&h);
     assert_eq!(readable.code, Some(0), "{readable:?}");
     restore(&h);
-    commit_bytes(&h, b"fix: caf\xe9\n");
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$*\" in *--no-merges*) printf 'caf\\351\\n';; *) PATH=/usr/bin:/bin exec git \"$@\";; esac",
+        )],
+    );
     same(&h, ARGS, false, "rust29f-used-git-bytes");
     // `work collect` prints the reason, in Python's words.
     let refused = native(&h);
@@ -679,7 +686,7 @@ fn a_start_with_run_pages_off_and_a_failed_web_app_keeps_its_first_lines() {
     let got = observe_configured(&h, args, &Side::Native, |cmd| {
         cmd.env("CAREERBREW_WEB_BIN", &front)
             .env("CAREERBREW_WEB_DIST", &dist)
-            .env("CAREERBREW_NATIVE_PYTHON", "none");
+            .env("CAREERBREW_NATIVE_PYTHON", &front);
     });
     assert_eq!(got.code, Some(2), "{got:?}");
     let lines: Vec<&str> = got.stdout.lines().collect();
