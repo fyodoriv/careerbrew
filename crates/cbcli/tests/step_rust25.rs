@@ -3016,10 +3016,7 @@ fn changes_ladder_attention_joins_page_pivots() {
                 .lines()
                 .map(|line| line.split(' ').nth(1).unwrap().to_owned())
                 .collect();
-            assert_eq!(
-                kinds,
-                ["ladder", "ladder", "page", "page"]
-            );
+            assert_eq!(kinds, ["ladder", "ladder", "page", "page"]);
             let key = std::fs::read_to_string(&home.key).ok();
             ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {
                 let raw = std::fs::read(home.data.join(rel)).unwrap();
