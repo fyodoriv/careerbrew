@@ -272,8 +272,11 @@ fn a_first_day_end_handles_an_empty_loop_store() {
     assert_eq!(observe(false), python);
 }
 
+/// Python stamps an event with the real clock, never with the pinned day.
+const ANY_TIME: &str = "2000-01-01T00:00:00Z";
+
 /// The data folder as text that does not depend on the machine or the run.
-/// The event log keeps the fields this suite compares and the time of each row.
+/// The event log keeps the fields this suite compares, at one fixed time.
 fn saved(root: &Path, base: &Path) -> Value {
     let mut out = Map::new();
     for (path, bytes) in folder(root) {
@@ -285,7 +288,8 @@ fn saved(root: &Path, base: &Path) -> Value {
                 .lines()
                 .map(|line| {
                     let mut row: Map<String, Value> = serde_json::from_str(line).unwrap();
-                    row.retain(|key, _| key == "ts" || FIELDS.contains(&key.as_str()));
+                    row.retain(|key, _| FIELDS.contains(&key.as_str()));
+                    row.insert("ts".to_owned(), json!(ANY_TIME));
                     format!("{}\n", Value::Object(row))
                 })
                 .collect();
