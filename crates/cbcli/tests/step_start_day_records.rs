@@ -85,7 +85,8 @@ const CUT_SESSIONS: Files = &[PLAIN, TASKS, ("work/sessions.json", "{\"sessions\
 const CUT_LOOPS: Files = &[PLAIN, TASKS, ("day/loops.json", "{\"loops\": [")];
 const CUT_TEAM: Files = &[PLAIN, TASKS, ("work/team.yaml", "team:\n- name: [\n")];
 const CUT_GROWTH: Files = &[PLAIN, TASKS, ("growth/days.jsonl", "{\"day\": \n")];
-const CUT_MACHINE: Files = &[PLAIN, TASKS, ("machine.yaml", "role: [\n")];
+/// Written after the setup, which itself refuses a damaged machine record.
+const CUT_MACHINE: (&str, &str) = ("machine.yaml", "role: [\n");
 const CUT_WORK: Files = &[PLAIN, TASKS, ("day/work-2026-11-30.json", "{\"rows\": [")];
 const CUT_HISTORY: Files = &[PLAIN, TASKS, ("day/work-history.json", "{\"days\":")];
 
@@ -135,12 +136,16 @@ fn daily_work_records_are_recorded() {
         ("day-records-loops", CUT_LOOPS),
         ("day-records-team", CUT_TEAM),
         ("day-records-growth", CUT_GROWTH),
-        ("day-records-machine", CUT_MACHINE),
+        ("day-records-machine", &[PLAIN, TASKS]),
         ("day-records-work", CUT_WORK),
         ("day-records-history", CUT_HISTORY),
     ];
     for (id, files) in cases {
         let h = used(id, files);
+        if id == "day-records-machine" {
+            std::fs::write(h.data.join(CUT_MACHINE.0), CUT_MACHINE.1).unwrap();
+            keep(&h);
+        }
         record(&h, START, &format!("{id}-start"));
         record(&h, ONCE, &format!("{id}-once"));
     }
