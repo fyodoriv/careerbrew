@@ -18,7 +18,7 @@ expect_tests "$out" a_started_server_keeps_the_stored_token_across_a_restart ope
   the_max_age_setting_is_validated the_sign_in_page_button_opens_a_signed_in_tab_without_returning_the_token \
   a_sign_in_button_that_opens_no_browser_answers_409_and_logs_a_refusal the_sign_in_page_button_makes_a_new_token_when_the_old_one_expired \
   open_adopts_or_writes_the_token_it_needs serve_prints_no_token_into_a_pipe web_token_events_are_content_free \
-  a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event
+  a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event a_folder_at_the_token_path_answers_500_and_logs_its_class
 
 # The real CLI on the story's synthetic home: the confirm, the setting, encryption at rest, and content-free events.
 cb init >/dev/null
