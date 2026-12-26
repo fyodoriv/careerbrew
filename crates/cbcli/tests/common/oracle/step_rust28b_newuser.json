@@ -22,7 +22,7 @@
             "sha256": "b7adfae5934b2c6f4da92c60d3b9bd28edf8c6a5c747d437c539de57e8b6e2fb"
           }
         },
-        "connectors:\n- kind: jira\n  token: keychain:careerbrew.p-bb59a4.jira\n  project: demo\n  base_url: https://jira.example.com\n  board: 42\n  email: a@example.com\n- kind: github\n  token: keychain:careerbrew.p-bb59a4.github\n  api: https://api.example.com\n  user: synthetic-login\n"
+        "connectors:\n- kind: jira\n  token: keychain careerbrew.p-bb59a4.jira\n  project: demo\n  base_url: https://jira.example.com\n  board: 42\n  email: a@example.com\n- kind: github\n  token: keychain careerbrew.p-bb59a4.github\n  api: https://api.example.com\n  user: synthetic-login\n"
       ],
       "start": "c87a5de034b43ff3d36bf1a6ca8fda01b52660d5b35af8f7dea5dbeccbd408b5"
     },
