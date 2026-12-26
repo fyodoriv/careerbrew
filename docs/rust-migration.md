@@ -2621,8 +2621,9 @@ unexpectedly accepted destination.
 #### Recorded transfer, work and policy inputs (#2247)
 
 The transfer suite records the opened synthetic bundle bytes and the Python
-archive tar stream. The unpinned export checks the live UTC stamp and saves
-the rest of the bundle verbatim. The work and plugin suites replay parity
+archive tar stream. The unpinned export checks the live UTC stamp to whole
+seconds and saves the rest of the bundle verbatim. Day receipts check that
+the draft timestamp is current and in UTC before masking it. The work and plugin suites replay parity
 receipts. The Outlook proxy case checks both HTTP operations against a Rust
 loopback TLS fixture.
 

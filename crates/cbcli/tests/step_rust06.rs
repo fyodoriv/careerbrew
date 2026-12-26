@@ -399,6 +399,7 @@ fn both_bundles(home: &Home, configure: fn(&mut Command)) -> (String, String) {
         if uses_wall_clock {
             let start = text.find("\"at\": \"").unwrap() + "\"at\": \"".len();
             let end = start + text[start..].find('"').unwrap();
+            assert_eq!(end - start, 25, "{text}");
             let stamp = chrono::DateTime::parse_from_rfc3339(&text[start..end]).unwrap();
             assert!(text[start..end].ends_with("+00:00"), "{text}");
             assert_eq!(stamp.offset().local_minus_utc(), 0);
@@ -475,7 +476,10 @@ fn sync_export_with_another_zone_setting() {
         let mut payload: serde_json::Value =
             serde_json::from_slice(&open_bundle(&home, &path)).unwrap();
         let at = payload.as_object_mut().unwrap().remove("at").unwrap();
-        let stamp = chrono::DateTime::parse_from_rfc3339(at.as_str().unwrap()).unwrap();
+        let at = at.as_str().unwrap();
+        assert_eq!(at.len(), 25, "{at}");
+        assert!(at.ends_with("+00:00"), "{at}");
+        let stamp = chrono::DateTime::parse_from_rfc3339(at).unwrap();
         assert_eq!(stamp.offset().local_minus_utc(), 0);
         assert!((chrono::Utc::now().timestamp() - stamp.timestamp()).abs() < 10);
         json!([oracle::result(&outcome), payload])
