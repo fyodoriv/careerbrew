@@ -776,6 +776,15 @@ print(json.dumps(actions.run(sys.argv[1], body["values"], body.get("confirm", Fa
         cmd
     };
     base(&mut cmd, home);
+    let token_row = || {
+        let mut files = Vec::new();
+        walk(&home.data, &home.data, &mut files);
+        files
+            .into_iter()
+            .find(|row| row.starts_with("day/web-token.json "))
+            .unwrap()
+    };
+    let restored = token_row();
     cmd.env("CAREERBREW_NATIVE_BIN", BIN);
     if native {
         cmd.env("CAREERBREW_TEST_OWNER_ACTION", name)
@@ -794,6 +803,10 @@ print(json.dumps(actions.run(sys.argv[1], body["values"], body.get("confirm", Fa
         serde_json::Value::Null => "null".to_owned(),
         answer => answer.to_string(),
     };
+    // No action here may rotate, rewrite or empty the stored token.
+    if native {
+        assert_eq!(token_row(), restored, "{name}");
+    }
     let mut files = Vec::new();
     walk(&home.data, &home.data, &mut files);
     files.sort();
