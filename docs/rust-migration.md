@@ -14198,9 +14198,29 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 - **Pivot**: more than 200 new lines.
 - **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
 
+## Terminal connect and a relative memory folder (#2099)
+
+`connect` on a terminal asks for each missing field and for the token, natively.
+A typed token goes to the Keychain only after it passes the check.
+Every check that could hand the run over comes before the first prompt, so Python never asks again.
+`work project memory <name> <folder>` also takes a relative folder, and saves it as typed.
+
+- **Hypothesis**: Porting both removes two ways the app still needs Python.
+- **Measurement**: `crates/cbcli/tests/connect_prompts.rs` on hosted native-cli.
+- **Success**: both inputs answer natively.
+- **Pivot**: If the prompts need another terminal library, refuse with the next step instead.
+- **Anchor**: `src/careerbrew/cli.py::cmd_connect` (2026).
+
+
 ### The own Slack source in `GET /api/daylog` (#2243)
 
 The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin sources, as Python does.
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
+The console keeps the real streams for `connect` on a terminal, so the prompts show with the normal `careerbrew` command.
+An empty token is not saved (Python saves it).
+A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
+When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
+Input typed or pasted after the token line is dropped.

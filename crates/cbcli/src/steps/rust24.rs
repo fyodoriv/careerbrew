@@ -2689,6 +2689,11 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
         });
     }
     let folder = path.ends_with('/') || Path::new(path).is_dir();
+    // `Path` writes `./notes` as `notes`.
+    let path = match path.strip_prefix("./") {
+        Some(rest) if folder && !rest.is_empty() => rest,
+        _ => path,
+    };
     let typed = match path.strip_suffix('/') {
         Some(head) if folder => head,
         _ => path,
@@ -2714,15 +2719,19 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
             log: None,
         });
     }
-    if !typed.starts_with('/') || !valid_name(name) {
+    if !valid_name(name) {
         return None;
     }
     let log = format!("{typed}/{name}-research-log.md");
-    let destination = if seal_is_certain(root, Path::new(&log)) {
-        PathBuf::from(&log)
+    // A relative folder is read from the current one, as Python reads it; the
+    // saved text stays as typed.
+    let here = std::env::current_dir().ok()?;
+    let full = here.join(&log);
+    let destination = if seal_is_certain(root, &full) {
+        full
     } else {
         let resolved_root = root.canonicalize().ok()?;
-        let parent = Path::new(typed).canonicalize().ok()?;
+        let parent = here.join(typed).canonicalize().ok()?;
         let resolved = parent.join(format!("{name}-research-log.md"));
         match resolved.strip_prefix(&resolved_root) {
             Ok(relative) => root.join(relative),
