@@ -493,6 +493,33 @@ fn a_rewrite_during_a_removal_keeps_the_other_writers_text() {
 }
 
 #[test]
+fn an_agent_append_during_a_removal_is_kept() {
+    let fx = items();
+    fx.write();
+    let mem = fx.mem.clone();
+    let mut done = false;
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    memory_sync::sync_out_with(fx.root(), true, |_| {
+        if !done {
+            done = true;
+            let text = std::fs::read_to_string(&mem).unwrap();
+            std::fs::write(&mem, format!("{text}trackers: PROJ-9\n")).unwrap();
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(done);
+    assert!(fx.text().ends_with("trackers: PROJ-9\n"), "{}", fx.text());
+    fx.write();
+    assert!(!fx.text().contains("Mention from sam"));
+    fx.read();
+    assert!(
+        fx.has("billing", "tracker", "PROJ-9"),
+        "read at the next sync"
+    );
+}
+
+#[test]
 fn business_reading_off_and_a_memory_index_write_no_notes() {
     let fx = items();
     let before = fx.text();
