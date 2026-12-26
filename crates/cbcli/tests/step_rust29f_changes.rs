@@ -126,7 +126,8 @@ fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
         files: &[PLAIN],
     });
     let args = &["changes"];
-    assert_eq!(run(&h, args, &Side::Native, false).code, Some(0));
+    let check = || observe_current(&h, args, &Side::Native);
+    assert_eq!(check().code, Some(0));
     edit_snapshot(&h, move_companies);
     let snapshot = h.data.join("changes/snapshot.json");
     let before = std::fs::read(&snapshot).unwrap();
@@ -134,7 +135,7 @@ fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
     std::fs::create_dir_all(&dir).unwrap();
     let permissions = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode));
     permissions(0o500).unwrap();
-    let failed = run(&h, args, &Side::Native, false);
+    let failed = check();
     permissions(0o700).unwrap();
     assert_eq!(failed.code, Some(2), "{failed:?}");
     assert!(failed
@@ -142,7 +143,7 @@ fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
         .contains("could not save changes and prep marks"));
     assert_eq!(std::fs::read(&snapshot).unwrap(), before);
 
-    let retry = run(&h, args, &Side::Native, false);
+    let retry = check();
     assert_eq!(retry.code, Some(0), "{retry:?}");
     assert!(retry.stdout.contains("prep marked stale"));
     assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
