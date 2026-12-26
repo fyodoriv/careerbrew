@@ -823,13 +823,13 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // An evidence source keeps `start` in Python.
+        // A `gh` evidence source keeps `start` in Python.
         files: &[
             ZONE,
             PLAIN,
             (
                 "work/sources.yaml",
-                "sources: [{kind: git, path: /nonexistent, authors: [a@example.com]}]\n",
+                "sources: [{kind: gh, author: synthetic}]\n",
             ),
         ],
     });
