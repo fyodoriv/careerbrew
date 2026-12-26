@@ -141,6 +141,13 @@ fn ids(items: &[Value]) -> Vec<&str> {
         .collect()
 }
 
+/// The id of the handoff item with this text.
+fn home_item(items: &[Value], text: &str) -> String {
+    let item = items.iter().find(|item| item["text"] == text);
+    let item = item.unwrap_or_else(|| panic!("no {text}: {items:?}"));
+    item["id"].as_str().unwrap().to_owned()
+}
+
 /// A day with an open PR, a handled PR, three open questions and one wait.
 struct Seed {
     home: Home,
@@ -281,7 +288,24 @@ fn a_pass_in_wrap_up_still_runs_the_cycle_and_keeps_the_loops() {
         "{SETTINGS}work_steps:\n  - step: /repo-watch\n    cycle: /usr/bin/touch {}\n",
         home.path("ran").display()
     ));
+    // A live source that answers, so the whole pass can succeed.
+    std::fs::create_dir_all(home.path("data/work/live")).unwrap();
+    std::fs::write(home.path("inbox.json"), "[]").unwrap();
+    std::fs::write(
+        home.path("data/work/live-sources.yaml"),
+        format!(
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: {}\n",
+            home.path("inbox.json").display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        home.path("data/work/live/state.json"),
+        r#"{"running":true,"cycles":0,"cursors":{},"seen":{}}"#,
+    )
+    .unwrap();
     let got = home.pass("17:05");
+    assert_eq!(got["status"], "ok", "{got}");
     assert_eq!(got["phase"], "wrap-up", "{got}");
     assert!(home.path("ran").exists(), "{got}");
     let loops = home.json("data/day/loops.json");
@@ -496,14 +520,8 @@ fn the_next_start_rechecks_each_handoff_item_and_records_the_result() {
     let seed = seed();
     let home = &seed.home;
     home.ok("17:40", &["day", "end"]);
-    let merged = home
-        .handoff()
-        .iter()
-        .find(|item| item["text"] == "PR example/tools#7 from /review-prs")
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let before = home.handoff();
+    let merged = home_item(&before, "PR example/tools#7 from /review-prs");
     std::fs::remove_file(home.path("will-close")).unwrap();
     let said = home.morning("09:00");
     assert!(
@@ -524,6 +542,8 @@ fn the_next_start_rechecks_each_handoff_item_and_records_the_result() {
             .map(|row| row["state"].as_str().unwrap().to_owned())
             .unwrap_or_else(|| panic!("no {id}: {record}"))
     };
+    let shop = home_item(&before, "PR example/shop#12 from /review-prs");
+    assert_eq!(state(&shop), "open");
     assert_eq!(state(&seed.open), "open");
     assert_eq!(state(&seed.gone), "closed");
     assert_eq!(state(&seed.link), "agent");
@@ -534,6 +554,7 @@ fn the_next_start_rechecks_each_handoff_item_and_records_the_result() {
     assert!(!left.contains(&seed.gone.as_str()), "{left:?}");
     assert!(!left.contains(&merged.as_str()), "{left:?}");
     assert!(left.contains(&seed.open.as_str()), "{left:?}");
+    assert!(left.contains(&shop.as_str()), "{left:?}");
     let closed = home.text(&format!("data/day/work-{DAY}.json"));
     let closed: Value = serde_json::from_str(&closed).unwrap();
     let row = closed["questions"]

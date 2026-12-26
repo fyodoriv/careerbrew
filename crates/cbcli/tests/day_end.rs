@@ -317,8 +317,9 @@ fn restored(files: &Value, root: &Path, base: &Path) {
 #[test]
 fn a_first_day_end_shows_the_edited_draft_as_python_does() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
-    let draft = "Daily update: zq-synthetic-canary shipped.\n";
-    for name in ["new", "busy"] {
+    let draft = "Daily update: zq-synthetic-canary shipped.\nA second line the owner typed.\n";
+    // Only a terminal is shown the draft, so `terminal` proves which text it is.
+    for name in ["new", "busy", "terminal"] {
         let case = record["cases"]
             .as_array()
             .unwrap()
@@ -338,11 +339,20 @@ fn a_first_day_end_shows_the_edited_draft_as_python_does() {
             } else {
                 native
             };
-            let output = command.output().unwrap();
-            let stdout = String::from_utf8(output.stdout).unwrap();
-            assert!(!stdout.contains("zq-synthetic-canary"), "{stdout}");
+            let (code, stdout) = if case["terminal"] == json!(true) {
+                let (code, text) = on_terminal(command);
+                for line in draft.lines() {
+                    assert!(text.contains(line), "{line}: {text}");
+                }
+                (code, text)
+            } else {
+                let output = command.output().unwrap();
+                let stdout = String::from_utf8(output.stdout).unwrap();
+                assert!(!stdout.contains("zq-synthetic-canary"), "{stdout}");
+                (output.status.code(), stdout)
+            };
             json!({
-                "code": output.status.code(),
+                "code": code,
                 "stdout": masked(&stdout, &base),
                 "written": written(&root, &base, day),
                 "events": events(&root),
@@ -450,22 +460,21 @@ fn a_refused_day_end_writes_no_data() {
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
     // The last one is found by the draft, inside the day log save.
-    let cases = [
-        ("a damaged loop store", "day/loops.json"),
-        ("an edit history that is a folder", "day/pm-edits.jsonl/x"),
+    let draft = "day/pm-2026-11-05.md";
+    let cases: [(&str, &str, &[u8]); 5] = [
+        ("a damaged loop store", "day/loops.json", b"{"),
+        ("an edit history that is a folder", "day/pm-edits.jsonl/x", b""),
+        ("a draft with CRLF line ends", draft, b"one\r\ntwo\r\n"),
+        ("a draft that is not UTF-8", draft, b"\xff\xfe synthetic\n"),
+        ("a draft that is a folder", "day/pm-2026-11-05.md/x", b""),
     ];
-    for (name, file) in cases {
+    for (name, file, contents) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let root = home_of(busy, &base);
         if let Some(history) = file.strip_suffix("/x") {
             std::fs::create_dir_all(root.join(history)).unwrap();
         } else {
-            let contents = if file == "day/loops.json" {
-                "{"
-            } else {
-                "{}\n"
-            };
             std::fs::write(root.join(file), contents).unwrap();
         }
         let before = folder(&root);
