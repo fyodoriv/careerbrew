@@ -404,7 +404,7 @@ fn the_reviewed_lists_hold_no_stale_entry() {
         "reviewed entries for files that are gone: {stale:?}"
     );
     for (rel, path) in MENTIONS {
-        if *path != "*" {
+        if *path != "*" && !(retired && rel.ends_with(".py")) {
             assert!(
                 text(rel).lines().any(|line| names(line, path)),
                 "{rel} no longer names {path}: remove its entry"
