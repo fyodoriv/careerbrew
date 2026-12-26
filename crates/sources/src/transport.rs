@@ -2656,6 +2656,9 @@ esac
             return;
         }
 
+        let sandbox = PathBuf::from(std::env::var_os("HOME").unwrap());
+        assert_eq!(std::env::var_os("PATH").unwrap(), sandbox.as_os_str());
+        assert!(sandbox.join("security").is_file());
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         TEST_LOGIN.set(addr).unwrap();

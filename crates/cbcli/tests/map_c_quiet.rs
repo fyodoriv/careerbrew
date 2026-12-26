@@ -184,14 +184,16 @@ fn a_held_project_ask_returns_once_without_hiding_its_shared_thread() {
 #[test]
 fn present() {
     use std::io::Write;
+    let Some(log) = std::env::var_os("CB_TEST_ATTEMPTS") else {
+        return;
+    };
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let [command, id] = args.as_slice() {
         if command == "present" {
-            let path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
             let mut file = fs::OpenOptions::new()
                 .append(true)
                 .create(true)
-                .open(path.join("attempts"))
+                .open(log)
                 .unwrap();
             writeln!(file, "{id}").unwrap();
             std::process::exit(23);
@@ -244,11 +246,12 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
         }
         home.write("work/feed/events.jsonl", &rows);
         if mode == "unconfirmed" {
+            let attempts = home.base.join("attempts");
+            std::env::set_var("CB_TEST_ATTEMPTS", &attempts);
             let run = || notify::run(&home.data, false, None).unwrap();
             assert_eq!(run()["reason"], "scheduled");
             let state = notify::load(&home.data).unwrap();
             let id = state["popups"][0]["id"].as_str().unwrap();
-            let attempts = home.base.join("attempts");
             let deadline = Instant::now() + Duration::from_secs(10);
             while fs::read_to_string(&attempts).unwrap_or_default().is_empty() {
                 assert!(Instant::now() < deadline, "{state}");
@@ -263,6 +266,7 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
                 "{view}"
             );
             assert_ne!(run()["reason"], "scheduled");
+            std::env::remove_var("CB_TEST_ATTEMPTS");
             assert_eq!(fs::read_to_string(attempts).unwrap(), format!("{id}\n"));
             continue;
         }
