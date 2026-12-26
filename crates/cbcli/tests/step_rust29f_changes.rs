@@ -1956,3 +1956,187 @@ fn a_new_event_pops_up_like_python() {
         );
     }
 }
+
+/// One more act-now page in the feed: `n` names it.
+fn page(n: u8) -> String {
+    format!("{{\"at\": \"2026-11-30T08:4{n}:00Z\", \"id\": \"pd:{n}\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page {n}\", \"triage\": \"act\", \"url\": \"https://example.invalid/incidents/{n}\"}}\n")
+}
+
+/// A home whose watcher turn pops up the feed's pages through a fake
+/// notifier. It writes the title, subtitle, message and group it got to the
+/// receipt, then does `ends`. The click command differs between the sides.
+fn pop_up_home(id: &'static str, settings: &str, feed: &str, ends: &str) -> Home {
+    let mut h = home(
+        Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    native_checkout(&mut h);
+    let body = format!(
+        "printf '%s\\n' \"$2\" \"$4\" \"$6\" \"$8\" >> \"$HOME/osascript-argv.txt\"\n{ends}"
+    );
+    fake_tools(&mut h, &[("terminal-notifier", &body)]);
+    let example = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+    let settings = format!("{example}\nnotify_events: true\n{settings}");
+    plant(
+        &h,
+        &[
+            ("settings.yaml", &settings),
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", feed),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+/// What the fake notifier got, one argument a line. Empty: it never ran.
+fn received(h: &Home) -> String {
+    std::fs::read_to_string(h.home.join("osascript-argv.txt")).unwrap_or_default()
+}
+
+/// The turn's `notify.check` and `notify.error` rows of the event log.
+fn notify_rows(h: &Home) -> String {
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    events
+        .lines()
+        .filter(|row| row.contains("notify.check") || row.contains("notify.error"))
+        .map(|row| format!("{row}\n"))
+        .collect()
+}
+
+/// A notifier that started has sent the pop-up, whatever it exits with and
+/// however long it takes. A private term never reaches it.
+#[test]
+fn a_pop_up_is_delivered_like_python() {
+    strict(NOW);
+    let both = format!("{}{}", page(1), page(2));
+    let one = page(1);
+    for (id, settings, feed, ends, extra, sent, got, error) in [
+        (
+            "rust29f-pop-up-exit",
+            "",
+            &one,
+            "exit 1",
+            None,
+            1,
+            "PagerDuty",
+            "",
+        ),
+        (
+            "rust29f-pop-up-slow",
+            "",
+            &one,
+            "exec sleep 30",
+            None,
+            1,
+            "PagerDuty",
+            "TimeoutExpired",
+        ),
+        (
+            "rust29f-pop-up-term",
+            "",
+            &one,
+            "exit 0",
+            Some("PagerDuty\n"),
+            1,
+            "[REDACTED]",
+            "",
+        ),
+        (
+            "rust29f-pop-up-two",
+            "",
+            &both,
+            "exit 0",
+            None,
+            1,
+            "2 new for you",
+            "",
+        ),
+        (
+            "rust29f-pop-up-quiet",
+            "notify_quiet_hours: \"00:00-23:59\"\n",
+            &one,
+            "exit 0",
+            None,
+            0,
+            "",
+            "",
+        ),
+        (
+            "rust29f-pop-up-cap",
+            "notify_daily_cap: 0\n",
+            &one,
+            "exit 0",
+            None,
+            0,
+            "",
+            "",
+        ),
+    ] {
+        let h = pop_up_home(id, settings, feed, ends);
+        if let Some(terms) = extra {
+            plant(&h, &[("sensitive-terms.txt", terms)]);
+        }
+        same_turn(&h, id);
+        let rows = notify_rows(&h);
+        assert!(rows.contains(&format!("\"sent\": {sent}")), "{id}: {rows}");
+        assert_eq!(
+            rows.contains("notify.error"),
+            !error.is_empty(),
+            "{id}: {rows}"
+        );
+        assert!(rows.contains(error), "{id}: {rows}");
+        let args = received(&h);
+        assert_eq!(args.is_empty(), got.is_empty(), "{id}: {args}");
+        assert!(args.contains(got), "{id}: {args}");
+        if extra.is_some() {
+            assert!(!args.contains("PagerDuty"), "{id}: {args}");
+        }
+    }
+}
+
+/// The turn after a pop-up shows nothing again. A new page inside the batch
+/// time is held; with no batch time it pops up on its own.
+#[test]
+fn a_second_turn_after_a_pop_up_is_like_python() {
+    strict(NOW);
+    for (id, again, settings, second_pops) in [
+        (
+            "rust29f-pop-up-held",
+            "rust29f-pop-up-held-again",
+            "",
+            false,
+        ),
+        (
+            "rust29f-pop-up-next",
+            "rust29f-pop-up-next-again",
+            "notify_batch_minutes: 0\n",
+            true,
+        ),
+    ] {
+        let h = pop_up_home(id, settings, &page(1), "exit 0");
+        same_turn(&h, id);
+        let first = received(&h);
+        assert!(!first.is_empty(), "{id}");
+        // The log holds process times, which no recorded start repeats.
+        std::fs::remove_file(h.data.join("logs/events.jsonl")).unwrap();
+        plant(
+            &h,
+            &[("work/feed/events.jsonl", &format!("{}{}", page(1), page(2)))],
+        );
+        age_cursors(&h);
+        keep(&h);
+        same_turn(&h, again);
+        let rows = notify_rows(&h);
+        let sent = format!("\"sent\": {}", u8::from(second_pops));
+        assert!(rows.contains(&sent), "{again}: {rows}");
+        assert_eq!(received(&h).len() > first.len(), second_pops, "{again}");
+    }
+}

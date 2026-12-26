@@ -698,6 +698,7 @@ __pycache__/
 /crates/live/*
 !/crates/live/tests/
 /crates/live/tests/*
+!/crates/live/tests/presenter.rs
 !/crates/live/tests/private_terms.rs
 !/crates/live/tests/port_267.rs
 !/crates/live/tests/port_408.rs

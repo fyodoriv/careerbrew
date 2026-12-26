@@ -14681,6 +14681,14 @@ With `notify_events: true`, `start`, `day watch once` and the watcher turn now s
 `rust14::notify_turn` checks the saved notifications, the inbox, the feed and the notifier before the first write; a home it cannot read as Python does still hands over.
 A home with stored notifications takes the work turn's plan.
 A failed send logs `day.source.error` and does not stop the cycle.
+As in Python, a notifier that started counts as sent, whatever it exits with.
+A timeout also logs `notify.error`; only an `osascript` timeout restores the pop-up.
+An alerter helper that cannot start restores the pop-up too.
+
+Some homes still hand over:
+
+- A `start` with any saved notify setting except `notify_events`, such as `notify_quiet_hours`, `notify_daily_cap` or `notify_backend`, or with `project_priority`.
+- A start or turn whose notify inputs `rust14::notify_turn` cannot read as Python does, or whose `PATH` has a relative entry.
 
 - Hypothesis: a saved `notify_events: true` needs no Python in a start or a watcher turn.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
