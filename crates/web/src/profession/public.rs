@@ -474,6 +474,9 @@ fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<V
     Some(json!({"entries":entries,"phrases":phrases,"hn_months":1}))
 }
 
+const READER_TIMEOUT: &str =
+    "the posting reader took more than 10 minutes; ask about fewer meanings, or try again later";
+
 fn postings(
     repo: &Path,
     checkout: &Path,
@@ -498,7 +501,11 @@ fn postings(
         .current_dir(empty.path())
         .arg(repo.join("crates/web/src/profession/career_ops_postings.mjs"))
         .arg(checkout);
-    let (answer, _elapsed) = read(reader, &request.to_string(), Duration::from_secs(600));
+    let limit = Duration::from_secs(600);
+    let (answer, elapsed) = read(reader, &request.to_string(), limit);
+    if answer.is_none() && elapsed >= limit {
+        return Err(READER_TIMEOUT);
+    }
     serde_json::from_str(&answer.ok_or("OSError")?).map_err(|_| "OSError")
 }
 
@@ -511,6 +518,11 @@ fn a_timed_out_posting_reader_explains_the_limit() {
     })
     .unwrap_err();
     assert!(error.contains("more than 10 minutes"), "{error}");
+    assert!(super::posting_reader_failure(error));
+    assert_eq!(
+        postings(repo, repo, &json!({}), |_, _, _| (None, Duration::ZERO)),
+        Err("OSError")
+    );
 }
 
 /// Prepare the report and its cache writes. A handover cannot commit a cache.
@@ -574,17 +586,19 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let request = posting_request(&home, &query.2, &meanings)?;
-    let reply = reads
-        .cached(json!(["profession-postings", commit, request]), DAY, |_| {
-            postings(repo, &home, &request, |reader, input, limit| {
-                let start = std::time::Instant::now();
-                (
-                    transport::read_tool_input(reader, input, limit),
-                    start.elapsed(),
-                )
-            })
+    let reply = match reads.cached(json!(["profession-postings", commit, request]), DAY, |_| {
+        postings(repo, &home, &request, |reader, input, limit| {
+            let start = std::time::Instant::now();
+            (
+                transport::read_tool_input(reader, input, limit),
+                start.elapsed(),
+            )
         })
-        .ok()?;
+    }) {
+        Ok(reply) => reply,
+        Err(READER_TIMEOUT) => return Some(Err(refuse(READER_TIMEOUT))),
+        Err(_) => return None,
+    };
     let mut boards = reply["boards"].as_array()?.clone();
     if boards
         .iter()
