@@ -3773,27 +3773,6 @@
       "served": true,
       "start": "e52f106f4888af0aff4ddc89c7a94f9136aafcc0e7ae0a720d5032fd0720e670"
     },
-    "line-cut-emoji": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "3957cd1f028958715b266555f1b7a212613e135370757237527ff9715b116f7a"
-    },
     "line-nan": {
       "answer": {
         "code": 1,
@@ -4393,6 +4372,26 @@
       },
       "start": "ad54fcb8390b6a31de96699f05e2c0454215c60645f564b67f7526c433511105"
     },
+    "named/line/{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n": {
+      "answer": true,
+      "start": "f1c6324d2d1bf98f585aaad6488705db17d6031eb3991e8399d240c77175633c"
+    },
+    "named/line/{\"type\":[1]}\n": {
+      "answer": true,
+      "start": "fd89a015ef2af6992112854cd456ac616bbcc3aa9e9a0c0c9b54d0d3744b8e1a"
+    },
+    "named/settings/feed_tool_sources: [chat]\n": {
+      "answer": true,
+      "start": "754550a1f3ceff81f2b35f70aa1ebc28ee26660821d6c92944e006fdbddf3aaf"
+    },
+    "named/settings/feed_tool_sources: a=b\n": {
+      "answer": true,
+      "start": "36ca35d682351ebb996bf455608ccb7bdd280ddc3fa7039f842f22f06e5f68d5"
+    },
+    "named/settings/feed_tool_sources: null\n": {
+      "answer": true,
+      "start": "26f6ea4868e4a274c4c6b78aa64228fbb71c902e7362dc4092c4b2a845cf0b32"
+    },
     "reply-large-number": {
       "answer": {
         "code": 1,
@@ -4598,6 +4597,27 @@
       },
       "served": true,
       "start": "5da4671b37b867cae14183b615cea16671617752a009c57e87c7299824e9b889"
+    },
+    "sensible-cut-emoji": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "461c81c0a7692eedb0ecb5d34f8c59f19db155bdd749f705d6a526faeac5cea3"
     },
     "sensible-lines": {
       "answer": {
