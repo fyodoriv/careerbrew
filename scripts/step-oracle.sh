@@ -75,6 +75,8 @@ check_answer() {
     ' "$file") || return 1
     if [[ $count != 0 ]]; then
         echo "${file##*/}: $count machine path(s)" >&2
+        jq -r --arg tmp "$RUNNER_TEMP" 'paths(type == "string" and (contains("/home/") or contains($tmp))) as $p
+            | "\($p | map(tostring) | join(".")): \(getpath($p) | .[0:900])"' "$file" >&2
         return 1
     fi
 }
