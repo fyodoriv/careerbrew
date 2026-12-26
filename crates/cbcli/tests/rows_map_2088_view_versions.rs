@@ -8,6 +8,23 @@ use serde_json::Value;
 
 const CASE: &str = "cached_and_live_views_ignore_skipped_files";
 const NOW: &str = "2026-10-19T09:00:00";
+const SAVED_RECORDS: [(&str, &str, &str); 3] = [
+    (
+        "work/feed/feed-cycle.json",
+        r#"{"identity":"","stored":["git"],"acquired":{"git":"2026-10-19T08:47:11+00:00"},"ids":["git:skipped-feed-cycle"],"failed_sources":[]}"#,
+        "git:skipped-feed-cycle",
+    ),
+    (
+        "telemetry.json",
+        r#"{"telemetry_consent_time":"2026-10-19T08:48:12+00:00","offset":86532419}"#,
+        "2026-10-19T08:48:12+00:00",
+    ),
+    (
+        "day/loops.json",
+        r#"{"passes":[],"inputs":{},"loops":[{"id":"synthetic-skipped-loop","kind":"monitor","step":"day.log","day":"2026-10-19","started":"2026-10-19T08:49:13+00:00","stopped":""}]}"#,
+        "synthetic-skipped-loop",
+    ),
+];
 
 fn get(state: &State, path: &str) -> (Value, Option<String>) {
     let req = Request {
@@ -87,6 +104,9 @@ fn cached_and_live_views_ignore_skipped_files() {
         home.write(&format!("day/{name}"), "{broken");
         home.write(&format!("work/{name}"), "{broken");
     }
+    for (relative, _, _) in SAVED_RECORDS {
+        home.write(relative, "{broken");
+    }
     home.write("day/pm-shown-2026-10-19.json", "{broken");
     assert_eq!(get(&state, "/api/changes").0, version);
     assert_eq!(get(&state, "/api/work").1.as_deref(), Some("hit"));
@@ -112,6 +132,9 @@ fn cached_and_live_views_ignore_skipped_files() {
             .to_string(),
     );
     let pm = serde_json::json!({"raw": PM_RAW, "shown": PM_SHOWN}).to_string();
+    for (relative, fixture, _) in SAVED_RECORDS {
+        home.write(relative, fixture);
+    }
     let parsed = home.front(NOW);
     // Overview may read the skipped watcher state because it is uncached.
     assert_eq!(
@@ -120,17 +143,16 @@ fn cached_and_live_views_ignore_skipped_files() {
     );
     assert_eq!(get(&state, "/api/changes").0, version);
     assert_eq!(get(&state, "/api/work").1.as_deref(), Some("hit"));
+    let reloads = WATCH_RELOADS.to_string();
     for (path, expected) in paths.iter().zip(before) {
         // Day Log can replace this file when it remembers the draft it showed.
         home.write("day/pm-shown-2026-10-19.json", &pm);
         let answer = get(&parsed, path).0;
         let text = answer.to_string();
-        for marker in [
-            WATCH_RELOADS.to_string().as_str(),
-            CURSOR_AT,
-            PM_RAW,
-            PM_SHOWN,
-        ] {
+        let markers = [reloads.as_str(), CURSOR_AT, PM_RAW, PM_SHOWN]
+            .into_iter()
+            .chain(SAVED_RECORDS.map(|(_, _, marker)| marker));
+        for marker in markers {
             assert!(
                 !text.contains(marker),
                 "{path} includes skipped value {marker}"
