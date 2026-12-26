@@ -27,12 +27,10 @@ tests/unit/test_issue_423_metrics_output.py,partly,,refuse rows: metrics.weekly;
 tests/unit/test_issue_423_plugin_source.py,covered,,refuse rows: plugin.new; refusal inputs only,medium
 tests/unit/test_issue_432.py,partly,171 172,refuse rows: day.loop day.wrap work.session work.project; proof gap; interrupted session/quiet handoff handover,medium
 tests/unit/test_issue_74.py,partly,171 172 178 179 857 907 700,refuse rows: day.watch notify day.inbox; proof gap; Python desktop notify backend in watch turns; py web notification routes,medium
-tests/unit/test_levels.py,partly,829,refuse rows: jobs.levels; proof gap; connector/SSE code shared with other Python connectors,medium
 tests/unit/test_mail_linkedin.py,partly,172 178,refuse rows: mail.scan machine.set; proof gap; mail readers run in Python watcher turns,medium
 tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove plugin.update work.promo privacy.scan; proof gap; models egress and redaction used by all Python,medium
 tests/unit/test_privacy_index.py,partly,,refuse rows: privacy.scan; Python-only _staged_entries helper;  Python privacy module,medium
 tests/unit/test_profession.py,partly,,refuse rows: GET /api/jobs/profession POST /api/jobs/profession; proof gap; native web runs Python public reader (server.rs:1223); web actions in-process,high
-tests/unit/test_redirect_host_policy.py,partly,908,refuse rows: telemetry.send connect; proof gap; checks Python urllib imports in all callers,medium
 tests/unit/test_run_pages.py,partly,864 865 866 867 868 869 900 853,refuse rows: report.latest report.list checkup open machine.set; proof gap; Python checkup and serve report pages; scripts python -m careerbrew.report fallback,high
 tests/unit/test_rust25_component.py,partly,339 705 784 561 863 861,refuse rows: serve; proof gap; live Python HTTP oracle for serve,medium
 tests/unit/test_server.py,partly,858 861 863 663 339 705 784,refuse rows: serve; proof gap; Python serve auth and view matrix,medium
@@ -41,7 +39,6 @@ tests/unit/test_v2_grader.py,partly,171 172 178 857,refuse rows: day.watch plugi
 tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
 tests/unit/test_indie.py,partly,,refuse rows: indie.run indie.bet indie.decide indie.review indie.scan indie.measure; proof gap; web actions in-process,low
 tests/unit/test_issue_118.py,covered,339 705 784 853 855 871,refuse rows: serve start; test_issue_141.py imports its helpers,medium
-tests/unit/test_issue_180_threads.py,covered,172 868,refuse rows: work.collect work.feed.pull; connector reads shared with watcher and py web asks,low
 tests/unit/test_issue_185_feed.py,partly,700 875 907,refuse rows: day.inbox work.feed; proof gap,medium
 tests/unit/test_issue_258.py,partly,895 899,refuse rows: day.run day.update work.project; proof gap; checkup refresh overlap bug,low
 tests/unit/test_issue_338.py,partly,439,refuse rows: work.project.sync work.project.absorb; proof gap; Python-only mark_unreadable,medium
