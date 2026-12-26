@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Migration proof (#2246, #2767): run the hosted e2e part with no_python=true and
+# suites="us-37-web-api us-64-fast-views us-67-run-pages us-71-web-sign-in".
+# Each file must pass both runs. A dropped exit status still counts as an interpreter attempt.
 # Shared e2e helpers (not a story file). Each story runs the real CLI against a
 # fresh synthetic data root in a temp dir, so the user's private/ is never touched.
 set -euo pipefail
