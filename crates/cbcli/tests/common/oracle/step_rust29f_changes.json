@@ -1499,13 +1499,13 @@
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
           "work/.memory-sync.lock 0 cbf29ce484222325",
           "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 1794 3c168b66342c51bb",
+          "work/feed/events.jsonl 1849 108ce4b814c691e5",
           "work/sources.yaml 220 c8fc53f58223ade1",
           "work/tasks.yaml 100 5f8d48743a080e08"
         ],
         "stdout": ""
       },
-      "start": "d83be8b32e4338687be661623cc3f674df35890db03c128d9afd888841a42b85"
+      "start": "25e69cf1d43d4f1328307f09cc974a66cbb2a110128d8b050ea3bddc5f7c9cf1"
     },
     "turn/job search": {
       "answer": {
