@@ -1410,16 +1410,34 @@ fn weekly_numbers() {
 #[test]
 fn weekly_numbers_over_an_output_link() {
     const OUT: &str = "$R/metrics/weekly-2026-W43.json";
-    for (name, target) in [
-        ("metrics-link-plain", "$R/plain.txt"),
-        ("metrics-link-protected", "$D/work/protected.txt"),
+    // The name, the file written first, and what the output link leads to.
+    for (name, file, target) in [
+        ("metrics-link-plain", "$R/plain.txt", "$R/plain.txt"),
+        (
+            "metrics-link-protected",
+            "$D/work/protected.txt",
+            "$D/work/protected.txt",
+        ),
+        ("metrics-link-folder", "$R/folder/kept.txt", "$R/folder"),
+        (
+            "metrics-link-plugins",
+            "$D/plugins/plain.txt",
+            "$D/plugins/plain.txt",
+        ),
+        ("metrics-link-out", "$D/out/plain.txt", "$D/out/plain.txt"),
     ] {
-        let script = format!("config set metrics_share true\n!write {target} old\n!link {OUT} {target}\nmetrics weekly\n!is-link {OUT}\n!read {target}");
+        let script = format!("config set metrics_share true\n!write {file} old\n!link {OUT} {target}\nmetrics weekly\n!is-link {OUT}\n!read {file}");
         let mut case = metrics(name, &[], &script);
         case.errors = true;
         case.events = true;
         same(case);
     }
+    // A broken link is replaced, and nothing appears where it led.
+    let script = format!("config set metrics_share true\n!link {OUT} $R/missing.txt\nmetrics weekly\n!is-link {OUT}\n!exists $R/missing.txt");
+    let mut broken = metrics("metrics-link-broken", &[], &script);
+    broken.errors = true;
+    broken.events = true;
+    same(broken);
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a

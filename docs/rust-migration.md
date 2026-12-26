@@ -15016,6 +15016,7 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
+
 ### `day inbox` with a Jira or GitHub connector (#2517)
 
 `day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
@@ -15037,10 +15038,10 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 
 Rust refused every output file that was a link, and the message did not name the link.
 Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
+The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
 
 - Hypothesis: with Python's rule, a link to a plain file is replaced and a link to a protected file is still refused.
 - Measurement: the hosted `step_map_b` suite, test `weekly_numbers_over_an_output_link`.
 - Success: 2 of 2 cases equal the recorded answers.
 - Pivot: a case writes through the link to a protected file: keep the refusal and name the link.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
-||||||| 55102b852
