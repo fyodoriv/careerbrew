@@ -1011,13 +1011,13 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "cache/dc543342f97ae82dd6958ba0.json 260 186651e3c0dcd53b",
-          "jobs/pay-bands.json 676 3da7638d523a5aaa"
+          "cache/dc543342f97ae82dd6958ba0.json 346 b7b96bda91b1d13d",
+          "jobs/pay-bands.json 864 fdda9d3b45673459"
         ],
         "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
       },
       "served": true,
-      "start": "4f27a9aea3d805aa4ab32671ad5d2f06b262efd2c5da89a719b75a009585b6de"
+      "start": "b6373546e907d8bcaa4215cdcba650fc78d1d8d65485d9d823085543bbdd585b"
     },
     "an_empty_result_is_an_error#0": {
       "args": [
@@ -1091,6 +1091,24 @@
       },
       "served": true,
       "start": "752830d36148de5ba9e19ac554a75a12ba575949026a5af5c28e9829bfa3f46c"
+    },
+    "in the reply": {
+      "answer": {
+        "bands": "{\n  \"example-co\": {\n    \"family\": \"software-engineer\",\n    \"levels\": [\n      {\n        \"level\": \"L\\ud800\",\n        \"median\": 7,\n        \"name\": \"\\ue000\"\n      }\n    ],\n    \"location\": \"united-states\"\n  }\n}",
+        "cache": "\"value\": {\n    \"companies\": [\n      {\n        \"companySlug\": \"example-co\",\n        \"levels\": [\n          {\n            \"level\": \"L\\ud800\",\n            \"medianTotalCompensation\": 7,\n            \"secondaryLevelName\": \"\\ue000\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+        "code": 2,
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
+      },
+      "start": "6cc43be88589702001f8bb16419f8ef18fa1b6e50a545d6a626518bd0a5c6174"
+    },
+    "in the text": {
+      "answer": {
+        "bands": "{\n  \"example-co\": {\n    \"family\": \"software-engineer\",\n    \"levels\": [\n      {\n        \"level\": \"L\\ud800\",\n        \"median\": 7,\n        \"name\": \"\\ue000\"\n      }\n    ],\n    \"location\": \"united-states\"\n  }\n}",
+        "cache": "\"value\": {\n    \"companies\": [\n      {\n        \"companySlug\": \"example-co\",\n        \"levels\": [\n          {\n            \"level\": \"L\\ud800\",\n            \"medianTotalCompensation\": 7,\n            \"secondaryLevelName\": \"\\ue000\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+        "code": 2,
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
+      },
+      "start": "513c737cd79bb3610e5e1a66a67a4467e537291ccbbd3a9174cde30cf713af9b"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
