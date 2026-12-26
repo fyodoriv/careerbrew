@@ -3,13 +3,23 @@
 //! files, event rows) in synthetic homes, and refuse every input
 //! they do not port. All task text here is synthetic.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 
 /// The exact text `store.write_yaml` writes for these tasks.
 const TASKS: &str = "tasks:\n- id: t001\n  title: Write the parser\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n- id: t002\n  title: Review the notes\n  impact: 2\n  urgency: 4\n  estimate_h: 2.5\n  status: done\n  actual_h: 2.0\n- id: t003\n  title: Plan the tests\n  impact: 4\n  urgency: 2\n  estimate_h: 0.1\n  status: accepted\n  source: agent\n";
+
+fn python_answer(home: &Home, args: &[&str]) -> Observed {
+    let key = format!("control/{}", oracle::next_case());
+    oracle::observed(oracle::answer(&key, oracle::start(home, args), || {
+        oracle::result(&observe(home, args, &Side::Python))
+    }))
+}
 
 fn tasks_setup() -> Home {
     prepare_setup(&Setup {
@@ -174,11 +184,7 @@ fn task_comparison_detects_a_planted_difference() {
         &["work", "task-set", "t001", "--impact", "4"],
         &Side::Native,
     );
-    let five = observe(
-        &home,
-        &["work", "task-set", "t001", "--impact", "5"],
-        &Side::Python,
-    );
+    let five = python_answer(&home, &["work", "task-set", "t001", "--impact", "5"]);
     assert_ne!(four, five);
     assert_ne!(four.files, five.files);
     assert!(four.stdout.starts_with("t001: impact 4"));
@@ -424,11 +430,7 @@ fn priority_comparison_detects_a_planted_difference() {
         &["work", "priority", "set", "notes", "--rank", "1"],
         &Side::Native,
     );
-    let second = observe(
-        &home,
-        &["work", "priority", "set", "notes", "--rank", "2"],
-        &Side::Python,
-    );
+    let second = python_answer(&home, &["work", "priority", "set", "notes", "--rank", "2"]);
     assert_ne!(first, second);
     assert_ne!(first.files, second.files);
     assert_eq!(first.code, Some(0));
@@ -679,11 +681,7 @@ fn impact_comparison_detects_a_planted_difference() {
         &["work", "impact", "t001", "--result", "one"],
         &Side::Native,
     );
-    let second = observe(
-        &home,
-        &["work", "impact", "t001", "--result", "two"],
-        &Side::Python,
-    );
+    let second = python_answer(&home, &["work", "impact", "t001", "--result", "two"]);
     assert_eq!(first.code, Some(0));
     assert_eq!(first.stdout, second.stdout);
     assert_ne!(first.files, second.files);
@@ -877,7 +875,7 @@ fn review_ask_comparison_detects_a_planted_difference() {
         &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
         &Side::Native,
     );
-    let other = observe(&home, &["work", "review-ask", "nope"], &Side::Python);
+    let other = python_answer(&home, &["work", "review-ask", "nope"]);
     assert_eq!(link.code, Some(2));
     assert_eq!(other.code, Some(2));
     assert_ne!(link.stdout, other.stdout);
@@ -980,6 +978,7 @@ fn promotion_and_review_policy_redact_their_reports() {
             ("plugins/example-plugin/terms.txt", "overall coverage\nplugin policy\n"),
         ],
     );
+    native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_LLM", "off");
     for (args, term, code) in [
         (&["work", "promo"][..], "overall coverage", 0),
@@ -1063,7 +1062,7 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 #[test]
 fn plugin_ladder_is_used_for_promotion_validation() {
     strict(NOW);
-    let h = empty_home(
+    let mut h = empty_home(
         "plugin-ladder-validation",
         &[
             (".plaintext", ""),
@@ -1075,6 +1074,7 @@ fn plugin_ladder_is_used_for_promotion_validation() {
             ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: {keywords: [review]}, expect: {senior: 1}}]\n"),
         ],
     );
+    native_checkout(&mut h);
     let (out, _) = compare_live(
         &h,
         &[
@@ -1095,7 +1095,8 @@ fn plugin_ladder_is_used_for_promotion_validation() {
 #[test]
 fn promotion_rejects_an_unknown_unicode_level_like_python() {
     strict(NOW);
-    let home = empty_home("promo-unicode-level", &[(".plaintext", "")]);
+    let mut home = empty_home("promo-unicode-level", &[(".plaintext", "")]);
+    native_checkout(&mut home);
     let (want, _) = compare_live(
         &home,
         &["work", "promo", "--level", "未定"],
@@ -1233,10 +1234,15 @@ fn assert_remote_business_refused(args: &[&str]) {
         checkout.join("pyproject.toml"),
     )
     .unwrap();
+    native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
+    h.aliases
+        .push((format!("[::ffff:127.0.0.1]:{port}"), "<remote-model>"));
+    h.oracle_inputs.push(checkout.join("config/models.yaml"));
     let configure = |host: &str| {
         std::fs::write(
             checkout.join("config/models.yaml"),
@@ -1294,7 +1300,10 @@ fn a_granted_remote_business_route_is_served() {
         "routes:\n  - name: local\n    private_data: true\n    base_url: https://models.invalid/v1\n",
     )
     .unwrap();
+    h.oracle_inputs.push(checkout.join("config/models.yaml"));
+    native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_LLM", "on");
     assert_same(&h, &["work", "promo"], true, "granted remote route");
 }
@@ -1349,7 +1358,13 @@ fn work_feed_and_review_ask_match_python_in_an_initialized_home() {
         &["work", "feed", "pull"],
         &["work", "review-ask", "not a link"],
     ];
-    assert_parity_after_init(["feed-terms", "feed-sealed"], args, args);
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["feed-terms", "feed-sealed"],
+        args,
+        args,
+    );
 }
 
 /// `sources: null` stops Python; `sources: {}` holds no source.
@@ -1422,6 +1437,7 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
         r#"{"access_token":"synthetic-access","expires_in":3600}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -1466,11 +1482,16 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
         result.events = connectors.into_iter().chain(rest).collect();
         result
     };
-    let mixed = observe_mixed(&Side::Python);
+    let args = ["work", "feed", "pull"];
+    let expected = oracle::answer("feed/mixed", oracle::start(&h, &args), || {
+        let mixed = observe_mixed(&Side::Python);
+        assert_eq!(observe_mixed(&Side::Console), mixed);
+        oracle::result(&mixed)
+    });
+    let mixed = observe_mixed(&Side::Native);
     assert_eq!(mixed.code, Some(0), "{mixed:?}");
     assert!(mixed.stdout.contains("pulled 2 source(s)"));
-    assert_eq!(observe_mixed(&Side::Native), mixed);
-    assert_eq!(observe_mixed(&Side::Console), mixed);
+    assert_eq!(oracle::result(&mixed), expected);
 }
 
 #[test]
@@ -1521,6 +1542,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
             ("plugins/example-plugin/terms.txt", "pagerduty\n"),
         ])),
     ] {
+        h.oracle_inputs.push(fixtures.clone());
         with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
         with_env(&mut h, "CAREERBREW_NOW", "2026-10-22T09:00:00+00:00");
         with_env(&mut h, "CB_PULL_TEST", "synthetic");
@@ -1542,19 +1564,20 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
             assert!(saved.lines().count() > 1);
         }
     }
-    let revoked = tempfile::tempdir().unwrap();
-    let chat = revoked.path().join("slack.com");
-    std::fs::create_dir(&chat).unwrap();
+    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
+    let fixtures = h._dir.path().join("http-fixtures");
+    let chat = fixtures.join("slack.com");
+    std::fs::create_dir_all(&chat).unwrap();
     std::fs::write(
         chat.join("api_auth.test.json"),
         r#"{"ok":false,"error":"token_revoked"}"#,
     )
     .unwrap();
-    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
-        revoked.path().to_str().unwrap(),
+        fixtures.to_str().unwrap(),
     );
     with_env(&mut h, "CB_PULL_TEST", "synthetic");
     let (out, _) = compare_live(&h, ARGS, true, "revoked");
@@ -1601,9 +1624,9 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
             ),
         ],
     );
-    let fixtures = tempfile::tempdir().unwrap();
-    let chat = fixtures.path().join("slack.com");
-    std::fs::create_dir(&chat).unwrap();
+    let fixtures = h._dir.path().join("http-fixtures");
+    let chat = fixtures.join("slack.com");
+    std::fs::create_dir_all(&chat).unwrap();
     std::fs::write(
         chat.join("api_auth.test.json"),
         r#"{"ok":true,"user_id":"U1"}"#,
@@ -1611,10 +1634,11 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
     .unwrap();
     std::fs::write(chat.join("api_search.messages.json"),
         r#"{"ok":true,"messages":{"matches":[{"ts":"1797904800.000001","user":"U1","text":"I'll send the draft today","channel":{"id":"D1","is_im":true}}]}}"#).unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
-        fixtures.path().to_str().unwrap(),
+        fixtures.to_str().unwrap(),
     );
     with_env(&mut h, "CAREERBREW_NOW", "2026-12-22T14:00:00+00:00");
     with_env(&mut h, "CB_PULL_TEST", "synthetic");
@@ -1644,9 +1668,14 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
             .retain(|file| !file.starts_with("work/projects.yaml "));
         (out, data)
     };
-    let python = run(Side::Python);
-    assert_eq!(run(Side::Native), python);
-    assert_eq!(run(Side::Console), python);
+    let args = ["work", "feed", "pull"];
+    let receipt = |(out, data)| serde_json::json!([oracle::result(&out), data]);
+    let expected = oracle::answer("feed/local-promise", oracle::start(&h, &args), || {
+        let python = run(Side::Python);
+        assert_eq!(run(Side::Console), python);
+        receipt(python)
+    });
+    assert_eq!(receipt(run(Side::Native)), expected);
 }
 
 #[test]
