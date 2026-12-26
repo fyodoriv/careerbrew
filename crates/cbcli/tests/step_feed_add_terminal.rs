@@ -136,6 +136,8 @@ fn a_stopped_import_still_forgets_a_personal_note() {
     };
     assert_eq!(first.code, Some(0), "{}", first.stdout);
     std::fs::write(h.data.join(PROJECTS), "- a list\n").unwrap();
+    // The native import leaves an empty lock file that Python's does not.
+    let _ = std::fs::remove_file(h.data.join("work/.projects.yaml.lock"));
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
