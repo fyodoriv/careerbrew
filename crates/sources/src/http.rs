@@ -133,6 +133,15 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
     }
 }
 
+/// Whether both addresses have one scheme, host and port. An address this
+/// parser refuses has no origin.
+pub fn same_origin(a: &str, b: &str) -> bool {
+    matches!(
+        (parse_url(a), parse_url(b)),
+        (Ok(a), Ok(b)) if (&a.scheme, &a.host, a.port) == (&b.scheme, &b.host, b.port)
+    )
+}
+
 /// Authorize one redirect before any credential can move. The caller owns the
 /// request scope; this pure decision reads no network or process state.
 pub fn redirect(
