@@ -420,6 +420,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/cbcli/src/steps/watch_loop.rs",
+        [1, 0, 0, 0, 1],
+        "its unit test writes made-up term files and reads them with say_terms",
+    ),
+    (
         "crates/web/src/profession/cli.rs",
         [0, 0, 0, 0, 1],
         "checks the shape of the profile skills before the native command answers",
