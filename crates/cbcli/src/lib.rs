@@ -320,7 +320,7 @@ pub(crate) fn checkout() -> Option<String> {
             target.parent()?.to_owned()
         }
     };
-    if !root.join("src/careerbrew/console.py").is_file() || !root.join("pyproject.toml").is_file() {
+    if !root.join("Cargo.toml").is_file() || !root.join("config/native-routes.txt").is_file() {
         return None;
     }
     root.into_os_string().into_string().ok()

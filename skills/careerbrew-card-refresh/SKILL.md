@@ -46,9 +46,9 @@ carries the hash of that file, so a rule change brings every card back.
    public plans before the private plan, so a private delete sees the final public deck. Merges
    keep the target's id, so its review history stays; the merged card's private matches move to
    the target.
-8. **Check again.** `check` must end with `0 change(s) needed`. Then `uv run careerbrew cards
+8. **Check again.** `check` must end with `0 change(s) needed`. Then `careerbrew cards
    public-check` (0 problems), `cargo run --locked --quiet --bin check-card-code` (every code
-   example parses), `uv run careerbrew privacy scan --staged`, and commit
+   example parses), `careerbrew privacy scan --staged`, and commit
    `knowledge/cards/` through the repo's delivery rules. `crates/tutor/tests/card_refresh.rs` fails
    the hosted checks while a public card is not reviewed under the current rules.
 9. **Report counts only.** Before and after per deck; kept, rewritten, merged, deleted, added;

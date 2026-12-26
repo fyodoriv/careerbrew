@@ -148,3 +148,34 @@ fn private_path_in_subject_is_not_printed() {
     assert!(!out.status.success() && out.stdout.is_empty());
     assert_eq!(out.stderr, b"release: private path in a changelog entry\n");
 }
+
+/// #2244: the native program takes its version from the vault crate.
+#[test]
+fn release_moves_the_native_version_with_the_project_version() {
+    let dir = fixture();
+    let root = dir.path();
+    let vault = "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n";
+    fs::create_dir_all(root.join("crates/vault")).unwrap();
+    fs::write(root.join("crates/vault/Cargo.toml"), vault).unwrap();
+    let other = "\n[[package]]\nname = \"other\"\nversion = \"0.1.0\"\n";
+    let lock = format!("[[package]]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n{other}");
+    fs::write(root.join("Cargo.lock"), &lock).unwrap();
+    git(root, &["add", "crates", "Cargo.lock"]);
+    git(root, &["commit", "-qm", "chore: add the crate"]);
+    git(root, &["switch", "-qc", "release"]);
+    let manifest = root.join("crates/vault/Cargo.toml");
+    fs::write(&manifest, vault.replace("0.1.0", "0.1.5")).unwrap();
+    let refused = run(root, "0.2.0", false);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    fs::write(&manifest, vault).unwrap();
+    assert!(git(root, &["status", "--porcelain"]).is_empty());
+    let done = run(root, "0.2.0", false);
+    assert!(done.status.success(), "{done:?}");
+    let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();
+    assert_eq!(
+        read("crates/vault/Cargo.toml"),
+        vault.replace("0.1.0", "0.2.0")
+    );
+    assert_eq!(read("Cargo.lock"), lock.replacen("0.1.0", "0.2.0", 1));
+    assert!(git(root, &["status", "--porcelain"]).is_empty());
+}
