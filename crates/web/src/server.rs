@@ -107,8 +107,15 @@ fn record_forward(root: &Path, req: &Request) {
         None => (String::from("web.other"), "unmapped"),
     };
     // TEMPORARY count for #2476, never merged.
-    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open("/tmp/careerbrew-web-handoffs") {
-        let _ = std::io::Write::write_all(&mut file, format!("{name}\t{reason}\t{} {}\n", req.method, req.path()).as_bytes());
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs")
+    {
+        let _ = std::io::Write::write_all(
+            &mut file,
+            format!("{name}\t{reason}\t{} {}\n", req.method, req.path()).as_bytes(),
+        );
     }
     emit(
         root,
@@ -1639,7 +1646,22 @@ pub fn serve_one(state: &State, stream: TcpStream) {
             let answer = if port == 0 {
                 Err(std::io::Error::other("no backend"))
             } else {
-                relay(port, &req, &body, || record_forward(&state.ctx.root, &req))
+                relay(port, &req, &body, || {
+                    if req.method == "POST" {
+                        if let Ok(mut f) = std::fs::OpenOptions::new()
+                            .append(true)
+                            .create(true)
+                            .open("/tmp/careerbrew-web-handoffs.trace")
+                        {
+                            let _ = std::io::Write::write_all(
+                                &mut f,
+                                format!("body {} {}\n", req.path(), String::from_utf8_lossy(&body))
+                                    .as_bytes(),
+                            );
+                        }
+                    }
+                    record_forward(&state.ctx.root, &req)
+                })
             };
             match answer {
                 Ok(raw) => {

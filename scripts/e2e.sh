@@ -152,6 +152,17 @@ if [ -s /tmp/careerbrew-web-handoffs ]; then
   echo "e2e: WEB HANDOFFS by request path"
   cut -f3 /tmp/careerbrew-web-handoffs | sort | uniq -c | sort -rn | head -80
 fi
+if [ -s /tmp/careerbrew-web-handoffs.trace ]; then
+  t=/tmp/careerbrew-web-handoffs.trace
+  echo "e2e: DAYLOG refused files"
+  grep '^file .* false$' "$t" | sort | uniq -c | sort -rn | head -40
+  echo "e2e: DAYLOG last mark of a refused run"
+  awk '$1=="web" && $3=="done"{if($4=="false")print last[$2]; delete last[$2]; next} $1=="web"{last[$2]=$3}' "$t" | sort | uniq -c
+  echo "e2e: DAYLOG save marks"
+  grep '^save ' "$t" | sort | uniq -c
+  echo "e2e: FORWARDED POST bodies"
+  grep '^body ' "$t" | cut -c1-400 | sort | uniq -c | sort -rn | head -40
+fi
 if [ -s "$E2E_PYTHON_STARTS" ]; then
   echo "e2e: $(wc -l < "$E2E_PYTHON_STARTS" | tr -d ' ') Python start(s) from cb"
   cut -f1 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn

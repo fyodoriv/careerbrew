@@ -138,7 +138,18 @@ fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
 pub fn web_daylog() -> Option<String> {
-    run(false, true, daylog::Preview::default())
+    let out = run(false, true, daylog::Preview::default());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(
+            &mut f,
+            format!("web {} done {}\n", std::process::id(), out.is_some()).as_bytes(),
+        );
+    }
+    out
 }
 
 /// Read the calendar under the decision lock and reuse it through both log saves.
@@ -213,18 +224,58 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         reg: &reg,
     };
     let vault = Context::from_env().ok()?;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(
+            &mut f,
+            format!("web {} vault\n", std::process::id()).as_bytes(),
+        );
+    }
     let slack_source = has_slack_source(&ctx, &vault)?;
     // The inbox and the kept days are read first: the save changes neither,
     // but for today's own log.
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(
+            &mut f,
+            format!("web {} slack\n", std::process::id()).as_bytes(),
+        );
+    }
     let J::Obj(inbox) = careerbrew_web::day_views::inbox_get(&vault)? else {
         return None;
     };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(
+            &mut f,
+            format!("web {} inbox\n", std::process::id()).as_bytes(),
+        );
+    }
     let days = ctx.root.join("day");
     let mut history = if days.try_exists().ok()? {
         crate::steps::rust18::log_history(&days)?
     } else {
         Vec::new()
     };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(
+            &mut f,
+            format!("web {} history\n", std::process::id()).as_bytes(),
+        );
+    }
     let wall = preview.wall.or_else(|| super::wall_now(&ctx))?;
     let passed = std::cell::Cell::new(false);
     let staged_projects = preview
@@ -244,6 +295,16 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
             slack_source,
             ladder: (&saved.promotion.0, &saved.promotion.1),
         };
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("/tmp/careerbrew-web-handoffs.trace")
+        {
+            let _ = std::io::Write::write_all(
+                &mut f,
+                format!("web {} check\n", std::process::id()).as_bytes(),
+            );
+        }
         let pm = pm_report::draft_in(
             &ctx.root,
             &saved.day,
@@ -253,11 +314,51 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
             staged,
         )
         .ok()?;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("/tmp/careerbrew-web-handoffs.trace")
+        {
+            let _ = std::io::Write::write_all(
+                &mut f,
+                format!("web {} draft\n", std::process::id()).as_bytes(),
+            );
+        }
         let grade = grade_counts(&pm.answer["ladder"])?;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("/tmp/careerbrew-web-handoffs.trace")
+        {
+            let _ = std::io::Write::write_all(
+                &mut f,
+                format!("web {} grade\n", std::process::id()).as_bytes(),
+            );
+        }
         let log = ordered(&saved.day, LOG_KEYS)?;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("/tmp/careerbrew-web-handoffs.trace")
+        {
+            let _ = std::io::Write::write_all(
+                &mut f,
+                format!("web {} log\n", std::process::id()).as_bytes(),
+            );
+        }
         let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {
             return None;
         };
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("/tmp/careerbrew-web-handoffs.trace")
+        {
+            let _ = std::io::Write::write_all(
+                &mut f,
+                format!("web {} report\n", std::process::id()).as_bytes(),
+            );
+        }
         if dry {
             passed.set(true);
             return None;

@@ -408,6 +408,13 @@ fn save<T>(
         View::End { cfg: None, .. } => hidden_view(ctx)?,
         View::Web(_) => super::planner_policy(ctx)?,
     };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 1\n");
+    }
     if !served {
         return None;
     }
@@ -450,6 +457,13 @@ fn save<T>(
         View::Grading(cfg) | View::Sending(cfg) | View::End { cfg: Some(cfg), .. } => *cfg,
         _ => read_cfg()?,
     };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 2\n");
+    }
     let cfg_days = cfg.inputs.days;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
@@ -482,7 +496,8 @@ fn save<T>(
             true,
             true,
             &|rel| {
-                matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+                let ok: bool = {
+                    matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
@@ -507,12 +522,29 @@ fn save<T>(
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
+                };
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .append(true)
+                    .create(true)
+                    .open("/tmp/careerbrew-web-handoffs.trace")
+                {
+                    let _ =
+                        std::io::Write::write_all(&mut f, format!("file {rel} {ok}\n").as_bytes());
+                }
+                ok
             },
             SavedPlan::Rebuilt,
             false,
         )
     };
     let log_home = load_home(report_clock.day)?;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 3\n");
+    }
     // Both hand-overs come before the plan, which may fetch a calendar.
     let questions = log_home.questions.as_deref()?;
     let today_home = if historical.is_some() {
@@ -520,6 +552,13 @@ fn save<T>(
     } else {
         None
     };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 4\n");
+    }
     let now = careerbrew_teacher::now_local(root);
     let load_plan = |clock: &DayPlan, files, inputs| {
         careerbrew_day::loader::planner_with_sources(
@@ -533,6 +572,13 @@ fn save<T>(
         )
     };
     let (planner, sources) = load_plan(report_clock, log_home.files, cfg.inputs)?;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 5\n");
+    }
     let mut notes = match sources {
         Some(file) if web => {
             careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &file)?
@@ -552,11 +598,32 @@ fn save<T>(
     } else {
         (&planner, &log_home)
     };
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 6\n");
+    }
     if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, focus_planner) {
         return None;
     }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 7\n");
+    }
     let parts = focus_parts(root, focus_planner, &today, focus_home)?;
 
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open("/tmp/careerbrew-web-handoffs.trace")
+    {
+        let _ = std::io::Write::write_all(&mut f, b"save 8\n");
+    }
     let date = NaiveDate::parse_from_str(&report_clock.day.to_string(), "%Y-%m-%d").ok()?;
     let ahead = (1..=7).find(|n| planner.inputs.workday(day + n))?;
     let tomorrow = date.checked_add_signed(chrono::Duration::days(ahead))?;
