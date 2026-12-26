@@ -346,6 +346,19 @@ fn the_first_run_makes_a_machine_id() {
     assert!(native.stdout.contains(&format!("\"machine_id\": \"{id}\"")));
 }
 
+/// Python refuses only a folder whose files it would encrypt, so `plugins/`
+/// and `out/` inside the data folder take the file.
+#[test]
+fn metrics_weekly_writes_into_the_plaintext_folders_of_the_data_folder() {
+    strict(NOW);
+    for (id, folder) in [("weekly-plugins", "plugins"), ("weekly-out", "out")] {
+        let mut on = home(id, &[SHARE_ON, PLAIN, ID], true);
+        let dir = on.data.join(folder).join("metrics");
+        with_env(&mut on, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
+        same(&on, &["metrics", "weekly"], folder);
+    }
+}
+
 /// Inputs that once went to Python, compared with it (#1838).
 #[test]
 fn metrics_weekly_answers_what_went_to_python() {
