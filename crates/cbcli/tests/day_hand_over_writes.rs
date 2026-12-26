@@ -62,6 +62,19 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
     // `day log` exits 1 there, as Python does.
     let rel = "day/calendars.yaml";
     assert_stopped_on_a_file(&h, &["day", "log"], 1, rel, "calendar owner");
-    // Python's `day end` saves the sessions before it fails; native writes nothing.
-    assert_stopped_unwritten(&h, &["day", "end"], "calendar owner");
+    // Python's `day end` saves the sessions before it fails; native writes no
+    // data file. Its refusal logs its own event.
+    restore(&h);
+    let data = || {
+        let mut rows = Vec::new();
+        walk(&h.data, &h.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
+        rows.sort();
+        rows
+    };
+    let before = data();
+    let got = observe(&h, &["day", "end"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
+    assert!(got.stdout.contains("cannot read day/calendars.yaml;"));
+    assert_eq!(data(), before, "day end wrote");
 }
