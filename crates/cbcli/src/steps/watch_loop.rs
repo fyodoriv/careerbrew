@@ -303,18 +303,21 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let results = root.join(format!("day/{today}.jsonl"));
-    if root.join("work/tasks.yaml").exists()
+    let plan = root.join(format!("day/plan-{today}.json"));
+    // `_maybe_plan` reads the plan the day log saves. With a log but no
+    // plan, Python builds one, as the work turn does.
+    let unplanned = root.join(format!("day/log-{today}.md")).exists() && !plan.is_file();
+    if unplanned
+        || root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
         || root.join("work/projects.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
+        // The evidence source reads these, and may make today's first result.
+        || ["work/feed/events.jsonl", "work/evidence.jsonl"]
+            .iter()
+            .any(|rel| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0))
     {
         return work_turn(ctx, &vault, &examples);
-    }
-    // `_maybe_plan` reads the plan the day log saves. With a log but no
-    // plan, Python builds one.
-    let plan = root.join(format!("day/plan-{today}.json"));
-    if root.join(format!("day/log-{today}.md")).exists() && !plan.is_file() {
-        return None;
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
@@ -495,11 +498,18 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
-        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_vault::clock::aware_at(at).is_some());
+        // A plugin command can write a row with no `title` or `at`; Python
+        // takes it. A time with no zone is Python's to read.
+        let text_or_none = |value: Option<&Canon>| matches!(value, None | Some(Canon::Str(_)));
+        let zoned = |at: Option<&Canon>| match at {
+            None => true,
+            Some(Canon::Str(at)) => careerbrew_vault::clock::aware_at(at).is_some(),
+            Some(_) => false,
+        };
         rows.iter()
             .all(|row| {
                 text(field(row, "id"))
-                    && text(field(row, "title"))
+                    && text_or_none(field(row, "title"))
                     && zoned(field(row, "at"))
                     && match field(row, "tags") {
                         None => true,

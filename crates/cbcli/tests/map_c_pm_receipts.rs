@@ -310,3 +310,120 @@ fn readers_and_learners_wait_for_the_complete_sent_pair() {
     assert!(!root.join(pm_learn::receipt_relative(DAY)).exists());
     assert_eq!(home.read(&pm_learn::sent_relative(DAY)).trim(), MANUAL);
 }
+
+/// The real Slack connector keeps the recipient, and two app sends and a manual
+/// record leave one complete text and receipt pair.
+#[test]
+fn a_pulled_message_and_two_writers_keep_one_complete_pair() {
+    use careerbrew_day::promises::PromiseRecorder;
+    use std::path::Path;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    struct Pause(mpsc::Sender<()>, mpsc::Receiver<()>);
+    impl PromiseRecorder for Pause {
+        fn record(&self, _: &Path, _: &str, _: &str, _: &str) -> careerbrew_day::Result<()> {
+            self.0.send(()).unwrap();
+            self.1.recv_timeout(Duration::from_secs(5)).unwrap();
+            Ok(())
+        }
+    }
+
+    let _guard = ENV.lock().unwrap();
+    let connectors = r#"{"connectors":[{"kind":"slack","token":"env:CB_SYNTH_SLACK"}]}"#;
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: Etc/UTC\npm_slack: U0ALEX\n"),
+        ("work/connectors.yaml", connectors),
+    ]);
+    drop(home.front(NOW));
+    let root = &home.data;
+    let recorded = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/http/feed"
+    );
+    let envs = [
+        ("CAREERBREW_HTTP_FIXTURES", recorded),
+        ("CB_SYNTH_SLACK", "synthetic"),
+    ];
+    let own = "yes, after lunch";
+    pm_learn::remember(root, DAY, own, own).unwrap();
+    let (code, out, err) = home.run_with(NOW, &envs, &["work", "feed", "pull"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        pm_learn::pm_sent_text(root, DAY).unwrap().as_deref(),
+        Some(own)
+    );
+
+    let receipt = |ts| pm_learn::Receipt {
+        channel: "C0PM",
+        ts,
+    };
+    let first = receipt("1792618200.000001");
+    pm_learn::save_sent(root, DAY, SENT, Some(&first), &ProsePromises).unwrap();
+    let (inside, entered) = mpsc::channel();
+    let (release, go) = mpsc::channel();
+    let app = {
+        let root = root.clone();
+        std::thread::spawn(move || {
+            let second = pm_learn::Receipt {
+                channel: "C0PM",
+                ts: "1792618210.000001",
+            };
+            pm_learn::save_sent(&root, DAY, EDIT, Some(&second), &Pause(inside, go)).unwrap();
+        })
+    };
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (done, finished) = mpsc::channel();
+    let owner = {
+        let root = root.clone();
+        std::thread::spawn(move || {
+            pm_learn::save_sent(&root, DAY, MANUAL, None, &ProsePromises).unwrap();
+            done.send(()).unwrap();
+        })
+    };
+    let while_writing = finished.recv_timeout(Duration::from_millis(200));
+    release.send(()).unwrap();
+    app.join().unwrap();
+    owner.join().unwrap();
+    assert_eq!(while_writing, Err(mpsc::RecvTimeoutError::Timeout));
+    assert_eq!(home.read(&pm_learn::sent_relative(DAY)).trim(), MANUAL);
+    assert!(!root.join(pm_learn::receipt_relative(DAY)).exists());
+}
+
+/// Slack answers without a message identity: a later edit of some message
+/// cannot replace the recorded text.
+#[test]
+fn an_app_send_without_an_identity_keeps_the_recorded_text() {
+    let _guard = ENV.lock().unwrap();
+    let connectors = r#"{"connectors":[{"kind":"slack","token":"env:CB_SYNTH_SLACK"}]}"#;
+    let home = Home::new(&[
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\npm_slack: '#team-updates'\n",
+        ),
+        ("work/connectors.yaml", connectors),
+    ]);
+    drop(home.front(NOW));
+    let replies = home.base.join("replies/slack.com");
+    fs::create_dir_all(&replies).unwrap();
+    fs::write(replies.join("api_chat.postMessage.json"), r#"{"ok": true}"#).unwrap();
+    let folder = home.base.join("replies");
+    let envs = [
+        ("CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap()),
+        ("CB_SYNTH_SLACK", "synthetic"),
+    ];
+    let args = ["day", "send", "--yes", "--text", SENT];
+    let (code, out, err) = home.run_with(NOW, &envs, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    home.write("work/feed/events.jsonl", &jsonl(&[event(ID, "me")]));
+    home.write(
+        "work/feed/originals.jsonl",
+        &jsonl(&[json!({"id":ID,"text":EDIT})]),
+    );
+    // `day send` posts and records the subject line above the text.
+    let posted = format!("*Daily update {DAY}*\n{SENT}");
+    assert_eq!(
+        pm_learn::pm_sent_text(&home.data, DAY).unwrap().as_deref(),
+        Some(posted.as_str())
+    );
+}
