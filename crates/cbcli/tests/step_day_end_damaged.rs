@@ -1,8 +1,13 @@
 //! `day loop end` on damaged session and loop stores (#2418): the native
 //! command gives Python's text and exit code and writes nothing. Made-up data.
+//! The Python answers are recorded on Linux.
 mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use common::*;
+use oracle::{assert_same, prepare_setup};
 
 const PLAIN: (&str, &str) = (".plaintext", "");
 const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n");
