@@ -16,18 +16,12 @@ use common::*;
 use oracle::{assert_same, compare_live};
 use terminal::assert_same_tty;
 
-/// The recorder's Python runs from the pinned tree and the binary from the
-/// built one. Name both checkouts `<repo>`.
+/// The recorder's Python runs from the pinned tree. Name both checkouts
+/// `<repo>`, and give the console the built one.
 fn prepare_setup(setup: &Setup) -> Home {
     let mut home = oracle::prepare_setup(setup);
-    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap();
-    for checkout in [repo(), built] {
-        home.aliases
-            .push((checkout.display().to_string(), "<repo>"));
-    }
+    home.aliases.push((repo().display().to_string(), "<repo>"));
+    native_checkout(&mut home);
     home
 }
 
@@ -917,53 +911,6 @@ fn day_start_masks_a_term_split_inside_a_handoff_field() {
     assert!(!day.stdout.contains("blue\nbell"));
 }
 
-/// A primary agent folder: agentbrew's commands report decides the
-/// installed-command row, and the reported `/work` copy adds its missing
-/// `~/` paths.
-#[test]
-fn day_start_with_a_primary_agent_runs_natively() {
-    strict(NOW);
-    let source = std::fs::canonicalize(repo().join("commands/work.md")).unwrap();
-    // No agentbrew on PATH: no report.
-    let mut h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
-    with_claude_folder(&mut h);
-    for args in PLAIN_FORMS {
-        assert_same(&h, args, true, "agent, no agentbrew");
-    }
-    for (id, status, ready) in [
-        ("rust28k-agent-ready", "ready", "true"),
-        ("rust28k-agent-stale", "stale", "false"),
-    ] {
-        let mut h = plain_home(id, &[ZONE, PLAIN], "current");
-        with_claude_folder(&mut h);
-        let target = home_file(
-            &mut h,
-            ".claude/commands/work.md",
-            "Run ~/synthetic-missing/tool.sh first, then ~/.claude.\n",
-        );
-        let report = format!(
-            r#"{{"version": 1, "commands": [{{"sourcePath": "{}", "targets": [{{"agent": "claude-code", "ready": {ready}, "status": "{status}", "path": "{}"}}]}}]}}"#,
-            source.display(),
-            target.display()
-        );
-        let body = format!("printf '%s\\n' '{report}'");
-        fake_tools(&mut h, &[("agentbrew", body.as_str())]);
-        for args in PLAIN_FORMS {
-            assert_same(&h, args, true, id);
-        }
-    }
-    // agentbrew that fails: no report.
-    let mut h = plain_home("rust28k-agent-fails", &[ZONE, PLAIN], "current");
-    with_claude_folder(&mut h);
-    fake_tools(
-        &mut h,
-        &[("agentbrew", "echo synthetic failure 1>&2; exit 3")],
-    );
-    for args in PLAIN_FORMS {
-        assert_same(&h, args, true, "agent, agentbrew fails");
-    }
-}
-
 /// A fake `launchctl`: the launchd PATH, an empty variable and the GitHub
 /// token from `SYNTH_LAUNCHD_TOKEN`; any other variable fails.
 const LAUNCHCTL: &str = r#"case "$2" in
@@ -1507,70 +1454,6 @@ fn day_run_reads_sessions_that_appear_while_the_feed_is_locked() {
     assert_eq!(oracle::result(&native), python);
     let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
     assert_eq!(result["pm_promises"]["items"][0]["covered"], true);
-}
-
-#[test]
-fn local_plugin_with_team_settings_matches_python_day_plans() {
-    strict(NOW);
-    let fixtures: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
-    let case = fixtures["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|case| case["name"] == "start")
-        .unwrap();
-    let mut home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
-    let root = home._dir.path().join("snap/data");
-    let source = home._dir.path().join("source");
-    std::fs::create_dir_all(&source).unwrap();
-    for (name, contents) in case["files"].as_object().unwrap() {
-        let path = if let Some(rel) = name.strip_prefix("../src/") {
-            source.join(rel)
-        } else {
-            root.join(name)
-        };
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let contents = contents
-            .as_str()
-            .unwrap()
-            .replace("<base>/src", source.to_str().unwrap());
-        std::fs::write(path, contents).unwrap();
-    }
-    let manifest = root.join("plugins/demo/careerbrew-plugin.yaml");
-    let mut plugin: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
-    plugin["team_settings"] = serde_json::json!("teams.yaml");
-    plugin["settings_defaults"] = serde_json::json!({"feed_ask_overdue_hours": 5});
-    std::fs::write(manifest, plugin.to_string()).unwrap();
-    std::fs::write(
-        root.join("plugins/demo/teams.yaml"),
-        "sample-team: {work_days: [2]}\n",
-    )
-    .unwrap();
-    std::fs::write(
-        root.join("settings.yaml"),
-        "timezone: Etc/UTC\nwork_checkouts: []\nrun_pages: false\nselected_team: sample-team\n",
-    )
-    .unwrap();
-
-    // The plugin source is outside the data folder: sign it.
-    home.fixture.push_str(&case.to_string());
-    for args in [
-        &["day", "start"][..],
-        &["day", "start", "--json"],
-        &["day", "run"],
-        &["day", "run", "--json"],
-        &["day", "check", "--json"],
-        &["day", "render"],
-        &["day", "update", "/demo-notes", "--status", "running"],
-    ] {
-        assert_same(&home, args, true, "local plugin with team settings");
-        assert!(
-            home.data.join("day/.pm-sent-2026-11-18.lock").is_file(),
-            "{args:?}"
-        );
-    }
 }
 
 #[test]

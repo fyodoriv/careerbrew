@@ -311,6 +311,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/secret_terminal.rs
+!/crates/cbcli/tests/day_start_live.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs

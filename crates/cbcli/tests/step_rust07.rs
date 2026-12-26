@@ -1665,11 +1665,12 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
     let entry = &release["plugins"]["demo"];
     let source = format!("{}@v1", entry["source"].as_str().unwrap());
     let signer = entry["signer"].as_str().unwrap();
-    let fresh = prepare_setup(&Setup {
+    let mut fresh = prepare_setup(&Setup {
         id: "signed-release-add",
         cli: &[],
         files: &[(".plaintext", "")],
     });
+    fresh.path.push_str(":/usr/bin:/bin");
     let masks = release_masks(&signed);
     same_release(
         "add",
@@ -1742,6 +1743,7 @@ fn update_refuses_a_valid_signature_on_a_moved_installed_tag() {
         let out = std::process::Command::new("/usr/bin/git")
             .current_dir(&repo)
             .env("HOME", signed._dir.path())
+            .env("PATH", "/usr/bin:/bin")
             .args(args)
             .output()
             .unwrap();
