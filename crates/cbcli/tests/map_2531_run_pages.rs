@@ -660,3 +660,40 @@ fn a_never_pushed_branch_has_a_retire_command_until_it_is_retired() {
         "{next:?}"
     );
 }
+
+/// #2579: the checkup's telemetry line writes nothing, as `telemetry.brief()`.
+#[test]
+fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
+    let checkup = Checkup::new();
+    let line = |summary: &Value| {
+        let items = summary["done"].as_array().unwrap().iter();
+        items
+            .chain(summary["blockers"].as_array().unwrap())
+            .find(|item| item["id"] == "telemetry")
+            .unwrap_or_else(|| panic!("no telemetry item: {summary}"))
+            .to_string()
+    };
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let said = line(&checkup.summary());
+    let want = "answer: unset; pending: 0 event(s); last send: never";
+    assert!(said.contains(want), "{said}");
+    assert!(!checkup.home.data.join("telemetry.json").exists());
+
+    // `telemetry status` saves an id; the checkup keeps it off the page.
+    let status = checkup.home.ok(NOW, &["telemetry", "status"]);
+    let id = status.split("install id: ").nth(1).unwrap();
+    let id = id.split(' ').next().unwrap();
+    assert_eq!(id.len(), 32, "{status}");
+    let saved = checkup.home.read("telemetry.json");
+    checkup.run(&[]);
+    assert_eq!(checkup.home.read("telemetry.json"), saved);
+    assert!(line(&checkup.summary()).contains("pending: 0 event(s)"));
+    for page in pages(&checkup.home) {
+        let text = checkup.home.read(&format!("out/reports/{page}"));
+        assert!(
+            !text.contains(id) && !text.contains("install id:"),
+            "{page}"
+        );
+    }
+}

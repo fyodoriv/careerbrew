@@ -7450,6 +7450,53 @@ fn record_week(
     patch("week_recorded", week)
 }
 
+/// Python's `telemetry.brief()`: the checkup's one line. It writes nothing:
+/// no install id, no consent time and no log row. None: a record that Python
+/// reads another way.
+pub(super) fn brief_line(ctx: &Ctx) -> Option<String> {
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?;
+    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    let refusal = destination_refusal(ctx)?;
+    // A yes with no time yet is still a yes, and nothing is pending before one.
+    let timeless = matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || timeless, settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
+    let mut why = telemetry_blocked(refusal, consent)?;
+    let on = why.is_empty() && {
+        let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
+        if from_env {
+            telemetry_key()?.0
+        } else {
+            telemetry_keychain_key()?.0
+        }
+    };
+    if why.is_empty() {
+        why = if on { "on" } else { TELEMETRY_NO_KEY }.to_owned();
+    }
+    match get(&state, "offset") {
+        None | Some(Canon::Int(_) | Canon::Bool(_)) => {}
+        Some(value) if !truthy(value) => {}
+        Some(_) => return None,
+    }
+    let waiting = match get(&state, "install_id") {
+        Some(Canon::Str(id)) if !id.is_empty() => {
+            let log = ctx.root.join("logs").join("events.jsonl");
+            pending_events(&state, &log, id)?.0.len()
+        }
+        Some(value) if truthy(value) => return None,
+        _ => 0,
+    };
+    let last = state_text(&state, "last_send_day", "never")?;
+    Some(format!(
+        "telemetry: {} ({why}); answer: {consent}; pending: {waiting} event(s); last send: {last}",
+        if on { "on" } else { "off" }
+    ))
+}
+
 /// `telemetry status`. It writes a random install id when none is saved.
 /// Refuses when Python would write a consent time, parse an endpoint
 /// override, or count pending events from the log, its own
