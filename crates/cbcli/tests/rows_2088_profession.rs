@@ -1088,6 +1088,24 @@ fn the_command_runs_the_whole_path() {
     assert_eq!(shown["result"]["checks"][MEANING]["status"], "checked");
 }
 
+fn the_catalog_adds_only_the_profession_report() {
+    let rows = |name: &str| -> Vec<Value> {
+        let path = repo().join("xtask/tests/fixtures/capture").join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let old = rows("actions-reference-job-market-v24.json");
+    let new = rows("actions-reference-profession-switch-v24.json");
+    let (added, kept): (Vec<_>, Vec<_>) = new
+        .into_iter()
+        .partition(|row| row["name"] == "jobs.profession");
+    assert_eq!(kept, old);
+    assert_eq!(added.len(), 1);
+    let (code, out) = Home::new().cli(&["actions", "jobs.profession", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let live: Vec<Value> = serde_json::from_str(&out).unwrap();
+    assert_eq!(live, added);
+}
+
 /// The one test here: the web app reads this process's environment.
 #[test]
 fn the_profession_report_from_the_public_reads_to_the_verdict() {
@@ -1102,4 +1120,5 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     the_web_page();
     wrong_requests();
     the_command_runs_the_whole_path();
+    the_catalog_adds_only_the_profession_report();
 }
