@@ -159,7 +159,7 @@ fn the_registry_keeps_its_confirm_and_list_rules() {
     // The parser's own list of repeatable options, so a new one is checked.
     let parser: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
     let mut checked = 0;
-    for (name, options) in parser["list_options"].as_object().unwrap() {
+    for (name, options) in parser["meta"]["list_options"].as_object().unwrap() {
         let Some(row) = rows(&registry).iter().find(|r| r["name"] == name.as_str()) else {
             continue;
         };
