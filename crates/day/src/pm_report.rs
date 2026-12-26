@@ -703,9 +703,10 @@ pub fn draft_in(
 ) -> Result<Drafted> {
     let day = need_str(d, "day")?;
     iso_day(day)?;
-    let (raw, notes) = build_in(root, d, ranked, is_workday, staged)?;
+    // The build takes lock files, and a refusal must leave no new file.
     let history = careerbrew_feed::read_jsonl(root, pm_learn::HISTORY)?;
     let learned = pm_learn::rules(root, Some(&history))?;
+    let (raw, notes) = build_in(root, d, ranked, is_workday, staged)?;
     let draft = learned_lines(root, &raw, ranked, Some(&learned))?.join("\n");
     let edit = format!("day/pm-{day}.md");
     let saved = store_read_text(root, &edit)?.filter(|saved| !saved.is_empty());

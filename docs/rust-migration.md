@@ -360,7 +360,7 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 
 **The seeded home (#2144).** The fifth home, `seeded`, is the one the browser
-tests use. The census runs `tests/e2e/web_seed.py` to build it
+tests use. The census runs the Rust `web-seed` to build it
 (`crates/cbcli/tests/python_need/seeded.rs`), then runs each command with most
 of the settings of the browser server and its clock pinned to the minute
 (`CAREERBREW_NOW=2026-10-19T09:00`). It does not set
@@ -14388,11 +14388,9 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved pay-band file with a lone surrogate is read and shown as Python does it (#2127).
-With a company to fetch, such a file goes to Python, before the token is read and before any request.
+A saved pay-band file or levels.fyi reply with a lone surrogate is read, shown, merged and rewritten as Python does it (#2127, #2562).
 A number such as `1e400` or a very big integer was already read natively.
-A saved levels.fyi reply with a lone surrogate still goes to Python, before the token is read and before any request.
-So does a band file with a lone surrogate inside a list or a map, or beside a character from U+E000 up (#2562).
+A saved band file or reply nested too deeply for the native reader still goes to Python, before the token is read and before any request (#2562).
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14748,8 +14746,11 @@ The macOS test runs in the nightly workflow only.
 `day_end` after `day plan` records the files that Python's `day plan` leaves, because native `day plan` refuses that home.
 `owner_proof` runs its own setup commands with the native binary and records nothing.
 `exercise_practice` runs the solutions with the interpreter that the product finds: the checkout's `.venv` if it is there, else `python3` from `PATH`.
-Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
-`argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
+The model guard suite keeps the Rust source check for flags that bypass the Python recorder's model guard.
+`argparse_parity` generates cases from a fixed copy of the pinned parser's inputs.
+Extend that list and record again only when the pinned Python parser supports the new input.
+The replay still checks the original options when native adds an optional flag.
+When a command group grows, its diagnostic must list every choice in the live group.
 
 ### Project notes after a plugin command (#2189)
 
@@ -14816,10 +14817,8 @@ In a checkout with a built web app, the rounding-tie checkup case compares less:
 The replay without a built web app compares it whole.
 The `day_end` cases that start from Python's plan get cut files: `updated_at` is empty and event rows hold only the compared fields.
 The record-install case compares the events without the duration digits, as before.
-`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
-They read every command of the registry, so they are deleted with #304 too.
-The pinned Python predates the error lines of a failed save at the telemetry question.
-So the Python half of that case stays live in `argparse_parity`, and the native half needs no recording.
+`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` replay from `argparse_parity`.
+The native test for a failed save at the telemetry question asserts the expected error text and checks that consent was never saved.
 `consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
 Its Python half is deleted with #304.
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
@@ -14954,7 +14953,7 @@ Each step is one `careerbrew` command, run by the release program.
 Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
 A release build of other sources stops the seed: `scripts/build-native.sh --check` must pass first.
 `web_seed.py` keeps the two Python servers of the suite.
-The `python_need` census still seeds with Python, so its homes do not change.
+The `python_need` census seeds with the Cargo-built test binary and fails if a seed command hands over.
 
 - **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
 - **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
@@ -15112,6 +15111,20 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Remove live Python from eight CLI test suites (#2247, #2632)
+
+The parser suite records generated parses, errors at different terminal widths, and unknown command replies from the pinned Python recorder.
+The Connect terminal test waits for each native prompt before supplying its answer, including the hidden token.
+The install doctor test checks that the native launcher skips Python dependency checks even when a synthetic uv is on its path.
+The day and peer, gate, and storage tests continue to assert their expected values directly.
+The telemetry key-file check scans the native CLI source and config even after the legacy package folder is removed.
+
+- **Hypothesis**: The eight assigned suites can run without a live Python interpreter while retaining their product behavior checks.
+- **Measurement**: Hosted `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=argparse_parity` and focused `part=native-cli` runs covering the eight suites.
+- **Success**: 0 of 8 assigned suites require live Python.
+- **Pivot**: At least 1 suite still requires live Python. Isolate its dependence and replace it with a recorded or native fixture before retiring its live case.
+- **Anchor**: Michael Feathers, Working Effectively with Legacy Code (2004).
 
 ## The last delete: second dry run (#304)
 
