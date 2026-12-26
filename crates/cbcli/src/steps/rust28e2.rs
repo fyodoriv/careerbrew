@@ -837,6 +837,54 @@ fn build(host: &Host, rows: &[Value], open_q: &[Value]) -> Option<Model> {
     })
 }
 
+#[test]
+fn sessions_merge_and_sort_by_id_without_moving_the_ask() {
+    let host = parse(r#"{
+        "sessions": [
+            {"id":"h-idle","title":"Host beta"},
+            {"id":"h-run","title":"Host alpha","running":true,"last":"Building"}
+        ],
+        "merged": [{"repo":"example/tool","number":4,"url":"https://example.com/pull/4","kind":"fix"}]
+    }"#).unwrap().ok().unwrap();
+    let rows = [
+        serde_json::json!({"id":"h-idle","project":"beta","attention":"done","activity":{}}),
+        serde_json::json!({"id":"cb-only","project":"gamma","attention":"soon","activity":{}}),
+        serde_json::json!({"id":"h-run","project":"alpha","attention":"now","activity":{}}),
+    ];
+    let asks = [
+        serde_json::json!({"id":"q1","step":"session:h-run","text":"Approve the synthetic plan?"}),
+    ];
+    let model = build(&host, &rows, &asks).unwrap();
+    let pairs: Vec<_> = model
+        .sessions
+        .iter()
+        .map(|row| (row.id.as_str(), row.attention))
+        .collect();
+    assert_eq!(
+        pairs,
+        [("h-run", "now"), ("cb-only", "soon"), ("h-idle", "done")]
+    );
+    assert_eq!(model.counts, [1, 1, 0, 1]);
+    assert_eq!(model.sessions[0].title, "Host alpha");
+    assert_eq!(model.sessions[0].doing, "Building");
+    assert_eq!(model.sessions[1].title, "gamma");
+    assert_eq!(model.sessions[2].title, "Host beta");
+    assert_eq!(model.sessions[0].ask, "Approve the synthetic plan?");
+    assert_eq!(model.sessions[0].asks, 1);
+    assert!(model.sessions[1..]
+        .iter()
+        .all(|row| row.ask.is_empty() && row.asks == 0));
+    assert_eq!(
+        (&*model.asks[0].id, &*model.asks[0].step),
+        ("q1", "session:h-run")
+    );
+    assert_eq!(model.merged.len(), 1);
+    assert_eq!(
+        (&*model.merged[0].repo, model.merged[0].number),
+        ("example/tool", 4)
+    );
+}
+
 /// The last page of an earlier day: its `prs_merged`, or None.
 fn before_merged(kept: &[Summary], day: &str) -> Option<Option<i64>> {
     for s in kept {

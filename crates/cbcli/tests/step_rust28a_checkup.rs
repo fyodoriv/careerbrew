@@ -43,6 +43,36 @@ fn checkup_offline_writes_the_same_page_as_python() {
     assert_same(&h, &["checkup", "--offline"], true, "checkup");
 }
 
+#[test]
+fn checkup_reuses_a_saved_zero_coverage_in_the_next_report() {
+    strict(NOW);
+    let h = home(
+        "checkup-zero-coverage",
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let mut previous_id = serde_json::Value::Null;
+    for expected in [
+        "promo coverage 0% (first run)",
+        "promo coverage 0% (+0 points since last checkup)",
+    ] {
+        let got = observe_current(&h, &["checkup", "--offline"], &Side::Native);
+        assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("out/reports/latest.json")).unwrap())
+                .unwrap();
+        assert_eq!(report["counts"]["checks"], 11, "{report}");
+        let done = report["done"].as_array().unwrap();
+        let blockers = report["blockers"].as_array().unwrap();
+        assert_eq!(done.len() + blockers.len(), 11, "{report}");
+        assert!(done.iter().any(|row| row["label"] == expected), "{report}");
+        assert_ne!(report["id"], previous_id, "{report}");
+        previous_id = report["id"].clone();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("checkup.json")).unwrap()).unwrap();
+        assert_eq!(saved["coverage"].as_f64(), Some(0.0), "{saved}");
+    }
+}
+
 /// A later run with pages off: the step lines and the coverage change
 /// since the saved one.
 #[test]

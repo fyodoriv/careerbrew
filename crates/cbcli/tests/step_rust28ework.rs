@@ -312,6 +312,16 @@ fn work_linkedin_role_survives_a_model_that_answers() {
             &["work", "linkedin", "--role", role, "--show"],
             &Side::Native,
         );
+        assert_eq!(tty.code, Some(0), "{role}: {}", tty.stdout);
+        let saved = std::fs::read_to_string(h.data.join("out/linkedin.md")).unwrap();
+        assert!(
+            saved
+                .lines()
+                .next()
+                .unwrap()
+                .starts_with(&format!("{role}. ")),
+            "{role}: {saved}"
+        );
         assert!(
             tty.stdout
                 .contains(&format!("{role}. Delivered platform outcomes.")),

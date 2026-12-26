@@ -1,4 +1,4 @@
-//! The day-start cases of `tests/unit/test_issue_260.py` that need real git
+//! The day-start cases that need real git
 //! checkouts (#2088 Part A). The expected values are the ones the Python
 //! tests assert. Every repository here is a temporary one with a local bare
 //! remote.

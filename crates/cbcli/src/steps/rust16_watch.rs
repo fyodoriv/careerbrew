@@ -314,6 +314,10 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
                     let first: Option<&dyn Fn() -> bool> = if late { Some(&first) } else { None };
                     if let Some(result) = clock_end(ctx, pages(&settings), first) {
                         if result.code != 0 {
+                            // A move can win before the clock claims the old end.
+                            if started.borrow().is_none() && end::phase(root, at)? == "work" {
+                                return end::tick(root, at, true);
+                            }
                             return Err(unavailable());
                         }
                         let mut ended = started.take().unwrap_or_else(|| {
@@ -338,6 +342,9 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
                             return Ok(result);
                         }
                     }
+                }
+                if end::phase(root, at)? == "work" {
+                    return end::tick(root, at, true);
                 }
                 careerbrew_workexec::iso_auto(&at)
             }

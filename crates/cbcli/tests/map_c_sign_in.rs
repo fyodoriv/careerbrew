@@ -9,6 +9,8 @@ use careerbrew_sources::calendar;
 use careerbrew_sources::transport::{kept_for_process, outlook_bearer, Transport};
 use careerbrew_sources::SourceError;
 use port_home::Home;
+#[cfg(target_os = "linux")]
+use port_home::{assert_reads, watch_reads};
 use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -124,7 +126,7 @@ fn refused_mail(device: bool) -> (Home, String) {
     ] {
         fs::write(
             fixtures.join("graph.microsoft.com").join(leaf),
-            r#"{"__status": 401}"#,
+            r#"{"__status":401,"__reason":"Synthetic provider detail zq-mail-private"}"#,
         )
         .unwrap();
     }
@@ -160,8 +162,51 @@ fn only_a_static_token_refusal_shows_how_to_connect() {
         );
         if device {
             assert!(out.contains("account error work: HTTPError"), "{out}");
+            assert!(!out.contains("zq-mail-private"), "{out}");
+            assert!(!err.contains("zq-mail-private"), "{err}");
         }
     }
+}
+
+#[test]
+fn legacy_mail_refreshes_the_short_lived_device_token_once() {
+    let (home, path) = refused_mail(true);
+    home.write(
+        "mail.yaml",
+        "accounts:\n- {name: work, kind: graph, token: 'keychain:careerbrew.graph'}\n",
+    );
+    home.write("work/connectors.yaml", "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, token: 'keychain:careerbrew.outlook.refresh'}\n");
+    fs::write(
+        home.base.join("security"),
+        "#!/bin/sh\ncase \"$*\" in\n *careerbrew.outlook.refresh*) echo device >> \"$HOME/lookups\"; echo synthetic-refresh;;\n *) echo legacy >> \"$HOME/lookups\"; exit 1;;\nesac\n",
+    ).unwrap();
+    let fixtures = home.base.join("http");
+    let refresh = fixtures.join("login.microsoftonline.com/organizations_oauth2_v2.0_token.json");
+    fs::write(
+        &refresh,
+        r#"{"access_token":"synthetic-access","expires_in":30}"#,
+    )
+    .unwrap();
+    fs::write(
+        fixtures.join("graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"fixture","subject":"Synthetic invite"}]}"#,
+    )
+    .unwrap();
+    #[cfg(target_os = "linux")]
+    let opened = watch_reads(&refresh);
+    let env = [
+        ("PATH", path.as_str()),
+        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["mail", "scan"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 message(s) from 1 account(s)"), "{out}{err}");
+    assert_eq!(
+        fs::read_to_string(home.base.join("lookups")).unwrap(),
+        "device\n"
+    );
+    #[cfg(target_os = "linux")]
+    assert_reads(opened, 1);
 }
 
 #[test]
