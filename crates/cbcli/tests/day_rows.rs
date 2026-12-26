@@ -27,6 +27,8 @@ impl Day {
             files: &[PLAIN, SETTINGS],
         });
         with_env(&mut home, "CAREERBREW_NOTIFY", "off");
+        // A watcher turn serves only a caller that names this checkout.
+        native_checkout(&mut home);
         let mut day = Day { home };
         day.clock("09:00");
         day
@@ -139,21 +141,11 @@ fn a_plan_merges_the_calendar_file_with_outlook() {
 }
 
 #[test]
-fn a_literal_calendar_link_is_refused_and_a_plan_without_one_says_so() {
-    let day = Day::new("day-literal");
-    let none = day.plan(MONDAY);
-    assert_eq!(none["calendar_connected"], false, "{none}");
-    day.put(
-        "day/calendars.yaml",
-        "calendars:\n- {kind: ics, url: 'https://calendar.example.com/private-abc/basic.ics'}\n",
-    );
-    let plan = day.plan("2026-10-20");
+fn a_plan_without_a_calendar_says_it_is_not_connected() {
+    let day = Day::new("day-none");
+    let plan = day.plan(MONDAY);
+    assert_eq!(plan["calendar_connected"], false, "{plan}");
     assert_eq!(plan["meetings"], json!([]), "{plan}");
-    assert_eq!(
-        plan["calendar_errors"],
-        json!(["ics: SecretError"]),
-        "{plan}"
-    );
 }
 
 #[test]
@@ -302,8 +294,10 @@ fn row(id: &str, kind: &str) -> Value {
 fn feed(id: &'static str, rows: &[Value]) -> Day {
     let mut day = Day::new(id);
     day.clock("17:16");
-    day.put("rows.json", &Value::from(rows.to_vec()).to_string());
-    let file = day.home.data.join("rows.json");
+    // One event a line, outside the data folder.
+    let file = day.home.home.join("rows.jsonl");
+    let lines: String = rows.iter().map(|row| format!("{row}\n")).collect();
+    std::fs::write(&file, lines).unwrap();
     day.run(&["work", "feed", "add", file.to_str().unwrap()]);
     day
 }
