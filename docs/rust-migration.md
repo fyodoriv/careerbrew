@@ -15042,6 +15042,13 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
 
+## Task hours refusals (#2088)
+
+`work task`, `work task-set` and `work done` refuse hours outside 0.05 to 200 natively, with Python's words and event.
+That includes a negative number, `nan` and `inf`.
+`work task` still hands over when `--link` is given, because Python warns about links before it refuses.
+A value from 0.00001 to 0.0001 is handed over, because Python and Rust write it differently.
+
 ### `day inbox` with a Jira or GitHub connector (#2517)
 
 `day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
@@ -15058,6 +15065,13 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Odd calendar `me` values (#1995)
+
+A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
+A file where a second top-level component closes is noted as `ValueError`, as in Python.
+Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
+A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
 
 ## A feed import next to an odd project file (#2496)
 

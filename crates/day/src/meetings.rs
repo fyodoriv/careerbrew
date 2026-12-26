@@ -131,7 +131,54 @@ fn calendar_text(text: String) -> Option<Read> {
     if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
-    plain_ics(&text).then_some(Ok(text))
+    match shape(&text) {
+        Shape::Refused => Some(Err("ValueError")),
+        Shape::One => plain_ics(&text).then_some(Ok(text)),
+        Shape::Python => None,
+    }
+}
+
+/// What follows the first whole component of a calendar text.
+#[derive(Debug, PartialEq)]
+enum Shape {
+    /// Nothing that changes what Python reads.
+    One,
+    /// A second top-level component closes: `icalendar` refuses the file.
+    Refused,
+    /// A nested calendar, or other lines after the first component. The
+    /// reader here sees only direct events, so Python reads these.
+    Python,
+}
+
+fn shape(text: &str) -> Shape {
+    let unfolded = unfold(text);
+    let (mut depth, mut closed, mut other) = (0usize, 0, false);
+    for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
+        let begins = |word: &str| {
+            line.get(..word.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(word))
+        };
+        if begins("BEGIN:") {
+            other |= (depth == 0 && closed > 0)
+                || (depth > 0 && line.eq_ignore_ascii_case("BEGIN:VCALENDAR"));
+            depth += 1;
+        } else if begins("END:") && depth > 0 {
+            depth -= 1;
+            if depth == 0 {
+                closed += 1;
+                if closed == 2 {
+                    return Shape::Refused;
+                }
+            }
+        } else {
+            other |= depth == 0 && closed > 0;
+        }
+    }
+    if other {
+        Shape::Python
+    } else {
+        Shape::One
+    }
 }
 
 /// A download cut before the calendar closes: more components open than
@@ -306,6 +353,43 @@ fn plain_ics(text: &str) -> bool {
     calendar::upper_names(&unfold(text)).starts_with("BEGIN:VCALENDAR")
 }
 
+/// Python's `str(m).strip().lower()` for one `me` item. None for a float or a
+/// nested value.
+fn me_item(item: &Canon) -> Option<String> {
+    let text = match item {
+        Canon::Str(address) => address.clone(),
+        Canon::Int(n) => n.to_string(),
+        Canon::Bool(true) => "True".into(),
+        Canon::Bool(false) => "False".into(),
+        Canon::Null => "None".into(),
+        _ => return None,
+    };
+    // Python's `strip` also takes the separators U+001C to U+001F.
+    let space = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
+    Some(text.trim_matches(space).to_lowercase())
+}
+
+/// The addresses of `me`, as `parse_ics` walks it: list items, the keys of a
+/// map, or each letter of a text. None where Python stops with a TypeError or
+/// writes an item this does not.
+fn me_addresses(value: Option<&Canon>) -> Option<Vec<String>> {
+    let all: Vec<String> = match value {
+        None | Some(Canon::Null | Canon::Bool(false)) => Vec::new(),
+        Some(Canon::Int(n)) if n.to_string() == "0" => Vec::new(),
+        Some(Canon::Str(text)) => text
+            .chars()
+            .map(|c| me_item(&Canon::Str(c.to_string())))
+            .collect::<Option<_>>()?,
+        Some(Canon::List(rows)) => rows.iter().map(me_item).collect::<Option<_>>()?,
+        Some(Canon::Map(rows)) => rows
+            .iter()
+            .map(|(key, _)| me_item(key))
+            .collect::<Option<_>>()?,
+        Some(_) => return None,
+    };
+    Some(all.into_iter().filter(|a| !a.is_empty()).collect())
+}
+
 /// `calendar.events_for(day)` with every fact of each event, for calendars
 /// that are local `.ics` files: the events by start, and the note of each
 /// file that gives none. None for any other calendar or a shape Python alone reads.
@@ -327,28 +411,7 @@ pub fn local_events(
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
             return None;
         }
-        // Python walks a text `me` letter by letter.
-        let me = match field(&row, "me") {
-            None | Some(Canon::Null) => Vec::new(),
-            Some(Canon::List(rows)) => rows
-                .iter()
-                .map(|row| match row {
-                    // Python's `strip` also takes the separators U+001C to U+001F.
-                    Canon::Str(address) => Some(
-                        address
-                            .trim_matches(|c: char| {
-                                c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-                            })
-                            .to_lowercase(),
-                    ),
-                    _ => None,
-                })
-                .collect::<Option<Vec<_>>>()?
-                .into_iter()
-                .filter(|address| !address.is_empty())
-                .collect(),
-            Some(_) => return None,
-        };
+        let me = me_addresses(field(&row, "me"))?;
         let read = match path_text(path(&row)?, home)? {
             Ok(text) => calendar_text(text)?,
             Err(class) => Err(class),
@@ -603,5 +666,39 @@ mod tests {
         assert!(plain_ics(&with("SUMMARY:Synthetic\\, review")));
         assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
+    }
+
+    #[test]
+    fn me_is_walked_as_python_walks_it() {
+        let text = |t: &str| Canon::Str(t.into());
+        assert_eq!(me_addresses(Some(&text("A b"))).unwrap(), ["a", "b"]);
+        let map = Canon::Map(vec![(text(" Me@Example.invalid "), Canon::Null)]);
+        assert_eq!(me_addresses(Some(&map)).unwrap(), ["me@example.invalid"]);
+        let seven = Canon::Int("7".parse().unwrap());
+        let list = Canon::List(vec![seven, Canon::Bool(true), Canon::Null, text("")]);
+        assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
+        assert!(me_addresses(None).unwrap().is_empty());
+        assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
+        assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
+    }
+
+    #[test]
+    fn a_second_calendar_is_refused() {
+        let event = "BEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\n";
+        let (open, end) = ("BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n");
+        let one = format!("{open}{event}{end}");
+        for (tail, want) in [
+            ("".to_string(), Shape::One),
+            ("\r\n\r\n".to_string(), Shape::One),
+            (one.clone(), Shape::Refused),
+            (one.to_lowercase(), Shape::Refused),
+            (event.to_string(), Shape::Refused),
+            (format!("{open}{event}"), Shape::Python),
+            (open.to_string(), Shape::Python),
+            ("BEGIN:VEVENT\r\n".to_string(), Shape::Python),
+        ] {
+            assert_eq!(shape(&format!("{one}{tail}")), want, "{tail}");
+        }
+        assert_eq!(shape(&format!("{open}{one}{one}{end}")), Shape::Python);
     }
 }
