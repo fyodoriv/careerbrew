@@ -359,7 +359,9 @@ fn ambiguous_legal_names_do_not_choose_a_company() {
         "/api/interviews/Test%20Ltd",
     )
     .expect("native interview lookup");
-    let (status, message) = reply.err().expect("ambiguous alias");
+    let Err((status, message)) = reply else {
+        panic!("ambiguous alias resolved to one company");
+    };
     assert_eq!(status, 500);
     assert!(message.contains("one, two"), "{message}");
     let company = |id: &str, name: &str| {
