@@ -608,7 +608,7 @@ fn command_requires_the_whole_telemetry_consent_paragraph() {
         .join("\n");
     let normalized = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     for instruction in [
-        "run `uv run careerbrew telemetry status`",
+        "run `careerbrew telemetry status`",
         "Never answer the consent question for them",
         "run `telemetry on` only after they say yes",
         "typed by the owner with `careerbrew secret set`, never in chat",

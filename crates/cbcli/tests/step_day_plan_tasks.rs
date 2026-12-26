@@ -1,9 +1,16 @@
 //! `day plan` with a task list (#1710). A file of its own: `strict` sets
 //! the clock of the whole test process, so each test takes `CLOCK`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, prepare_setup};
+use serde_json::json;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use terminal::assert_same_tty;
 
 static CLOCK: Mutex<()> = Mutex::new(());
 
@@ -133,7 +140,19 @@ fn a_second_task_day_plan_in_the_same_home_is_served() {
     };
     let native = twice(&Side::Native);
     assert_ne!(native.1.code, Some(64), "the second run was refused");
-    assert_eq!(native, twice(&Side::Python));
+    let args = ["day", "plan"];
+    let inputs = json!([
+        oracle::start(&home, &args),
+        oracle::portable_args(&home, &args)
+    ]);
+    let python = oracle::answer("day-plan-twice", inputs, || {
+        let (first, second) = twice(&Side::Python);
+        json!([oracle::result(&first), oracle::result(&second)])
+    });
+    assert_eq!(
+        json!([oracle::result(&native.0), oracle::result(&native.1)]),
+        python
+    );
 }
 
 /// A sensitive term split over two lines of a title would print, so a
@@ -155,7 +174,7 @@ fn a_task_title_of_two_lines_stays_with_python_on_a_terminal() {
     });
     // Off a terminal no title prints, so the list itself is served.
     assert_same(&home, &["day", "plan"], true, "two-line title, piped");
-    assert_refused_tty(&home, &["day", "plan"], "two-line title");
+    native_tty_refusal(&home, &["day", "plan"], "two-line title");
     assert!(!home.data.join("day/plan-2026-11-30.json").exists());
     assert!(!home.data.join("out/reports").exists());
 }

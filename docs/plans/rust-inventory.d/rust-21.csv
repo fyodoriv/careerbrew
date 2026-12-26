@@ -12,7 +12,5 @@ crates/teacher/src/seams.rs,port,rust-21,Typed runner loops and planner seams wi
 crates/teacher/src/teacher.rs,port,rust-21,Teacher next step completion local-day summary feedback improvements and drafts
 crates/teacher/src/synthetic.rs,port,rust-21,Synthetic teacher goals practice and mistake workload with planted controls
 crates/teacher/src/bin/teacher-component.rs,port,rust-21,Synthetic-only native teacher candidate entry point
-xtask/src/rust21.rs,port,rust-21,Differential registration with exact output semantic writes write counts and planted controls
-xtask/tests/rust21.rs,keep-native,rust-00,rust-21 registration evidence identity and planted write and UTC-day controls
 crates/tutor/tests/card_order.rs,keep-native,rust-00,Verify teacher validation order and duplicate handling across decks
 crates/cbcli/tests/icloud_backup_and_drafts.rs,keep-native,rust-00,Opt-in encrypted iCloud backup targets restore corporate refusal and a draft that survives a restart (#58)

@@ -55,6 +55,7 @@ use super::rust14::{
 use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_vault::canon::Canon;
@@ -329,7 +330,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         .text("text")
         .is_some_and(|text| one_line(text).is_empty())
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     let actual = match (args.text("actual_model"), args.text("actual_effort")) {
         (None, None) => None,
@@ -359,7 +360,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if text.is_empty()
         || !(link.is_empty() || link.starts_with("https://") || link.starts_with("http://"))
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
@@ -2593,9 +2594,15 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .iter()
         .flatten()
         .any(|text| odd_space(text))
-        || !handled.iter().all(|item| handled_ok(item))
     {
         return None;
+    }
+    let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
+    if !handled.iter().all(|item| prefixed(item)) {
+        return blame("--handled value is not");
+    }
+    if !handled.iter().all(|item| handled_ok(item)) {
+        return blame("--handled value holds a space");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
@@ -3834,7 +3841,16 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
     if evidence.chars().any(char::is_control) {
         return None;
     }
-    url_has_host(rest.split(['/', '?', '#']).next().unwrap_or(""))
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let read = url_has_host(netloc);
+    // Blamed here: `ask_refs` recovers from a None of `url_has_host`. A zone
+    // id and the `[v...]` form are addresses that Python takes.
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    let bracket_host = host.starts_with('[') && !host.starts_with("[v") && !host.contains('%');
+    if read.is_none() && netloc.is_ascii() && bracket_host {
+        return blame("malformed bracketed host");
+    }
+    read
 }
 
 fn record_id(q: &Value) -> &str {

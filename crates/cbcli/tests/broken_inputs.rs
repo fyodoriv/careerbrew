@@ -1,0 +1,579 @@
+//! Live Python and Rust on damaged copies of each input file (#2073).
+//! One test per command, so nextest runs the commands side by side.
+//! The command tests are ignored: only the `broken-inputs` jobs run them, on
+//! Linux, because `known.csv` holds Linux results.
+//! A known difference is a row of `broken_inputs/known.csv` with its issue.
+mod common;
+#[path = "common/damage.rs"]
+mod damage;
+#[path = "python_need/home.rs"]
+mod home;
+#[path = "python_need/used.rs"]
+mod used;
+
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
+use common::Home;
+use damage::{Case, Difference};
+use std::path::Path;
+
+const NOW: &str = "2026-12-03T10:00:00";
+
+/// Used-home commands that start the web app and do not end.
+const SERVERS: &[&str] = &["open", "notify.open"];
+
+const OPEN_QUESTION: &str = r#"{"day": "2026-12-03", "handled": {}, "questions": [{"closed": "", "closedAt": "", "createdAt": "2026-12-03T10:00:00-05:00", "id": "q-missing", "options": [], "pick": "", "recheck": "https://example.invalid/check", "source": "agent", "step": "/careerbrew", "text": "Synthetic question"}], "rows": []}"#;
+
+/// `OPEN_QUESTION` with a live stamp of the pinned time.
+const STAMPED_QUESTION: &str = r#"{"day": "2026-12-03", "handled": {}, "questions": [{"closed": "", "closedAt": "", "createdAt": "2026-12-03T10:00:00-05:00", "checkedAt": "2026-12-03T10:00:00-05:00", "evidence": "https://example.invalid/evidence/1", "id": "q-missing", "options": [], "pick": "", "recheck": "https://example.invalid/check", "source": "agent", "step": "/careerbrew", "text": "Synthetic question"}], "rows": []}"#;
+
+/// The commands, each in the used home. Add a command here when its used-home
+/// row in `config/handover-ledger.csv` turns `done`.
+const CASES: &[Case] = &[
+    Case {
+        name: "signals",
+        args: &["signals"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "work.feed.pull",
+        args: &["work", "feed", "pull"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "cards.grade",
+        args: &["cards", "grade", "mine-085dc80f98", "good"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "cards.review",
+        args: &["cards", "review", "--count", "3"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "draft.fit",
+        args: &[
+            "draft",
+            "fit",
+            "--thread",
+            "{home}/thread.json",
+            "--draft",
+            "{home}/draft.txt",
+        ],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "learn.list",
+        args: &["learn", "list"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "work.feed.transcript",
+        args: &["work", "feed", "transcript", "{home}/session.jsonl"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "work.live.status",
+        args: &["work", "live", "status"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "work.proofs.save",
+        args: &["work", "proofs", "save", "--file", "{home}/proofs.json"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "checkup",
+        args: &["checkup"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "work.focus",
+        args: &["work", "focus"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.pm-grade",
+        args: &["day", "pm-grade"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.send",
+        args: &["day", "send"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.inbox",
+        args: &["day", "inbox"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.history",
+        args: &["day", "history"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.question.add",
+        args: &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "q",
+            "--recheck",
+            "https://example.invalid/check",
+        ],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.question.check-text",
+        args: &["day", "question", "check-text", "Synthetic question"],
+        // The used home's recheck is a command the test home cannot start.
+        files: &[("day/work-2026-12-03.json", STAMPED_QUESTION)],
+        only: "",
+    },
+    Case {
+        name: "day.question.recheck",
+        args: &["day", "question", "recheck"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.question.stamp",
+        args: &[
+            "day",
+            "question",
+            "stamp",
+            "q-missing",
+            "--evidence",
+            "https://example.invalid/evidence/1",
+        ],
+        // A stamp needs an open question with an HTTPS recheck.
+        files: &[("day/work-2026-12-03.json", OPEN_QUESTION)],
+        only: "",
+    },
+    Case {
+        name: "day.render",
+        args: &["day", "render"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.update",
+        args: &["day", "update", "/careerbrew", "--status", "running"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.check",
+        args: &["day", "check"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.next",
+        args: &["day", "next"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.plan",
+        args: &["day", "plan"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.log",
+        args: &["day", "log"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.run",
+        args: &["day", "run"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.start",
+        args: &["day", "start"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.end",
+        args: &["day", "end"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "indie.run",
+        args: &["indie", "run"],
+        files: &[],
+        only: "",
+    },
+];
+
+const GOALS: &str = "long_term: []\nqueue:\n- {id: g, kind: interview, title: Synthetic loop, date: '2026-12-10'}\nhistory: []\n";
+const WATCH: &str = r#"{"state": "off", "version": 2}"#;
+const SOURCES: &str =
+    "sources:\n- {name: chat, kind: chat, adapter: file, inbox: /dev/null, required: true}\n";
+/// Bound to `SOURCES`: `identity` is the digest of it and of the default
+/// settings. Unbound, Python shows none of the saved times.
+const RECEIPT: &str = r#"{"cycles": 1, "identity": "f4db0c7c14d541e6f4f9cda4514aa06434726c8a822bf67ce3dd2dc639a1c365", "required": ["chat"], "stored": ["chat"], "status": "ok", "checked_at": "2026-12-03T14:55:00+00:00", "acquired": {"chat": "2026-12-03T14:55:00+00:00"}}"#;
+
+/// Commands that showed a fault in a past review, with the file of the fault.
+const PAST: &[Case] = &[
+    Case {
+        name: "day.check goal date",
+        args: &["day", "check"],
+        files: &[("goals.yaml", GOALS)],
+        only: "goals.yaml",
+    },
+    Case {
+        name: "changes",
+        args: &["changes", "--fetch"],
+        // `home_of` records the baseline with the command itself.
+        files: &[],
+        only: "changes/snapshot.json",
+    },
+    Case {
+        name: "day.watch",
+        args: &["day", "watch", "status"],
+        files: &[("day/watch.json", WATCH)],
+        only: "day/watch.json",
+    },
+    Case {
+        name: "work.live.status receipt",
+        args: &["work", "live", "status"],
+        files: &[
+            ("work/live-sources.yaml", SOURCES),
+            ("work/feed/direct-cycle.json", RECEIPT),
+        ],
+        only: "work/feed/direct-cycle.json",
+    },
+];
+
+/// The files the arguments name, written into the home folder.
+const INPUTS: &[(&str, &str)] = &[
+    (
+        "thread.json",
+        r#"{"messages": [{"ts": "1", "text": "Could you rename the flag?", "mine": false}]}"#,
+    ),
+    ("draft.txt", "Could you rename it before we merge?\n"),
+    (
+        "session.jsonl",
+        include_str!("../../../tests/fixtures/transcripts/feed-cycle.jsonl"),
+    ),
+    (
+        "proofs.json",
+        r#"[{"claim":"Built a test suite!","project":"Sample","date":"2026-11-19","status":"merged","role":"led","verdict":"pass","round":2}]"#,
+    ),
+];
+
+fn fill_used(h: &Home) {
+    used::fill(h);
+    // A background git maintenance run holds lock files while the home is
+    // copied.
+    for key in ["maintenance.auto", "gc.auto"] {
+        let off = if key == "gc.auto" { "0" } else { "false" };
+        let done = std::process::Command::new("git")
+            .arg("-C")
+            .arg(h.home.join("sample-repo"))
+            .args(["config", key, off])
+            .status()
+            .unwrap();
+        assert!(done.success(), "git config {key}");
+    }
+    for (name, text) in INPUTS {
+        std::fs::write(h.home.join(name), text).unwrap();
+    }
+}
+
+/// The home of one case. These cases show their fault only in a home without
+/// the used records.
+const PLAIN: &[&str] = &["day.check goal date", "changes", "work.live.status receipt"];
+
+fn home_of(case: &Case) -> Home {
+    let h = home_with(case.files, !PLAIN.contains(&case.name));
+    if case.name == "changes" {
+        // An empty snapshot makes every ladder new, and that hands over.
+        let done = common::observe(&h, &["changes"], &common::Side::Native);
+        assert_eq!(done.code, Some(0), "no baseline: {}", done.stdout);
+        let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+        save_snapshot(&h);
+    }
+    h
+}
+
+/// Makes the live home the one that each damaged copy starts from.
+fn save_snapshot(h: &Home) {
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    common::copy_tree(live, &snap);
+}
+
+fn home_with(files: &[(&str, &str)], used: bool) -> Home {
+    let mut h = home::snapshot(false);
+    if used {
+        fill_used(&h);
+    }
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let store = Store::new(&h.data, true, &keys);
+    for (name, text) in files {
+        let path = h.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        store.write_text(&path, text).unwrap();
+    }
+    common::with_env(&mut h, "TZ", "America/New_York");
+    common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    // The rows of `init` would count as a write of every command.
+    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+    save_snapshot(&h);
+    h
+}
+
+/// `command,file,damage,outcome,issue` rows. The outcome is part of the row,
+/// so a known difference that turns into a write or a panic fails.
+const KNOWN: &str = include_str!("broken_inputs/known.csv");
+
+fn row(found: &Difference) -> String {
+    format!(
+        "{},{},{},{}",
+        found.command, found.file, found.damage, found.outcome
+    )
+}
+
+fn named(name: &str) -> &'static Case {
+    CASES.iter().chain(PAST).find(|c| c.name == name).unwrap()
+}
+
+fn check(command: &str) {
+    common::strict(NOW);
+    let case = named(command);
+    let started = std::time::Instant::now();
+    let damage::Run { all, tried, found } = damage::run(case, 2, &|| home_of(case));
+    println!(
+        "{command}: {} damaged copies, {} differences, {:.0}s",
+        tried.len(),
+        found.len(),
+        started.elapsed().as_secs_f64()
+    );
+    let known: Vec<&str> = KNOWN
+        .lines()
+        .skip(1)
+        .filter(|line| line.split(',').next() == Some(command))
+        .map(|line| line.rsplit_once(',').unwrap().0)
+        .collect();
+    let seen: Vec<String> = found.iter().map(row).collect();
+    let new: Vec<String> = found
+        .iter()
+        .filter(|d| !known.contains(&row(d).as_str()))
+        .map(Difference::row)
+        .collect();
+    let mistyped: Vec<&&str> = known
+        .iter()
+        .filter(|line| {
+            let mut fields = line.split(',').skip(1);
+            let (file, damage) = (fields.next().unwrap(), fields.next().unwrap());
+            !all.iter().any(|(f, d)| f == file && d == damage)
+        })
+        .collect();
+    assert!(
+        mistyped.is_empty(),
+        "known.csv rows that name no copy: {mistyped:?}"
+    );
+    let gone: Vec<&&str> = known
+        .iter()
+        .filter(|line| {
+            let mut fields = line.split(',').skip(1);
+            let (file, damage) = (fields.next().unwrap(), fields.next().unwrap());
+            // Another shard may hold the copy.
+            tried.iter().any(|(f, d)| f == file && d == damage) && !seen.iter().any(|s| s == *line)
+        })
+        .collect();
+    // One message for both: one hosted run shows every row to change.
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "new differences on damaged files:\n\
+         | command | file | damage | outcome | Python | Rust |\n|---|---|---|---|---|---|\n{}\n\
+         remove these known.csv rows: {gone:?}",
+        new.join("\n")
+    );
+}
+
+#[test]
+fn every_known_row_names_a_command_and_an_issue() {
+    for line in KNOWN.lines().skip(1) {
+        let command = line.split(',').next().unwrap();
+        let issue = line.rsplit(',').next().unwrap();
+        assert!(
+            CASES.iter().chain(PAST).any(|c| c.name == command),
+            "known.csv: no command {command}"
+        );
+        assert!(
+            issue
+                .strip_prefix('#')
+                .is_some_and(|n| n.parse::<u32>().is_ok()),
+            "known.csv: a row needs an issue: {line}"
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn fixed_saved_inputs_match_the_matrix() {
+    common::strict(NOW);
+    let mut found = Vec::new();
+    for (command, file) in [
+        ("work.feed.pull", "plugins.lock.json"),
+        ("day.watch", "day/watch.json"),
+        ("indie.run", "indie/measures.jsonl"),
+    ] {
+        let case = named(command);
+        let home = home_of(case);
+        found.extend(
+            damage::differences_for_file(&home, case, file)
+                .iter()
+                .map(Difference::row),
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "saved input differences:\n{}",
+        found.join("\n")
+    );
+}
+
+/// The faults that reviews found by hand. A test double that ignores the file
+/// must be caught for each.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fault cases run on Linux")]
+fn past_review_faults_are_found() {
+    common::strict(NOW);
+    // Every case runs before one message, so one hosted run shows them all.
+    let mut missed = Vec::new();
+    for (command, file, damage) in [
+        (
+            "day.check goal date",
+            "goals.yaml",
+            "queue[0].date: date with no quotes",
+        ),
+        ("day.watch", "day/watch.json", "version: text"),
+        (
+            "work.live.status receipt",
+            "work/feed/direct-cycle.json",
+            "checked_at: small z",
+        ),
+        (
+            "work.proofs.save",
+            "work/proofs/records.jsonl",
+            "no read permission",
+        ),
+    ] {
+        let case = named(command);
+        missed.extend(damage::finds(&home_of(case), case, file, damage));
+    }
+    // Python reads `"pages": []` as no pages, so the right answer is the good
+    // one: the suite fails any Rust that answers this copy in another way.
+    let case = named("changes");
+    let ignored = damage::finds(
+        &home_of(case),
+        case,
+        "changes/snapshot.json",
+        "pages: empty list",
+    );
+    assert!(
+        ignored
+            .as_ref()
+            .is_some_and(|m| m.ends_with(damage::SAME_AS_GOOD)),
+        "{ignored:?}"
+    );
+    assert!(missed.is_empty(), "{missed:#?}");
+}
+
+macro_rules! commands {
+    ($($test:ident: $command:literal,)*) => {
+        $(
+            #[test]
+            #[ignore = "nightly and part=broken-inputs: too slow for a pull request"]
+            fn $test() {
+                check($command);
+            }
+        )*
+        const TESTED: &[&str] = &[$($command),*];
+    };
+}
+
+commands! {
+    signals: "signals",
+    work_feed_pull: "work.feed.pull",
+    cards_grade: "cards.grade",
+    cards_review: "cards.review",
+    draft_fit: "draft.fit",
+    learn_list: "learn.list",
+    work_feed_transcript: "work.feed.transcript",
+    work_live_status: "work.live.status",
+    work_proofs_save: "work.proofs.save",
+    checkup: "checkup",
+    work_focus: "work.focus",
+    day_pm_grade: "day.pm-grade",
+    day_send: "day.send",
+    day_inbox: "day.inbox",
+    day_history: "day.history",
+    day_question_add: "day.question.add",
+    day_question_check_text: "day.question.check-text",
+    day_question_recheck: "day.question.recheck",
+    day_question_stamp: "day.question.stamp",
+    day_render: "day.render",
+    day_update: "day.update",
+    day_check: "day.check",
+    day_next: "day.next",
+    day_plan: "day.plan",
+    day_log: "day.log",
+    day_run: "day.run",
+    day_start: "day.start",
+    day_end: "day.end",
+    indie_run: "indie.run",
+    day_check_goal_date: "day.check goal date",
+    changes: "changes",
+    day_watch: "day.watch",
+    work_live_status_receipt: "work.live.status receipt",
+}
+
+#[test]
+fn every_done_used_home_row_is_covered() {
+    let ledger =
+        std::fs::read_to_string(common::repo().join("config/handover-ledger.csv")).unwrap();
+    let listed: Vec<&str> = CASES.iter().map(|c| c.name).collect();
+    let all: Vec<&str> = CASES.iter().chain(PAST).map(|c| c.name).collect();
+    assert_eq!(all, TESTED, "a command of CASES or PAST has no test");
+    let done: Vec<&str> = ledger
+        .lines()
+        .filter(|row| row.contains("(census home used)") && row.contains(",done,"))
+        .flat_map(|row| row.split(',').next().unwrap().split(';'))
+        .collect();
+    assert!(!done.is_empty());
+    for command in done {
+        assert!(
+            listed.contains(&command) || SERVERS.contains(&command),
+            "add {command} to CASES in crates/cbcli/tests/broken_inputs.rs"
+        );
+    }
+}

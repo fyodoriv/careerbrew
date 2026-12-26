@@ -71,10 +71,8 @@ pub(super) fn start(
             || served_extra(root, examples, rel)
             || results_file(rel)
     };
-    // A project adds stale sources to the page, which stay Python's.
-    if std::fs::symlink_metadata(root.join("work/projects.yaml")).is_ok() {
-        return None;
-    }
+    // Python also counts the promises a project of that kind holds.
+    stale(root)?;
     let terms = ctx.say_terms()?;
     let cycle = if no_refresh {
         None
@@ -136,7 +134,10 @@ pub(super) fn start(
     let Ok(items) = inbox::open_items(&store, root, now) else {
         return crash(ctx, "inbox");
     };
-    if fill(&mut run, &day, &items).is_none() {
+    let Some(stale) = stale(root) else {
+        return crash(ctx, "report");
+    };
+    if fill(&mut run, &day, &items, &stale).is_none() {
         return crash(ctx, "report");
     }
     let Some(stdout) = stdout_line(&run, &stamp.page_path) else {
@@ -163,8 +164,29 @@ fn field(item: &Canon, name: &str) -> String {
     inbox::cstr(item, name).unwrap_or_default().to_owned()
 }
 
+/// The stale sources the page lists and counts, as (project, kind, ref).
+/// None for a project that is a promise, which adds a step to the start.
+fn stale(root: &std::path::Path) -> Option<Vec<(String, String, String)>> {
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    let mut records = every.as_object().into_iter().flat_map(|rows| rows.values());
+    if records.any(|record| record["kind"] == "promise") {
+        return None;
+    }
+    let text = |row: &serde_json::Value, key: &str| Some(row[key].as_str()?.to_owned());
+    careerbrew_projects::projects::stale_sources(root)
+        .ok()?
+        .iter()
+        .map(|row| Some((text(row, "project")?, text(row, "kind")?, text(row, "ref")?)))
+        .collect()
+}
+
 /// `runs.start` after the first steps.
-fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
+fn fill(
+    run: &mut Run,
+    day: &Day,
+    items: &[Canon],
+    stale: &[(String, String, String)],
+) -> Option<()> {
     let Day {
         done,
         planned,
@@ -232,6 +254,13 @@ fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
         .join(" ");
         run.next.push(next);
     }
+    for (project, kind, reference) in stale.iter().take(3) {
+        run.next.push(Item::new(
+            &format!("stale-{project}"),
+            &format!("Re-read project {project}'s {kind} source"),
+            &format!("careerbrew work project check {project} {reference}"),
+        ));
+    }
     run.next.push(Item::new(
         "day-next",
         "See what to work on right now, and why",
@@ -252,7 +281,7 @@ fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
         ("overdue", run.blockers.len()),
         ("proposals", proposals.len()),
         ("questions", questions.len()),
-        ("stale_sources", 0),
+        ("stale_sources", stale.len()),
     ];
     let head = format!(
         "for you: {} proposal(s), {} question(s); {done} task(s) done today, {planned} planned for ",

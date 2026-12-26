@@ -213,6 +213,9 @@ The native exercise reference runner covers only the classic curriculum, so `car
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.
+Practice runs your own Python: the checkout's `.venv`, else `python3` from `PATH`.
+With neither, the command says to install Python 3.
+The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.
 The growth estimate uses the median of five CPU timings at each input size.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
@@ -262,7 +265,7 @@ unresearched target as a shared default loop.
 
 We expect one review per confirmed voice grade, at least a day before a good
 drill repeats, and the same readiness in progress and history. The JSON rubric
-must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
+must support grading with spaced IDs. Run `cargo test --locked -p careerbrew-cli --test port_drill_focus`
 in CI. Revisit the scheduler or topic selection on any failure.
 See the staff loop above and issues #771, #772, #774 and #775.
 

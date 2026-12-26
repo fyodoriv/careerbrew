@@ -1,0 +1,61 @@
+{
+  "cases": {
+    "draft_fit_ends_a_mention_before_a_combining_accent#0": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/in/thread.json",
+        "--json"
+      ],
+      "label": "a mention before a combining accent",
+      "python": {
+        "code": 0,
+        "events": [
+          "deploy_started\": false;event\": \"draft.fit\";stale\": false;status\": \"reply\";v\": \"0.1.0\";",
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"kind\": \"reply\", \"emoji\": null, \"text\": null, \"keep_draft\": false, \"newest_ts\": \"10\", \"newer\": 0, \"stale\": false, \"deploy_started\": false, \"reason\": \"write the reply to the newest message\"}\n"
+      },
+      "served": true,
+      "start": "0fe875182412cf12495ce409f216760b3b7cb33198b4b7aae665e9946b94287d"
+    },
+    "foreign-metrics": {
+      "answer": [
+        2,
+        "error: cannot decrypt a data file: the key at <home>/backup.key is not the one it was written with (fix: restore the key from your password manager)\n",
+        [
+          "command\": \"work.done\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ]
+      ],
+      "start": "148666273bed29debd5b1147c92f5f3c727f14335c62bfc2ab5da9ff3abf7c76"
+    },
+    "priority_show_keeps_a_ticket_before_a_combining_accent#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "a ticket before a combining accent",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 32 edc5230e0845c02b",
+          "work/tasks.yaml 41 c8b5153f97c7922b"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             PROJ-*                           1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "572dcef379e5cf19949594da12d727261d0400c33e2101a51f561bf583df141a"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

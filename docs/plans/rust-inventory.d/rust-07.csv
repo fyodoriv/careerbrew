@@ -9,6 +9,4 @@ crates/setup/src/preflight.rs,port,rust-07,MCP preflight managed repair self-upd
 crates/setup/src/cli.rs,port,rust-07,Component adapters for the eleven owned setup handlers
 crates/setup/src/synthetic.rs,port,rust-07,Synthetic plugin machine account and preflight differential workload
 crates/setup/src/bin/setup-component.rs,port,rust-07,Synthetic-only native setup candidate and credential helper
-xtask/src/rust07.rs,keep-native,rust-00,Custom rust-07 semantic privacy and write verification runner
-xtask/tests/rust07.rs,keep-native,rust-00,rust-07 registration evidence identity and planted write controls
 crates/setup/tests/plugin_lock.rs,keep-native,rust-00,Fail-closed installed plugin lock validation and valid empty controls
