@@ -408,6 +408,8 @@ How the two sides are compared:
 
 - Saved files are compared by their opened contents, with random ids masked. A sealed record is opened first.
 - A hand-over (exit 64) is also checked on the raw bytes of the data root and the home folder, folders included.
+- The tree compare reads names and bytes, not file modes.
+- Python gets the built binary (`CAREERBREW_NATIVE_BIN`): its due-check lines come from there.
 - When Rust answers, its events must be those of Python.
 - A damage reaches values below the top level. It also covers files that the good home does not hold, and raw empty or garbage bytes for a sealed record.
 - First the good home runs undamaged. A difference there fails the command as one row with file `-`.
