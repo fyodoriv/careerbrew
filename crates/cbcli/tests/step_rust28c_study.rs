@@ -181,7 +181,7 @@ fn study_blocks_follow_the_gates() {
 
     serve("study-ai", &[PLAIN, SETTINGS, TASKS, AI]);
 
-    // A date with no quotes: Python stops with an error, so it is Python's.
+    // A date with no quotes: Python stops with an error, so native refuses it.
     let unquoted = prepare_setup(&Setup {
         id: "study-unquoted-date",
         cli: &[],
@@ -196,7 +196,7 @@ fn study_blocks_follow_the_gates() {
         ],
     });
     let plan = observe(&unquoted, &["day", "plan"], &Side::Native);
-    assert_eq!(plan.code, Some(64), "{}", plan.stdout);
+    assert_eq!(plan.code, Some(2), "{}", plan.stdout);
 
     // A company with no researched loop plans from the default rounds.
     serve(
