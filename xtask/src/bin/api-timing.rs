@@ -93,6 +93,7 @@ impl Group {
             .map(Self)
             .map_err(|_| "cannot start seed command")
     }
+    #[allow(dead_code)]
     fn finish(mut self) -> Result<()> {
         let start = Instant::now();
         while start.elapsed() < LIMIT {
