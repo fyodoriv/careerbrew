@@ -391,7 +391,9 @@ fn a_handed_over_turn_starts_no_git() {
     let calls = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(!calls.is_empty(), "{:?}", served.events);
     // Only Python reads this calendar kind. The cursor is new, so the cycle
-    // does not read it: the check of the day's plan does.
+    // does not read it: the check of the day's plan does. The first turn's
+    // writes go first: its Git calls, its plan and its evidence cursor.
+    restore(&h);
     std::fs::create_dir_all(h.data.join("day")).unwrap();
     std::fs::write(
         h.data.join("day/calendars.yaml"),
