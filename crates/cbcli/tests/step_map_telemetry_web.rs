@@ -64,7 +64,8 @@ fn ask(front: &State, method: &str, target: &str, token: &str) -> Option<u16> {
 
 #[test]
 fn a_bare_run_counts_as_the_start_command() {
-    let home = home("timezone: Etc/UTC\nstart_web: false\nstart_watch: false\n");
+    // The example settings, which a native start needs, with nothing to launch.
+    let home = home("ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\nstart_web: false\nstart_watch: false\n");
     let (code, out, err) = home.run_with(NOW, &[EVENTS_ON], &[]);
     assert_eq!(code, 0, "{out}{err}");
     let runs = rows(&home, "cli.run");
