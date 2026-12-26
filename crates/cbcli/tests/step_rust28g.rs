@@ -527,7 +527,7 @@ fn indie_dashboard_reads_a_checkout() {
         cli: &[],
         files: &[ZONE, PLAIN],
     };
-    let h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+    let mut h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
         let repo = h.home.join("work");
         std::fs::create_dir_all(&repo).unwrap();
         for (name, text) in [
@@ -567,6 +567,7 @@ fn indie_dashboard_reads_a_checkout() {
         )
         .unwrap();
     });
+    with_env(&mut h, "TZ", "UTC");
     let args = ["indie", "dashboard", "--refresh"];
     let want = oracle::answer("dashboard/checkout", oracle::start(&h, &args), || {
         let output = python(&h, &args)
