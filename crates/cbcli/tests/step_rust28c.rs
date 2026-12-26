@@ -661,6 +661,40 @@ fn day_commands_name_a_file_python_stops_on() {
     }
 }
 
+fn day_end_receipt(home: &Home, mut out: Observed) -> serde_json::Value {
+    let path = "day/work-2026-11-30.json";
+    let work = std::fs::read_to_string(home.data.join(path)).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&work).unwrap();
+    let updated = parsed["end"]["pm"]["updated_at"].as_str().unwrap();
+    chrono::DateTime::parse_from_rfc3339(updated).unwrap();
+    let saved = format!("\"updated_at\": \"{updated}\"");
+    assert_eq!(work.matches(&saved).count(), 1);
+    let bytes = work.replace(&saved, "\"updated_at\": \"<mtime>\"");
+    let entry = out
+        .files
+        .iter_mut()
+        .find(|entry| entry.starts_with("day/work-2026-11-30.json "))
+        .unwrap();
+    *entry = file_line(path, portable(bytes, &home.aliases).as_bytes());
+    oracle::result(&out)
+}
+
+fn assert_day_end(home: &Home, label: &str) {
+    let args = ["day", "end"];
+    let seen = |side| day_end_receipt(home, observe(home, &args, &side));
+    let key = format!("end/{}", oracle::next_case());
+    let expected = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, &args), label]),
+        || {
+            let python = seen(Side::Python);
+            assert_eq!(seen(Side::Console), python, "{label}");
+            python
+        },
+    );
+    assert_eq!(seen(Side::Native), expected, "{label}");
+}
+
 /// Shapes the app does not write that Python reads: the same answer here.
 fn day_commands_read_odd_files_as_python_does() {
     strict("2026-11-30T10:00:00");
@@ -693,7 +727,11 @@ fn day_commands_read_odd_files_as_python_does() {
     ] {
         let home = day_home(id, rel, text);
         for command in commands {
-            assert!(assert_same(&home, &["day", command], true, id));
+            if *command == "end" {
+                assert_day_end(&home, id);
+            } else {
+                assert!(assert_same(&home, &["day", command], true, id));
+            }
         }
     }
 }
