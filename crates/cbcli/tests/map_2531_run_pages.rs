@@ -660,3 +660,123 @@ fn a_never_pushed_branch_has_a_retire_command_until_it_is_retired() {
         "{next:?}"
     );
 }
+
+/// #2579: the checkup's telemetry line writes nothing, as `telemetry.brief()`.
+#[test]
+fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
+    let checkup = Checkup::new();
+    let line = |summary: &Value| {
+        let items = summary["done"].as_array().unwrap().iter();
+        items
+            .chain(summary["blockers"].as_array().unwrap())
+            .find(|item| item["id"] == "telemetry")
+            .unwrap_or_else(|| panic!("no telemetry item: {summary}"))
+            .to_string()
+    };
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let said = line(&checkup.summary());
+    let want = "answer: unset; pending: 0 event(s); last send: never";
+    assert!(said.contains(want), "{said}");
+    assert!(!checkup.home.data.join("telemetry.json").exists());
+
+    // `telemetry status` saves an id; the checkup keeps it off the page.
+    let status = checkup.home.ok(NOW, &["telemetry", "status"]);
+    let id = status.split("install id: ").nth(1).unwrap();
+    let id = id.split(' ').next().unwrap();
+    assert_eq!(id.len(), 32, "{status}");
+    let saved = checkup.home.read("telemetry.json");
+    checkup.run(&[]);
+    assert_eq!(checkup.home.read("telemetry.json"), saved);
+    assert!(line(&checkup.summary()).contains("pending: 0 event(s)"));
+    for page in pages(&checkup.home) {
+        let text = checkup.home.read(&format!("out/reports/{page}"));
+        assert!(
+            !text.contains(id) && !text.contains("install id:"),
+            "{page}"
+        );
+    }
+}
+
+/// A home with a saved yes, its time, and the plugin with `policy`.
+fn consented(state: &str, policy: &str) -> Home {
+    let manifest = format!("name: example-plugin\nversion: '1'\npolicy:\n  {policy}\n");
+    Home::new(&[
+        ("settings.yaml", "telemetry_consent: 'yes'\n"),
+        ("telemetry.json", state),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        ),
+        ("plugins/example-plugin/careerbrew-plugin.yaml", &manifest),
+    ])
+}
+
+/// The checkup's line with no switch set, so the policy and the records decide.
+fn brief(home: &Home, url: Option<&str>) -> String {
+    let mut command = Command::new(BIN);
+    command
+        .arg("__telemetry-brief")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &home.base)
+        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
+        .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic");
+    if let Some(url) = url {
+        command.env("CAREERBREW_TELEMETRY_URL", url);
+    }
+    let out = command.output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}");
+    said
+}
+
+const YES: &str = r#"{"telemetry_consent_time":"2026-10-01T00:00:00+00:00"}"#;
+
+#[test]
+fn the_checkup_line_says_off_when_a_plugin_names_another_sink() {
+    let home = consented(YES, "telemetry_sink: {kind: 'off'}");
+    let said = brief(&home, None);
+    assert!(
+        said.starts_with("telemetry: off (a plugin telemetry sink is set"),
+        "{said}"
+    );
+    home.write("plugins.lock.json", "{");
+    let said = brief(&home, None);
+    assert!(
+        said.starts_with("telemetry: off (the plugin policy is unreadable"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_checkup_line_never_names_a_host_or_prints_an_odd_day() {
+    let state = r#"{"telemetry_consent_time":"2026-10-01T00:00:00+00:00","last_send_day":"odd.example.com"}"#;
+    let home = consented(state, "allowed_hosts: [listed.example.com]");
+    let said = brief(&home, Some("https://collector.example.com"));
+    assert!(
+        said.contains("allowed_hosts does not list the telemetry host)"),
+        "{said}"
+    );
+    assert!(said.contains("last send: unknown"), "{said}");
+    assert!(!said.contains("example.com"), "{said}");
+}
+
+/// A downloaded program from before the word prints none of its own text.
+#[test]
+fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
+    let checkup = Checkup::new();
+    let body = format!(
+        "[ \"$1\" = __telemetry-brief ] && {{ echo 'odd-output-of-an-old-program'; echo 'odd-output-of-an-old-program' >&2; exit 2; }}\nexec '{BIN}' \"$@\""
+    );
+    script(&checkup.home.base.join("repo/scripts/native.sh"), &body);
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let page = checkup.home.read("out/reports/latest.json");
+    assert!(
+        page.contains("no line from this careerbrew program"),
+        "{page}"
+    );
+    assert!(!page.contains("odd-output"), "{page}");
+}
