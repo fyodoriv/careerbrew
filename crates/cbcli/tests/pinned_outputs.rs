@@ -419,11 +419,13 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
         "mail.yaml",
         "profile.yaml",
         "sensitive-terms.txt",
+        "settings.yaml",
         "work/sources.yaml",
     ] {
         let example = checkout.join("profile/examples").join(name);
         home.write(name, &fs::read_to_string(example).unwrap());
     }
+    home.write("day/watch.json", r#"{"state":"off"}"#);
     let watch = |home: &Home| {
         let env = [
             ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),

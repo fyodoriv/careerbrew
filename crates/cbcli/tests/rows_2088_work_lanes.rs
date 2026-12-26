@@ -362,10 +362,28 @@ fn text_or_empty(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
 
-/// The one test here: both walks set this process's environment.
+/// Each walk sets this process's environment, so one runs at a time under
+/// `cargo test`. nextest gives each its own process.
+fn own_environment() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[test]
-fn the_work_course_is_complete_on_both_walks() {
+fn the_work_lane_walk_is_complete() {
+    let _env = own_environment();
     the_work_lane_serves_the_whole_ai_course_and_nothing_else();
+}
+
+#[test]
+fn the_corporate_walk_is_complete() {
+    let _env = own_environment();
     the_whole_course_on_a_corporate_machine();
+}
+
+#[test]
+fn a_work_machine_keeps_other_cards_off() {
+    let _env = own_environment();
     a_work_machine_shows_only_cards_of_the_ai_areas();
 }

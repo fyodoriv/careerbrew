@@ -24,6 +24,11 @@ slow-timeout = { period = "60s", terminate-after = 16 }
 filter = '(package(careerbrew-xtask) & test(/^web_answers::/)) | (package(careerbrew-cli) & (test(=an_empty_home_is_served_at_every_clock_and_other_homes_are_refused) | test(=after_the_ai_exercises_every_drill_follows_and_no_other_subject)))'
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# 25 minutes. No green time yet: two whole-course walks (#2088).
+[[profile.default.overrides]]
+filter = 'binary_id(careerbrew-cli::rows_2088_work_lanes)'
+slow-timeout = { period = "60s", terminate-after = 25 }
+
 # 10 minutes. It runs `cargo check` of the program in its own target folder (#2244).
 [[profile.default.overrides]]
 filter = 'binary_id(careerbrew-cli::checkout_without_src)'
