@@ -330,7 +330,7 @@ fn only_a_declared_workflow_of_the_repository_is_public() {
     }
 }
 
-/// `test_issue_271.py`: a proof file of the wrong shape writes no notes.
+/// A proof file of the wrong shape writes no notes (#271).
 #[test]
 fn a_bad_proof_file_writes_no_notes() {
     let rows = r#"[{"title": "Order export", "owner": "me"}]"#;
@@ -349,39 +349,27 @@ fn a_bad_proof_file_writes_no_notes() {
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
-    let proof = "A --talk, --extra or --proof input is refused";
-    let no_rows = "The --rows input cannot be used";
-    for (flag, bad, said, unsaid) in [
-        ("--proof", r#"["a list"]"#, proof, no_rows),
-        (
-            "--proof",
-            r#"{"Nope": {"verdict": "pass", "proofs": []}}"#,
-            proof,
-            no_rows,
-        ),
-        ("--proof", r#"{"Order export": "pass"}"#, proof, no_rows),
-        (
-            "--proof",
-            r#"{"Order export": {"verdict": "maybe", "proofs": []}}"#,
-            proof,
-            no_rows,
-        ),
-        (
-            "--proof",
-            r#"{"Order export": {"verdict": "pass", "proofs": "a link"}}"#,
-            proof,
-            no_rows,
-        ),
-        ("--rows", r#"{"rows": 5}"#, no_rows, proof),
-    ] {
-        std::fs::write(&file, bad).unwrap();
-        let saved = home.read("work/standup.json");
-        let (code, out, err) = home.run(now, &["work", "standup", flag, path]);
-        assert_eq!(code, 64, "{bad}: {out}{err}");
-        assert!(err.contains(said) && !err.contains(unsaid), "{bad}: {err}");
-        assert!(!notes.exists(), "{bad}");
-        assert_eq!(home.read("work/standup.json"), saved, "{bad}");
-    }
+    let saved = home.read("work/standup.json");
+    std::fs::write(&file, "").unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--rows", path]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("no rows"), "{out}{err}");
+    assert_eq!(home.read("work/standup.json"), saved);
+    std::fs::write(&file, r#"{"rows": 5}"#).unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--rows", path]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(err.contains("The --rows input cannot be used"), "{err}");
+    assert!(!err.contains("A standup note needs repair"), "{err}");
+    assert!(!notes.exists());
+    assert_eq!(home.read("work/standup.json"), saved);
+
+    // A bad proof also leaves the encrypted rows intact.
+    std::fs::write(&file, r#"{"Order export":{"verdict":"maybe","proofs":[]}}"#).unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--proof", path]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("verdict is pass or fail"), "{out}");
+    assert!(!notes.exists());
+    assert_eq!(home.read("work/standup.json"), saved);
     // The same command takes a good proof file.
     std::fs::write(
         &file,

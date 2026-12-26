@@ -72,6 +72,86 @@
       "served": true,
       "start": "c3b18342411ba3fc6638ecfc36c92deb14f8f41d7a726dba976da864eb1904d9"
     },
+    "bad-proof/check": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 14 590bf942ae6c7745",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 35 703faa5b10d45326"
+        ],
+        "stdout": "error: proof for 'Order export': a check is a mapping with verdict, proofs, and reason (fix: for example {\"Order export\": {\"verdict\": \"pass\", \"proofs\": [{\"source\": \"github\", \"url\": \"https://github.example.com/acme/shop/pull/12\", \"checked_at\": \"2026-10-19T09:40\", \"quote\": \"Merged\"}], \"reason\": \"the PR merged on Friday\"}})\n"
+      },
+      "start": "b43eefb09d69f645153cc359b977cebad00ee81bf6bca984a648a914e4173b1e"
+    },
+    "bad-proof/list": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 14 590bf942ae6c7745",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 35 703faa5b10d45326"
+        ],
+        "stdout": "error: proof is a mapping of row title to its check (fix: for example {\"Order export\": {\"verdict\": \"pass\", \"proofs\": [{\"source\": \"github\", \"url\": \"https://github.example.com/acme/shop/pull/12\", \"checked_at\": \"2026-10-19T09:40\", \"quote\": \"Merged\"}], \"reason\": \"the PR merged on Friday\"}})\n"
+      },
+      "start": "8722e7b47b8b350d49d4444b3e3d530e2a6ab05da7fb8f8fa039c7bba07d1854"
+    },
+    "bad-proof/proofs": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 14 590bf942ae6c7745",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 35 703faa5b10d45326"
+        ],
+        "stdout": "error: proof for 'Order export': proofs is a list of at most 20 mappings with source, url, checked_at, and quote\n"
+      },
+      "start": "a18e1f6b2d4aef8cc7b8e4b0f4b671d4d1f10123a418f55199e1a371603cc97d"
+    },
+    "bad-proof/unknown": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 14 590bf942ae6c7745",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 35 703faa5b10d45326"
+        ],
+        "stdout": "error: proof: 'Nope' is not a row you report on (fix: use a row title passed with --rows)\n"
+      },
+      "start": "8cae7f46e769b63244a4f3226ab800e9cbe2e5f3bad183efcb37618b65e0fdae"
+    },
+    "bad-proof/verdict": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 14 590bf942ae6c7745",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 35 703faa5b10d45326"
+        ],
+        "stdout": "error: proof for 'Order export': verdict is pass or fail\n"
+      },
+      "start": "519367ac4aac306faca2c7d837029a3575c74d9fcf7b42900bed3c4fd718ac9c"
+    },
     "stdin-before-rows/-": {
       "answer": {
         "code": 2,
