@@ -1268,18 +1268,11 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
         Some(Canon::Str(text)) => token::py_int(text)?,
+        // `int()` cuts a float and reads a bool as 0 or 1.
+        Some(Canon::Bool(on)) => i64::from(*on),
+        Some(Canon::Float(n)) if n.is_finite() => *n as i64,
         Some(_) => return None,
     };
-    match get_pair(&pairs, "pid") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Int(n)) => {
-            let pid = n.to_string().parse::<i64>().ok()?;
-            if !(1..=i64::from(i32::MAX)).contains(&pid) {
-                return None;
-            }
-        }
-        Some(_) => return None,
-    }
     if version < 2 {
         let mut out = vec![
             (key("reloads"), Canon::Int(0.into())),
@@ -1385,6 +1378,17 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     let running = watch_running(root)?;
+    // The line of a running watcher names its pid. Python words an odd one;
+    // a start of a stopped watcher writes a new one over it.
+    let odd_pid = read_state(store, root).is_some_and(|state| {
+        !matches!(
+            get_pair(&state, "pid"),
+            None | Some(Canon::Null | Canon::Int(_))
+        )
+    });
+    if running && odd_pid {
+        return None;
+    }
     if !running && root.join("logs/watcher.log").is_dir() {
         return None;
     }

@@ -2281,3 +2281,70 @@ fn a_work_turn_runs_two_connectors_like_python() {
     age_cursors(&h);
     connector_turn(&h, id, "connector.run", true);
 }
+
+/// A running watcher with no work, ready for one turn.
+fn idle(id: &'static str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+#[test]
+fn a_turn_beside_an_empty_feed_or_evidence_file_matches_python() {
+    strict(NOW);
+    for (id, rel) in [
+        ("rust29f-empty-evidence", "work/evidence.jsonl"),
+        ("rust29f-empty-feed", "work/feed/events.jsonl"),
+    ] {
+        let h = idle(id);
+        plant(&h, &[(rel, "")]);
+        same_turn(&h, rel);
+    }
+}
+
+/// `inbox.candidates` reads an absent title as empty text.
+#[test]
+fn a_turn_that_rebuilds_beside_a_note_with_no_title_matches_python() {
+    strict(NOW);
+    let h = idle("rust29f-untitled-note");
+    plant(
+        &h,
+        &[
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n",
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"n1\", \"kind\": \"note\"}\n",
+            ),
+        ],
+    );
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    same_turn(&h, "a note with no title");
+}
+
+/// `int(version)` takes a bool and a float, and no turn reads the saved pid.
+#[test]
+fn a_turn_on_an_odd_watcher_state_matches_python() {
+    strict(NOW);
+    for (id, name, value) in [
+        ("rust29f-version-bool", "version", serde_json::json!(true)),
+        ("rust29f-version-float", "version", serde_json::json!(2.0)),
+        ("rust29f-pid-text", "pid", serde_json::json!("x")),
+        ("rust29f-pid-zero", "pid", serde_json::json!(0)),
+    ] {
+        let h = idle(id);
+        edit_state(&h, |state| {
+            state.insert(name.into(), value.clone());
+        });
+        same_turn(&h, id);
+    }
+}

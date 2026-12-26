@@ -1455,6 +1455,40 @@ fn the_command_line_controls_a_running_loop() {
     );
 }
 
+/// Python stops on this file too, so native names the fix and writes nothing.
+#[test]
+fn day_watch_on_refuses_a_state_file_python_cannot_read() {
+    for state in ["{\"state\": ", "[1]"] {
+        let home = Home::new();
+        home.write("day/watch.json", state);
+        let out = home.run(&["day", "watch", "on"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(said.contains("delete day/watch.json"), "{said}");
+        let kept = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert_eq!(kept, state);
+        assert!(!home.data().join("day/watch.lock").exists());
+        assert!(home.python_starts().is_empty());
+    }
+}
+
+/// `planner._at` raises on these before any write: the loop says so and
+/// starts no Python.
+#[test]
+fn a_work_hour_that_is_no_time_starts_no_python() {
+    for line in ["work_start: 9am\n", "work_end: '25:00'\n"] {
+        let home = Home::new();
+        home.write("settings.yaml", line);
+        let log = home.dir.path().join("watcher.log");
+        let _watcher = start_logged(&home, &log);
+        until("the watcher names the setting", || {
+            said(&log, "work_start or work_end is not a time") > 0
+        });
+        assert!(home.python_starts().is_empty(), "{line}");
+        assert_eq!(home.cycles(), 0, "{line}");
+    }
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
     // A folder at the loop file is refused natively (`step_rust23`).

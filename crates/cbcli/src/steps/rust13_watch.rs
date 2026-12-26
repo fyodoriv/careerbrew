@@ -89,7 +89,13 @@ fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
             Some(Canon::Str(impact)) => impact,
             Some(_) => return None,
         };
-        notes.push(format!("{} {impact}", cstr(row, "title")?));
+        // `e.get("title", "")`: an absent title is empty text.
+        let title = match super::super::rust14::get(row, "title") {
+            None => "",
+            Some(Canon::Str(title)) => title,
+            Some(_) => return None,
+        };
+        notes.push(format!("{title} {impact}"));
     }
     Some(notes.join(" "))
 }

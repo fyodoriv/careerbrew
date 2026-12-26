@@ -13,7 +13,7 @@
 use super::refresh::{pop_up, pop_up_args};
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
-    watch_ready, watch_running,
+    state_stops_python, stopped_watcher, watch_ready, watch_running,
 };
 use crate::args::Parsed;
 use crate::registry::Registry;
@@ -198,6 +198,10 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     let terms = ctx.say_terms()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    // Python stops on this file too: say what to do, before any write.
+    if state_stops_python(&store, &ctx.root) {
+        return stopped_watcher(&store, &ctx.root);
+    }
     let running = match start(ctx, &store, args.int("interval"))? {
         Ok(running) => running,
         Err(()) => {
@@ -293,6 +297,26 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
     })
 }
 
+/// True for ASCII text that `planner._at` raises on: not two numbers around
+/// one colon, or no time of day.
+fn stops_python(text: &str) -> bool {
+    let number = |part: &str| {
+        let part = part.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
+        let digits = part.strip_prefix(['+', '-']).unwrap_or(part);
+        digits
+            .split('_')
+            .all(|run| !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.replace('_', "").parse::<i64>().ok())
+            .flatten()
+    };
+    let time = || {
+        let (hour, minute) = text.split_once(':')?;
+        let (hour, minute) = (number(hour)?, number(minute)?);
+        ((0..24).contains(&hour) && (0..60).contains(&minute)).then_some(())
+    };
+    text.is_ascii() && time().is_none()
+}
+
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
@@ -313,9 +337,10 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         || root.join("work/projects.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
         // The evidence source reads these, and may make today's first result.
+        // An empty one holds no row, and only the work turn takes it.
         || ["work/feed/events.jsonl", "work/evidence.jsonl"]
             .iter()
-            .any(|rel| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0))
+            .any(|rel| root.join(rel).exists())
     {
         return work_turn(ctx, &vault, &examples);
     }
@@ -904,6 +929,11 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
         match in_work_hours(now, &s.start, &s.end, s.weekends) {
             Some(true) => {}
             Some(false) => return None,
+            // Python's turn stops here before it writes; no need to start it.
+            None if stops_python(&s.start) || stops_python(&s.end) => {
+                log("watcher: work_start or work_end is not a time; fix it with `careerbrew config set work_start 09:00` (breaks US-26)");
+                return None;
+            }
             None => return python_turn(store, &ctx.root, interval, lock),
         }
     }

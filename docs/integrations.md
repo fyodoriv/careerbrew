@@ -293,7 +293,7 @@ Meetings you led (issue #239): a meeting you organized (Graph `isOrganizer`; for
 
 When a native loop pass starts during wrap-up and reminders are off, quiet, or unavailable, it requests the session wraps and saves the next-day handoff once. After a saved wrap, the pass can also end the day and stop its own loop. Configured desktop reminders and other running services use the legacy path.
 
-The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle.
+The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle. A `work_start` or `work_end` that is no time (such as `9am`) stops every turn: `logs/watcher.log` names it. `day watch on` beside a `day/watch.json` that cannot be read says to delete that file, and writes nothing.
 
 Manual scans and the watcher share one inbox row per message id. The follow-up rate counts each id once, even in older files. A message already recorded by a scan or a previous day does not create a new result or alert.
 
