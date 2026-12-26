@@ -1,11 +1,10 @@
 #[path = "support/oracle.rs"]
 mod oracle;
+#[path = "support/report_renderer.rs"]
+mod report_renderer;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
-fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
-}
 fn write(dir: &Path, file: &str, text: &str) {
     let path = dir.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -305,14 +304,26 @@ fn checkout_copies_and_checkup_fix() {
     ] {
         write(home, &format!("logs/01-health.{ext}"), body);
     }
-    // The Python report consumer, while it exists (#304).
-    if !careerbrew_xtask::project::retired_here() {
-        let page=isolated(home,root().join(".venv/bin/python")).args(["-c",
-            "from pathlib import Path; from careerbrew import runs; print([b.command for b in runs.repo_checkup(Path('logs'),1).blockers])"
-        ]).output().unwrap();
-        assert!(page.status.success(), "{page:?}");
-        assert_eq!(page.stdout, b"['agentbrew sync']\n");
-    }
+    let data = home.join("data");
+    let page = isolated(home, report_renderer::binary())
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_EVENTS", "off")
+        .args([
+            "__report-html",
+            "html",
+            "careerbrew checkup",
+            "logs",
+            "out/page.html",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(page.status.success(), "{page:?}");
+    let latest = fs::read(data.join("out/reports/latest.json")).unwrap();
+    let report: Value = serde_json::from_slice(&latest).unwrap();
+    let blockers = report["blockers"].as_array().unwrap();
+    assert_eq!(blockers.len(), 1);
+    assert_eq!(blockers[0]["command"], "agentbrew sync");
     fs::remove_file(home.join("other/commands/example.md")).unwrap();
     check(home, "repo", 1, "(missing) -> fix: agentbrew sync");
     fs::remove_dir(home.join("other/commands")).unwrap();

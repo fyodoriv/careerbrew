@@ -177,7 +177,7 @@ fn a_stale_step_declaration_does_not_stop_the_refresh() {
 #[test]
 fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     strict(NOW);
-    let h = home("map-update-plan", "current", MARK);
+    let h = home("map-update-plan", "behind", MARK);
     let snap = h.home.parent().unwrap().with_file_name("snap").join("data");
     let source = h._dir.path().join("source");
     let installed = snap.join("plugins/sample");
@@ -201,6 +201,13 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     restore(&h);
     let out = observe_current(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(update["ok"], true);
+    assert_eq!(update["updated"], true);
+    assert_eq!(
+        update["changed_files"],
+        serde_json::json!(["<repo>/commands/work.md"])
+    );
     let plan = observe_current(&h, &["day", "run", "--json"], &Side::Native);
     assert_eq!(plan.code, Some(0), "{}", plan.stdout);
     assert!(

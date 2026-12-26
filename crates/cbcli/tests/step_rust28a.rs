@@ -1033,16 +1033,15 @@ fn the_rust_server_runs_with_no_python() {
             let (status, body) = get(port, path);
             assert!(status.contains("200"), "{path}: {status} {body}");
         }
+        // Python's own answer, with no Python (#2088).
         let (status, body) = get(port, "/api/week?days=x");
+        assert!(status.contains("400"), "{status}");
+        assert!(body.contains("invalid literal for int()"), "{body}");
+        // Python's `int` reads digits outside ASCII; native hands them over.
+        let (status, body) = get(port, "/api/week?days=%D9%A3");
         assert!(status.contains("502"), "{status}");
         assert!(body.contains("needs Python"), "{body}");
         assert!(body.contains("uv sync"), "{body}");
-        // The read names its one cause, not a list of possible ones (#2268).
-        assert!(!body.contains("may be none of these"), "{body}");
-        assert!(
-            body.contains("The days value is not a whole number"),
-            "{body}"
-        );
         let pid = child.0.id().to_string();
         assert!(Command::new("/bin/kill")
             .args([signal, &pid])

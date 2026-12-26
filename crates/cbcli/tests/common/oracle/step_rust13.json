@@ -4985,7 +4985,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "3b13d124a36acaa332bbd7f5776c635ecbb16c7311cc88ce2b4b1fcc5ccdb909"
+      "start": "6f276f630b32547a9863b939514a264f1dcb36bd32cc50650ee0bd4cfc32cac1"
     },
     "served/keep-float": {
       "answer": {
@@ -5006,7 +5006,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "92fac55f43e8a2d36bf421bed38ee46cd93b0a464a651121fd6dea2430f6d2e8"
+      "start": "b89b15aa204398e47dc561ed381757cc4ddc046280070bcc00065d4a01c05a99"
     },
     "served/keep-large": {
       "answer": {
@@ -5027,7 +5027,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "c04e8bd4646f3e7501d62828aa8e34245c53b5906e83d2bcc22e40668105a087"
+      "start": "cc62e97a0f37f66cc7bfd5a018538eedd8b33449b64a2f2f8c275466286b4ba9"
     },
     "served/keep-text": {
       "answer": {
@@ -5048,7 +5048,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "e7db83e660012805857f10e8f08e6250fc4eec13ed20f1b3a1427ed5675c7ac1"
+      "start": "c7416d564982b8df8595fccdc650c90fc25b5139c4411032f1eb0c7c8affd483"
     },
     "served/keep-underscore": {
       "answer": {
@@ -5065,24 +5065,24 @@
           "work/feed/.lock 0 cbf29ce484222325",
           "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
           "work/feed/feed-cycle.json 229 2c47b632c1468392",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+          "work/feed/originals.jsonl 221 04ac72c02c0b8987"
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "d026599de8cef00e84feb8705462f55a17d8511066dc506dc10ea47035a9dbb9"
+      "start": "78cf5896fd798b82cc9e3913a31ecb73c0d3b84df98ee2053c8be11addcc5868"
     },
     "served/keep-wide-digits": {
       "answer": {
         "code": 0,
         "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 1;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
           "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
           "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 66 068c0078c34dfad5",
+          "settings.yaml 63 8f338565b3aa5374",
           "work/feed/.lock 0 cbf29ce484222325",
           "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
           "work/feed/feed-cycle.json 229 2c47b632c1468392",
@@ -5090,7 +5090,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "1493fbaa607cf870128e4307016e7ecc6a0e533edbb4a8acb2a97299edc8a806"
+      "start": "62f88daa8cac956976824bd4fad2ee2c5b974979b9c49e7ef926bd6ecc999110"
     },
     "served/keep-zero": {
       "answer": {
@@ -5111,7 +5111,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "7f8a6f30fc692c62fefa2c905c35c61ea43a8b396da4b684e26ac626a1927a07"
+      "start": "cbf05f10b56b72c384f5b0006e6d899d14f56d8bbbcf47e1a49d8faecbcd4f22"
     },
     "served/nan": {
       "answer": {
@@ -5132,7 +5132,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "d8ae004f3bac9d4aef7e476930c1853ad2a5d97e21a979289cba3a9002aeb824"
+      "start": "d1fcb987cb15d2b4a91ef42816a9a265e7fb2439712f6a0b6861954cc46fb27c"
     },
     "served/refused-pointer": {
       "answer": {
@@ -5151,7 +5151,7 @@
         ],
         "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 1 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "46358273a824d59df3092a890693320a24981605ef059dd36495594a5f4b57ee"
+      "start": "b97e015f8a602ccfac66d48ec5aee4129f459c1393e51c06491f1dfb640fd9bd"
     },
     "served/since-spaced": {
       "answer": {
@@ -5166,7 +5166,7 @@
         ],
         "stdout": "error: --since ' soon ': use an ISO time or a duration such as 30m, 2h, 1d\n"
       },
-      "start": "fede2f512d33cce4dc1c561e739dbf1cc30fa6486e2d4bfdfa22d5bbf0584f8e"
+      "start": "f2204f651738b2364dc058a4f79c087374c45587a0bc9586adf1dae00e61a0e3"
     },
     "served/sources-map": {
       "answer": {
@@ -5187,7 +5187,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
       },
-      "start": "c4c3e51ee702c34aaaeec7de082436a17805e0b7472ec82f4e2edfe0a9010cf3"
+      "start": "fb1e9aef7c73b1bd934e848a154a6cf8ee569f405c282d9d479f8456a54ad3c8"
     },
     "served/team-bool": {
       "answer": {
@@ -5209,7 +5209,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "f6446d4386f2d3e1aa3931da959e37c2260a01651e5b5735de5f15b33ac51f65"
+      "start": "75562cfe2aa579a29e16cbcddccb4c3e52f7ff66ec83d6b76bf6efc3021e6ae7"
     },
     "served/team-bool-named": {
       "answer": {
@@ -5231,7 +5231,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "9e62c09e756087c43fd08fb88ecefe8dbc2b8649d5f84f1f27257a11d7a21129"
+      "start": "97f49141ad7b6e4a6ed0ddde1969a5d0f66ec686654c80cd9c27838aa4e1b9b9"
     },
     "served/team-decimal": {
       "answer": {
@@ -5253,7 +5253,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "9e25f4352140b4ec67ef53aa6281a938729e1106b7318137963effd153ffb626"
+      "start": "3173bdd8f413c391faf07e840a33392f06d867c211dc83b249acab436d5a073e"
     },
     "served/team-decimal-named": {
       "answer": {
@@ -5275,7 +5275,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "d06aa622c8b588b63c6749c52f5de24eb70343f3edfaccd3c505af8fd8825aa5"
+      "start": "6d9279d7fbea6ca3ae46b536d2e5fc9d0064f6f60165802cda09ef4a48445416"
     },
     "served/team-map": {
       "answer": {
@@ -5297,7 +5297,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "2e42e576df57893a29f580ab752500d39efd580a10d2728ea6cd9194a1d9f76c"
+      "start": "a1ef9a9f86ced6262e0e6b9800b09b8ea5dda5a946412bf6759c82faaeeace83"
     },
     "served/team-merge": {
       "answer": {
@@ -5319,7 +5319,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "5612e713e4ba2c0308aa4bcba09788435a3fa6de9e54b5f344616c3b74a2cc3b"
+      "start": "5f7324f0705ca5dce5b1356a143c89e147b478b45b547a8a8f19133e33032881"
     },
     "served/team-never-read": {
       "answer": {
@@ -5336,7 +5336,7 @@
         ],
         "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=0, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "6395d3ecebdf26d99bd0520812a2cad0b673525902b6ef9b815ffaed766edecc"
+      "start": "d1b70b81ac678ad4852d9deda1ad9f467d76191a297c0c2ffc7c11256e27a817"
     },
     "served/unmapped-type": {
       "answer": {
@@ -5357,7 +5357,7 @@
         ],
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
-      "start": "ebea6f41430d01afe0836782c29b391cd619125a9634ccf30af6f9c7b1175c69"
+      "start": "fa5fc67fe0c96fa987ee82c5456374df5ce7c677fcfd175312e74a8b23530c7f"
     },
     "setup/a_different_home_gives_a_different_observation#0": {
       "answer": {
