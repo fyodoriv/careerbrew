@@ -200,7 +200,8 @@ const LINKS: (&str, &str) = (
     sources:
       - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/SYN-1', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: chat, ref: 'https://synthetic.slack.com/messages/C0SYNTH', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
-      - {kind: doc, ref: 'https://docs.google.com/document/u/0/synthetic#heading=h.1', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: chat, ref: 'https://chat.example.com/messages/C0SYNTH', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/document/u/0/synthetic#heading=h.1', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: repo, ref: 'https://git.example.org/demo/synthetic', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: doc, ref: 'https://example.com/shared/plan?tab=1', checked_at: '2026-11-18T12:00:00+00:00'}
 "#,
@@ -239,7 +240,12 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
             .unwrap(),
     );
     let (read, _) = compare_live(&answered, &SINCE, true, "each service answers");
-    for line in ["tracker answered 404", "doc answered 404", "1 change(s)"] {
+    for line in [
+        "tracker answered 404",
+        "no reader for synthetic.slack.com",
+        "doc answered 404",
+        "1 change(s)",
+    ] {
         assert!(read.stdout.contains(line), "{line}: {read:?}");
     }
 

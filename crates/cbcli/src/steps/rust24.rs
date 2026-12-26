@@ -1895,6 +1895,12 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                     "unknown",
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
+            } else if let Some(why) =
+                Some(reading.unreadable_reason(reference, kind)?).filter(|why| !why.is_empty())
+            {
+                // `research.read` refuses a sign-in link before any request,
+                // also one that the person chose to track.
+                ("unknown", format!("why: {why}"))
             } else if reading.reader(kind, reference)? == "agent" {
                 ("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
