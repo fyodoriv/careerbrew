@@ -337,10 +337,13 @@ const CASES: &[Case] = &[
         "impact or urgency needs a number",
     ),
     (
-        &[(
-            "data/work/projects.yaml",
-            "projects:\n  alpha:\n    sources: []\n    tasks: 5\n",
-        )],
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    tasks: 5\n",
+            ),
+            ("data/work/tasks.yaml", "tasks:\n- id: t\n  title: t\n"),
+        ],
         &["work", "project", "next", "alpha", "t"],
         "has a non-list tasks field",
     ),

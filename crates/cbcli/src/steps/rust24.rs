@@ -2526,6 +2526,9 @@ fn project_next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(message));
         }
         let record = record_mut(&mut every, name)?;
+        if get_mut(record, "tasks").is_some_and(|tasks| !matches!(tasks, Canon::List(_))) {
+            return blame("has a non-list tasks field");
+        }
         let Some(Canon::List(tasks)) = get_mut(record, "tasks") else {
             return None;
         };
@@ -4899,7 +4902,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let tasks = match get(record, "tasks") {
         Some(Canon::List(tasks)) => tasks,
         None => return cli_error(ctx, "work.project", "keyerror", "'tasks'"),
-        Some(_) => return blame("has a non-list tasks field"),
+        Some(_) => return None,
     };
     let mut linked: Vec<&str> = Vec::new();
     for task in tasks {
