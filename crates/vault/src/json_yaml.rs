@@ -843,8 +843,9 @@ pub fn plain_document(text: &str, value: &Canon) -> bool {
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
-/// Reject raw control characters and an unindented tab-only line outside a
-/// quoted scalar. A tab after content or within an indented scalar can be YAML.
+/// Catch raw control characters and unindented tab-only lines that the
+/// native settings parser might otherwise accept. The parser still checks
+/// the rest of the YAML.
 pub fn settings_text_readable(text: &str) -> bool {
     if text.chars().any(|c| c != '\t' && unreadable(c)) {
         return false;
@@ -858,7 +859,9 @@ pub fn settings_text_readable(text: &str) -> bool {
     if tab_lines.is_empty() {
         return true;
     }
-    for Token(mark, kind) in Scanner::new(text.chars()) {
+    let text = unmarked(text);
+    let mut scanner = Scanner::new(text.chars());
+    for Token(mark, kind) in scanner.by_ref() {
         if matches!(
             kind,
             TokenType::Scalar(TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted, _)
@@ -868,7 +871,9 @@ pub fn settings_text_readable(text: &str) -> bool {
             }
         }
     }
-    tab_lines.is_empty()
+    // A quoted value can use indentation Python accepts but this scanner
+    // rejects. Leave that to the regular parser, which uses the same scanner.
+    tab_lines.is_empty() || scanner.get_error().is_some()
 }
 
 fn quoted_end_line(text: &str, start: Marker) -> Option<usize> {
