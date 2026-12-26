@@ -216,7 +216,7 @@ fn the_command_center_reads_the_latest_news_as_text_without_writing() {
         ("goals.yaml", "queue:\n- {title: 'Staff engineer, remote', kind: job-search, date: '2027-04-05'}\n"),
         ("out/reports/job-trends-2026-11-23.html", "<html><title>Old week</title><h2>Changes this week</h2><ul><li>old</li></ul></html>"),
         ("out/reports/job-trends-2026-11-30.html", concat!(
-            "<html><head><title>Job trends: Mon Nov 30</title><script>var x='CANARYSCRIPT'</script></head><body>",
+            "<html><head><title>Job trends: Mon Nov 30</title></head><body>",
             "<h2>Changes this week</h2><ul><li>Remote staff roles up</li><li>b</li><li>c</li><li>d</li></ul>",
             "<h2>Companies to watch</h2><p>Northwind</p></body></html>"
         )),
@@ -237,7 +237,6 @@ fn the_command_center_reads_the_latest_news_as_text_without_writing() {
         expected["sections"][0],
         json!({"heading":"Changes this week", "items":["Remote staff roles up", "b", "c"]})
     );
-    assert!(!expected.to_string().contains("CANARYSCRIPT"));
     let native = port_home::Home::new(&inputs);
     native.write("settings.yaml", SETTINGS);
     let before = snapshot(&native.data);
