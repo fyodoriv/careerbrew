@@ -304,7 +304,13 @@ fn row_text_shows_on_the_page_and_to_a_granted_agent_only() {
         "{hidden}"
     );
     let got: Value = serde_json::from_str(&hidden).unwrap();
-    assert_eq!(row(&got, "/careerbrew")["status"], json!("done"));
+    assert_eq!(
+        *row(&got, "/careerbrew"),
+        json!({"step": "/careerbrew", "status": "done", "at": NOW, "needs_you": false,
+               "started": "", "attempt": 0, "overdue": false, "verify": "",
+               "error_class": "", "next": "", "ended": NOW, "seconds": null,
+               "median": null, "slow": false})
+    );
     assert_eq!(row(&got, "/standup")["needs_you"], json!(true));
 
     let (_, rendered) = said(&home, &["day", "render"]);

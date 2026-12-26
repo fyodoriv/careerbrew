@@ -287,15 +287,19 @@ fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
     assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
 }
 
-/// A command file that starts like a sealed record: the plain archive is
-/// written, its read-back fails, and the old copy stays.
+/// A command file that is a sealed record of other text: the plain archive is
+/// written as it is, reads back as the other text, and the old copy stays.
 #[test]
 fn a_failed_read_back_of_a_new_archive_keeps_the_old_command_copy() {
     let (home, path, legacy) = legacy_home();
     fs::write(home.data.join(".plaintext"), "").unwrap();
     let source = home.base.join("source");
-    let body = "CBV1\nnot a sealed record\n";
-    fs::write(source.join("commands/acme-checkup.md"), body).unwrap();
+    let key =
+        careerbrew_vault::synthetic::key_for_data(&home.data, &home.base.join("backup.key"), false)
+            .unwrap();
+    let body = careerbrew_vault::seal(&key, b"# Other synthetic text\n").unwrap();
+    let body = String::from_utf8(body).unwrap();
+    fs::write(source.join("commands/acme-checkup.md"), &body).unwrap();
     let env = [
         ("PATH", path.as_str()),
         (
@@ -306,15 +310,14 @@ fn a_failed_read_back_of_a_new_archive_keeps_the_old_command_copy() {
     let add = ["plugin", "add", source.to_str().unwrap()];
     let (code, out, err) = home.run_with(NOW, &env, &add);
     assert_eq!(code, 0, "{out}{err}");
-    fs::write(&legacy, body).unwrap();
+    fs::write(&legacy, &body).unwrap();
     let (code, out, err) = home.run_with(NOW, &env, &["plugin", "remove", "acme"]);
     assert_ne!(code, 0, "{out}{err}");
-    // The read-back fails as a read, so the message is the general one. The new
-    // archive has no receipt, which is written only after the read-back.
     assert!(
-        format!("{out}{err}").contains("local data key"),
+        format!("{out}{err}").contains("archive verification failed; original preserved"),
         "{out}{err}"
     );
+    // The new archive has no receipt, which is written only after the read-back.
     let saved: Vec<_> = fs::read_dir(home.data.join("command-archive/acme"))
         .unwrap()
         .flat_map(|digest| fs::read_dir(digest.unwrap().path()).unwrap())
