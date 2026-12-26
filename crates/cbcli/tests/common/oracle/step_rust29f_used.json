@@ -2008,6 +2008,128 @@
       },
       "start": "04a626aaf462be73a69a2cd0a9a3bf9b6e241c259ed3714e02497f614145dfb6"
     },
+    "refresh/rust29f-used-git-dated-authors": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 3;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 1;command\": \"start\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:1195ced232c1\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"docs: a main change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:25775f80b6cd\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"fix: a side change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/2026-11-30.jsonl 506 9364ea2a4b89bdd2",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1951 18d43939debc7bfc",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 801 3f0008a9ef24b12d",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":3,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 6434 f2fa40568ee83158",
+            "out/reports/latest.json 1845 07e68b20d94ebcd4",
+            "out/reports/start-20261130-090000.html 6434 f2fa40568ee83158",
+            "out/reports/start-20261130-090000.json 1845 07e68b20d94ebcd4",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 828 f0e0c75c748fdad3",
+            "work/sources.yaml 153 b8f588c1997f86d0",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 2 proposal(s), 2 question(s); 3 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "cf577708c8f6fb0a77738b5f8b8bc0b294c6158fab82b947ebe75c030f252ce1"
+    },
+    "refresh/rust29f-used-git-map-authors": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 3;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 1;command\": \"start\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:1195ced232c1\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"docs: a main change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:25775f80b6cd\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"fix: a side change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/2026-11-30.jsonl 506 9364ea2a4b89bdd2",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1951 18d43939debc7bfc",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 801 3f0008a9ef24b12d",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":3,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 6434 f2fa40568ee83158",
+            "out/reports/latest.json 1845 07e68b20d94ebcd4",
+            "out/reports/start-20261130-090000.html 6434 f2fa40568ee83158",
+            "out/reports/start-20261130-090000.json 1845 07e68b20d94ebcd4",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 828 f0e0c75c748fdad3",
+            "work/sources.yaml 96 d700bc0c4fef350e",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 2 proposal(s), 2 question(s); 3 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "c672aa5ea310a817096a0bb686e19cd76f3d989d610c7100ffccb76959c94f18"
+    },
     "refresh/rust29f-used-git-missing": {
       "answer": {
         "args": [
@@ -2370,6 +2492,67 @@
         }
       },
       "start": "951f45df1ec203912954206e8346076e794bf0daa1c5f5219b8b1daaac2cb045"
+    },
+    "refresh/rust29f-used-git-user-repo": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 4;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 1;command\": \"start\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:careerbrew-rust29f-user-repo:1195ced232c1\",\"kind\":\"commit\",\"repo\":\"careerbrew-rust29f-user-repo\",\"title\":\"docs: a main change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:careerbrew-rust29f-user-repo:25775f80b6cd\",\"kind\":\"commit\",\"repo\":\"careerbrew-rust29f-user-repo\",\"title\":\"fix: a side change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:careerbrew-rust29f-user-repo:29eabc0648a7\",\"kind\":\"commit\",\"repo\":\"careerbrew-rust29f-user-repo\",\"title\":\"chore: another author's commit\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:careerbrew-rust29f-user-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"careerbrew-rust29f-user-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/2026-11-30.jsonl 749 21e0b0b8ccae3314",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1951 18d43939debc7bfc",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 834 3bfde4f8289de6bc",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":4,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 6434 10589188bec8d2ca",
+            "out/reports/latest.json 1845 5fa162c73fe05034",
+            "out/reports/start-20261130-090000.html 6434 10589188bec8d2ca",
+            "out/reports/start-20261130-090000.json 1845 5fa162c73fe05034",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 1235 cf71274f871ad07b",
+            "work/sources.yaml 77 32583163b80a6379",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 2 proposal(s), 2 question(s); 4 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "6cc87756ff477f618de8cf5f739df5974da961c8914fa4f2b9cf59bd9684a787"
     },
     "refresh/rust29f-used-git-zero-authors": {
       "answer": {
