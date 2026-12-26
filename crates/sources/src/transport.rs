@@ -169,19 +169,26 @@ impl Transport {
     pub fn get_calendar(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
-            Self::Network { deadline } => {
-                let (code, reason, body) = request(
+            // `urllib` limits each step of a link, not the whole read.
+            Self::Network { .. } => {
+                let (code, reason, body) = exchange(
                     url,
                     &[],
                     None,
-                    *deadline,
+                    None,
                     allowed,
                     None,
                     false,
                     true,
                     own_proxy,
                     false,
-                )?;
+                    Limits::EachStep,
+                )
+                // `urllib` raises HTTPError for a redirect loop.
+                .map_err(|error| match error.message.as_str() {
+                    "too many redirects" => SourceError::new("HTTPError", error.message),
+                    _ => error,
+                })?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -1795,8 +1802,21 @@ fn urllib_reason(error: &ureq::Transport) -> &'static str {
     "OSError"
 }
 
-/// One request and its redirects: (status, reason, body). A POST is not
-/// redirected.
+/// What bounds a request: the whole read by time and size, or each step of
+/// it by time, as `urllib` does.
+#[derive(Clone, Copy, PartialEq)]
+enum Limits {
+    Whole,
+    EachStep,
+}
+
+/// True when a read or write gave no byte in its time.
+fn stalled(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{TimedOut, WouldBlock};
+    matches!(error.kind(), TimedOut | WouldBlock)
+}
+
+/// One request and its redirects under the `Whole` limits.
 #[allow(clippy::too_many_arguments)]
 fn request(
     url: &str,
@@ -1810,12 +1830,45 @@ fn request(
     rule: ProxyRule,
     keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
+    exchange(
+        url,
+        headers,
+        body,
+        deadline,
+        allowed,
+        public,
+        no_redirect,
+        plain_http,
+        rule,
+        keep_partial,
+        Limits::Whole,
+    )
+}
+
+/// One request and its redirects: (status, reason, body). A POST is not
+/// redirected.
+#[allow(clippy::too_many_arguments)]
+fn exchange(
+    url: &str,
+    headers: &[(&str, String)],
+    body: Option<&str>,
+    deadline: Option<Instant>,
+    allowed: Option<&[String]>,
+    public: Option<PublicPage>,
+    no_redirect: bool,
+    plain_http: bool,
+    rule: ProxyRule,
+    keep_partial: bool,
+    limits: Limits,
+) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
     let names = headers
         .iter()
         .map(|(name, _)| (*name).to_owned())
         .collect::<Vec<_>>();
+    // How often `urllib` was sent to each address.
+    let mut visited = std::collections::BTreeMap::<String, u32>::new();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
         let host = &parsed.host;
@@ -1845,10 +1898,17 @@ fn request(
             }
             limit = limit.min(left);
         }
-        let mut builder = ureq::AgentBuilder::new()
+        let builder = ureq::AgentBuilder::new()
             .try_proxy_from_env(false)
-            .redirects(0)
-            .timeout(limit);
+            .redirects(0);
+        // An overall timeout would replace the limits of each step.
+        let mut builder = match limits {
+            Limits::Whole => builder.timeout(limit),
+            Limits::EachStep => builder
+                .timeout_connect(limit)
+                .timeout_read(limit)
+                .timeout_write(limit),
+        };
         if let Some(page) = public {
             let addresses = (page.resolve)(&parsed)?;
             builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
@@ -1876,6 +1936,16 @@ fn request(
                 if deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(timed_out());
                 }
+                // `urllib` raises TimeoutError for an answer that does not
+                // come, and URLError for a host it cannot connect to.
+                if limits == Limits::EachStep
+                    && error.kind() == ureq::ErrorKind::Io
+                    && std::error::Error::source(&error)
+                        .and_then(|cause| cause.downcast_ref::<std::io::Error>())
+                        .is_some_and(stalled)
+                {
+                    return Err(timed_out());
+                }
                 if public.is_some() && error.kind() == ureq::ErrorKind::BadStatus {
                     return Err(SourceError::new(
                         "BadStatusLine",
@@ -1893,7 +1963,12 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() && !no_redirect {
+        // `urllib` follows only these codes of a link.
+        let follows = match limits {
+            Limits::Whole => (300..400).contains(&code) && body.is_none() && !no_redirect,
+            Limits::EachStep => matches!(code, 301..=303 | 307 | 308),
+        };
+        if follows {
             if let Some(next) = response.header("location").and_then(|location| {
                 // A calendar link follows a relative target, as `urllib` does.
                 if public.is_some() || plain_http {
@@ -1906,6 +1981,20 @@ fn request(
                 target(&url, location)
             }) {
                 url = http::redirect(&url, &next, &names, allowed)?;
+                if limits == Limits::EachStep {
+                    let times = visited.entry(url.clone()).or_default();
+                    if *times >= 4 {
+                        break;
+                    }
+                    *times += 1;
+                    // `urllib` reads the body before it goes on.
+                    std::io::copy(&mut response.into_reader(), &mut std::io::sink()).map_err(
+                        |error| match stalled(&error) {
+                            true => timed_out(),
+                            false => SourceError::new("OSError", "redirect answer was cut off"),
+                        },
+                    )?;
+                }
                 continue;
             }
         }
@@ -1919,13 +2008,23 @@ fn request(
                 http::redirect(&url, &next, &names, allowed)?;
             }
         }
+        // `urllib` raises for the status of a link and reads no body.
+        if limits == Limits::EachStep && !(200..300).contains(&code) {
+            return Ok((code, reason, Vec::new()));
+        }
         let mut data = Vec::new();
+        let most = match limits {
+            Limits::Whole => http::MAX_RESPONSE_BYTES,
+            // `urllib` reads any size.
+            Limits::EachStep => u64::MAX - 1,
+        };
         response
             .into_reader()
-            .take(public.map_or(http::MAX_RESPONSE_BYTES + 1, |page| page.max_bytes as u64))
+            .take(public.map_or(most + 1, |page| page.max_bytes as u64))
             .read_to_end(&mut data)
-            .or_else(|_| {
-                if deadline.is_some_and(|end| Instant::now() >= end) {
+            .or_else(|error| {
+                let late = limits == Limits::EachStep && stalled(&error);
+                if late || deadline.is_some_and(|end| Instant::now() >= end) {
                     Err(timed_out())
                 } else if keep_partial && !data.is_empty() {
                     Ok(data.len())
@@ -1936,7 +2035,7 @@ fn request(
                     ))
                 }
             })?;
-        if data.len() as u64 > http::MAX_RESPONSE_BYTES {
+        if data.len() as u64 > most {
             return Err(SourceError::new("OSError", "response exceeds its bound"));
         }
         return Ok((code, reason, data));

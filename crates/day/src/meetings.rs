@@ -122,20 +122,40 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
 /// text with a byte-order mark, with no whole component, or cut before the
 /// calendar closes. None for a shape only Python reads.
 fn calendar_text(text: String) -> Option<Read> {
-    let begins = |word: &str| {
-        text.split(['\r', '\n']).any(|line| {
-            line.get(..word.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(word))
-        })
-    };
-    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
+    let text = closed(text);
+    let bad_start = text.starts_with('\u{feff}') || !begins(&text, "BEGIN:");
+    if bad_start || !begins(&text, "END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
     match shape(&text) {
         Shape::Refused => Some(Err("ValueError")),
+        // A contact card has no event: Python reads an empty calendar.
+        Shape::One if card(&text) => Some(Ok("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".into())),
+        Shape::One if calendar::refused_block(&text) => Some(Err("ValueError")),
         Shape::One => plain_ics(&text).then_some(Ok(text)),
         Shape::Python => None,
     }
+}
+
+/// A whole vCard of plain property lines.
+fn card(text: &str) -> bool {
+    let unfolded = unfold(text);
+    let mut lines = unfolded.split(['\r', '\n']).filter(|line| !line.is_empty());
+    let first = lines
+        .next()
+        .is_some_and(|line| line.eq_ignore_ascii_case("BEGIN:VCARD"));
+    first
+        && lines.all(|line| {
+            line.eq_ignore_ascii_case("END:VCARD")
+                || line.split_once(':').is_some_and(|(head, _)| {
+                    let name = head.split(';').next().unwrap_or_default();
+                    !name.eq_ignore_ascii_case("BEGIN")
+                        && !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+                })
+        })
 }
 
 /// What follows the first whole component of a calendar text.
@@ -179,6 +199,37 @@ fn shape(text: &str) -> Shape {
     } else {
         Shape::One
     }
+}
+
+fn begins(text: &str, word: &str) -> bool {
+    text.split(['\r', '\n']).any(|line| {
+        line.get(..word.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(word))
+    })
+}
+
+/// Python closes a calendar on any `END:` line, so a download cut inside the
+/// last `END:VCALENDAR` line is a whole calendar. This gives it that line.
+fn closed(text: String) -> String {
+    const LAST: &str = "END:VCALENDAR";
+    let tail = text.rsplit(['\r', '\n']).next().unwrap_or_default();
+    let part = tail.len() >= "END:".len()
+        && tail.len() < LAST.len()
+        && LAST
+            .get(..tail.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(tail));
+    let lines = |word: &str| {
+        text.split(['\r', '\n'])
+            .filter(|line| {
+                line.get(..word.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(word))
+            })
+            .count()
+    };
+    if part && lines("BEGIN:") == lines("END:") {
+        return text[..text.len() - tail.len()].to_owned() + LAST + "\r\n";
+    }
+    text
 }
 
 /// A download cut before the calendar closes: more components open than
@@ -226,42 +277,108 @@ fn link(row: &Fields) -> Option<&str> {
     }
 }
 
-/// `calendar._ics_text` for a `url`: the text, or the name of the error
-/// Python raises. None when only Python can fetch it.
-fn subscribed(
-    reference: &str,
-    network: &Transport,
-    allowed: Option<&[String]>,
-) -> Option<std::result::Result<String, &'static str>> {
+/// What the `url` of a calendar names, before any request.
+enum Located {
+    /// A link that this program can fetch.
+    Link(String),
+    /// An answer that needs no request: a `file://` path, or the error.
+    Read(Read),
+}
+
+/// The `url` of a row, resolved. None when only Python can fetch it.
+fn located(reference: &str, network: &Transport) -> Option<Located> {
     let url = match transport::secret(reference) {
         Ok(url) => url,
         Err(error) => {
             note_missing(reference, &error);
             // Python cannot start the secret tool.
-            return Some(Err(match error.class {
+            return Some(Located::Read(Err(match error.class {
                 "OSError" => "FileNotFoundError",
                 class => class,
-            }));
+            })));
         }
     };
     if let Some(path) = url.strip_prefix("file://") {
-        return file_text(Path::new(path));
+        return file_text(Path::new(path)).map(Located::Read);
     }
     let url = url.replacen("webcal://", "https://", 1);
     let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
     if network.proxied(&host) {
         return None;
     }
-    Some(match network.get_calendar(&url, allowed) {
+    Some(Located::Link(url))
+}
+
+/// `calendar._ics_text` for a link: the text, or the name of the error
+/// Python raises.
+fn fetched(
+    url: &str,
+    network: &Transport,
+    allowed: Option<&[String]>,
+) -> std::result::Result<String, &'static str> {
+    match network.get_calendar(url, allowed) {
         Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
         // `urllib` raises URLError for a host it cannot reach.
         Err(error) if error.class == "OSError" => Err("URLError"),
         Err(error) => Err(error.class),
-    })
+    }
+}
+
+thread_local! {
+    static LINK_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// What a command says when it fetched a link and cannot go on: a hand-over
+/// would make Python fetch the private address a second time.
+pub const LINK_STOP: &str = "could not use a subscribed calendar after reading it, so this stopped and did not fetch it again";
+
+/// Forget earlier fetches on this thread. The owner of this flag is this
+/// module, with thread scope: a server calls this before each request.
+pub fn forget_link() {
+    LINK_READ.with(|flag| flag.set(false));
+}
+
+/// Whether this thread fetched a calendar link since `forget_link`. A caller
+/// that may hand over asks this first.
+pub fn link_was_read() -> bool {
+    LINK_READ.with(std::cell::Cell::get)
+}
+
+/// True when the parser reads every text on every planned day.
+fn readable(
+    texts: &[&str],
+    days: &std::ops::Range<i64>,
+    parses: impl Fn(&str, chrono::NaiveDate) -> bool,
+) -> Option<()> {
+    for day in days.clone() {
+        let date = date_of(day)?;
+        if !calendar::zone_blocks_hold(texts, date) {
+            return None;
+        }
+        for text in texts {
+            if !parses(text, date) {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
+/// The texts of the sources that are read by now.
+fn read_texts(sources: &[Source]) -> Vec<&str> {
+    sources
+        .iter()
+        .filter_map(|source| match source {
+            Source::Ics(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 enum Source {
     Ics(String),
+    /// A link that is checked and not fetched yet.
+    Link(String),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
     Graph(Fields),
@@ -405,7 +522,7 @@ pub fn local_events(
         return Some((Vec::new(), Vec::new()));
     }
     let zone = calendar::zone(zone).ok()?;
-    let mut events = Vec::new();
+    let mut feeds = Vec::new();
     let mut notes = Vec::new();
     for row in rows {
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
@@ -417,9 +534,17 @@ pub fn local_events(
             Err(class) => Err(class),
         };
         match read {
-            Ok(text) => events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?),
+            Ok(text) => feeds.push((text, me)),
             Err(class) => notes.push(format!("ics: {class}")),
         }
+    }
+    let texts: Vec<&str> = feeds.iter().map(|(text, _)| text.as_str()).collect();
+    if !calendar::zone_blocks_hold(&texts, day) {
+        return None;
+    }
+    let mut events = Vec::new();
+    for (text, me) in &feeds {
+        events.extend(calendar::parse_ics(text, day, zone, me).ok()?);
     }
     events.sort_by_key(|event| event.start);
     Some((events, notes))
@@ -481,7 +606,7 @@ pub fn load(
         return Some(out);
     }
     let zone = calendar::zone(zone).ok()?;
-    let network = Transport::from_env().within(Duration::from_secs(30));
+    let mut network = Transport::from_env().within(Duration::from_secs(30));
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
     for row in rows {
@@ -493,14 +618,15 @@ pub fn load(
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
-                let allowed = allowed_hosts.as_ref()?.as_deref();
-                let read = match subscribed(link(&row)?, &network, allowed)? {
-                    Ok(text) => calendar_text(text)?,
-                    Err(class) => Err(class),
-                };
-                sources.push(match read {
-                    Ok(text) => Source::Ics(text),
-                    Err(class) => Source::Note(format!("ics: {class}")),
+                sources.push(match located(link(&row)?, &network)? {
+                    Located::Link(url) => Source::Link(url),
+                    Located::Read(read) => match read {
+                        Ok(text) => match calendar_text(text)? {
+                            Ok(text) => Source::Ics(text),
+                            Err(class) => Source::Note(format!("ics: {class}")),
+                        },
+                        Err(class) => Source::Note(format!("ics: {class}")),
+                    },
                 });
             }
             "ics" => {
@@ -532,14 +658,34 @@ pub fn load(
             _ => return None,
         }
     }
-    // A feed the parser refuses hands over before a token refresh writes.
-    for source in &sources {
-        if let Source::Ics(text) = source {
-            for day in days.clone() {
-                let date = date_of(day)?;
-                calendar::parse_ics(text, date, zone, &[]).ok()?;
-            }
+    // Each reason to hand over is checked before the first fetch of a link.
+    let parses = |text: &str, date| calendar::parse_ics(text, date, zone, &[]).is_ok();
+    readable(&read_texts(&sources), &days, parses)?;
+    let mut linked = false;
+    for source in &mut sources {
+        let Source::Link(url) = source else {
+            continue;
+        };
+        linked = true;
+        LINK_READ.with(|flag| flag.set(true));
+        if let Some(started) = refresh_started {
+            started.store(true, Ordering::Relaxed);
         }
+        let allowed = allowed_hosts.as_ref()?.as_deref();
+        // From here None ends the command: see `LINK_STOP`.
+        *source = match fetched(url, &network, allowed) {
+            Ok(text) => match calendar_text(text)? {
+                Ok(text) => Source::Ics(text),
+                Err(class) => Source::Note(format!("ics: {class}")),
+            },
+            Err(class) => Source::Note(format!("ics: {class}")),
+        };
+    }
+    if linked {
+        // The time a link took is not the sign-in's.
+        network = Transport::from_env().within(Duration::from_secs(30));
+        // A feed the parser refuses stops before a token refresh writes.
+        readable(&read_texts(&sources), &days, parses)?;
     }
     enum CalendarFeed {
         Ics(String),
@@ -550,6 +696,7 @@ pub fn load(
     for source in sources {
         match source {
             Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Link(_) => return None,
             Source::Note(note) => calendars.push(CalendarFeed::Note(note)),
             Source::Graph(row) => {
                 let device = device(&row);
