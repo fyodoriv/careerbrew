@@ -6,9 +6,11 @@
 //! Python can read.
 use super::{
     calendar_errors_on, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
-    week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
+    week_gates_read, week_reads, Ctx, DayPlan, SavedPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
+use careerbrew_day::loader::Plan;
+use careerbrew_day::planner as plan;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, projects};
 use careerbrew_vault::canon::Canon;
@@ -501,7 +503,7 @@ fn save<T>(
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
             },
-            true,
+            SavedPlan::Rebuilt,
             false,
         )
     };
@@ -597,7 +599,14 @@ fn save<T>(
     // Python drops the advice when the focus page fails on a task's links.
     // It fails after the plan row and before the Today row.
     let focus_page = tasks.iter().all(links_read);
-    let advice = if focus_page {
+    // Python's focus page stops on reading such a plan, before any row. It
+    // reads it only in free work time: not around a meeting or after hours.
+    let free = matches!(
+        focus_planner.moment(today.day.0, today.now),
+        plan::Moment::Free(window) if window > 0
+    );
+    let unusable = free && matches!(focus_home.plan, Plan::Unusable);
+    let advice = if focus_page && !unusable {
         parts.advice()
     } else {
         Vec::new()
@@ -673,8 +682,12 @@ fn save<T>(
     let calendar = &focus_planner.inputs.calendar;
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
     let locked = lock.is_some();
-    let written = focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
-        .and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
+    let focused = if unusable {
+        Some(())
+    } else {
+        focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
+    };
+    let written = focused.and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
     if written.is_none() {
         return Some(None);
     }

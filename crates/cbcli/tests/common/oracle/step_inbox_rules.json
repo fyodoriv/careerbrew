@@ -285,6 +285,30 @@
       "served": false,
       "start": "abb8cc5985be75b003c6ea1e5fe9d0c083751ccfedf404c155bd0fd91de5a69b"
     },
+    "a_rules_file_with_a_repeated_key_goes_to_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-repeated-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 58 7046e00817b7da08",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "a90d05bc5b78424a58a30e8b6e97d8b33cbe02e9be930260a5cf25d82870f4b9"
+    },
     "an_owner_rule_for_a_place_stops_the_same_proposal#0": {
       "args": [
         "day",

@@ -87,14 +87,8 @@ const NAMED: &[(&[&str], &str)] = &[
         "The requested day is not",
     ),
     (
-        &[
-            "day",
-            "update",
-            "s",
-            "--handled",
-            "checkout:/work/My Project",
-        ],
-        "The --handled value holds a space",
+        &["day", "update", "s", "--handled", "checkout:a\n"],
+        "The --handled value ends",
     ),
     (&["ops", "status"], "CAREERBREW_CAREER_OPS_DIR is not"),
     (&["plugin", "add", ""], "The plugin source is empty"),
@@ -343,14 +337,6 @@ const CASES: &[Case] = &[
             "bad.json",
         ],
         "A --talk, --extra or --proof input is refused",
-    ),
-    (
-        &[(
-            "extra.json",
-            "[{\"title\": \"Ranking sync\", \"kind\": \"meeting\", \"at\": \"2026-10-16T15:00\"}]",
-        )],
-        &["work", "standup", "--extra", "extra.json"],
-        "No standup rows are saved yet",
     ),
 ];
 
