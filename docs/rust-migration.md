@@ -11716,6 +11716,10 @@ These still hand over to Python before the first write:
 `/api/today`, `/api/week`, `/api/focus` and the planner blocks still use Python.
 No census row changes: the three commands were already native, for fewer homes.
 
+Update (#2371): a subscribed calendar link is now read as Python reads it.
+It has no size bound, and its 30 seconds limit each network step, not the whole read.
+The time a link takes does not count against the Outlook sign-in.
+
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
 - **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
 - **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
