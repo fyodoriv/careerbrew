@@ -237,7 +237,8 @@ fn separation(result: &Value) -> Option<Option<Num>> {
         _ => {}
     }
     let bands = match result.get("bands").filter(|b| truthy(b)) {
-        None => return Some(None),
+        // Python iterates an object's keys or a text's letters: no band.
+        None | Some(Value::Object(_) | Value::String(_)) => return Some(None),
         Some(bands) => bands.as_array()?,
     };
     let rated: Vec<f64> = bands

@@ -1216,6 +1216,13 @@ fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
             "{broken",
             1,
         ),
+        // Bands that are no list hold no rated band.
+        (
+            "rust29f-calibrate-object-bands",
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            "{\"verdict\":{\"kind\":\"flat\"},\"bands\":{\"low\":1}}",
+            1,
+        ),
         // The machine id is read after the review: Python's to answer.
         ("rust29f-calibrate-refused", "[1]", "{}", 0),
     ] {
