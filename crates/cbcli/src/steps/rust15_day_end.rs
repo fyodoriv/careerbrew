@@ -421,7 +421,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             return Some(stop);
         }
         if let Some(rel) = crate::steps::rust28c::blocked_day_lock(root, &day)? {
-            let why = format!("cannot open {rel}; make it a file you can read and write, or delete it");
+            let why =
+                format!("cannot open {rel}; make it a file you can read and write, or delete it");
             return Some(crate::steps::rust16::fail(&why, "US-59"));
         }
         // `day log` words this refusal itself; the end hands it to Python.
