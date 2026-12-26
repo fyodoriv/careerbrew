@@ -50,6 +50,9 @@ pub const POST_MAX_BYTES: i64 = 64_000;
 /// The 502 of a view only Python builds, where there is no interpreter.
 pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
 
+/// The 502 of a write that this server did not run and cannot hand over.
+pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew doctor` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
+
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
 
@@ -567,21 +570,48 @@ impl State {
         Ok(expires)
     }
 
-    fn corporate(&self) -> bool {
-        // Fail closed: an unreadable machine record keeps job-hunt views shut.
-        !matches!(self.ctx.role(), Ok(careerbrew_vault::sync::Role::Personal))
+    fn corporate(&self) -> Option<bool> {
+        use careerbrew_vault::json_yaml::{plain_document, yaml_read};
+
+        let Some(text) = self
+            .ctx
+            .store()
+            .read_text(&self.root().join("machine.yaml"), None, false)
+            .ok()?
+        else {
+            return Some(false);
+        };
+        // Python decides the request when the two YAML readers may disagree.
+        let text = text.replace("\r\n", "\n");
+        let record = yaml_read(&text).ok()?;
+        if !plain_document(&text, &record) {
+            return None;
+        }
+        match record {
+            Canon::Map(fields) => Some(fields.iter().any(|(key, value)| {
+                matches!(key, Canon::Str(key) if key == "role")
+                    && matches!(value, Canon::Str(role) if role == "corporate")
+            })),
+            other if !careerbrew_day::inbox::truthy(&other) => Some(false),
+            _ => None,
+        }
     }
 
-    fn guard(&self, req: &Request, path: &str) -> Result<(), ApiError> {
+    fn guard(&self, req: &Request, path: &str) -> Result<(), Outcome> {
+        let answer = |error: ApiError| {
+            Outcome::Answer(send_json(error.status, &json::error(error.message), &[]))
+        };
         if !self.host_ok(req) {
-            return Err(api_error(403, "bad host"));
+            return Err(answer(api_error(403, "bad host")));
         }
-        self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))?;
-        if JOB_PATHS.iter().any(|p| path.starts_with(p)) && self.corporate() {
-            return Err(api_error(
+        self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
+            .map_err(answer)?;
+        let corporate = self.corporate().ok_or(Outcome::Forward("rust-25"))?;
+        if corporate && JOB_PATHS.iter().any(|p| path.starts_with(p)) {
+            return Err(answer(api_error(
                 403,
                 "job-hunt views are personal-only; this is a corporate machine",
-            ));
+            )));
         }
         Ok(())
     }
@@ -1009,8 +1039,8 @@ impl State {
             "GET" if !path.starts_with("/api/") => Outcome::Answer(self.static_file(&path)),
             "GET" => {
                 let t0 = Instant::now();
-                if let Err(e) = self.guard(req, &path) {
-                    return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
                 }
                 if path == crate::profession::PATH {
                     return self.profession_get(t0);
@@ -1074,8 +1104,8 @@ impl State {
                 Outcome::Answer(self.session("POST", &path, req, body))
             }
             "POST" => {
-                if let Err(e) = self.guard(req, &path) {
-                    return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
                 }
                 match owner("POST", &path) {
                     Some(Ported(step)) => self
@@ -1449,7 +1479,7 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                 }
                 Err(_) => {
                     let message = if state.on_demand.get().is_none() {
-                        no_python(&req.method, req.path())
+                        no_python(&req.method, req.path(), port != 0)
                     } else {
                         format!(
                             "the Python handler behind the native web server did not answer ({SIGN_IN})"
@@ -1469,8 +1499,13 @@ pub fn serve_one(state: &State, stream: TcpStream) {
 
 /// The error for a request that only Python could answer, with no Python. A
 /// read also names why this server may have refused the data (#2148). A
-/// write gets no cause: some rows say what an action did, and none ran.
-fn no_python(method: &str, path: &str) -> String {
+/// write gets its own sentence and no cause: some rows say what an action
+/// did, and none ran. Only a checkout without Python gets the write sentence.
+/// A write that was sent to a handler may have run.
+fn no_python(method: &str, path: &str, sent: bool) -> String {
+    if method != "GET" && !sent {
+        return WRITE_REFUSED.to_owned();
+    }
     let causes = match method {
         "GET" => crate::refusal::sentences(&format!("GET {path}"), "webroute"),
         _ => Vec::new(),
@@ -1614,6 +1649,16 @@ mod tests {
                 "{pattern}"
             );
         }
+    }
+
+    #[test]
+    fn a_refused_write_has_its_own_sentence() {
+        assert_eq!(no_python("POST", "/api/config", false), WRITE_REFUSED);
+        assert_eq!(no_python("PUT", "/api/goals", false), WRITE_REFUSED);
+        // A write that reached a handler may have run, so it does not say
+        // that nothing was saved.
+        assert_eq!(no_python("POST", "/api/config", true), NO_PYTHON);
+        assert!(no_python("GET", "/api/week", false).starts_with(NO_PYTHON));
     }
 
     #[test]

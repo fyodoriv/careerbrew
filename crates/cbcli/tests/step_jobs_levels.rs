@@ -374,12 +374,45 @@ fn a_damaged_cache_of_the_second_batch_stops_the_first_request() {
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
+/// `urllib` ignores `ALL_PROXY`, so the request goes direct (#2274).
 #[test]
-fn a_proxy_this_client_cannot_use_is_left_to_python() {
+fn a_socks_proxy_for_all_addresses_is_ignored_as_urllib_does() {
     let (url, seen) = server(200, bands());
     let mut home = home("levels-proxy", &url, &[PLAIN]);
     with_env(&mut home, "ALL_PROXY", "socks5://127.0.0.1:9");
-    handed_over(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    let (code, out) = levels(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!seen.lock().unwrap().is_empty());
+}
+
+/// `store.cached` answers a saved batch with no request, so Python never
+/// looks at the proxy (src/careerbrew/jobs/levels.py).
+#[test]
+fn a_cached_answer_ignores_a_proxy_nothing_can_use() {
+    let (url, seen) = server(200, bands());
+    let mut home = home("levels-cached-proxy", &url, &[PLAIN]);
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    let first = levels(&home, &args);
+    assert_eq!(first.0, 0, "{}", first.1);
+    with_env(&mut home, "HTTPS_PROXY", "http://proxy.example.com:port");
+    assert_eq!(levels(&home, &args), first);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_proxy_address_nothing_can_use_is_named() {
+    let (url, seen) = server(200, bands());
+    let mut home = home("levels-bad-proxy", &url, &[PLAIN]);
+    with_env(&mut home, "HTTPS_PROXY", "http://proxy.example.com:port");
+    let mut command = Command::new(BIN);
+    command
+        .args(["jobs", "levels", "Example Co"])
+        .args(WITH_TOKEN);
+    base(&mut command, &home);
+    let done = command.output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(2), "{said}");
+    assert!(said.contains("the proxy in HTTPS_PROXY"), "{said}");
     assert!(seen.lock().unwrap().is_empty());
 }
 

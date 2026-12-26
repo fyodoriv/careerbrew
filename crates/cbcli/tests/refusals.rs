@@ -66,3 +66,384 @@ fn twenty_refused_commands_print_their_sentence() {
     }
     assert!(refused.len() >= 20, "only {}: {refused:?}", refused.len());
 }
+
+/// Commands whose refusal site names its own row, with a part of that row.
+const NAMED: &[(&[&str], &str)] = &[
+    (&["jobs", "hours", "1_0"], "plain digits"),
+    (
+        &["jobs", "hours", "1", "--date", "2026-1-1"],
+        "Give the date as YYYY-MM-DD",
+    ),
+    (
+        &["work", "task", "t", "--hours", "500"],
+        "The hours are outside",
+    ),
+    (
+        &["work", "task", "t", "--due", "soon"],
+        "The due date is not",
+    ),
+    (
+        &["day", "plan", "--date", "nope"],
+        "The requested day is not",
+    ),
+    (
+        &["day", "update", "s", "--handled", "x"],
+        "The --handled value is not",
+    ),
+    (
+        &[
+            "day",
+            "update",
+            "s",
+            "--handled",
+            "checkout:/work/My Project",
+        ],
+        "The --handled value holds a space",
+    ),
+    (&["ops", "status"], "CAREERBREW_CAREER_OPS_DIR is not"),
+    (&["plugin", "add", ""], "The plugin source is empty"),
+    (&["plugin", "add", "~/source"], "has no install record"),
+    (
+        &["plugin", "add", "https://example.invalid/team.git"],
+        "Git settings block this transport",
+    ),
+];
+
+#[test]
+fn a_named_refusal_prints_its_row_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    // A plugin folder that no lock entry records, and a source of that name.
+    std::fs::create_dir_all(data.join("plugins/team-plugin")).unwrap();
+    std::fs::create_dir_all(dir.path().join("source")).unwrap();
+    std::fs::write(
+        dir.path().join("source/careerbrew-plugin.yaml"),
+        "name: team-plugin\nversion: '1'\n",
+    )
+    .unwrap();
+    for (args, part) in NAMED {
+        let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(*args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_CAREER_OPS_DIR", "not-absolute")
+            .env("GIT_ALLOW_PROTOCOL", "file")
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(64), "{args:?}: {stderr}");
+        let lines: Vec<&str> = stderr.lines().collect();
+        assert_eq!(lines.len(), 3, "{args:?}: {stderr}");
+        assert_eq!(lines[0], "refused: this input is not supported.");
+        assert!(
+            lines[1].starts_with("refused: - ") && lines[1].contains(part),
+            "{args:?}: {stderr}"
+        );
+    }
+}
+
+/// A named refusal that needs its own home: files under it (a path that ends
+/// with `/` is a folder), the arguments, and a part of the row. `{home}` in
+/// an argument is the home's path.
+type Case = (
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+    &'static str,
+);
+const CASES: &[Case] = &[
+    (
+        &[],
+        &["interview", "Ac\u{1}me"],
+        "company name holds a control character",
+    ),
+    (
+        &[],
+        &["prep", "check", "Ac\u{1}me"],
+        "company name holds a control character",
+    ),
+    (
+        &[("answers.json", "[]")],
+        &["prep", "check", "Acme", "--answers", "{home}/answers.json"],
+        "answers file is not a JSON object",
+    ),
+    (
+        &[],
+        &["prep", "check", "stale"],
+        "company name stale is reserved",
+    ),
+    (
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
+            ),
+            ("memory.md", "a\r\nb\r\n"),
+        ],
+        &["work", "project", "sync"],
+        "unusual line breaks",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"title\":1}\n",
+        )],
+        &["work", "project", "sync"],
+        "printed field that is not text",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"20260105\"}\n",
+        )],
+        &["work", "project", "sync"],
+        "compact or week-form time",
+    ),
+    (
+        &[(
+            "careerbrew-plugin.yaml",
+            "name: team-plugin\nversion: '1'\n",
+        )],
+        &["plugin", "add", "{home}"],
+        "data folder lies inside the plugin folder",
+    ),
+    (
+        &[(
+            "data/source/careerbrew-plugin.yaml",
+            "name: team-plugin\nversion: '1'\n",
+        )],
+        &["plugin", "add", "{home}/data/source"],
+        "plugin folder and the data folder overlap",
+    ),
+    (
+        &[("ops/package.json", "{}"), ("ops/.career-ops-data/", "")],
+        &["ops", "mode", "de"],
+        "marker in the career-ops checkout is a link",
+    ),
+    (
+        &[("data/settings.yaml", "timezone: Nowhere/Town\n")],
+        &["ops", "status"],
+        "timezone setting is not a known zone",
+    ),
+    (
+        &[],
+        &[
+            "plugin",
+            "new",
+            "Acme",
+            "--dir",
+            "{home}/data/plugin",
+            "--no-prompt",
+        ],
+        "plugin folder is inside the data folder",
+    ),
+    (
+        &[],
+        &["work", "session", "handoff", "s", " "],
+        "handoff is empty or too long",
+    ),
+    (
+        &[],
+        &[
+            "work", "session", "handoff", "s", "done", "--link", "ftp://x",
+        ],
+        "handoff is empty or too long",
+    ),
+    (
+        &[],
+        &[
+            "day",
+            "question",
+            "stamp",
+            "q",
+            "--evidence",
+            "https://[nope]/",
+        ],
+        "malformed bracketed host",
+    ),
+    (
+        &[],
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "did a thing",
+            "--url",
+            "https://[::1]/x",
+        ],
+        "uses a bracketed IPv6 address",
+    ),
+];
+
+/// Refused inputs near a named cause that have another cause, with the part
+/// that must not print.
+const OTHER_CAUSES: &[Case] = &[
+    (
+        &[("data/settings.yaml", "- a\n")],
+        &["ops", "status"],
+        "timezone setting is not a known zone",
+    ),
+    (
+        &[],
+        &[
+            "work",
+            "agent",
+            "event",
+            "bot",
+            "did a thing",
+            "--url",
+            "https://example.com/r?to=http://[x]",
+        ],
+        "uses a bracketed IPv6 address",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-02-30T10:00\"}\n",
+        )],
+        &["work", "project", "sync"],
+        "compact or week-form time",
+    ),
+];
+
+/// The exit code and stderr of one case on its own home.
+fn run_case(files: &[(&str, &str)], args: &[&str]) -> (Option<i32>, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let data = home.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    for (name, body) in files {
+        let path = home.join(name);
+        if name.ends_with('/') {
+            std::fs::create_dir_all(path).unwrap();
+            continue;
+        }
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+    let at = home.to_str().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(args.iter().map(|arg| arg.replace("{home}", at)))
+        .current_dir(&home)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &home)
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
+        .env("CAREERBREW_CAREER_OPS_DIR", home.join("ops"))
+        .env("CAREERBREW_LLM", "off")
+        .env("CAREERBREW_NOTIFY", "off")
+        .env("DO_NOT_TRACK", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn a_named_refusal_on_its_own_home_prints_its_row_alone() {
+    let mut wrong = Vec::new();
+    for (files, args, part) in CASES {
+        let (code, stderr) = run_case(files, args);
+        let lines: Vec<&str> = stderr.lines().collect();
+        let named = code == Some(64)
+            && lines.len() == 3
+            && lines[1].starts_with("refused: - ")
+            && lines[1].contains(part);
+        if !named {
+            wrong.push(format!("{args:?} {code:?}: {stderr}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn another_cause_does_not_print_as_the_named_one() {
+    for (files, args, part) in OTHER_CAUSES {
+        let (code, stderr) = run_case(files, args);
+        assert_eq!(code, Some(64), "{args:?}: {stderr}");
+        let alone = stderr.lines().count() == 3 && stderr.contains(part);
+        assert!(!alone, "{args:?}: {stderr}");
+    }
+}
+
+/// A part that names no row, or two, would print every cause of the command.
+#[test]
+fn each_blamed_part_names_one_ledger_row() {
+    fn sources(dir: &std::path::Path, text: &mut String) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, text);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                *text += &std::fs::read_to_string(path).unwrap();
+            }
+        }
+    }
+    let mut text = String::new();
+    sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut text,
+    );
+    let rows: Vec<&str> = include_str!("../../../config/handover-ledger.csv")
+        .lines()
+        .filter(|line| line.ends_with(",refuse,"))
+        .collect();
+    let parts: Vec<&str> = text
+        .split("blame(\"")
+        .chain(text.split("blame::<()>(\"").skip(1))
+        .skip(1)
+        .filter_map(|rest| rest.split_once('"').map(|(part, _)| part))
+        .collect();
+    // Each site needs its run above: a row of another command would not print.
+    assert_eq!(parts.len(), NAMED.len() + CASES.len(), "{parts:?}");
+    for part in parts {
+        let found = rows.iter().filter(|row| row.contains(part)).count();
+        assert_eq!(found, 1, "{part}");
+    }
+}
+
+/// Python takes `/./` in these paths, so the program serves them too.
+#[test]
+fn a_dot_step_in_a_home_path_is_served() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    std::fs::create_dir_all(base.join("data")).unwrap();
+    std::fs::write(base.join("data/.plaintext"), "").unwrap();
+    let base = base.to_str().unwrap();
+    let run = |args: &[&str], step: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", format!("{base}{step}"))
+            .env("CAREERBREW_HOME", format!("{base}{step}/data"))
+            .env("CAREERBREW_KEY_FILE", format!("{base}{step}/backup.key"))
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}{step}: {stderr}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    // `data status` has its own path check, and `data show` the store's.
+    for args in [&["data", "status"][..], &["data", "show", ".plaintext"]] {
+        assert_eq!(run(args, "/."), run(args, ""), "{args:?}");
+    }
+}

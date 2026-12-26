@@ -605,7 +605,7 @@ def test_agent_commands_end_by_showing_the_page_and_asking_with_its_next_items()
         assert "Next items as the options" in text, "then ask the user which next action to take"
     assert "careerbrew open --report start" in start and "Never publish it" in start, "a personal page is opened locally"
     assert "may publish the page file as an Artifact" in check and '"personal": false' in check, "the repo checkup page holds no personal data"
-    assert "Bash(uv run careerbrew report:*)" in check, "the checkup command may read the summary"
+    assert "Bash(careerbrew report:*)" in check, "the checkup command may read the summary"
 
 
 def test_command_in_finds_the_fix():

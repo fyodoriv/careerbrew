@@ -1,10 +1,13 @@
 //! Review cases of the project and evidence handovers (#1888), each compared
-//! with the live Python command. The `HTTPS://` reference case is
+//! with the recorded Python answer. The `HTTPS://` reference case is
 //! `a_capitalized_github_scheme_matches_the_saved_reference` in `step_rust24`.
 //! All text here is synthetic.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use common::*;
+use oracle::{compare_live, prepare_setup};
 use std::fs;
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -42,11 +45,17 @@ fn metrics_sealed_by_another_key_keep_the_task_and_log_the_python_error() {
     assert_eq!(fs::read(home.data.join("metrics.jsonl")).unwrap(), metrics);
     // Python saves the task before it reads the metrics, so the stored files
     // differ on purpose: compare what the user and the event log see.
-    let python = observe(&home, &args, &Side::Python);
+    // The sealed files differ on every run, so the inputs are their plaintext.
+    let inputs = serde_json::json!([args, TASK]);
+    let python = oracle::answer("foreign-metrics", inputs, || {
+        let seen = observe(&home, &args, &Side::Python);
+        serde_json::json!([seen.code, seen.stdout, seen.events])
+    });
     assert_eq!(native.code, Some(2));
-    assert_eq!(native.code, python.code);
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(native.events, python.events);
+    assert_eq!(
+        serde_json::json!([native.code, native.stdout, native.events]),
+        python
+    );
 }
 
 #[test]
