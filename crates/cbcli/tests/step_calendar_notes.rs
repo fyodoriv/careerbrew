@@ -152,6 +152,7 @@ fn block_cases(path: &str) -> Option<String> {
             calendar.replacen("BEGIN:VEVENT", &(block + "BEGIN:VEVENT"), 1)
         }
         // A UTC end in the second showing of an hour of the block's clock.
+        // Python adds the length to the start on that clock: 15:30Z, not 14:30Z.
         "/repeated-hour.ics" => {
             let zone = eastern_zone;
             let standard = part(

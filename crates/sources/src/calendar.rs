@@ -463,8 +463,9 @@ fn ends_elsewhere(event: &[&str], zone_name: &str) -> bool {
         })
 }
 
-/// An end line that keeps how long the event lasts: the block's clock can show
-/// one time twice, so the end instant is not read back from that clock.
+/// The end line of an event that ends in another zone, as Python reads it: the
+/// start on the block's clock plus the real length. In a repeated hour that is
+/// not the instant the file names.
 fn lasting_end(
     event: &[&str],
     zone_name: &str,
@@ -491,14 +492,13 @@ fn lasting_end(
 }
 
 /// The calendar without the block of one zone and without the series that
-/// start in it, then those series on the block's clock, read as UTC: first
-/// the ones that also end on that clock, then the ones that end elsewhere.
+/// start in it, then those series on the block's clock, read as UTC.
 fn split_zone(
     unfolded: &str,
     zone_name: &str,
     blocks: &BTreeMap<String, Vec<Onset>>,
     onsets: &[Onset],
-) -> (String, String, String) {
+) -> (String, String) {
     let lines = unfolded
         .split(['\r', '\n'])
         .filter(|line| !line.is_empty())
@@ -510,16 +510,12 @@ fn split_zone(
             .map(|line| line.to_string())
     };
     let mut series = BTreeMap::<String, bool>::new();
-    let mut elsewhere = BTreeSet::<String>::new();
     let mut held: Vec<&str> = Vec::new();
     for line in &lines {
         if *line == "BEGIN:VEVENT" || !held.is_empty() {
             held.push(line);
         }
         if *line == "END:VEVENT" {
-            if ends_elsewhere(&held, zone_name) {
-                elsewhere.extend(uid(&held));
-            }
             if !held.iter().any(|line| line.starts_with("RECURRENCE-ID")) {
                 if let Some(uid) = uid(&held) {
                     series.insert(uid, starts_in(&held, zone_name));
@@ -530,7 +526,6 @@ fn split_zone(
     }
     let mut rest = String::new();
     let mut theirs = String::from("BEGIN:VCALENDAR\r\n");
-    let mut exact = theirs.clone();
     let mut open = "";
     held.clear();
     for line in lines {
@@ -556,21 +551,16 @@ fn split_zone(
                 .and_then(|uid| series.get(&uid).copied())
                 .unwrap_or_else(|| starts_in(&held, zone_name));
         if used {
-            let lasting = match uid(&held) {
-                Some(uid) => elsewhere.contains(&uid),
-                None => ends_elsewhere(&held, zone_name),
-            };
-            let out = if lasting { &mut exact } else { &mut theirs };
-            let end = lasting
+            let end = ends_elsewhere(&held, zone_name)
                 .then(|| lasting_end(&held, zone_name, blocks, onsets))
                 .flatten();
             for line in &held {
                 match (&end, line.starts_with("RRULE")) {
-                    (Some(end), _) if line.starts_with("DTEND") => out.push_str(end),
-                    (_, true) => out.push_str(&until_on_clock(line, onsets)),
-                    _ => out.push_str(&reframe(line, blocks, Some(zone_name), zone_name)),
+                    (Some(end), _) if line.starts_with("DTEND") => theirs.push_str(end),
+                    (_, true) => theirs.push_str(&until_on_clock(line, onsets)),
+                    _ => theirs.push_str(&reframe(line, blocks, Some(zone_name), zone_name)),
                 }
-                out.push_str("\r\n");
+                theirs.push_str("\r\n");
             }
         } else if !block {
             for line in &held {
@@ -582,8 +572,7 @@ fn split_zone(
         open = "";
     }
     theirs.push_str("END:VCALENDAR\r\n");
-    exact.push_str("END:VCALENDAR\r\n");
-    (rest, theirs, exact)
+    (rest, theirs)
 }
 
 /// False when the `VTIMEZONE` blocks of these calendars are Python's alone to
@@ -1046,7 +1035,7 @@ fn window(
         return Err(SourceError::value("a zone block that Python alone reads"));
     }
     if let Some((name, onsets)) = own_block(&calendar, day) {
-        let (rest, theirs, exact) = split_zone(unfolded, &name, &block_onsets(&calendar), &onsets);
+        let (rest, theirs) = split_zone(unfolded, &name, &block_onsets(&calendar), &onsets);
         let shift = |at: NaiveDateTime, sign: i64| {
             let seconds = offset_at(&onsets, at)
                 .ok_or_else(|| SourceError::value("no offset in the zone block"))?;
@@ -1061,16 +1050,10 @@ fn window(
             let at = shift(at.naive_utc(), -1)?;
             Ok::<_, SourceError>(tz.from_utc_datetime(&at))
         };
-        for (text, lasting) in [(theirs, false), (exact, true)] {
-            for mut event in window(&text, day, clock(from)?, clock(to)?, Tz::UTC, me)? {
-                let start = instant(event.start)?;
-                event.end = match lasting {
-                    true => start + (event.end - event.start),
-                    false => instant(event.end)?,
-                };
-                event.start = start;
-                out.push(event);
-            }
+        for mut event in window(&theirs, day, clock(from)?, clock(to)?, Tz::UTC, me)? {
+            event.start = instant(event.start)?;
+            event.end = instant(event.end)?;
+            out.push(event);
         }
         out.sort_by_key(|event| event.start);
         return Ok(out);
