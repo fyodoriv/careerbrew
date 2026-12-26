@@ -558,7 +558,7 @@ fn job_plan_only_adds_the_funnel_choice_to_jobs_metric() {
     arg["choices"]
         .as_array_mut()
         .unwrap()
-        .push(json!("funnels"));
+        .push(json!("funnel"));
     assert_eq!(new, old);
     assert_http_delta("ops-install-v16", "job-plan-v17", &new);
 }
