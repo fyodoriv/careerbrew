@@ -8,6 +8,7 @@ use crate::args::Parsed;
 use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
 use crate::steps::{rust14, rust15, say_text, Ctx};
 use crate::Outcome;
+use careerbrew_day::meetings::Links;
 use careerbrew_workexec::{end, error, now, watch, Result};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -22,6 +23,9 @@ struct Prepared {
     live: Feed,
     native_wrap: bool,
     reviews: Option<rust15::ReviewAsks>,
+    /// The calendar links this pass looked up: its readiness check and its
+    /// end share them.
+    links: Links,
 }
 
 pub(super) const DAMAGED_DAY: &str =
@@ -167,8 +171,9 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
         .or_else(|| day.pred_opt())?
         .to_string();
     // Last: this check can refresh a sign-in, so nothing after it may hand over.
+    let links = Links::default();
     if also_ends {
-        let ready = clock_end_ready(ctx, pages(settings))?;
+        let ready = clock_end_ready(ctx, pages(settings), links.clone())?;
         if ready.code != 0 {
             return Some(Err(ready));
         }
@@ -179,6 +184,7 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
         live,
         native_wrap,
         reviews,
+        links,
     }))
 }
 
@@ -269,7 +275,7 @@ impl Prepared {
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
                     at
                 },
-                tick: &mut || tick(ctx, pin, self.native_wrap),
+                tick: &mut || tick(ctx, pin, self.native_wrap, &self.links),
                 review: Some(&mut |step, seconds| {
                     self.reviews
                         .as_ref()
@@ -291,7 +297,7 @@ fn legacy_watch(action: &str, value: &str) -> Result<Command> {
 
 /// A transition can become due while a cycle runs. Finish just the clock
 /// step under the pass lock, leaving the completed cycles and claim alone.
-fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
+fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool, links: &Links) -> Result<Value> {
     let root = ctx.root.as_path();
     let receipt_clock = careerbrew_vault::clock::read().ok();
     restore_now(pin);
@@ -312,7 +318,7 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
                         ok
                     };
                     let first: Option<&dyn Fn() -> bool> = if late { Some(&first) } else { None };
-                    if let Some(result) = clock_end(ctx, pages(&settings), first) {
+                    if let Some(result) = clock_end(ctx, pages(&settings), links.clone(), first) {
                         if result.code != 0 {
                             return Err(unavailable());
                         }

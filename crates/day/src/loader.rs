@@ -797,6 +797,7 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.remote_calendars.then_some(outlook),
         plan.outlook_refresh_started.as_deref(),
         plan.calendar_checks_only,
+        &plan.calendar_links,
     )
 }
 
@@ -1026,6 +1027,8 @@ pub struct DayPlan {
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Make every calendar check that can hand over, and ask no calendar.
     pub calendar_checks_only: bool,
+    /// The secret links this run has looked up.
+    pub calendar_links: meetings::Links,
     /// Read each saved `due` as Python does: any true value is printed, and
     /// every `date.fromisoformat` form counts. False refuses all but
     /// `YYYY-MM-DD` text.
@@ -1050,6 +1053,7 @@ impl DayPlan {
             calendar_snapshot: None,
             outlook_refresh_started: None,
             calendar_checks_only: false,
+            calendar_links: Default::default(),
             python_due: false,
         }
     }

@@ -14,6 +14,7 @@ use careerbrew_vault::store::Store;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 type Fields = Vec<(Canon, Canon)>;
@@ -226,6 +227,29 @@ fn link(row: &Fields) -> Option<&str> {
     }
 }
 
+/// The secret links of one run's subscribed calendars, each looked up once.
+/// Lifecycle: one run of the caller (a `day end`, or one watcher pass). Every
+/// load of that run shares it, and it is dropped with the run.
+pub type Links = Arc<Mutex<BTreeMap<String, std::result::Result<String, &'static str>>>>;
+
+/// The link behind `reference`, or the name of the error Python raises.
+fn looked_up(reference: &str, links: &Links) -> Option<std::result::Result<String, &'static str>> {
+    let mut links = links.lock().ok()?;
+    if let Some(known) = links.get(reference) {
+        return Some(known.clone());
+    }
+    let found = transport::secret(reference).map_err(|error| {
+        note_missing(reference, &error);
+        // Python cannot start the secret tool.
+        match error.class {
+            "OSError" => "FileNotFoundError",
+            class => class,
+        }
+    });
+    links.insert(reference.to_owned(), found.clone());
+    Some(found)
+}
+
 /// `calendar._ics_text` for a `url`: the text, or the name of the error
 /// Python raises. None when only Python can fetch it.
 fn subscribed(
@@ -233,17 +257,19 @@ fn subscribed(
     network: &Transport,
     allowed: Option<&[String]>,
     checks_only: bool,
+    links: &Links,
 ) -> Option<std::result::Result<String, &'static str>> {
-    let url = match transport::secret(reference) {
+    // With a proxy set, the link's host can still hand over. Decide before a
+    // secret tool starts.
+    let tool = ["keychain:", "op://"]
+        .iter()
+        .any(|prefix| reference.starts_with(prefix));
+    if tool && network.public_page_requires_handoff() {
+        return None;
+    }
+    let url = match looked_up(reference, links)? {
         Ok(url) => url,
-        Err(error) => {
-            note_missing(reference, &error);
-            // Python cannot start the secret tool.
-            return Some(Err(match error.class {
-                "OSError" => "FileNotFoundError",
-                class => class,
-            }));
-        }
+        Err(class) => return Some(Err(class)),
     };
     if let Some(path) = url.strip_prefix("file://") {
         return file_text(Path::new(path));
@@ -445,6 +471,7 @@ pub fn load(
     outlook: Option<Vec<Fields>>,
     refresh_started: Option<&AtomicBool>,
     checks_only: bool,
+    links: &Links,
 ) -> Option<Calendar> {
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
@@ -500,7 +527,7 @@ pub fn load(
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let link = link(&row)?;
-                let read = match subscribed(link, &network, allowed, checks_only)? {
+                let read = match subscribed(link, &network, allowed, checks_only, links)? {
                     Ok(text) => calendar_text(text)?,
                     Err(class) => Err(class),
                 };

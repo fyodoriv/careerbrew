@@ -710,7 +710,7 @@ fn a_calendar_only_python_reads_fails_the_claimed_end() {
     let day = &str_of(&case["now"])[..10];
     let end = claimed_end(&root, day);
     assert_eq!(end["by"], "owner");
-    assert!(str_of(&end["at"]).starts_with(day), "{end}");
+    assert_eq!(end["at"], format!("{day}T17:40-05:00"), "{end}");
 }
 
 /// The proxy route of every subscription is checked before the claim and
@@ -757,5 +757,106 @@ fn a_subscription_behind_a_proxy_hands_over_before_any_write_or_request() {
         assert_eq!(claimed_end(&root, day), Value::Null, "{direct}");
         assert!(!base.join("backup.key").exists(), "{direct}");
         assert!(server.accept().is_err(), "{direct}: a feed was asked");
+    }
+}
+
+/// The "new" case with one `op://` calendar link. The stand-in `op` logs each
+/// start and answers with a local calendar file.
+fn op_calendar_home(base: &Path) -> (Value, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let (case, root, _, _) = signed_in_home(base);
+    std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    std::fs::write(
+        root.join("day/calendars.yaml"),
+        "calendars:\n- {kind: ics, url: 'op://synthetic/calendar/url'}\n",
+    )
+    .unwrap();
+    let feed = base.join("feed.ics");
+    std::fs::write(&feed, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").unwrap();
+    std::fs::create_dir_all(base.join("bin")).unwrap();
+    let op = base.join("bin/op");
+    std::fs::write(
+        &op,
+        format!(
+            "#!/bin/sh\necho \"$2\" >> '{}'\necho 'file://{}'\n",
+            base.join("op.log").display(),
+            feed.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(op, std::fs::Permissions::from_mode(0o700)).unwrap();
+    (case, root)
+}
+
+fn op_starts(base: &Path) -> usize {
+    std::fs::read_to_string(base.join("op.log")).map_or(0, |log| log.lines().count())
+}
+
+fn with_op(mut command: Command, base: &Path) -> Command {
+    command.env(
+        "PATH",
+        format!("{}:/usr/bin:/bin", base.join("bin").display()),
+    );
+    command
+}
+
+/// A proxy can decline a link's host, so the command hands over before the
+/// secret tool starts. Without one, the link is looked up once.
+#[test]
+fn a_secret_tool_link_is_looked_up_once_and_never_before_a_proxy_hand_over() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root) = op_calendar_home(&base);
+    let out = with_op(native(&root, &base, &case), &base)
+        .env("HTTPS_PROXY", "http://127.0.0.1:9")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64), "{}", said(&out));
+    assert_eq!(op_starts(&base), 0);
+    let day = &str_of(&case["now"])[..10];
+    assert_eq!(claimed_end(&root, day), Value::Null);
+
+    let out = with_op(native(&root, &base, &case), &base)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+    assert_eq!(op_starts(&base), 1);
+    assert_eq!(claimed_end(&root, day)["by"], "owner");
+}
+
+/// A watcher pass that ends the day checks readiness and then ends it. Both
+/// use the one lookup, and a proxy hands over before any.
+#[test]
+fn an_end_by_clock_looks_a_secret_tool_link_up_once() {
+    for proxy in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (case, root) = op_calendar_home(&base);
+        let now = str_of(&case["now"]);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command
+            .args(["day", "loop", "pass", "--json"])
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .env_clear()
+            .env("HOME", &base)
+            .env("CAREERBREW_HOME", &root)
+            .env("CAREERBREW_NOW", now)
+            .env("CAREERBREW_ENCRYPT", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1");
+        if proxy {
+            command.env("HTTPS_PROXY", "http://127.0.0.1:9");
+        }
+        let out = with_op(command, &base).output().unwrap();
+        let end = claimed_end(&root, &now[..10]);
+        if proxy {
+            assert_eq!(out.status.code(), Some(64), "{}", said(&out));
+            assert_eq!(end, Value::Null);
+            assert_eq!(op_starts(&base), 0);
+        } else {
+            assert_eq!(end["by"], "clock", "{}", said(&out));
+            assert_eq!(op_starts(&base), 1);
+        }
     }
 }

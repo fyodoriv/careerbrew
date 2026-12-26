@@ -11,15 +11,11 @@ use crate::steps::rust28c::{daylog, wall_now};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::Outcome;
 use careerbrew_career::py::Re;
-use careerbrew_day::{handoff, page, pm_checks, pm_report};
+use careerbrew_day::{handoff, meetings::Links, page, pm_checks, pm_report};
 use careerbrew_vault::canon::Canon;
 use serde_json::{json, Map};
 use std::cell::Cell;
 use std::path::Path;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
 
 const OWNER: &str = "end-of-day";
 const DASHBOARD: &str = "careerbrew open --view dashboard";
@@ -379,7 +375,8 @@ pub(super) fn first_end(
     pages: bool,
     taken: &Cell<bool>,
 ) -> Option<Outcome> {
-    run_end(ctx, pages, args.flag("json"), EndBy::Owner(taken))
+    let by = EndBy::Owner(taken);
+    run_end(ctx, pages, args.flag("json"), by, Default::default())
 }
 
 /// Who ends the day. `Check` makes every check of an end by clock and writes
@@ -396,16 +393,18 @@ enum EndBy<'a> {
 pub(in crate::steps) fn clock_end(
     ctx: &Ctx,
     pages: bool,
+    links: Links,
     first: Option<&dyn Fn() -> bool>,
 ) -> Option<Outcome> {
-    run_end(ctx, pages, false, EndBy::Clock(first))
+    run_end(ctx, pages, false, EndBy::Clock(first), links)
 }
 
 /// Whether an end by clock can run natively from the records as they are.
-/// None hands over. A non-zero outcome is final: the check already refreshed
-/// a calendar sign-in, so Python must not run the command again.
-pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    run_end(ctx, pages, false, EndBy::Check)
+/// None hands over, before any request. A non-zero outcome is final: a request
+/// was made, so Python must not run the command again. `links` is shared with
+/// the end that follows.
+pub(in crate::steps) fn clock_end_ready(ctx: &Ctx, pages: bool, links: Links) -> Option<Outcome> {
+    run_end(ctx, pages, false, EndBy::Check, links)
 }
 
 /// True when the end reads `body` as Python does. `unlinked_refs` matches
@@ -417,7 +416,7 @@ fn read_as_python(body: &str) -> bool {
     })
 }
 
-fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome> {
+fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> Option<Outcome> {
     let by_clock = !matches!(by, EndBy::Owner(_));
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
@@ -546,7 +545,6 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     let sources = super::super::rust28b2_collect::evidence_sources(root, &store, &plan.installed)?;
     let is_kind = |source: &Canon, wanted| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == wanted);
     let slack_source = sources.iter().any(|(_, source)| is_kind(source, "slack"));
-    let refresh_started = Arc::new(AtomicBool::new(false));
     let mut claim_failed = false;
     let mut checked = false;
     let failed = || {
@@ -613,26 +611,27 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
                 && (crate::steps::rust15::other_record(root, rel)
                     || crate::steps::rust15::used_day_file(rel)))
     };
+    // Every hand-over comes first, from the same save with no request. After
+    // it, a failure is reported in native words.
+    let mut passes = false;
+    daylog::save_for_end(
+        ctx,
+        wall,
+        cfg.clone(),
+        true,
+        links.clone(),
+        &file_ok,
+        |saved| {
+            passes = draft(saved).is_some();
+            None::<()>
+        },
+    );
+    if !passes {
+        return None;
+    }
     // The owner's end claims the day before it loads the calendar, as Python
-    // does: a run that loses asks no calendar and refreshes no sign-in. So
-    // every hand-over comes first, from the same save with no request.
+    // does: a run that loses asks no calendar and refreshes no sign-in.
     if let EndBy::Owner(taken) = by {
-        let mut passes = false;
-        daylog::save_for_end(
-            ctx,
-            wall,
-            cfg.clone(),
-            Default::default(),
-            true,
-            &file_ok,
-            |saved| {
-                passes = draft(saved).is_some();
-                None::<()>
-            },
-        );
-        if !passes {
-            return None;
-        }
         match put(root, &iso, "end", json!({"at": at, "by": "owner"}), true) {
             Some(true) => {}
             Some(false) => {
@@ -642,27 +641,18 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             None => return failed(),
         }
     }
-    let saved = daylog::save_for_end(
-        ctx,
-        wall,
-        cfg,
-        Arc::clone(&refresh_started),
-        false,
-        &file_ok,
-        check,
-    );
+    let saved = daylog::save_for_end(ctx, wall, cfg, false, links, &file_ok, check);
     if matches!(by, EndBy::Check) {
-        if !checked && refresh_started.load(Ordering::Relaxed) {
-            return failed();
-        }
-        return checked.then(|| out(String::new(), 0));
+        return if checked {
+            Some(out(String::new(), 0))
+        } else {
+            failed()
+        };
     }
-    // The owner's end never hands over once the day is claimed.
-    let stopped = saved.is_none() && (!by_clock || refresh_started.load(Ordering::Relaxed));
-    if claim_failed || stopped {
+    if claim_failed {
         return failed();
     }
-    let Some((_, Some(ready))) = saved? else {
+    let Some(Some((_, Some(ready)))) = saved else {
         return failed();
     };
     finish(
