@@ -985,6 +985,61 @@
             "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
             "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
             "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1320 4860ac3797551303",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 653 7bec26f33d7fcc9b",
+            "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 97 708bf9a44bbd66ec",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/projects.yaml 242 4f0b427ebee6fdd3",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 100 5f8d48743a080e08"
+          ],
+          "stdout": "refreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 2 question(s)\ngetting started: 1 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\nquestion memory-1bf59b08      memory  (answer)\nstale: demo doc notes/demo.md (never checked, limit 7d) -> read it, then careerbrew work project check demo notes/demo.md\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "99f63e11655b74b1129c366953a685e0d65354fe42a14c86ffc6754b557bbbd5"
+    },
+    "refresh/text start with a sensitive term": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
             "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
             "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
             "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
@@ -997,6 +1052,7 @@
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
+            ".profile-set.lock 0 cbf29ce484222325",
             ".settings.yaml.lock 0 cbf29ce484222325",
             "changes/snapshot.json 284 1cfb720017d9cd61",
             "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
@@ -1011,7 +1067,7 @@
             "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
             "day/watch.state.lock 0 cbf29ce484222325",
             "mail.yaml 473 33cd5aa6a8212f6e",
-            "profile.yaml 605 2c500a10fd5da562",
+            "profile.yaml 610 7e474af87a21beb2",
             "sensitive-terms.txt 99 bfdd669f9a374511",
             "settings.yaml 97 708bf9a44bbd66ec",
             "work/.evidence.jsonl.lock 0 cbf29ce484222325",
@@ -1019,10 +1075,10 @@
             "work/.projects.yaml.lock 0 cbf29ce484222325",
             "work/sources.yaml 220 c8fc53f58223ade1"
           ],
-          "stdout": "refreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+          "stdout": "refreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n[REDACTED]: careerbrew config set <key> <value> (see: careerbrew config)\n"
         }
       },
-      "start": "33c73d6bb47ef2e15824fced60e9302e7005957b7f1bc21427448800937408ed"
+      "start": "00bb77058579ed330f3259988153cb570eafea9f2cc73d28d21c61eef82d5015"
     },
     "refresh/text start with no profile": {
       "answer": {
@@ -1072,10 +1128,10 @@
             "work/.projects.yaml.lock 0 cbf29ce484222325",
             "work/sources.yaml 220 c8fc53f58223ade1"
           ],
-          "stdout": "refreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+          "stdout": "data root: <root>/live/data\ncreated 1 file(s): profile.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\nrefreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
         }
       },
-      "start": "fda4abe2480b3340adef058174bf07dbecf51fa005296d574b6cdd8935c0c850"
+      "start": "48d9df5073fb0c5ae276a9d18f515845c9a9e41a8da2c030629fea611e54267a"
     },
     "refresh/watch once notes the changes": {
       "answer": {
@@ -1250,6 +1306,10 @@
         "events": [
           "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
           "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
           "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
           "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";"
@@ -1263,12 +1323,12 @@
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/calendars.yaml 493 c92210466df61c93",
           "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
-          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.json 4359 82b0cd19f7848d05",
           "day/inbox.lock 0 cbf29ce484222325",
-          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/log-2026-11-30.md 535 7aba6e8516ce72ef",
           "day/plan-2026-11-30.json 438 c9ffc7faf5701a48",
           "day/suggestions.jsonl 47 e2fe445daea4dc85",
-          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"7:1\",\"last_plan_day\":\"2026-11-30\",\"last_suggestion\":\"task:t1\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
           "day/watch.state.lock 0 cbf29ce484222325",
           "mail.yaml 473 33cd5aa6a8212f6e",
           "out/reports/latest.html 5207 8afcf6231519d883",
@@ -1287,7 +1347,7 @@
         ],
         "stdout": ""
       },
-      "start": "273438841d9cc8c2d2885997ca22490489273a084065aa1dd0d0bc208a180c8b"
+      "start": "d83be8b32e4338687be661623cc3f674df35890db03c128d9afd888841a42b85"
     },
     "turn/job search": {
       "answer": {
