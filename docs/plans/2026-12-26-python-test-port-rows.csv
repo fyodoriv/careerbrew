@@ -24,7 +24,6 @@ tests/unit/test_corporate_exits.py,covered,,refuse rows: sync.export sync.import
 tests/unit/test_corporate_ready.py,covered,801,refuse rows: plugin.add plugin.refresh machine.set machine.ready,medium
 tests/unit/test_day_sessions_page.py,partly,,refuse rows: day.sessions-page; proof gap; direct Python page builder tests,medium
 tests/unit/test_grader_findings.py,partly,896 844,refuse rows: goals.set jobs.strategy sync.import work.collect plugin.add plugin.remove machine.set; proof gap; legacy writer used as oracle,low
-tests/unit/test_issue_141.py,partly,339 705 784 853 855 871 561,"refuse rows: serve start; proof gap; Python serve (auth, cookie, restart)",medium
 tests/unit/test_issue_199.py,partly,172 829,refuse rows: connect day.pm-grade; proof gap; web actions/setup in-process,low
 tests/unit/test_issue_238.py,covered,171 172 178 179 801 844,refuse rows: day.send day.pm-sent day.watch; listed in tests/safety/issue373-sources.txt (pm-proof),low
 tests/unit/test_issue_261.py,partly,895 899,refuse rows: day.question.add day.question.close day.update plugin.add; proof gap,medium
@@ -53,7 +52,6 @@ tests/unit/test_telemetry.py,partly,908 172,refuse rows: telemetry.send telemetr
 tests/unit/test_v2_grader.py,partly,171 172 178 857,refuse rows: day.watch plugin.add prep.story connect; proof gap; watch turn when sensitive-terms differ,medium
 tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
 tests/unit/test_indie.py,partly,,refuse rows: indie.run indie.bet indie.decide indie.review indie.scan indie.measure; proof gap; web actions in-process,low
-tests/unit/test_issue_118.py,covered,339 705 784 853 855 871,refuse rows: serve start; test_issue_141.py imports its helpers,medium
 tests/unit/test_issue_180_threads.py,covered,172 868,refuse rows: work.collect work.feed.pull; connector reads shared with watcher and py web asks,low
 tests/unit/test_issue_185_feed.py,partly,700 875 907,refuse rows: day.inbox work.feed; proof gap,medium
 tests/unit/test_issue_258.py,partly,895 899,refuse rows: day.run day.update work.project; proof gap; checkup refresh overlap bug,low

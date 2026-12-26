@@ -415,8 +415,6 @@ tests/unit/test_grader_findings.py,port,rust-27,Port each assertion/helper with 
 tests/unit/test_hot_reload.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_interview_prep.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_110.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_118.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_141.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_147.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_180_threads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_feed.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -464,7 +462,6 @@ tests/unit/test_project_research.py,port,rust-27,Port each assertion/helper with
 tests/unit/test_project_since.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_run_pages.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_slow_start.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_telemetry.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_v2_grader.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_idle.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

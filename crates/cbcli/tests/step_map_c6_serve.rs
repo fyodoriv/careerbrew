@@ -1,4 +1,4 @@
-//! Part C of the unit test map (#2088): `test_issue_118.py`, a careerbrew
+//! A careerbrew
 //! server on the port that `day/web.json` does not track. Real native servers
 //! on free ports over synthetic homes. No Python runs.
 
@@ -222,7 +222,9 @@ fn open_replaces_a_server_with_another_token() {
         ("200".into(), "401".into())
     );
     assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
-    assert_ne!(web.tracked(), Some(std::process::id()));
+    let new = web.tracked().expect("a replacement pid");
+    assert_ne!(new, std::process::id());
+    assert_eq!(web.listeners(), [new]);
 }
 
 #[test]
