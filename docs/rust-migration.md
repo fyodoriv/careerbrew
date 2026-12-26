@@ -14206,12 +14206,13 @@ Both are native now. With no plugin, Python reads no project source, so the turn
 - the inbox proposes the sources a refresh or a notes file found, asks which project a ticket belongs to, and asks where notes go;
 - the start page lists up to 3 stale sources and counts all of them.
 
-A project that is a promise still uses Python at the start.
-A later start is native when the day's log is saved and there is no new result.
-`day watch once` beside a project file can still use Python.
-A project name or source ref outside printable ASCII, and `stale_after_days` saved as text, keep the turn on Python.
+A start counts the open promises, as Python does.
+`day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
+Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
+`checkup` and a refresh that reads sources still take printable ASCII only: a `port` row in `config/handover-ledger.csv`, under #1835.
+A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
-An import that adds a ref outside printable ASCII or one the refresh cannot read, or with a plugin a link, keeps the whole turn on Python.
+An import that adds a record the refresh cannot read keeps the whole turn on Python.
 A damaged `work/memory-sync.json` fails only the `memory` source: the turn records the error on its cursor and goes on, as Python does.
 
 - Hypothesis: a watcher turn and a start beside a project file need no Python.

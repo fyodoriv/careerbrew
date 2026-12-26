@@ -598,33 +598,11 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
 }
 
 /// The later steps of a turn read what the notes import saves, and by then
-/// the turn has written. So the import is previewed here: a new source or
-/// proposal outside printable ASCII, with a plugin a new link, and a record
-/// the refresh cannot read leave the whole turn to Python.
+/// the turn has written. So the import is previewed here: a record the
+/// refresh cannot read leaves the whole turn to Python.
 fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
     let now = careerbrew_projects::projects::load(root).ok()?;
     let next = careerbrew_memory::memory_sync::preview_in(root).ok()?;
-    let served = |reference: &str| {
-        crate::steps::rust24::printable(reference)
-            && !(ctx.plugins_present() && reference.contains("://"))
-    };
-    for (name, project) in next.as_object().into_iter().flatten() {
-        for list in ["sources", "proposed"] {
-            let saved = now[name.as_str()][list].as_array();
-            let known = |item: &serde_json::Value| {
-                saved.is_some_and(|saved| {
-                    saved
-                        .iter()
-                        .any(|old| old["kind"] == item["kind"] && old["ref"] == item["ref"])
-                })
-            };
-            for item in project[list].as_array().into_iter().flatten() {
-                if !known(item) && !item["ref"].as_str().is_some_and(served) {
-                    return None;
-                }
-            }
-        }
-    }
     if next == now {
         return Some(());
     }
