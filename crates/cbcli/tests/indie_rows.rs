@@ -971,6 +971,7 @@ fn a_hand_edited_bad_model_or_effort_falls_back_with_a_warning() {
     let write = |extra: &str| std::fs::write(&settings, format!("{base}{extra}")).unwrap();
     write("indie_session_model: gone\nindie_session_effort: Low\n");
     let start = indie.plan()["session_start"].clone();
+    assert_eq!(start["model_id"], shipped("opus"), "{start}");
     assert_eq!(start["model"], "opus", "{start}");
     assert_eq!(start["effort"], "low", "{start}");
     let warning = start["warning"].as_str().unwrap();

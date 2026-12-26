@@ -1842,6 +1842,12 @@ fn request(
                 if deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(timed_out());
                 }
+                if public.is_some() && error.kind() == ureq::ErrorKind::BadStatus {
+                    return Err(SourceError::new(
+                        "BadStatusLine",
+                        "malformed HTTP status line",
+                    ));
+                }
                 // A stream caller prints the cause by the name `urllib` gives it.
                 let why = if keep_partial {
                     urllib_reason(&error).to_owned()
@@ -2122,7 +2128,7 @@ pub fn outlook_device_poll(
     allowed: Option<&[String]>,
 ) -> Result<OutlookTokens> {
     let url = outlook_form_url(tenant, "token");
-    poll_token(transport, &url, client, flow, allowed)
+    poll_token(transport, &url, client, flow, allowed, std::thread::sleep)
 }
 
 /// Python's `OSError`: what `urllib` raises for the network and for a status.
@@ -2150,6 +2156,7 @@ fn poll_token(
     client: &str,
     flow: OutlookDevice,
     allowed: Option<&[String]>,
+    mut sleep: impl FnMut(Duration),
 ) -> Result<OutlookTokens> {
     let deadline = Instant::now() + flow.expires;
     let mut interval = flow.interval;
@@ -2191,11 +2198,19 @@ fn poll_token(
         if Instant::now() + interval > deadline {
             return Err(SourceError::connector("outlook: sign-in did not finish: the code expired (fix: run `careerbrew connect outlook` again)"));
         }
-        std::thread::sleep(interval);
+        sleep(interval);
     }
 }
 
+#[cfg(test)]
+static TEST_LOGIN: OnceLock<SocketAddr> = OnceLock::new();
+
 fn outlook_form_url(tenant: &str, leaf: &str) -> String {
+    #[cfg(test)]
+    if let Some(addr) = TEST_LOGIN.get() {
+        assert!(addr.ip().is_loopback());
+        return format!("http://{addr}/{leaf}");
+    }
     format!(
         "{LOGIN}/{}/oauth2/v2.0/{leaf}",
         form_encode(tenant).replace('+', "%20")
@@ -2381,6 +2396,10 @@ mod tests {
     /// that closes with unread bytes can reset the connection, and then the
     /// client does not see the answer.
     fn request(stream: &mut TcpStream) -> String {
+        request_parts(stream).0
+    }
+
+    fn request_parts(stream: &mut TcpStream) -> (String, Vec<u8>) {
         let mut head = Vec::new();
         let mut byte = [0u8; 1];
         while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
@@ -2391,8 +2410,9 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("content-length:"))
             .map_or(0, |value| value.trim().parse().unwrap());
-        stream.read_exact(&mut vec![0; length]).unwrap();
-        head
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).unwrap();
+        (head, body)
     }
 
     /// A loopback server that gives one answer per connection and returns
@@ -2522,6 +2542,178 @@ mod tests {
             .get_json("https://example.org/", &[], Some(&allowed))
             .unwrap_err();
         assert!(error.message.contains("allowed_hosts"));
+    }
+
+    #[test]
+    fn the_sign_in_keeps_waiting_through_an_http_error() {
+        for (initial, next, waits) in [
+            (String::new(), "authorization_pending", [5, 5]),
+            (
+                answer("503 Service Unavailable", "", ""),
+                "authorization_pending",
+                [5, 5],
+            ),
+            (
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                "slow_down",
+                [5, 10],
+            ),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let (sent, seen) = std::sync::mpsc::channel();
+            let requests = sent.clone();
+            let server = thread::spawn(move || {
+                for reply in [
+                    initial,
+                    answer(
+                        "400 Bad Request",
+                        "",
+                        &serde_json::json!({"error":next}).to_string(),
+                    ),
+                    answer(
+                        "200 OK",
+                        "",
+                        r#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh"}"#,
+                    ),
+                ] {
+                    let mut stream = accept(&listener);
+                    assert!(request(&mut stream).starts_with("post "));
+                    requests.send(None).unwrap();
+                    // An empty reply closes the socket without a status line.
+                    stream.write_all(reply.as_bytes()).unwrap();
+                }
+            });
+            let flow = OutlookDevice {
+                device_code: "synthetic-code".into(),
+                user_code: "SYNTH".into(),
+                verification_uri: String::new(),
+                expires: Duration::from_secs(60),
+                interval: Duration::from_secs(5),
+            };
+            let tokens = poll_token(&NET, &url, "synthetic-client", flow, None, |wait| {
+                sent.send(Some(wait)).unwrap();
+            })
+            .unwrap();
+            assert_eq!(tokens.refresh, "synthetic-refresh");
+            server.join().unwrap();
+            let [first, second] = waits.map(Duration::from_secs);
+            assert_eq!(
+                seen.try_iter().collect::<Vec<_>>(),
+                [None, Some(first), None, Some(second), None]
+            );
+        }
+    }
+
+    #[test]
+    fn calendar_then_connector_rotate_the_keychain_once() {
+        use serde_json::json;
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        // Only the isolated test process can see the fake security program.
+        if std::env::var_os("CB_ROTATION_CHILD").is_none() {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let tool = root.join("security");
+            fs::write(
+                &tool,
+                r#"#!/bin/sh
+case "$1" in
+    find-generic-password)
+        [ "$3" = synthetic-calendar ] || exit 1
+        echo synthetic-old ;;
+    -i)
+        read -r line
+        echo "$line" >> "$HOME/writes" ;;
+    *) exit 1 ;;
+esac
+"#,
+            )
+            .unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+            let done = Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .env("HOME", root)
+                .env("LOGNAME", "synthetic")
+                .env("PATH", root)
+                .env("CAREERBREW_HOME", root.join("data"))
+                .env("CB_ROTATION_CHILD", "1")
+                .args([
+                    "--exact",
+                    "transport::tests::calendar_then_connector_rotate_the_keychain_once",
+                ])
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+            assert_eq!(
+                fs::read_to_string(root.join("writes")).unwrap(),
+                "add-generic-password -U -s synthetic-calendar -a synthetic -w synthetic-rotated\n"
+            );
+            return;
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        TEST_LOGIN.set(addr).unwrap();
+        let api = format!("http://{addr}");
+        let server = thread::spawn(move || {
+            let meeting = |title| {
+                json!({"subject": title, "isOrganizer":true,
+                "start":{"dateTime":"2026-10-19T09:00:00Z"}, "end":{"dateTime":"2026-10-19T10:00:00Z"}})
+            };
+            for (index, reply) in [
+                json!({"access_token":"synthetic-access", "refresh_token":"synthetic-rotated"}),
+                json!({"value":[meeting("Focus time"), meeting("Design review")]}),
+                json!({"value":[meeting("Design review")]}),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let mut stream = accept(&listener);
+                let (head, body) = request_parts(&mut stream);
+                if index == 0 {
+                    assert!(head.starts_with("post /token "));
+                    let fields = String::from_utf8(body).unwrap();
+                    let fields: Vec<_> = fields.split('&').collect();
+                    assert!(fields.contains(&"grant_type=refresh_token"));
+                    assert!(fields.contains(&"refresh_token=synthetic-old"));
+                } else {
+                    assert!(head.starts_with("get /me/calendarview?"));
+                    assert!(head.contains("authorization: bearer synthetic-access"));
+                    assert!(head.contains(if index == 1 { "$top=100" } else { "$top=500" }));
+                }
+                stream
+                    .write_all(answer("200 OK", "", &reply.to_string()).as_bytes())
+                    .unwrap();
+            }
+        });
+        let cfg = json!({"kind":"outlook","auth":"device","token":"keychain:synthetic-calendar","client_id":"synthetic","api":api});
+        let mut fetch = |url: &str| {
+            let bearer = outlook_bearer(&NET, &cfg, None)?;
+            NET.get_json(url, &[("Authorization", format!("Bearer {bearer}"))], None)
+        };
+        let events = crate::calendar::graph_calendar(
+            chrono::NaiveDate::from_ymd_opt(2026, 10, 19).unwrap(),
+            crate::calendar::zone("UTC").unwrap(),
+            &api,
+            &mut fetch,
+        )
+        .unwrap();
+        assert_eq!(
+            events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(),
+            ["Focus time", "Design review"]
+        );
+        // The component accepts env references only. Both fetches use the same device config.
+        std::env::set_var("CB_COMPONENT_TOKEN", "synthetic");
+        let mut component = cfg.clone();
+        component["token"] = json!("env:CB_COMPONENT_TOKEN");
+        let items = crate::connectors::run(&component, "user", &mut fetch, false).unwrap();
+        assert_eq!(items[0]["title"], "Organized: Design review");
+        server.join().unwrap();
     }
 
     #[test]
@@ -2900,26 +3092,52 @@ mod tests {
     }
 
     #[test]
-    fn the_sign_in_keeps_waiting_through_an_http_error() {
-        let (base, server) = serve(vec![
-            answer("503 Service Unavailable", "", ""),
-            answer("429 Too Many Requests", "", ""),
-            answer(
-                "200 OK",
-                "",
-                r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+    fn sign_in_records_each_delay_before_the_next_poll() {
+        for (first, second, expected) in [
+            (
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                answer("400 Bad Request", "", r#"{"error":"slow_down"}"#),
+                [5, 10],
             ),
-        ]);
-        let flow = OutlookDevice {
-            device_code: "synthetic-device-code".to_owned(),
-            user_code: "SYNTH000".to_owned(),
-            verification_uri: String::new(),
-            expires: Duration::from_secs(30),
-            interval: Duration::from_millis(10),
-        };
-        let tokens = poll_token(&NET, &base, "synthetic-client", flow, None).unwrap();
-        assert_eq!(tokens.access, "synthetic-access");
-        assert_eq!(server.join().unwrap().len(), 3);
+            (
+                answer("503 Service Unavailable", "", ""),
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                [5, 5],
+            ),
+        ] {
+            let (base, server) = serve(vec![
+                first,
+                second,
+                answer(
+                    "200 OK",
+                    "",
+                    r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+                ),
+            ]);
+            let flow = OutlookDevice {
+                device_code: "synthetic-device-code".to_owned(),
+                user_code: "SYNTH000".to_owned(),
+                verification_uri: String::new(),
+                expires: Duration::from_secs(30),
+                interval: Duration::from_secs(5),
+            };
+            let mut delays = Vec::new();
+            let tokens = poll_token(&NET, &base, "synthetic-client", flow, None, |delay| {
+                delays.push(delay);
+            })
+            .unwrap();
+            assert_eq!(tokens.refresh, "synthetic-refresh");
+            assert_eq!(delays, expected.map(Duration::from_secs));
+            assert_eq!(server.join().unwrap().len(), 3);
+        }
     }
 
     #[test]
