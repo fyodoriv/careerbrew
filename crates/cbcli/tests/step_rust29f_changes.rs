@@ -1047,11 +1047,9 @@ fn a_rebuild_beside_the_read_grant_like_python() {
     same_turn(&h, "rust29f-grant");
 }
 
-/// With the grant Python reads a due source when it rebuilds, so that turn is
-/// handed over before anything is written. So is a team file that sets more
-/// than work hours.
+/// A granted source runs natively. Other team settings still hand over.
 #[test]
-fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
+fn a_rebuild_reads_due_sources_but_hands_over_other_team_values() {
     strict(NOW);
     let args = &["day", "watch", "once"];
     let home = || {
@@ -1067,7 +1065,7 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
     plant_read_grant(&due, "null");
     // `keep`, or the refusal check restores the home without the planted files.
     keep(&due);
-    assert_refused_unwritten(&due, args, "a due source with the grant");
+    assert_eq!(run(&due, args, &Side::Native, false).code, Some(0));
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
     plant(

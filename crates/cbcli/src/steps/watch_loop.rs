@@ -332,7 +332,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
-    if holds_work(root, &today) {
+    if holds_work(root, &today) || crate::steps::rust28b2_collect::any_source(root, &store)? {
         return work_turn(ctx, &vault, &examples);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
@@ -598,7 +598,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, true, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -806,7 +806,7 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, true, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     if work_home(ctx)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra);
@@ -817,7 +817,15 @@ fn prepare_cycle(
 
 fn work_home(ctx: &Ctx) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
-    Some(holds_work(&ctx.root, &today))
+    Some(
+        holds_work(&ctx.root, &today)
+            || crate::steps::rust28b2_collect::any_source(
+                &ctx.root,
+                &careerbrew_vault::transfer::Context::from_env()
+                    .ok()?
+                    .store(),
+            )?,
+    )
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send

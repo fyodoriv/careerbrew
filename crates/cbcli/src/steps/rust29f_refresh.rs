@@ -213,8 +213,6 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
-    /// A granted refresh would read a source.
-    due: bool,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -666,7 +664,7 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
         return Some(false);
     }
     crate::steps::rust13::project_names(store, root)?;
-    crate::steps::rust28a::refresh_unread(ctx, false)?;
+    crate::steps::rust28a::watch_refresh(ctx, false)?;
     notes_served(ctx, root)?;
     Some(true)
 }
@@ -1060,20 +1058,6 @@ fn plan_as(
         (None, stored_goal(store, root)?)
     };
     let projects = projects_ready(ctx, store, root)?;
-    // With the read grant Python's `_rebuild` reads the due sources, notes
-    // imported by this turn included. This turn's refresh reads none.
-    let due = projects
-        && crate::steps::rust28a::read_due(ctx, || {
-            records(&careerbrew_memory::memory_sync::preview_in(root).ok()?)
-        })?;
-    let rebuilds = added > 0
-        || evidence.collects()
-        || !meetings.0.is_empty()
-        || pivots.is_some()
-        || absent(&root.join(format!("day/log-{day}.md")));
-    if due && rebuilds {
-        return None;
-    }
     Some(Refresh {
         day: day.to_string(),
         evidence,
@@ -1088,7 +1072,6 @@ fn plan_as(
         rebuild,
         work: None,
         projects,
-        due,
         backend: backend(store)?,
         goal,
     })
@@ -1405,14 +1388,9 @@ impl Refresh {
         };
         let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
-            // A row saved while the turn planned: the due sources stay due
-            // for the next refresh.
-            if self.due {
-                return Ok(());
-            }
             // The refresh logs its own row.
             if self.projects {
-                crate::steps::rust28a::refresh_unread(ctx, true).ok_or("research")?;
+                crate::steps::rust28a::watch_refresh(ctx, true).ok_or("research")?;
                 return Ok(());
             }
             emit_fields(
