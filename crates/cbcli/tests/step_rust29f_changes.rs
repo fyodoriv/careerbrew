@@ -2070,17 +2070,18 @@ fn replies(h: &mut Home, answer: &str) {
 /// The turn's answer matches Python's, `row` is in the events, the pull
 /// request is saved only for a good reply, and the secret is nowhere.
 fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
+    saved_turn(h, label, row, "Sample connector change", found);
+}
+
+/// `connector_turn` for the evidence row that holds `title`.
+fn saved_turn(h: &Home, label: &str, row: &str, title: &str, found: bool) {
     keep(h);
     same_turn(h, label);
     let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
     let events = read("logs/events.jsonl");
     let saved = read("work/evidence.jsonl");
     assert!(events.contains(row), "{label}: {events}");
-    assert_eq!(
-        saved.contains("Sample connector change"),
-        found,
-        "{label}: {saved}"
-    );
+    assert_eq!(saved.contains(title), found, "{label}: {saved}");
     assert!(
         !events.contains(CANARY) && !saved.contains(CANARY),
         "{label}"
@@ -2252,4 +2253,141 @@ fn a_work_turn_runs_two_connectors_like_python() {
     replies(&mut h, FOUND);
     age_cursors(&h);
     connector_turn(&h, id, "connector.run", true);
+}
+
+const DEMO_PLUGIN: [(&str, &str); 3] = [
+    (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    ),
+    (
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n",
+    ),
+    ("plugins/demo/evidence.yaml", CONNECTOR),
+];
+
+/// A plugin's `github` connector runs in a turn and in `work collect`, and
+/// its rows keep the plugin's origin (#2526).
+#[test]
+fn a_plugin_connector_keeps_its_origin_like_python() {
+    strict(NOW);
+    for id in [
+        "rust29f-connector-plugin",
+        "rust29f-connector-plugin-collect",
+    ] {
+        let mut h = connected(id, "connectors: []\n");
+        plant(&h, &DEMO_PLUGIN);
+        replies(&mut h, FOUND);
+        age_cursors(&h);
+        if id.ends_with("-collect") {
+            keep(&h);
+            same(&h, &["work", "collect"], false, id);
+        } else {
+            connector_turn(&h, id, "connector.run", true);
+        }
+        let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+        assert!(saved.contains("plugin:demo"), "{id}: {saved}");
+    }
+}
+
+const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
+const TICKETS: &str = r#"{"issues": [{"key": "SYN-1", "fields": {"summary": "Synthetic ticket", "issuetype": {"name": "Bug"}, "resolutiondate": "2026-11-30T08:00:00.000+0000"}}]}"#;
+
+/// Recorded Jira replies: the token check and the search, which serves both
+/// the evidence and the assigned tickets.
+fn jira_replies(h: &mut Home, myself: &str, search: &str) {
+    let folder = h.home.join("replies");
+    let host = folder.join("jira.example.invalid");
+    std::fs::create_dir_all(&host).unwrap();
+    std::fs::write(host.join("rest_api_3_myself.json"), myself).unwrap();
+    std::fs::write(host.join("rest_api_3_search_jql.json"), search).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap());
+}
+
+/// The inbox proposes a task for the assigned ticket, or does not.
+fn assert_ticket(h: &Home, label: &str, proposed: bool) {
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap_or_default();
+    assert_eq!(
+        inbox.contains("Add a task for SYN-1"),
+        proposed,
+        "{label}: {inbox}"
+    );
+    assert!(!inbox.contains(CANARY), "{label}");
+}
+
+/// A `jira` connector runs in the watcher turn: its done issues become
+/// evidence, and the inbox rebuild asks for the assigned tickets.
+#[test]
+fn a_work_turn_runs_a_jira_connector_like_python() {
+    strict(NOW);
+    let expired = "{\"__status\": 401}";
+    for (id, myself, search, row, found) in [
+        (
+            "rust29f-connector-jira",
+            "{}",
+            TICKETS,
+            "connector.run",
+            true,
+        ),
+        (
+            "rust29f-connector-jira-expired",
+            expired,
+            expired,
+            "work.collect.error",
+            false,
+        ),
+        (
+            "rust29f-connector-jira-bad-reply",
+            "{}",
+            "not a reply",
+            "work.collect.error",
+            false,
+        ),
+    ] {
+        let mut h = connected(id, JIRA);
+        jira_replies(&mut h, myself, search);
+        age_cursors(&h);
+        saved_turn(&h, id, row, "SYN-1: Synthetic ticket", found);
+        assert_ticket(&h, id, found);
+    }
+}
+
+/// The same turn with real requests, and a start with a refresh.
+#[test]
+fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
+    strict(NOW);
+    for (id, port, body, row) in [
+        (
+            "rust29f-connector-jira-live",
+            47_616,
+            Some(TICKETS),
+            "connector.run",
+        ),
+        (
+            "rust29f-connector-jira-slow",
+            47_617,
+            None,
+            "work.collect.error",
+        ),
+    ] {
+        serve(port, body);
+        let h = connected(
+            id,
+            &JIRA.replace(
+                "https://jira.example.invalid",
+                &format!("http://127.0.0.1:{port}"),
+            ),
+        );
+        age_cursors(&h);
+        saved_turn(&h, id, row, "SYN-1: Synthetic ticket", body.is_some());
+        assert_ticket(&h, id, body.is_some());
+    }
+    let id = "rust29f-connector-jira-start";
+    let mut h = connected(id, JIRA);
+    jira_replies(&mut h, "{}", TICKETS);
+    age_cursors(&h);
+    keep(&h);
+    same(&h, ARGS, false, id);
+    assert_ticket(&h, id, true);
 }
