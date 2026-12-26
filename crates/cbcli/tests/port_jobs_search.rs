@@ -206,6 +206,11 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
         "{said}"
     );
     assert!(said.contains("logged 2 h prep on 2026-11-20"), "{said}");
+    let stored = home.read("jobs/search-hours.jsonl");
+    let row: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(row["day"], "2026-11-20", "{row}");
+    assert_eq!(row["kind"], "prep", "{row}");
+    assert_eq!(number(&row["hours"]), 2.0, "{row}");
     let early = jobs(&home, "2026-12-03", &["week"]);
     assert_eq!(number(&early["values"]["hours-total"]), 0.0);
     let said = home.ok(
@@ -336,6 +341,7 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
         assert_eq!(tripped(&got, id)["tripped"], crossed, "{id}");
     }
     let early = jobs(&home, "2026-12-09", &["week"]);
+    assert_eq!(tripped(&early, "over-cap")["tripped"], false, "{early}");
     let lines = early["lines"].as_array().unwrap();
     assert!(
         lines.iter().all(|line| line["tripped"] == false),

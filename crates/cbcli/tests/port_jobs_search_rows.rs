@@ -312,6 +312,10 @@ fn the_first_design_step_opens_the_worked_lesson_without_an_attempt() {
     let [step] = matches.as_slice() else {
         panic!("expected one system-design step: {matches:?}");
     };
+    assert!(
+        step["do"].as_str().unwrap().contains("worked example"),
+        "{step}"
+    );
     let command = step["command"].as_str().unwrap();
     let args: Vec<&str> = command.split(' ').skip(1).collect();
     let said = home.ok(&at(START), &args);
