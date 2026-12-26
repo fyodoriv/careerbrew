@@ -88,6 +88,9 @@ fn collector_and_connector_posts_refuse_a_redirect_outside_allowed_hosts() {
         };
         assert_eq!(first.seen().len(), 1);
         assert!(target.seen().is_empty());
+        if method != "get" {
+            assert_eq!(error.status, Some(302));
+        }
         assert!(
             error.message.contains("allowed_hosts"),
             "{method}: {error:?}"

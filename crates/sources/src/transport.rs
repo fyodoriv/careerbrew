@@ -1862,7 +1862,13 @@ fn request(
                 .header("location")
                 .and_then(|location| target(&url, location))
             {
-                http::redirect(&url, &next, &names, allowed)?;
+                http::redirect(&url, &next, &names, allowed).map_err(|mut error| {
+                    // Sinks report only the status, never the remote error text.
+                    if !keep_partial {
+                        error.status = Some(code);
+                    }
+                    error
+                })?;
             }
         }
         let mut data = Vec::new();
