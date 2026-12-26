@@ -9,25 +9,23 @@
 # (Done, Blockers, Next) made by scripts/report-html.sh: kept under private/out/reports/, with a
 # copy at .metrics/checkup.html (git-ignored). The output is the page path plus one summary line;
 # agents read `careerbrew report latest --json`. With it off
-# (`uv run careerbrew config set run_pages false`), the sections print as text, as before.
+# (`careerbrew config set run_pages false`), the sections print as text, as before.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
-# No uv: the built program answers, else an existing .venv, else scripts/native.sh builds the program.
-py=.venv/bin/python
+# Use the checkout's native launcher if the release program cannot answer.
 pages=1
 native=target/release/careerbrew-native
 enabled=64
 if [ -x "$native" ]; then
   "$native" __report-html enabled >/dev/null 2>&1
   enabled=$?
-  # Only 0 and 1 are its answer; a broken or older one asks Python, and says so.
+  # Only 0 and 1 answer the read-only settings query.
   [ "$enabled" = 0 ] || [ "$enabled" = 1 ] ||
-    echo "checkup: $native did not answer (exit $enabled): asking Python. An old binary: scripts/build-native.sh. Exit 64 also means that HOME or the data folder is unknown." >&2
+    echo "checkup: $native did not answer (exit $enabled). Trying scripts/native.sh." >&2
 fi
 if [ "$enabled" != 0 ] && [ "$enabled" != 1 ]; then
-  if [ -x "$py" ]; then "$py" -m careerbrew.report enabled >/dev/null 2>&1
-  else bash scripts/native.sh __report-html enabled >/dev/null 2>&1; fi
+  CAREERBREW_REJECTED_RENDERER="$PWD/$native" bash scripts/native.sh __report-html enabled >/dev/null 2>&1
   enabled=$?
 fi
 # Only 1 means "off". With no answer the pages stay on, and a page that fails prints its text.
@@ -103,29 +101,13 @@ speed() { scripts/metrics.sh; }
 
 # Telemetry on this machine: the answer, the events waiting, and the last send day. Never a key or the install id:
 # the checkup page is not personal, so an agent may publish it.
-native_line() {
+telemetry() {
   # An older downloaded program does not know this word: print no text of its.
   local line
-  line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]] && printf '%s\n' "$line"
-}
-
-telemetry() {
-  local said
-  # The built program first, when it is there: it writes nothing and prints no host name.
-  if bash scripts/build-native.sh --check >/dev/null 2>&1 && native_line; then return; fi
-  # No error text of Python reaches the page: it can hold paths.
-  if [ -x "$py" ] && said="$("$py" -c 'from careerbrew import telemetry; print(telemetry.brief())' 2>/dev/null)" &&
-    [[ "$said" == "telemetry: "* ]]; then
-    # The same rule as the built program: no host name, and only a date as the last send day.
-    said="$(printf '%s\n' "${said//$'\n'/ }" |
-      sed -E 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/')"
-    # The whole value after the first `last send: ` must be one of these.
-    [[ "${said#*last send: }" =~ ^(never|unknown|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
-      said="${said%%last send: *}last send: unknown"
-    printf '%s\n' "$said"
+  if line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]]; then
+    printf '%s\n' "$line"
     return
   fi
-  native_line && return
   echo "telemetry: no line from this careerbrew program; run: careerbrew telemetry status"
   return 1
 }

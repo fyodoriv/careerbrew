@@ -8,7 +8,13 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 # The program reads this checkout (its private/ folder too), never the one a launcher named.
 export CAREERBREW_NATIVE_REPO="$root"
 if bash "$root/scripts/build-native.sh" --check >/dev/null 2>&1; then
-  exec "${CAREERBREW_NATIVE_BIN:-$root/target/release/careerbrew-native}" "$@"
+  program="${CAREERBREW_NATIVE_BIN:-$root/target/release/careerbrew-native}"
+  # A downloaded binary may pass --check without supporting the report entry.
+  if [ "${1:-}" = __report-html ] && [ "$program" -ef "${CAREERBREW_REJECTED_RENDERER:-}" ]; then
+    echo "No compatible report renderer. Run scripts/native-program.sh or set CAREERBREW_NATIVE_BIN to a newer build." >&2
+    exit 64
+  fi
+  exec "$program" "$@"
 fi
 echo "native.sh: building careerbrew-native; the first build can take minutes" >&2
 exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"
