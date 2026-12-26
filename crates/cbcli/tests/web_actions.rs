@@ -414,3 +414,38 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+/// The web form's confirm is the owner's yes for the goal, an income and a
+/// typed reading (`tests/unit/test_indie.py`).
+#[test]
+fn indie_writes_from_the_web_app_need_a_confirm() {
+    let home = action_home("");
+    let indie = home.data.join("indie");
+    std::fs::create_dir_all(&indie).unwrap();
+    let bets = "bets:\n  alpha:\n    path: /nonexistent/synthetic-alpha\n    state: active\n";
+    std::fs::write(indie.join("bets.yaml"), bets).unwrap();
+    let server = serve(&home, NOW);
+    for (name, values) in [
+        ("indie.goal", json!({"monthly": 2})),
+        ("indie.income", json!({"month": "2026-10", "amount": 0})),
+        ("indie.measure", json!({"id": "alpha", "value": 0})),
+    ] {
+        let refused = run(&server, name, json!({ "values": values }));
+        assert_eq!(refused.status, 400, "{name}: {}", refused.body);
+        assert!(refused.body.contains("confirm to run"), "{}", refused.body);
+        let body = json!({"values": values, "confirm": true});
+        let (code, output) = ran(&server, name, body);
+        assert_eq!(code, 0, "{name}: {output}");
+    }
+    let rows = |file: &str| -> Vec<Value> {
+        let text = std::fs::read_to_string(indie.join(file)).unwrap();
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let income = rows("income.jsonl");
+    assert_eq!(income.len(), 1, "{income:?}");
+    assert_eq!(income[0]["month"], "2026-10");
+    let readings = rows("measures.jsonl");
+    assert_eq!(readings.last().unwrap()["value"].as_f64(), Some(0.0));
+}
