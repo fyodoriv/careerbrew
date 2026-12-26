@@ -312,6 +312,49 @@ fn restored(files: &Value, root: &Path, base: &Path) {
     }
 }
 
+/// The owner's edited PM draft is the end's output, and the end stays native
+/// (`test_issue_265.py`).
+#[test]
+fn a_first_day_end_shows_the_edited_draft_as_python_does() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "new")
+        .unwrap();
+    let day = &str_of(&case["now"])[..10];
+    let draft = "Daily update: zq-synthetic-canary shipped.\n";
+    let observe = |python| {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let root = home_of(case, &base);
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(root.join(format!("day/pm-{day}.md")), draft).unwrap();
+        let native = native(&root, &base, case);
+        let mut command = if python {
+            in_python(&native, native.get_args())
+        } else {
+            native
+        };
+        let output = command.output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(!stdout.contains("zq-synthetic-canary"), "{stdout}");
+        json!({
+            "code": output.status.code(),
+            "stdout": masked(&stdout, &base),
+            "written": written(&root, &base, day),
+            "events": events(&root),
+        })
+    };
+    let inputs = json!([case["files"], case["args"], case["now"], draft]);
+    let python = oracle::answer("edited-draft", inputs, || observe(true));
+    assert_eq!(python["code"], 0, "{python}");
+    let work = &python["written"][format!("day/work-{day}.json")];
+    assert_eq!(work["end"]["pm"]["edited"], true, "{python}");
+    assert_eq!(observe(false), python);
+}
+
 /// `day plan` saves `day/plan-<date>.json`; the day's first end stays native.
 #[test]
 fn a_first_day_end_after_day_plan_matches_python() {

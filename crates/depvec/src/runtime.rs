@@ -8,9 +8,9 @@
 //!   reads from those synthetic fixture files (`.json`, `.xml`, `.html`, `.csv`
 //!   in that order), or an error when none exists;
 //! - `lock-probe`: `{"holder", "hold", "probe", "released"}` to
-//!   `{"acquired"}`. The holder is this process (`self`), a Python `fcntl.flock`
-//!   peer process (`peer`) or nobody (`none`). The probe runs on the other
-//!   side, so both directions cross the process and language line;
+//!   `{"acquired"}`. The holder is this process (`self`), a second process of this
+//!   program (`peer`) or nobody (`none`). The probe runs on the other
+//!   side, so both directions cross the process line;
 //! - `run-limited`: `{"program", "cpu", "wall"}` to `{"category",
 //!   "exit_code"}`, with the CPU, memory and wall limits of the exercises
 //!   runner (`tutor/exercises.py`, `_limits` and `_child`).
@@ -113,37 +113,41 @@ fn fixture_read(input: &Value) -> Result<String, String> {
 
 // ---- File locks ----
 
-/// The Python peer: holds or probes a `fcntl.flock` lock on one file.
-const PEER: &str = r#"import fcntl, sys
-path, mode, action = sys.argv[1:]
-flag = {"exclusive": fcntl.LOCK_EX, "shared": fcntl.LOCK_SH}[mode]
-with open(path, "a") as fh:
-    if action == "probe":
-        try:
-            fcntl.flock(fh, flag | fcntl.LOCK_NB)
-            print("1")
-        except BlockingIOError:
-            print("0")
-    else:
-        fcntl.flock(fh, flag)
-        print("ready", flush=True)
-        sys.stdin.readline()
-        fcntl.flock(fh, fcntl.LOCK_UN)
-        print("released", flush=True)
-        sys.stdin.readline()
-"#;
+/// The first argument that makes this program the lock peer.
+pub const PEER: &str = "lock-peer";
 
-/// The peer's Python: `CAREERBREW_DEPVEC_PYTHON`, else the checkout's
-/// `.venv/bin/python` (verify runs the candidate from the repo root).
-fn python() -> PathBuf {
-    std::env::var_os("CAREERBREW_DEPVEC_PYTHON")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(".venv/bin/python"))
+/// The other process of a lock case: `<path> <mode> probe|hold`. `probe` prints
+/// 1 or 0. `hold` locks, prints `ready`, unlocks after one line of input,
+/// prints `released`, and ends after a second line.
+pub fn lock_peer(path: &Path, mode: &str, action: &str) -> Result<(), String> {
+    let file = open(path)?;
+    let mut out = std::io::stdout();
+    let mut say = |word: &str| {
+        writeln!(out, "{word}")
+            .and_then(|()| out.flush())
+            .map_err(|_| "lock peer cannot answer".to_owned())
+    };
+    if action == "probe" {
+        return say(if try_lock(&file, mode)? { "1" } else { "0" });
+    }
+    if mode == "exclusive" {
+        file.lock()
+    } else {
+        file.lock_shared()
+    }
+    .map_err(|_| "lock error")?;
+    say("ready")?;
+    let mut input = std::io::stdin().lock();
+    line(&mut input)?;
+    file.unlock().map_err(|_| "unlock error")?;
+    say("released")?;
+    line(&mut input).map(drop)
 }
 
 fn peer(path: &Path, mode: &str, action: &str) -> Result<Child, String> {
-    Command::new(python())
-        .args(["-I", "-c", PEER])
+    let own = std::env::current_exe().map_err(|_| "cannot find this program")?;
+    Command::new(own)
+        .arg(PEER)
         .arg(path)
         .args([mode, action])
         .stdin(Stdio::piped())

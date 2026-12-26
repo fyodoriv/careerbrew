@@ -49,6 +49,7 @@ pub(super) fn end_file_ok(rel: &str) -> bool {
         || dated("work-", ".json")
         || dated(".work-", ".json.lock")
         || dated("log-", ".md")
+        || dated("pm-", ".md")
         || dated("pm-shown-", ".json")
         || dated(".pm-shown-", ".json.lock")
         || dated("handoff-", ".json")
@@ -420,7 +421,11 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day, command)? {
             return Some(stop);
         }
-        crate::steps::rust28c::day_locks_open(root, &day)?;
+        if let Some(rel) = crate::steps::rust28c::blocked_day_lock(root, &day)? {
+            let why =
+                format!("cannot open {rel}; make it a file you can read and write, or delete it");
+            return Some(crate::steps::rust16::fail(&why, "US-59"));
+        }
         // `day log` words this refusal itself; the end hands it to Python.
         let log = root.join(format!("day/log-{day}.md"));
         if std::fs::symlink_metadata(&log).is_ok() {
@@ -430,6 +435,17 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    // An edited PM draft becomes the end's output. One the end cannot read
+    // goes to Python here, before the first write.
+    let draft = root.join(format!(
+        "day/pm-{}.md",
+        crate::steps::rust28c::wall_day(wall)
+    ));
+    if std::fs::symlink_metadata(&draft).is_ok()
+        && !read_as_python(&store.read_text(&draft, None, false).ok()??)
+    {
+        return None;
+    }
     let saved = careerbrew_workday::read_yaml(root, "settings.yaml", Value::Null).ok()?;
     let layers = if ctx.plugins_present() {
         if !team_settings_ok(ctx)? {
