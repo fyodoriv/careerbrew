@@ -114,7 +114,7 @@ Tasks live in GitHub issues, one source only. `Agentfile.yaml` declares `task_ba
 - Claim: `gh issue edit <N> --add-assignee @me`. Skip an issue that has an assignee or the `blocked` label.
 - Done: put `Closes #<N>` in the PR body. The merge closes the issue.
 
-Before you pick a task, run `scripts/open-work.sh` (also part of `scripts/checkup.sh`). Continue any open PR or unmerged branch first: get it green and mergeable, or wrap it up as a draft PR that lists what is pending, with a task issue for it. Only then pick the highest-priority unblocked issue and claim it.
+For an assigned task, use `gh pr list` to check open PRs. Skip the branch scan. Before picking an unassigned task, use `scripts/open-work.sh` (also part of `scripts/checkup.sh`). Continue any open PR or unmerged branch first: get it green and mergeable, or wrap it up as a draft PR that lists what is pending, with a task issue for it. Only then pick the highest-priority unblocked issue and claim it.
 
 ## Docs upkeep
 
