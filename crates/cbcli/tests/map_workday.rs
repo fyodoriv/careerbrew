@@ -126,10 +126,7 @@ fn a_bad_step_declaration_is_refused_and_nothing_is_saved() {
     let before = home.read("settings.yaml");
     for bad in ["/ok, not a step", "/a:..:..:secrets"] {
         let (code, out) = said(&home, &["config", "set", "work_steps", bad]);
-        assert!(
-            code != 0 && out.contains("work_steps") || out.contains("step"),
-            "{bad}: {code} {out}"
-        );
+        assert!(code != 0 && out.contains("step"), "{bad}: {code} {out}");
         assert_eq!(home.read("settings.yaml"), before, "{bad}");
     }
     let (code, out) = add_plugin(&home, "work_steps: /not-a-list\n", &[]);
