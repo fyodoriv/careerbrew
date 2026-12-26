@@ -38,11 +38,13 @@ case "$input" in
 esac
 
 _field() {
-  python3 -c 'import json,sys
-d=json.loads(sys.stdin.read() or "{}")
-for k in sys.argv[1].split("."):
-    d=d.get(k) if isinstance(d,dict) else None
-print(d if isinstance(d,str) else "")' "$1" <<< "$input" 2>/dev/null || true
+  # Perl's own JSON reader (this hook needs Perl already): no Python.
+  perl -MJSON::PP -0777 -e '
+    my $d = JSON::PP->new->utf8->decode(<STDIN> || "{}");
+    for my $k (split /\./, $ARGV[0]) { $d = ref $d eq "HASH" ? $d->{$k} : undef }
+    binmode STDOUT, ":utf8";
+    print "$d\n" if defined $d && !ref $d;
+  ' "$1" <<< "$input" 2>/dev/null || true
 }
 command="$(_field tool_input.command)"
 [ -n "$command" ] || exit 0

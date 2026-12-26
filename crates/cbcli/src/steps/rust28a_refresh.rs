@@ -83,9 +83,30 @@ pub(super) struct Refresh {
     pub(super) proposed: usize,
 }
 
+/// The reads and `checkup` take printable ASCII names and kinds, and a ref
+/// with no control character.
+pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
+    use super::super::rust24::printable;
+    for (name, project) in every {
+        let record = plain_map(project)?;
+        if get(record, "archived_at").is_some_and(truthy) {
+            continue;
+        }
+        let Canon::List(sources) = get(record, "sources")? else {
+            return None;
+        };
+        for source in sources {
+            let (kind, reference) = absorb::kind_ref(source)?;
+            if !printable(name) || !printable(kind) || reference.chars().any(char::is_control) {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
 /// Stalest first, never checked before all; file order for ties. With
-/// `written`, the writes are out: text outside ASCII, which the notes import
-/// can add, is listed too, where before them it hands the run over.
+/// `written`, the writes are out, and a link no check reads counts as stale.
 pub(super) fn stale_sources(
     ctx: &Ctx,
     reading: &careerbrew_projects::views::Reading,
@@ -93,18 +114,10 @@ pub(super) fn stale_sources(
     every: &[(String, Canon)],
     written: bool,
 ) -> Option<Vec<Stale>> {
-    use super::super::rust24::printable;
     let mut stale = Vec::new();
     for (name, project) in every {
         let record = plain_map(project)?;
-        if !written && !printable(name) {
-            return None;
-        }
-        let limit = match get(record, "stale_after_days") {
-            None => 7,
-            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-            _ => return None,
-        };
+        let limit = careerbrew_projects::views::stale_days(get(record, "stale_after_days"))?;
         let limit = chrono::Duration::try_days(limit)?;
         if get(record, "archived_at").is_some_and(truthy) {
             continue;
@@ -115,22 +128,9 @@ pub(super) fn stale_sources(
         for source in sources {
             let fields = plain_map(source)?;
             let (kind, reference) = absorb::kind_ref(source)?;
-            // An address or a path outside ASCII is read as it is saved.
-            if !written && (!printable(kind) || reference.chars().any(char::is_control)) {
-                return None;
-            }
-            // The link checks take ASCII only. The host, which decides them,
-            // is kept. A path is a file name, so it goes in as saved.
-            let ascii = reference
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_graphic() || !written || !reference.contains("://") {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .collect::<String>();
+            // The link checks take ASCII only; the host decides them. After
+            // the writes a link no check reads counts as stale.
+            let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
@@ -432,6 +432,9 @@ pub(super) fn plan(
     let today = stamp.get(..10)?.to_owned();
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
+    if read_allowed {
+        plain_text(&every)?;
+    }
     let mut checked_sync = false;
     for stale in stale_sources(ctx, reading, now, &every, false)? {
         let checked = checked_at(&every, &stale)?;
@@ -445,14 +448,15 @@ pub(super) fn plan(
             Err(READING_OFF.to_owned())
         };
         if matches!(job, Ok(Job::Synced)) && !checked_sync {
-            super::super::rust24::sync_ready(ctx, false)?;
+            // The refresh does not repair old source refs (#2327).
+            if super::super::rust24::sync_ready(ctx, false)?.repair {
+                return None;
+            }
             checked_sync = true;
         }
         jobs.push((stale, since, job));
     }
     savable(ctx, &every, &jobs)?;
-    // What a note write or the synchronizer would add from the unread edits.
-    let imports = careerbrew_memory::memory_sync::preview_in(&ctx.root).unwrap_or_default();
     let mut memory = Vec::new();
     let mut synced = false;
     let mut changes = Vec::new();
@@ -487,7 +491,12 @@ pub(super) fn plan(
         let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
         // Asked before this source's own note is added: Python knows what
         // it knew before the read.
-        let imported = note_reached(&ctx.root, &every, &stale.project, &memory);
+        // What the write of an earlier note added from this file's edit.
+        let imported = note_reached(&ctx.root, &every, &stale.project, &memory)
+            .then(|| memory_of(&every, &stale.project))
+            .flatten()
+            .and_then(|file| careerbrew_memory::memory_sync::preview_of(&ctx.root, file).ok())
+            .unwrap_or_default();
         let record = record_mut(&mut every, &stale.project)?;
         let own_memory = get(record, "memory").is_some_and(truthy);
         let known = match get(record, "sources")? {
@@ -518,7 +527,7 @@ pub(super) fn plan(
             let is_known = known
                 .iter()
                 .any(|s| absorb::kind_ref(s) == Some((item.0.as_str(), item.1.as_str())))
-                || imported && imports_hold(&imports, &stale.project, &item.0, &item.1);
+                || imports_hold(&imported, &stale.project, &item.0, &item.1);
             if !is_known {
                 proposed += 1;
                 found.push(Change::Propose {

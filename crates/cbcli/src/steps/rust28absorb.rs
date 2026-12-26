@@ -44,7 +44,7 @@
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 pub(super) mod refs;
-pub(super) use refs::no_reader;
+pub(super) use refs::{checkable, no_reader};
 #[path = "rust29n_absorb.rs"]
 mod rest29;
 
@@ -56,8 +56,8 @@ use super::rust24::{
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
-use careerbrew_vault::canon::Canon;
 use careerbrew_vault::atomic::StoreError;
+use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 
 /// The status `research.absorb` stamps when reading business data is off.
@@ -709,24 +709,6 @@ pub(super) fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
     Some(())
 }
 
-/// Some when the sync engine, which repairs old source refs itself, saves
-/// what `normalize_sources` would: every ref is one this port can judge and
-/// both repair it alike.
-pub(super) fn repairs_alike(every: &[(String, Canon)]) -> Option<()> {
-    let value = |rows: &[(String, Canon)]| {
-        careerbrew_setup::value::from_canon(&Canon::Map(
-            rows.iter()
-                .map(|(name, record)| (Canon::Str(name.clone()), record.clone()))
-                .collect(),
-        ))
-    };
-    let mut ours = every.to_vec();
-    normalize_for_add(&mut ours, false)?;
-    let mut engine = value(every);
-    careerbrew_memory::research::normalize(&mut engine);
-    (engine == value(&ours)).then_some(())
-}
-
 /// Normalize and merge the source rows in stored order before adding one.
 /// With `keep_unread`, a ref the normalizer cannot read stays as saved.
 pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool) -> Option<()> {
@@ -747,7 +729,9 @@ pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool
             let saved = if marked && kind != "tracker" {
                 reference.to_owned()
             } else {
-                match refs::source_ref(kind, reference) {
+                match refs::source_ref(kind, reference)
+                    .or_else(|| refs::outside_ascii(kind, reference))
+                {
                     Some(found) => found.unwrap_or_else(|()| reference.to_owned()),
                     None if keep_unread => reference.to_owned(),
                     None => return None,

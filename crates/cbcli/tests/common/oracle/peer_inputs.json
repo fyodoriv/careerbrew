@@ -1,0 +1,221 @@
+{
+  "cases": {
+    "corporate-0": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "e08308a2cccbe9c52afedc224fa88257f746b463093dde91cfeb9963e7f8ec03"
+    },
+    "corporate-1": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "a7b56f011294eee51c56ee768d76e748048e1c62a32a7ae74c0eaba0a0f49781"
+    },
+    "corporate-10": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "bc16c3aa7ffd1293b0a93f5c9f3e9d2050cb009ba87d1214b41c9509121ab1f9"
+    },
+    "corporate-11": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "5451251baf8272eee201de622600ffd144ffa2e2e82f089f6f9bd839fdfbdbfd"
+    },
+    "corporate-2": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "bdd32e6dc9074b4c1e6ae67b70064a1e685069c2a47f961da5c76818a53312bd"
+    },
+    "corporate-3": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "8529f1d2cd0f8c345228db7837264bf89a6c5ba20fbec5fc0f2714a084cf1739"
+    },
+    "corporate-4": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "25d902ecc9f2d77ef7f53d698228af4718dbf090a92896b4e5d1a80ece1b2b65"
+    },
+    "corporate-5": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "5d3371cf9d3893531189198f749c8b50ad9a6b77ae7d9fce8d0fc5b8e4f72b13"
+    },
+    "corporate-6": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "c1288a668b8b366c9020230f6dbe69dd574aae6473a573307063f47e0745e3a3"
+    },
+    "corporate-7": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "550a1cf4e3b44c9692e21bce2db85f19a3924fe8ebfffbc959c3f9fd351f03d5"
+    },
+    "corporate-8": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "f4a27e031b85f7fbd04fce3bc80f3f8bade60f488f2207b3e4c7e3ad5a089c99"
+    },
+    "corporate-9": {
+      "answer": [
+        2,
+        "",
+        "import lessons on a personal machine\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "34e859bd68db1131475f2db47a3381796e896a608e96b19d5ba197606ca37fc5"
+    },
+    "personal-0": {
+      "answer": [
+        2,
+        "",
+        "lesson transfer needs a plain process rule\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "dddd92d1bebf8f497272088dcf2074ae452f307697806fd9ccf038f8150321fa"
+    },
+    "personal-1": {
+      "answer": [
+        0,
+        "imported 1 lesson line(s)\n",
+        "",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n- [L-work-5] vérifier le résultat avant envoi (metric step_minutes: 3 -> 2, KEEP)\n"
+      ],
+      "start": "a0108be61781fc400d735aaac2d8d347f8ef16cd1354a3b578a043a0b6ad7365"
+    },
+    "personal-10": {
+      "answer": [
+        2,
+        "",
+        "expected a closed work trial lesson line\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "f2dfd5c090513ab02ce5c9367446adc5591e11e74b80c287e863276bcfc0671d"
+    },
+    "personal-11": {
+      "answer": [
+        2,
+        "",
+        "expected a closed work trial lesson line\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "86ebbef141d9c507b3c394305455c7db396d03b762b57078454603e5c8b2c970"
+    },
+    "personal-2": {
+      "answer": [
+        2,
+        "",
+        "lesson transfer blocked by the privacy scan\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "1bac30e0dbbee55dd2b600dfd0e0d2942b69fbe744d5dd2976abb6048773b38c"
+    },
+    "personal-3": {
+      "answer": [
+        2,
+        "",
+        "lesson transfer blocked by the privacy scan\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "7dcc23cdd218176d8e9edd9567cffce43dd0967f2686b8744a5d8514257d7cc2"
+    },
+    "personal-4": {
+      "answer": [
+        2,
+        "",
+        "lesson transfer needs a plain process rule\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "1c5e601efd0d2cde853222c22dd38068c5567d802911cfa8b6386a6eb0b695dd"
+    },
+    "personal-5": {
+      "answer": [
+        2,
+        "",
+        "lesson transfer needs a plain process rule\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "4cb23f62639a47b5d3e41830a70dca232d06273bf3066500ef75caf606384c42"
+    },
+    "personal-6": {
+      "answer": [
+        2,
+        "",
+        "lesson transfer needs a plain process rule\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "e9798339d536c4972d47c7ff39d695587a127cce70897a6feae43dc564aaa4eb"
+    },
+    "personal-7": {
+      "answer": [
+        2,
+        "",
+        "expected a work verdict on an indie lesson\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "75e6d9bd8760df7c5a88f2979628f080146fb29e87f7b6976e840d243e09acf1"
+    },
+    "personal-8": {
+      "answer": [
+        2,
+        "",
+        "a new work lesson needs a kept trial\n",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n"
+      ],
+      "start": "4698ee3ef59c9331ada3fac6cfdaa161fae3c9846c6a1c8d9e3ad1562781ebf9"
+    },
+    "personal-9": {
+      "answer": [
+        0,
+        "imported 1 lesson line(s)\n",
+        "",
+        "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n- [L-work-5] check the queue (metric step_minutes: 1e+2 -> 2.5, KEEP)\n"
+      ],
+      "start": "20677d994b684845e8566b6dfb5700d547350f1a9df054640673bf08278890d8"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

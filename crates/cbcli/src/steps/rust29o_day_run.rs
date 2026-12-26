@@ -28,7 +28,7 @@ use crate::args::Parsed;
 use crate::steps::rust15::{
     local_path, plan_locks, plan_locks_ready, plan_with, plugin_steps, step_source, Opts,
 };
-use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
+use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel_in, CheckoutLookup};
 use crate::steps::Ctx;
 use crate::Outcome;
 use serde_json::{Map, Value};
@@ -789,6 +789,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     };
 
     // Every refusal before the first write.
+    let mut lookup = CheckoutLookup::new();
     let mut sources = Vec::new();
     let mut need_signin = Vec::new();
     let mut names = Vec::new();
@@ -821,7 +822,8 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             }
         }
         names.push(name.clone());
-        sources.push((name, outs, step_source(root, step, &plan.installed)?));
+        let source = step_source(root, step, &plan.installed, &mut lookup)?;
+        sources.push((name, outs, source));
     }
     super::projects_ok(root)?;
     machine_ok(root)?;
@@ -914,7 +916,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
 
     // `start.checkouts(declared)` and `start.labels(declared)`, as the day
     // start reads them.
-    let self_top = toplevel(&repo);
+    let self_top = toplevel_in(&repo, &mut lookup);
     let want_self = wanted.iter().any(|w| w == "careerbrew");
     let mut found_tops: Vec<(String, Vec<String>, bool)> = Vec::new();
     let mut add = |top: Option<String>, why: String, dev: bool| {
@@ -934,22 +936,34 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     };
     for w in &wanted {
         if w == "careerbrew" {
-            add(toplevel(&repo), "careerbrew".to_owned(), true);
+            add(
+                toplevel_in(&repo, &mut lookup),
+                "careerbrew".to_owned(),
+                true,
+            );
         } else {
             let path = rest::checkout_path(w, &home)?;
-            add(toplevel(Path::new(&path)), "setting".to_owned(), true);
+            add(
+                toplevel_in(Path::new(&path), &mut lookup),
+                "setting".to_owned(),
+                true,
+            );
         }
     }
     for p in plan.installed.iter().filter(|p| !local_path(p).is_empty()) {
         add(
-            toplevel(Path::new(local_path(p))),
+            toplevel_in(Path::new(local_path(p)), &mut lookup),
             format!("plugin:{}", p.name),
             true,
         );
     }
     for (name, outs, source) in &sources {
         for (_, path) in outs {
-            add(toplevel(Path::new(path)), format!("uses:{name}"), true);
+            add(
+                toplevel_in(Path::new(path), &mut lookup),
+                format!("uses:{name}"),
+                true,
+            );
         }
         add(source.clone(), format!("step:{name}"), false);
     }
@@ -1033,6 +1047,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         }
         text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
         plan_locks_ready(root, &plan)?;
+        crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
         *started = true;
         plan_locks(root, &plan)?;
         return crate::steps::said(
@@ -1242,6 +1257,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // Read the live sessions only after the sent update and projects have
     // been read under the two snapshot locks.
     plan_locks_ready(root, &plan)?;
+    crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
     let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
         let live = careerbrew_sessions::sessions::load(root)?;

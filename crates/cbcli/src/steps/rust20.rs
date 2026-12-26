@@ -2142,10 +2142,11 @@ fn empty_doc(value: &Canon) -> bool {
         || matches!(value, Canon::Map(pairs) if pairs.is_empty())
 }
 
-/// `notion_import.load(folder)` when it raises nothing, with every row in
-/// the shape `check` reads the same way here: a map with each required
-/// key and a text `id`. None for any error (Python prints it).
-fn notion_bundle(files: &Files, folder: &Path) -> Option<Vec<Vec<Canon>>> {
+/// `notion_import.load(folder)`: the rows of each kind, in the shape `check`
+/// reads the same way here (a map with each required key and a text `id`),
+/// or the message of the error Python raises for a damaged bundle. None for
+/// what neither covers: Python reads it.
+fn notion_bundle(files: &Files, folder: &Path) -> Option<Result<Vec<Vec<Canon>>, String>> {
     let read = |name: &str| {
         files
             .vault
@@ -2154,44 +2155,82 @@ fn notion_bundle(files: &Files, folder: &Path) -> Option<Vec<Vec<Canon>>> {
             .ok()
     };
     let manifest = read("manifest.json")?;
+    if !matches!(manifest, Canon::Map(_)) {
+        let name = folder.file_name()?.to_str()?;
+        return Some(Err(format!(
+            "no manifest.json in {name}/ (the notion-import skill writes it)"
+        )));
+    }
     if !plain_map(&manifest) {
         return None;
     }
-    let counts = get(&manifest, "counts")?;
-    if !plain_map(counts) {
-        return None;
+    let counts = match get(&manifest, "counts") {
+        Some(counts @ Canon::Map(_)) if plain_map(counts) => Some(counts),
+        Some(Canon::Map(_)) => return None,
+        _ => None,
+    };
+    let count = |kind: &str| counts.and_then(|counts| get(counts, kind));
+    let missing: Vec<&str> = NOTION_KINDS
+        .iter()
+        .map(|(kind, _)| *kind)
+        .filter(|kind| count(kind).is_none())
+        .collect();
+    if !missing.is_empty() {
+        return Some(Err(format!(
+            "manifest counts must list every kind (missing: {}); write 0 for a kind with no rows",
+            missing.join(", ")
+        )));
     }
     let mut out = Vec::new();
     for (kind, required) in NOTION_KINDS {
         // A whole count only: `want != len(rows)` reads `True` or `2.0`
         // as numbers too.
-        let Some(Canon::Int(want)) = get(counts, kind) else {
+        let Some(Canon::Int(want)) = count(kind) else {
             return None;
         };
         let want: i64 = want.to_string().parse().ok()?;
         let name = format!("{kind}.json");
         if want != 0 && !folder.join(&name).exists() {
-            return None;
+            return Some(Err(format!(
+                "{name} is missing but the manifest counts {want} rows"
+            )));
         }
         let rows = match read(&name)? {
-            // A file that holds `null` is not a list: Python raises.
-            Canon::Null if folder.join(&name).exists() => return None,
-            Canon::Null => Vec::new(),
+            Canon::Null if !folder.join(&name).exists() => Vec::new(),
             Canon::List(items) => items,
-            _ => return None,
+            _ => return Some(Err(format!("{name} must be a list"))),
         };
-        for row in &rows {
-            if !plain_map(row) || required.iter().any(|key| get(row, key).is_none()) {
+        for (at, row) in rows.iter().enumerate() {
+            if matches!(row, Canon::Map(_)) && !plain_map(row) {
                 return None;
             }
-            text(row, "id")?;
+            let lacking: Vec<&str> = required
+                .iter()
+                .copied()
+                .filter(|key| get(row, key).is_none())
+                .collect();
+            if !lacking.is_empty() {
+                return Some(Err(format!(
+                    "{name} row {} lacks {} (rerun the notion-import skill)",
+                    at + 1,
+                    lacking.join(", ")
+                )));
+            }
         }
-        if usize::try_from(want).ok()? != rows.len() {
-            return None;
+        if usize::try_from(want).ok() != Some(rows.len()) {
+            return Some(Err(format!(
+                "{kind}: manifest says {want}, file has {} (the fetch is incomplete; rerun the notion-import skill)",
+                rows.len()
+            )));
         }
         out.push(rows);
     }
-    Some(out)
+    // Python takes any id; this port only text. Checked after every error
+    // Python raises, so none of them is hidden behind this refusal.
+    for row in out.iter().flatten() {
+        text(row, "id")?;
+    }
+    Some(Ok(out))
 }
 
 /// A list of maps with a text `id` (`library()`, `jobs_board()`), read as
@@ -2329,9 +2368,16 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     if !args.flag("check") {
-        return import::run(files, &folder);
+        let data = match notion_bundle(files, &folder)? {
+            Ok(data) => data,
+            Err(message) => return ctx.python_error("import.notion", "importerror_", &message),
+        };
+        return import::run(files, &folder, data);
     }
-    let bundle = notion_bundle(files, &folder)?;
+    let bundle = match notion_bundle(files, &folder)? {
+        Ok(bundle) => bundle,
+        Err(message) => return ctx.python_error("import.notion", "importerror_", &message),
+    };
     let library = id_rows(files.json("library/notion/index.json")?)?;
     let deck = notion_deck_ids(files)?;
     let board = id_rows(files.json("jobs/notion-board.json")?)?;

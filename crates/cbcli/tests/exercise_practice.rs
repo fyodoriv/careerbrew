@@ -22,9 +22,9 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     std::env::remove_var("LEETCODE_SESSION");
     std::env::remove_var("LEETCODE_CSRF");
     let mut providers = seams::Seams::synthetic(&repo).unwrap();
-    providers.runner = Box::new(careerbrew_exercises::runner::PythonPractice {
-        interpreter: repo.join(".venv/bin/python"),
-    });
+    // The solutions are Python code. Use the interpreter the product finds.
+    providers.runner =
+        Box::new(careerbrew_exercises::runner::PythonPractice::find(&repo).expect("python3"));
     let ctx = Ctx::from_env(&repo, providers).unwrap();
     let id = "contains-duplicate";
     let bad = "def contains_duplicate(nums):\n    return False\n";

@@ -106,6 +106,53 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "indie_session_model",
     "indie_session_effort",
     "backup_icloud",
+    // Daily settings: `watch_loop::daily_setting` checks each one's type.
+    "work_wrap_minutes",
+    "live_source_max_age_minutes",
+    "feed_keep_days",
+    "feed_ask_overdue_hours",
+    "inbox_group_min",
+    "standup_minutes",
+    "standup_proof_minutes",
+    "agent_quiet_minutes",
+    "work_session_cap",
+    "growth_share_max",
+    "work_claim_minutes",
+    "agent_keep_days",
+    "work_step_timeout",
+    "work_slow_percent",
+    "notify_min_priority",
+    "notify_daily_cap",
+    "notify_batch_minutes",
+    "notify_snooze_minutes",
+    "time_baseline_pm_update",
+    "time_baseline_standup",
+    "time_baseline_day_log",
+    "time_baseline_day_plan",
+    "time_baseline_evidence",
+    "time_baseline_promo_doc",
+    "time_baseline_job_scan",
+    "time_baseline_inbox",
+    "pm_report_title",
+    "checkup_artifact_url",
+    "pro_data_url",
+    "standup_time",
+    "standup_tz",
+    "standup_window",
+    "outlook_client_id",
+    "outlook_tenant",
+    "notify_quiet_hours",
+    "work_signin_probe",
+    "inbox_expire_done",
+    "project_memory_sync",
+    "standup_me",
+    "work_checkouts",
+    "work_days",
+    "standup_days",
+    "questions_per_day",
+    "notify_events",
+    "notify_backend",
+    "project_priority",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
@@ -264,19 +311,25 @@ fn which(name: &str) -> Option<PathBuf> {
 }
 
 /// `notify.backend()[0]` with the default `notify_backend: auto`.
-fn backend() -> &'static str {
+fn backend(store: &Store<'_>) -> Option<&'static str> {
     if std::env::var("CAREERBREW_NOTIFY").as_deref() == Ok("off") {
-        return "none";
+        return Some("none");
     }
+    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
+    let want = match crate::steps::rust28a::field(&settings, "notify_backend") {
+        Some(Canon::Str(want)) => want.as_str(),
+        _ => "auto",
+    };
     for kind in ["alerter", "terminal-notifier"] {
-        if which(kind).is_some() {
-            return kind;
+        if (want == "auto" || want == kind) && which(kind).is_some() {
+            return Some(kind);
         }
     }
-    if cfg!(target_os = "macos") && which("osascript").is_some() {
-        return "osascript";
+    let plain = want == "auto" || want == "osascript";
+    if plain && cfg!(target_os = "macos") && which("osascript").is_some() {
+        return Some("osascript");
     }
-    "none"
+    Some("none")
 }
 
 /// `watch.notify` shows a pop-up only on macOS with notifications on.
@@ -545,33 +598,11 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
 }
 
 /// The later steps of a turn read what the notes import saves, and by then
-/// the turn has written. So the import is previewed here: a new source or
-/// proposal outside printable ASCII, with a plugin a new link, and a record
-/// the refresh cannot read leave the whole turn to Python.
+/// the turn has written. So the import is previewed here: a record the
+/// refresh cannot read leaves the whole turn to Python.
 fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
     let now = careerbrew_projects::projects::load(root).ok()?;
     let next = careerbrew_memory::memory_sync::preview_in(root).ok()?;
-    let served = |reference: &str| {
-        crate::steps::rust24::printable(reference)
-            && !(ctx.plugins_present() && reference.contains("://"))
-    };
-    for (name, project) in next.as_object().into_iter().flatten() {
-        for list in ["sources", "proposed"] {
-            let saved = now[name.as_str()][list].as_array();
-            let known = |item: &serde_json::Value| {
-                saved.is_some_and(|saved| {
-                    saved
-                        .iter()
-                        .any(|old| old["kind"] == item["kind"] && old["ref"] == item["ref"])
-                })
-            };
-            for item in project[list].as_array().into_iter().flatten() {
-                if !known(item) && !item["ref"].as_str().is_some_and(served) {
-                    return None;
-                }
-            }
-        }
-    }
     if next == now {
         return Some(());
     }
@@ -789,6 +820,10 @@ fn plan_as(
             }
         }
     }
+    // A home with no work collects no source.
+    if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
+        return None;
+    }
     // A home with no work builds its plan without reading a calendar.
     if quiet && careerbrew_day::meetings::any_configured(store, root)? {
         return None;
@@ -941,7 +976,7 @@ fn plan_as(
         rebuild,
         work: None,
         projects: projects_ready(ctx, store, root)?,
-        backend: backend(),
+        backend: backend(store)?,
         goal,
     })
 }
@@ -1111,7 +1146,7 @@ impl Refresh {
                         root,
                         "work.collect",
                         &[
-                            ("errors", canon_int(0)),
+                            ("errors", canon_int(self.evidence.failed())),
                             ("new", canon_int(new)),
                             ("status", key("ok")),
                         ],

@@ -86,7 +86,7 @@
           "stdout": "Right now: You are in a meeting. Afterwards, log any decision with `careerbrew work note`\n  why: You are in a meeting until it ends; the best use is to capture decisions while fresh.\nToday: Ship the synthetic export (10:30–11:30)\n  why: score 9.0 = (impact 3 + urgency 3 + promotion bonus 3 for ) / sqrt(1h); rank 1 of 1 open tasks by value per hour\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
         }
       },
-      "start": "815d472243fb79b4ee0f3b455bd075e955eb214d20d0b444b44f5bf445e0051e"
+      "start": "831b00a271ffe0d3b51f77bb2a8a2343a44163692c0088b767085facb57dd17d"
     },
     "terminal/the_terminal_form_matches_python#11": {
       "answer": {
@@ -113,7 +113,7 @@
           "stdout": "Right now: Meeting in 4 min: skim its agenda and write one question\n  why: A meeting starts soon; a 5-minute prep beats starting deep work you must drop.\nToday: Ship the synthetic export (11:00–12:00)\n  why: score 9.0 = (impact 3 + urgency 3 + promotion bonus 3 for ) / sqrt(1h); rank 1 of 1 open tasks by value per hour\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n  why: priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort\nThis year: Reach the senior bar in Measurable impact\n  why: 0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now.\nThis company: Be known for Delivery and execution (0% of the senior bar)\n  why: The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
         }
       },
-      "start": "cee43ef345a662a1371f7ba47dffbec3f177c1a22010d8acedfc7a706e6e1f0a"
+      "start": "1884dd2b6f239750b1a9387bdc550af9598aad88ed9ad648c8f51fefed19d98f"
     },
     "terminal/the_terminal_form_matches_python#12": {
       "answer": {

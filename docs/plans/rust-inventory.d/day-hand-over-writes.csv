@@ -1,0 +1,1 @@
+crates/cbcli/tests/day_hand_over_writes.rs,keep-native,rust-00,A day command that hands over or stops on a damaged saved file writes nothing first (#2262)

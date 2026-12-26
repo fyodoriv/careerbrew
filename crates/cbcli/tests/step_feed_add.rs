@@ -1,6 +1,9 @@
-//! Live Python comparisons for file ingest. All inputs are synthetic.
+//! File ingest against recorded Python answers. All inputs are synthetic.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{compare_live, prepare_setup};
 
 const OLD: (&str, &str) = (
     "work/feed/events.jsonl",

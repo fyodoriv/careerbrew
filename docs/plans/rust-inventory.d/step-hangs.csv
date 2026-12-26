@@ -1,0 +1,5 @@
+crates/cbcli/tests/step_hangs.rs,keep-native,rust-00,bounded review cycle and listener lookup tests (#2321 and #2323)
+crates/cbcli/tests/step_map_c6_cycle.rs,keep-native,rust-00,deadline bounds of the saved review cycle (#394)
+crates/cbcli/tests/step_map_c6_recheck.rs,keep-native,rust-00,"question recheck stdio, limits and GitHub requests (#394)"
+crates/cbcli/tests/step_map_c6_serve.rs,keep-native,rust-00,untracked and foreign web servers on the port (#118)
+crates/cbcli/tests/step_map_c6_watch.rs,keep-native,rust-00,work-day watch loop cases (#264)

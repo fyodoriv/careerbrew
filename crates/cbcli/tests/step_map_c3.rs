@@ -247,7 +247,7 @@ fn a_personal_event_leaves_the_asks() {
     let (got, _home) = same("425-personal", &[("events.jsonl", event)], script);
     let out = got["said"][1]["out"].as_str().unwrap();
     assert_eq!(out.trim(), "1 pending event(s)");
-    // `day inbox` hands this feed to Python: read what it would list.
+    // Read the asks `day inbox` would list.
     let stored = got["files"]["work/feed/events.jsonl"].as_str().unwrap();
     let rows: Vec<Value> = stored
         .lines()
