@@ -14782,6 +14782,8 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+`ops coverage --checkout <folder> --write-lock` is native (#2355): it writes `config/career-ops-features.txt` in one rename.
+
 `day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
 
 ## The start path on 2026-12-26
