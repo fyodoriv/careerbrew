@@ -14220,3 +14220,15 @@ The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin s
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
+## A watcher turn keeps marked events in a home with no work (#1835)
+
+A home with no tasks, goals, projects or results handed each turn with a kept feed or evidence file to Python.
+Such a home now takes the work turn, which runs the evidence source.
+A marked event is saved as evidence, and one of today also joins today's results and log.
+
+- Hypothesis: a marked event in a home with no work needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 3 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

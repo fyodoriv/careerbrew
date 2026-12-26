@@ -1659,3 +1659,51 @@ fn a_note_saved_after_the_plan_reaches_the_day_log() {
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("A sample late note"), "{text}");
 }
+
+/// A home with no tasks, goals, projects or results still keeps the marked
+/// events of its feed: the turn saves them as Python does.
+#[test]
+fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
+    strict(NOW);
+    let event = |at: &str, marked: bool| {
+        format!("{{\"at\": \"{at}\", \"evidence\": {marked}, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"tags\": [\"ownership\"], \"title\": \"Resolved a sample incident\", \"url\": \"https://example.invalid/e1\"}}\n")
+    };
+    for (id, events, saved, today) in [
+        (
+            "rust29f-nowork-marked",
+            event("2026-11-30T08:20:00Z", true),
+            true,
+            true,
+        ),
+        (
+            "rust29f-nowork-older",
+            event("2026-11-20T08:20:00Z", true),
+            true,
+            false,
+        ),
+        (
+            "rust29f-nowork-unmarked",
+            event("2026-11-30T08:20:00Z", false),
+            false,
+            false,
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        assert!(!h.data.join("work/tasks.yaml").exists(), "{id}");
+        plant(&h, &[("work/feed/events.jsonl", events.as_str())]);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+        let title = "Resolved a sample incident";
+        assert_eq!(read("work/evidence.jsonl").contains(title), saved, "{id}");
+        assert_eq!(read("day/2026-11-30.jsonl").contains(title), today, "{id}");
+    }
+}
