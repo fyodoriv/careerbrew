@@ -83,11 +83,11 @@ fn home(case: &str, title: &str, links: &str) -> Home {
     let mut home = prepare_setup(&Setup {
         id: Box::leak(id.into_boxed_str()),
         cli: &[],
-        files: &[
+        files: Box::leak(Box::new([
             (".plaintext", ""),
-            ("work/tasks.yaml", Box::leak(tasks.into_boxed_str())),
-            ("day/inbox.json", Box::leak(inbox.into_boxed_str())),
-        ],
+            ("work/tasks.yaml", &*Box::leak(tasks.into_boxed_str())),
+            ("day/inbox.json", &*Box::leak(inbox.into_boxed_str())),
+        ])),
     });
     for (key, value) in [
         ("CAREERBREW_NOW", NOW),
