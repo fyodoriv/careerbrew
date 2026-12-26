@@ -310,6 +310,8 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/map_signal_rules.rs
+!/crates/cbcli/tests/map_pm_sent_learn.rs
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/secret_terminal.rs
 !/crates/cbcli/tests/cli.rs

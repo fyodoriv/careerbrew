@@ -1,0 +1,176 @@
+//! Recorded Python answers for the day log and watcher rows of the unit test
+//! map (#2088).
+mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+pub mod seed;
+
+use common::{Home, Setup};
+use serde_json::{json, Value};
+
+const NOW: &str = "2026-10-21T10:00:00";
+const PROJECT: &str = "{incarnation_id: '44444444444444444444444444444444', \
+    created_at: '2026-10-01T10:00:00+00:00', memory: '', sources: [], tasks: []}";
+
+fn home(id: &'static str, files: &[(&'static str, String)]) -> Home {
+    let mut all = vec![
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nquestions_per_day: 10\n",
+        ),
+    ];
+    for (name, text) in files {
+        all.push((*name, text.clone().leak()));
+    }
+    let mut home = oracle::prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: all.leak(),
+    });
+    common::native_checkout(&mut home);
+    home
+}
+
+/// Runs one command in both programs and keeps the result for the next one.
+fn step(home: &Home, args: &[&str]) -> String {
+    let label = args.join(" ");
+    let (got, _) = oracle::compare_live(home, args, true, &label);
+    assert_eq!(got.code, Some(0), "{label}: {got:?}");
+    seed::snapshot(home);
+    got.stdout
+}
+
+/// Decided questions, one for each (status, day of October).
+fn decided(kind: &str, data: Value, decisions: &[(&str, u8)]) -> String {
+    let items: Vec<Value> = decisions
+        .iter()
+        .enumerate()
+        .map(|(n, (status, day))| {
+            json!({"id": format!("old-{n}"), "type": "question", "kind": kind, "data": data,
+                   "status": status, "decided_at": format!("2026-10-{day:02}T10:00:{n:02}")})
+        })
+        .collect();
+    json!({ "items": items }).to_string()
+}
+
+/// `data[field]` of the open questions of one kind, in order of the name.
+fn asked(home: &Home, kind: &str, field: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    let inbox: Value = serde_json::from_str(&text).unwrap();
+    let mut names: Vec<String> = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == kind && item["status"] == "open")
+        .map(|item| item["data"][field].as_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// test_issue_185_signals.py: three skips in a row mute one kind of question
+/// for one project, for 14 days.
+#[test]
+fn skipped_questions_stop_for_that_project_only() {
+    common::strict_here(NOW);
+    let projects = format!("projects:\n  billing: {PROJECT}\n  ledger: {PROJECT}\n");
+    let billing = json!({"project": "billing"});
+    for (id, decisions, want) in [
+        (
+            "mute-three",
+            &[("dismissed", 20), ("dismissed", 20), ("dismissed", 20)][..],
+            &["ledger"][..],
+        ),
+        (
+            "mute-answered",
+            &[
+                ("dismissed", 20),
+                ("dismissed", 20),
+                ("answered", 20),
+                ("dismissed", 20),
+            ],
+            &["billing", "ledger"],
+        ),
+        (
+            "mute-over",
+            &[("dismissed", 5), ("dismissed", 5), ("dismissed", 5)],
+            &["billing", "ledger"],
+        ),
+    ] {
+        let inbox = decided("memory", billing.clone(), decisions);
+        let home = home(
+            id,
+            &[
+                ("work/projects.yaml", projects.clone()),
+                ("day/inbox.json", inbox),
+            ],
+        );
+        step(&home, &["day", "inbox"]);
+        assert_eq!(asked(&home, "memory", "project"), want, "{id}");
+    }
+}
+
+/// `signals reset` brings the muted question back.
+#[test]
+fn a_reset_signal_asks_again() {
+    common::strict_here(NOW);
+    let skips = [("dismissed", 20), ("dismissed", 20), ("dismissed", 20)];
+    let inbox = decided("memory", json!({"project": "billing"}), &skips);
+    let home = home(
+        "mute-reset",
+        &[
+            (
+                "work/projects.yaml",
+                format!("projects:\n  billing: {PROJECT}\n"),
+            ),
+            ("day/inbox.json", inbox),
+        ],
+    );
+    step(&home, &["day", "inbox"]);
+    assert_eq!(asked(&home, "memory", "project"), [""; 0]);
+    let said = step(&home, &["signals", "reset", "memory", "project:billing"]);
+    assert!(said.contains("3 decision(s) forgotten"), "{said}");
+    step(&home, &["day", "inbox"]);
+    assert_eq!(asked(&home, "memory", "project"), ["billing"]);
+}
+
+/// Skipped questions about pull requests keep the ones about tickets.
+#[test]
+fn skipped_questions_of_one_tool_keep_the_other_tool() {
+    common::strict_here(NOW);
+    let results = "{\"id\":\"r1\",\"kind\":\"pr\",\"title\":\"Synthetic change\"}\n\
+                   {\"id\":\"r2\",\"kind\":\"jira\",\"title\":\"Synthetic ticket\"}\n";
+    let skips = [("dismissed", 20), ("dismissed", 20), ("dismissed", 20)];
+    let inbox = decided("impact", json!({"source": "github"}), &skips);
+    let home = home(
+        "mute-tool",
+        &[
+            ("day/2026-10-21.jsonl", results.to_owned()),
+            ("day/inbox.json", inbox),
+        ],
+    );
+    step(&home, &["day", "inbox"]);
+    assert_eq!(asked(&home, "impact", "source"), ["jira"]);
+}
+
+/// test_issue_238.py: `signals` names the kinds of line the owner adds.
+#[test]
+fn signals_name_the_lines_the_owner_adds() {
+    common::strict_here(NOW);
+    let draft = "sample: delivered an example change.";
+    let body = format!("{draft}\nLed the planning meeting with design.");
+    let row = |day: &str| {
+        let row = json!({"day": day, "from": "sent", "draft": draft, "shown": draft, "body": body});
+        format!("{row}\n")
+    };
+    let rows = row("2026-10-19") + &row("2026-10-20");
+    let home = home("pm-added", &[("day/pm-edits.jsonl", rows)]);
+    let said = step(&home, &["signals"]);
+    assert!(
+        said.contains("you add meeting lines the draft misses (2 days)"),
+        "{said}"
+    );
+}

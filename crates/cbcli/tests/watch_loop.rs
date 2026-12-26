@@ -1550,3 +1550,85 @@ fn a_watcher_turn_makes_the_daily_send() {
         assert_eq!(received.try_iter().count(), sends, "{answer}");
     }
 }
+
+/// test_hot_reload.py: a pause survives a code reload. A note written while
+/// paused is stored only after resume, and only once (#2088).
+#[test]
+fn a_reloaded_paused_watcher_collects_only_after_resume() {
+    let inputs = record()["work_turns"]["shipped"]["inputs"][0].clone();
+    let home = Home::new();
+    home.write(
+        inputs["path"].as_str().unwrap(),
+        inputs["text"].as_str().unwrap(),
+    );
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let mut watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_RELOAD_PRECHECK", "true"),
+        ],
+    );
+    let note = "{\"id\": \"note:after\", \"at\": \"2026-12-03T09:30:00\", \"kind\": \"note\", \
+                \"title\": \"Synthetic note\", \"tags\": []}\n";
+    home.write("work/evidence.jsonl", note);
+    fs::write(code.join("a.py"), "a = 1\n").unwrap();
+    watcher.signal("-USR1");
+    until("the reload", || reloaded(&home));
+    let results = || {
+        fs::read_to_string(home.data().join("day/2026-12-03.jsonl"))
+            .unwrap_or_default()
+            .matches("note:after")
+            .count()
+    };
+    assert_eq!(home.state()["state"], "paused");
+    assert_eq!((home.cycles(), results()), (0, 0));
+    home.set_state("on");
+    watcher.signal("-USR1");
+    until("the note is stored", || results() == 1);
+    let first = home.cycles();
+    until("a second cycle", || {
+        watcher.signal("-USR1");
+        home.cycles() > first
+    });
+    assert_eq!(results(), 1);
+    assert!(home.python_starts().is_empty());
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+}
+
+/// test_hot_reload.py: a reload signal off hours reloads and runs no cycle.
+#[test]
+fn a_reload_signal_off_hours_runs_no_cycle() {
+    let home = Home::new();
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_RELOAD_PRECHECK", "true"),
+            ("CAREERBREW_NOW", "2026-12-03T23:00:00"),
+        ],
+    );
+    until("the loop settles", || {
+        home.state()["started_at"].is_string()
+    });
+    watcher.signal("-USR2");
+    until("the reload", || reloaded(&home));
+    assert_eq!(home.state()["reloads"], 1);
+    assert_eq!(home.state()["last_cycle"], Value::Null);
+    assert_eq!(home.cycles(), 0);
+}
+
+/// The new image logs its start once it handles signals.
+fn reloaded(home: &Home) -> bool {
+    home.events()
+        .iter()
+        .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
+}
