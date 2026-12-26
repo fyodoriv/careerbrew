@@ -880,6 +880,46 @@ fn a_restore_refuses_another_spelling_of_the_data_folder() {
 }
 
 #[test]
+fn a_restore_never_writes_into_the_active_data_folder() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    from.write("work/note.md", "live\n");
+    let alias = from.base.join("alias");
+    std::os::unix::fs::symlink(&from.data, &alias).unwrap();
+    // The folder itself, one inside it, one around it and a link to it.
+    for folder in [
+        from.data.clone(),
+        from.data.join("work"),
+        from.base.clone(),
+        alias,
+    ] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &folder);
+        assert!(
+            code != 0 && out.contains("outside the active vault"),
+            "{folder:?}: {code} {out}"
+        );
+        assert_eq!(from.read("work/note.md"), "live\n");
+    }
+}
+
+#[test]
+fn a_restore_takes_a_long_file_name_and_names_what_a_stopped_one_left() {
+    let long = format!("work/{}.md", "a".repeat(250));
+    let (from, archive) = backup(&[(&long, "made-up\n")]);
+    let used = from.base.join("used");
+    std::fs::create_dir_all(used.join("work")).unwrap();
+    let left = used.join("work/.restore.123.0a1b2c3d.tmp");
+    std::fs::write(&left, "half\n").unwrap();
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &used);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&used.join(&long)), "made-up\n");
+    assert!(
+        out.contains("left by a stopped restore") && out.contains(".restore.123.0a1b2c3d.tmp"),
+        "{out}"
+    );
+    assert_eq!(text(&left), "half\n");
+}
+
+#[test]
 fn a_personal_machine_may_back_up_to_a_cloud_folder() {
     use std::os::unix::fs::PermissionsExt;
     let home = Home::new(&[("work/note.md", "made-up\n")]);

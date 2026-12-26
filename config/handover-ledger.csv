@@ -80,7 +80,8 @@ approvals.request,"The receipt file or its lock cannot be opened, so repair the 
 approvals.show;approvals.decide,"The approval receipt contains invalid fields, so use the original receipt or make a new request.",crates/cbcli/src/steps/rust05.rs::approvals_show;crates/cbcli/src/steps/rust05.rs::approvals_decide,rare,refuse,
 backup.restore;backup.create,Backup paths or storage fail validation or cannot be read or written,crates/cbcli/src/routed.rs::run_backup;crates/vault/src/snapshots.rs::create;crates/vault/src/snapshots.rs::restore,state,done,#1912
 backup.restore;backup.create,Corporate backup policy and restore into an existing data tree,crates/cbcli/src/routed.rs::run_backup;crates/vault/src/snapshots.rs::create;crates/vault/src/snapshots.rs::restore,normal,done,#1912
-backup.restore,"The restore folder already contains files, so choose an empty folder.",crates/vault/src/snapshots.rs::check_unused_destination,state,refuse,
+backup.restore,"The restore folder already contains files, so choose an empty folder.",crates/vault/src/snapshots.rs::check_unused_destination,state,done,#2409
+backup.restore,"The snapshot restore folder already contains files, so choose an empty folder.",crates/vault/src/snapshots.rs::check_unused_destination,state,refuse,
 cards.*;library.*;drill.*,"The study file has invalid data or encoding, so check it or recover the last good copy.",crates/cbcli/src/steps/rust20.rs::run,rare,refuse,
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"Valid deck, queue or library entries supplied by user content and plugins outside native reader",crates/cbcli/src/steps/rust20.rs::run,normal,done,#1941
 cards.publish,Confirmed public deck publication,crates/cbcli/src/steps/rust24.rs::run,normal,done,#1941
