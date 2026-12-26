@@ -15030,6 +15030,13 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
 
+## Task hours refusals (#2088)
+
+`work task`, `work task-set` and `work done` refuse hours outside 0.05 to 200 natively, with Python's words and event.
+That includes a negative number, `nan` and `inf`.
+`work task` still hands over when `--link` is given, because Python warns about links before it refuses.
+A value from 0.00001 to 0.0001 is handed over, because Python and Rust write it differently.
+
 ### `day inbox` with a Jira or GitHub connector (#2517)
 
 `day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
