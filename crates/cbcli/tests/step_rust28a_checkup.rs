@@ -786,7 +786,8 @@ fn checkup_refreshes_odd_refs_as_python_sends_them() {
 }
 
 /// An empty ref and a ref with `#` are asked for as `urllib` sends them: a
-/// plain proxy gets the whole address.
+/// plain proxy gets the whole address. A ref is asked for once in a project, so
+/// the empty repo ref sends no request after the empty tracker ref.
 #[test]
 fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
     strict(NOW);
@@ -847,7 +848,6 @@ fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
             issue(""),
             issue("SYN#1"),
             issue("SYN#1#2"),
-            pulls(""),
             pulls("acme/billing#12"),
             pulls("acme/a#b#c"),
         ]
