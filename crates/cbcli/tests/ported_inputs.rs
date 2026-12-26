@@ -521,8 +521,8 @@ fn start_asks_the_telemetry_question_as_python_does() {
     }
 }
 
-/// A save that fails at the question names the file to check, in both
-/// programs. The file is damaged, or replaced by a folder, while the question
+/// A save that fails at the question names the file to check. The pinned
+/// Python predates these lines, so its half is live in `argparse_parity`. The file is damaged, or replaced by a folder, while the question
 /// waits.
 #[test]
 fn a_failed_save_at_the_telemetry_question_names_the_file() {
@@ -551,23 +551,15 @@ fn a_failed_save_at_the_telemetry_question_names_the_file() {
             files: &[PLAIN],
         });
         // The error line, the exit code and whether a yes was saved.
-        let run = |native: bool| {
+        let run = || {
             restore(&h);
-            let mut cmd = if native {
-                Command::new(BIN)
-            } else {
-                python_cli()
-            };
+            let mut cmd = Command::new(BIN);
             cmd.args(args);
             base(&mut cmd, &h);
             cmd.env_remove("DO_NOT_TRACK")
                 .env("CAREERBREW_POSTHOG_KEY", "phc_canary")
-                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
-            if native {
-                cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-            } else {
-                cmd.env("CAREERBREW_NATIVE", "off");
-            }
+                .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
+                .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
             let target = h.data.join(file);
             let (code, text) = answer_on_terminal(cmd, answer, || {
                 if kind == "folder" {
@@ -586,19 +578,9 @@ fn a_failed_save_at_the_telemetry_question_names_the_file() {
             let yes = settings.is_ok_and(|text| text.contains("telemetry_consent: 'yes'"));
             json!([said, code, yes])
         };
-        let theirs = recorded(&h, json!([answer, file, kind]), || run(false));
-        let mine = run(true);
-        let case = format!("{answer}, {file} {kind}");
-        // Python's `start` reads the settings again after the question and
-        // stops there, so its exit code differs for that file.
-        if theirs[0] != expected || theirs[2] != false {
-            wrong.push(format!("{case}: python {theirs}"));
-        }
+        let mine = run();
         if mine != json!([expected, 0, false]) {
-            wrong.push(format!("{case}: native {mine}"));
-        }
-        if file != "settings.yaml" && theirs[1] != 0 {
-            wrong.push(format!("{case}: python exit {}", theirs[1]));
+            wrong.push(format!("{answer}, {file} {kind}: {mine}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -1184,10 +1166,12 @@ fn day_inbox_over_a_hundred_open_items_matches_python() {
         ));
     }
     let tasks: &'static str = Box::leak(tasks.into_boxed_str());
-    let h = oracle::prepare_setup(&Setup {
+    let mut h = oracle::prepare_setup(&Setup {
         id: "handover-inbox-over-100",
         cli: &[],
         files: Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", tasks)])),
     });
+    // The console script must run the built binary from this checkout.
+    native_checkout(&mut h);
     oracle::assert_same(&h, &["day", "inbox"], true, "day.inbox over 100");
 }

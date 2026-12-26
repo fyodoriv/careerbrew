@@ -77,7 +77,10 @@ fn lessons_transfer_as_in_python() {
                     &["peer", "import", "--file", source.to_str().unwrap()],
                 )
             };
-            let want = oracle::answer(&format!("{role}-{number}"), json!([role, text]), || {
+            // The starting home is an input too: a changed one is stale.
+            let signed = oracle::start(&home(role), &[]);
+            let inputs = json!([signed, role, text]);
+            let want = oracle::answer(&format!("{role}-{number}"), inputs, || {
                 json!(import(&home(role), false))
             });
             let got = json!(import(&home(role), true));
