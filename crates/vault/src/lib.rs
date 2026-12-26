@@ -17,6 +17,7 @@ pub mod helpers;
 pub mod json_yaml;
 pub mod keyfile;
 pub mod lock;
+pub mod pyyaml_read;
 pub mod receipts;
 pub mod restic;
 pub mod secrets;
