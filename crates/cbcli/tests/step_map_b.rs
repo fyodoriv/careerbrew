@@ -1559,6 +1559,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         "--impact",
         "cut pages 40%",
     ]);
+    let (code, hidden) = native(&home, STANDUP, &["work", "linkedin", "--show"]);
+    assert_eq!(code, Some(0), "{hidden}");
+    let saved = fs::read_to_string(data.join("out/linkedin.md")).unwrap();
+    for term in ["ZorblaxGateway", "40%"] {
+        assert!(!hidden.contains(term), "{hidden}");
+        assert!(saved.contains(term), "{saved}");
+    }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
     assert!(
         shown.contains("ZorblaxGateway") && shown.contains("40%"),
