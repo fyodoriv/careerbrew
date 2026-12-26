@@ -5,6 +5,14 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
+## Follow-up audit of native tests (#2276)
+
+- Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
+- Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
+- Success: 0 missed owner-visible assertions in the independent review.
+- Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
+- Anchor: Feathers (2004), Working Effectively with Legacy Code.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
@@ -7519,7 +7527,7 @@ They also check the existing plugin path and the two shell warnings.
   the Python tests and group the gaps by risk for later ports.
 - **Anchor**: Feathers (2004), [Working Effectively with Legacy Code](https://www.oreilly.com/library/view/working-effectively-with/0131177052/).
 
-The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
+The [unit test map](plans/unit-test-map.csv) covers all tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
 index has exactly one row and each row names an indexed file. Each name in
@@ -7535,6 +7543,16 @@ function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
 `Python internal: <reason>` in a proof line for a test of an implementation
 detail that leaves with Python. A reviewer checks the assertion and the reason.
+For a detail omitted from the required behaviour, add a separate line
+for the same file and function with `not carried over: <reason>` in the
+third column. The reason must be nonempty. This line does not count as proof.
+
+For #2276, keep each Python file until its native fixes land on main and a
+second, independent audit checks every assertion in that file. A sample cannot
+clear a file for deletion. When Python checks that a refusal opens no file,
+observe file opens in the native test too. An error alone cannot prove that
+the program refused before reading. Keep files with callers and retire at most
+10 Python files per pull request.
 
 The unassigned #2088 rows include the native Dashboard 404 and the interview
 blank-name usage error, including when the caller passes display options.
@@ -7594,6 +7612,53 @@ Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
+
+#### Retire covered Python tests (#2276)
+
+- **Hypothesis**: Removing duplicate tests leaves the same behaviour checked by Rust.
+- **Measurement**: Run `git ls-files '*.py' | wc -l`, compare 30 random
+  proof rows with the assertions in both languages and check hosted Linux CI.
+- **Success**: At least 60 fewer files than the original 392 across all batches,
+  at most 2 wrong rows in 30 and a green hosted gate.
+- **Pivot**: If more than 2 rows are wrong, delete nothing and report the gaps.
+  Keep any file with a disputed proof or a caller outside normal pytest collection.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
+
+**Audit result (26 December 2026).** Keep the Python files. At least 3 of
+30 random rows in the proof file (`docs/plans/unit-test-proofs.csv` at commit `ad8f142cf`)
+missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
+313, 378, 402, 524, 738, 768, 817, 852, 904, 923, 950, 1086, 1408, 1444,
+1450, 1586, 1593, 1597, 1599, 1708, 1761 and 2060.
+
+| Proof line | What the native test could miss |
+|---|---|
+| 950 | `six_companies_take_two_calls` supplies a token. It cannot catch an authorization header sent when no token was supplied. |
+| 1586 | `declared_own_sources_resolve_without_mirrors_and_do_not_widen` checks that lookup returns no path. The resolver could still read the undeclared sibling before returning. |
+| 1593 | `a_linked_folder_cannot_leave_the_declared_source` rejects the linked folder. Even the companion test for a changed link checks only the error. A read of the target before rejection would go undetected. |
+
+Before retrying, check the request headers without a token and observe which
+files the resolver opens. Repeat the sample against the updated proofs.
+
+**Review of the first three audit groups (#2276).** Classify each missing
+assertion before changing a proof. A needs a native test of the result,
+saved data, owner policy or privacy boundary. B drops a detail of the old
+check. C describes a Python implementation detail.
+
+| Group | A | B | C | Total |
+|---|---:|---:|---:|---:|
+| Watcher, signals, day end, sources, job search, mail and proof pack | 32 | 0 | 3 | 35 |
+| Actions, Indie, sign-in, links, quiet projects, learning, clocks and corrections | 16 | 5 | 0 | 21 |
+| Cache, work steps, profile, Levels, backup and public cards | 6 | 4 | 0 | 10 |
+| Total | 54 | 9 | 3 | 66 |
+
+- **Hypothesis**: A separate reason for a dropped detail lets reviewers see
+  what was omitted without giving an unproved function a covered verdict.
+- **Measurement**: Run `cargo xtask check-unit-test-map` in hosted checks and
+  the proof checker tests in the hosted `xtask` part.
+- **Success**: All 9 omissions have a reason and a companion proof. Accept
+  0 empty reasons and 0 covered functions supported only by an omission.
+- **Pivot**: If 1 omission can replace a proof, keep the file partly covered.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
 #### Developer tool parity
 
@@ -12901,8 +12966,9 @@ The `web_server` setting takes `native` alone, and a saved `python` value is ign
   Python in one synthetic team home.
 - With no built web app, or with a taken port, `serve` says so and ends.
 
-`day/web.json` keeps `kind`.
-A tracked server of another kind than `native`, or of none, was started by an older version.
+`day/web.json` keeps `kind` and `build`, the size and change time of the server program.
+A tracked server of another kind than `native`, or with no saved build, or with a build changed before this program's, was started by an older version (#2011).
+A newer server stays.
 The next start names it on stderr, stops it and starts the Rust one, only after the new server answered on a spare port.
 Python's `server.start_background` launches the same binary.
 It starts Python's own server only in a checkout with no built binary or web app.
@@ -14865,7 +14931,8 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `day inbox` reads `work/feed-rules.yaml` natively (#1835).
 A merge key, a key written twice and an alias read as PyYAML reads them.
-Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
+`day accept` reads and writes the same file natively when it can add the new rule under `rules:` and keep the owner's text.
+Python still runs `day inbox` for text PyYAML refuses, text that is not UTF-8, a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 

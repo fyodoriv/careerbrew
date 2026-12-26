@@ -96,6 +96,32 @@ fn profile_fields_are_set_as_python_sets_them() {
         &["--name", "SYNTHETIC-CANARY"],
         "an encrypted folder",
     );
+    let mut expected = PROFILE.to_owned();
+    for (field, old) in [("name", "Old Name"), ("employer", "Old Employer")] {
+        let secret = format!("SYNTHETIC-{}-CANARY", field.to_uppercase());
+        let saved = run(
+            &sealed,
+            &[
+                "data",
+                "set",
+                "profile.yaml",
+                &format!("--{field}"),
+                &secret,
+            ],
+        );
+        assert!(saved.status.success());
+        for output in [saved.stdout, saved.stderr] {
+            assert!(!String::from_utf8_lossy(&output).contains(&secret));
+        }
+        let bytes = fs::read(sealed.data.join("profile.yaml")).unwrap();
+        assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+        assert!(!String::from_utf8_lossy(&bytes).contains(&secret));
+        let key = fs::read_to_string(&sealed.key).unwrap();
+        let opened = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+        let text = String::from_utf8(opened).unwrap();
+        expected = expected.replace(old, &format!("{secret:?}"));
+        assert_eq!(text, expected);
+    }
     let empty = home(
         "412-empty",
         "name: # keep name comment\nemployer: null # keep employer comment\n",

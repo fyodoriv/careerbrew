@@ -88,18 +88,17 @@ fn start_shows_overdue_tasks_like_python() {
     assert_same(&h, ARGS, true, "start");
 }
 
-/// Python runs a start with edited settings.
+/// A settings file that lacks the example's keys starts as Python starts it
+/// (#2631).
 #[test]
-fn start_refuses_what_it_cannot_match() {
+fn start_serves_a_partial_settings_file_like_python() {
     strict(NOW);
     let edited = home(
         "rust28h-edited",
         &[&["init"]],
         &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\n")],
     );
-    assert_same(&edited, ARGS, false, "start");
-    assert_refused(&edited, ARGS, "start edited settings");
-    assert_refused(&edited, &ARGS[1..], "root flags with edited settings");
+    assert_same(&edited, ARGS, true, "start");
 }
 
 /// A first start in a home that holds a goal file and nothing else.
