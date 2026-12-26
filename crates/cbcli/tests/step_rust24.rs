@@ -6221,8 +6221,16 @@ fn token_days_home(id: &'static str, settings: &str) -> Home {
     h
 }
 
+/// The `created` value of the stored token.
+fn created(home: &Home) -> String {
+    let text = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    record["created"].as_str().unwrap().to_owned()
+}
+
 /// #2268: the token age prints as Python's `max(1, int(value))`, or as the
-/// default. The new token is random, so only the printed answer is compared.
+/// default. The new token is random, so the printed answer and the stored
+/// `created` value are compared.
 #[test]
 fn web_rotate_token_reads_the_token_age_as_python_does() {
     strict(NOW);
@@ -6241,10 +6249,11 @@ fn web_rotate_token_reads_the_token_age_as_python_does() {
     ] {
         let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
         let python = observe(&h, &args, &Side::Python);
+        let want = created(&h);
         let native = observe(&h, &args, &Side::Native);
         assert_eq!(
-            (native.code, &native.stdout),
-            (python.code, &python.stdout),
+            (native.code, &native.stdout, created(&h)),
+            (python.code, &python.stdout, want),
             "{id}"
         );
         assert_eq!(native.code, Some(0), "{id}");
