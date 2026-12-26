@@ -1388,15 +1388,15 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
-/// Each shape hands over: a null summary, a note impact that is not text on
-/// a day with results, and a marked feed event.
+/// Native answers as Python: a summary or a note impact of any type, and
+/// marked feed events, three of one place making a feed rule proposal.
 #[test]
-fn day_inbox_hands_over_summaries_and_marked_rows() {
+fn day_inbox_reads_summaries_impacts_and_marks() {
     strict(NOW);
     const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
     const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
     const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 7] = [
         (
             "inbox-null-summary",
             vec![
@@ -1405,6 +1405,38 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
                 (
                     ANSWER,
                     r#"{"issues": [{"key": "ABC-7", "fields": {"summary": null}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-odd-summaries",
+            vec![
+                PLAIN,
+                HOME_SOURCE,
+                (
+                    ANSWER,
+                    r#"{"issues": [{"key": "ABC-1", "fields": {"summary": 5}}, {"key": "ABC-2", "fields": {"summary": false}}, {"key": "ABC-3", "fields": {"summary": ["a", 1.5, null]}}, {"key": "ABC-4", "fields": {}}, {"key": "ABC-5", "fields": null}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-note-odd-impacts",
+            vec![
+                PLAIN,
+                ("day/2026-11-20.jsonl", NORMAL_RESULTS),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": null, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:2\", \"kind\": \"note\", \"title\": \"Other\", \"impact\": [true, 2.5], \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-marks-make-rules",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"a1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"a2\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"a3\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"b1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n{\"id\": \"b2\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n{\"id\": \"b3\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n",
                 ),
             ],
         ),
@@ -1454,7 +1486,7 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
             "CAREERBREW_HTTP_FIXTURES",
             fixtures.to_str().unwrap(),
         );
-        assert_same(&home, &["day", "inbox"], false, id);
+        assert_same(&home, &["day", "inbox"], true, id);
     }
 }
 

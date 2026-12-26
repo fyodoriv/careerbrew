@@ -590,6 +590,44 @@ fn a_work_turn_keeps_new_evidence_like_python() {
     }
 }
 
+/// A home with no work takes the same turn when it keeps a marked feed event
+/// of today, saved evidence or a feed.
+#[test]
+fn a_turn_in_a_home_with_no_work_keeps_marked_events_like_python() {
+    strict(NOW);
+    let event = |mark: &str| {
+        format!("{{\"at\": \"2026-11-30T08:20:00Z\", {mark}\"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"tags\": [], \"title\": \"Resolved a sample incident\"}}\n")
+    };
+    let marked = event("\"evidence\": true, ");
+    let unmarked = event("");
+    let evidence = "{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"note:a\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"Ship the parser cleanup\"}\n";
+    for (id, rel, text) in [
+        (
+            "rust29f-idle-marked",
+            "work/feed/events.jsonl",
+            marked.as_str(),
+        ),
+        (
+            "rust29f-idle-feed",
+            "work/feed/events.jsonl",
+            unmarked.as_str(),
+        ),
+        ("rust29f-idle-evidence", "work/evidence.jsonl", evidence),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(&h, &[(rel, text)]);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
 /// Three dismissed goals rank a new goal below the impact question, until a
 /// signal reset forgets them.
 #[test]

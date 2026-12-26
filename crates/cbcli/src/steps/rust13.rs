@@ -2862,12 +2862,15 @@ fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(Stri
     for issue in issues {
         let key = issue["key"].as_str()?;
         if !tracked.contains(key) {
-            let summary = match issue["fields"].get("summary") {
-                None => "",
-                // Python writes a null summary as `None` in the title.
-                Some(summary) => summary.as_str()?,
+            // Python's text holds `str(summary or "")`; its title holds
+            // `str(summary)`, so a null summary reads `None` there.
+            let summary = issue["fields"].get("summary");
+            let title = match summary {
+                Some(summary) => careerbrew_day::py_str(summary)?,
+                None => String::new(),
             };
-            candidates.push(inbox::assigned_ticket_item(key, summary).ok()?);
+            let said = careerbrew_day::text(summary);
+            candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
         }
     }
     Some(candidates)
@@ -2998,9 +3001,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .collect::<Vec<_>>();
     if feed.iter().any(|r| {
         r["id"].as_str().is_none()
-            || ["ask_mark", "marked"]
-                .iter()
-                .any(|key| r.get(*key).is_some())
             || r.get("agent_analysis").is_some_and(|review| {
                 !(review["needs_user"].is_boolean()
                     && review["summary"].is_string()

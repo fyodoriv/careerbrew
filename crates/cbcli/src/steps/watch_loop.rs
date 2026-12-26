@@ -248,6 +248,9 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     if root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
         || root.join("work/projects.yaml").exists()
+        // The quiet cycle below runs no evidence source.
+        || root.join("work/evidence.jsonl").exists()
+        || root.join("work/feed/events.jsonl").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
         return work_turn(ctx, &vault, &examples);
