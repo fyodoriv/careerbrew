@@ -1979,6 +1979,24 @@ def _team_home(root: Path, extra: dict[str, str] | None = None) -> None:
         (root / name).write_text(text)
 
 
+def _mask_minute(answer: Any) -> Any:
+    """`pm.updated_at` is when this side saved the PM update, so two sides differ across a minute (#2508)."""
+    if isinstance(answer, dict):
+        if isinstance(answer.get("pm"), dict) and answer["pm"].get("updated_at"):
+            answer["pm"]["updated_at"] = "<saved>"
+        for value in answer.values():
+            _mask_minute(value)
+    return answer
+
+
+def test_the_saved_minute_is_masked_and_a_missing_one_still_differs() -> None:
+    def view(updated_at: str) -> dict[str, Any]:
+        return {"log": {"pm": {"updated_at": updated_at}}}
+
+    assert _mask_minute(view("10:59")) == _mask_minute(view("11:00"))
+    assert _mask_minute(view("")) != _mask_minute(view("11:00"))
+
+
 def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, str]], extra: dict[str, str] | None = None, read: tuple[str, ...] = ()) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
     """Send each request to a native front with no interpreter, then to Python, in one team home.
 
@@ -2015,7 +2033,7 @@ def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, s
                     answer = json.loads(body)
                     if path == "/api/teach":  # the wall clock of the request, in both servers
                         answer.get("step", {}).pop("started", None)
-                    answers.setdefault(path, {})[side] = (int(head.split()[1]), answer)
+                    answers.setdefault(path, {})[side] = (int(head.split()[1]), _mask_minute(answer))
             finally:
                 proc.terminate()
         left[side] = {name: (data / name).read_text() if (data / name).exists() else "" for name in read}
