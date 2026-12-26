@@ -35,7 +35,8 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, or on a corporate role for `indie`. The watcher and refresh
+//! crash on. A corporate role gets the role refusal of `indie` from `run`
+//! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
 //! company changes, which are only noted.
 //!
@@ -579,8 +580,8 @@ impl Files<'_> {
         std::fs::create_dir_all(self.root.join(folder)).ok()
     }
 
-    /// `machine.guard("indie")`: a corporate role (or a machine file Python
-    /// could not read the same way) refuses natively.
+    /// `machine.guard("indie")`: None hands over, on a machine file Python
+    /// could not read the same way. `run` already refused a corporate role.
     fn personal(&self) -> Option<()> {
         let info = self.yaml("machine.yaml")?;
         let role = match &info {

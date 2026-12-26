@@ -643,6 +643,32 @@ fn sessions_move_toward_the_bet_whose_work_pays_back() {
     assert_eq!(row(&plan, "alpha")["rank"], 1, "{plan}");
 }
 
+/// The ranking rule: with `y` outcomes per agent-hour since a bet's first
+/// session, the score is `y / (y + 1) + 0.3 * sqrt(ln(all + 1) / mine)`.
+#[test]
+fn a_score_is_the_payback_plus_a_bonus_for_fewer_sessions() {
+    let mut indie = Indie::new("indie-score");
+    indie.scan();
+    for name in ["alpha", "beta", "gamma"] {
+        indie.activate(name);
+    }
+    let score = |plan: &Value, name: &str| row(plan, name)["score"].as_f64().unwrap();
+    log_day(&mut indie, "alpha", "2", "2026-11-18");
+    log_day(&mut indie, "beta", "2", "2026-11-18");
+    // alpha: 2 outcomes in 2 hours, so y = 1. beta: none.
+    let plan = indie.plan();
+    assert!(row(&plan, "gamma")["score"].is_null(), "{plan}");
+    assert_eq!(score(&plan, "alpha"), 0.8144, "{plan}");
+    assert_eq!(score(&plan, "beta"), 0.3144, "{plan}");
+    log_day(&mut indie, "gamma", "2", "2026-11-18");
+    log_day(&mut indie, "beta", "2", "2026-11-19");
+    // Neither paid back: the bet with one session beats the one with two.
+    let plan = indie.plan();
+    assert_eq!(score(&plan, "beta"), 0.2691, "{plan}");
+    assert_eq!(score(&plan, "gamma"), 0.3806, "{plan}");
+    assert!(row(&plan, "gamma")["rank"].as_u64() < row(&plan, "beta")["rank"].as_u64());
+}
+
 /// Every file under `root`.
 fn tree(root: &std::path::Path) -> Vec<PathBuf> {
     let mut folders = vec![root.to_owned()];
@@ -876,7 +902,10 @@ fn bad_input_is_refused_with_the_story() {
         indie.refused(args, "breaks US-112");
     }
     let negative = ["indie", "goal", "--yes", "--monthly", "-5"];
-    indie.refused(&negative, "use 0 or a larger number");
+    indie.refused(
+        &negative,
+        "the monthly income target is a number above 0 (breaks US-112)",
+    );
     assert!(!indie.home.data.join("indie/goal.yaml").exists());
 }
 
