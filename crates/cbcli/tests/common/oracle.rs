@@ -395,6 +395,8 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     isolated_setup(setup)
 }
 
+thread_local!(static STAND_IN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) });
+
 /// `prepare_setup` that leaves the process variables alone, for the self-tests: they run
 /// inside every suite, beside its cases.
 fn isolated_setup(setup: &Setup) -> Home {
@@ -465,6 +467,7 @@ fn isolated_setup(setup: &Setup) -> Home {
                         // the recording checkout path. Keep that length.
                         let length = saved["root"].as_u64().unwrap() as usize;
                         let checkout = format!("/{}", "r".repeat(length - 1));
+                        STAND_IN.set(Some(checkout.clone()));
                         store
                             .write_text(&lock, &contents.replace("<repo>", &checkout))
                             .unwrap();
@@ -576,6 +579,10 @@ fn isolated_setup(setup: &Setup) -> Home {
             }
         }
     });
+    // A sealed lock of a replay names a stand-in for the recording checkout.
+    if let Some(path) = STAND_IN.take() {
+        home.aliases.push((path, "<repo>"));
+    }
     // Match the synthetic home before its parent. No recorded argument
     // or output should look like a real user's home directory.
     home.aliases
