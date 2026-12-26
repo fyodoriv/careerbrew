@@ -1114,7 +1114,8 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         None => return None,
     };
-    Some(match show_bands(data, &wanted, json_out, terms) {
+    let stood_in = super::rust19levels::python_bands(&vault, ctx).is_some();
+    Some(match show_bands(data, &wanted, json_out, stood_in, terms) {
         Some(Ok(text)) => out(text, 0),
         // Python says why after the lines before the one it cannot encode.
         Some(Err((text, error))) => {
@@ -1134,6 +1135,7 @@ fn show_bands(
     data: Canon,
     wanted: &[Canon],
     json_out: bool,
+    stood_in: bool,
     terms: &[String],
 ) -> Option<Result<String, (String, String)>> {
     let mut pairs = match data {
@@ -1143,7 +1145,10 @@ fn show_bands(
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     if json_out {
         let json = json_write(&Canon::Map(pairs)).ok()?;
-        let json = super::rust19levels::with_surrogates(json);
+        let json = match stood_in {
+            true => super::rust19levels::with_surrogates(json),
+            false => json,
+        };
         return Some(Ok(super::say_text(&json, terms)));
     }
     let str_of = super::rust19levels::py_str;
@@ -1156,23 +1161,27 @@ fn show_bands(
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
     let mut failed = None;
+    // False at the line Python cannot print: it reads nothing after that one.
     let mut say = |row: &str| {
         let row = super::say_text(row, terms);
-        if failed.is_none() {
+        if stood_in {
             failed = super::rust19levels::print_error(&row);
-            if failed.is_none() {
-                text.push_str(&row);
-            }
         }
+        if failed.is_none() {
+            text.push_str(&row);
+        }
+        failed.is_none()
     };
-    say(&format!(
+    let header = say(&format!(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
     ));
-    for (key, row) in rows {
+    'rows: for (key, row) in rows.into_iter().take_while(|_| header) {
         let word =
             |name: &str| from_canon_field(&row, name).map_or_else(|| "None".to_owned(), str_of);
-        say(&format!("{key} ({}, {})", word("location"), word("family")));
+        if !say(&format!("{key} ({}, {})", word("location"), word("family"))) {
+            break;
+        }
         // `band.get("levels") or []`: a text or a map that holds something
         // gives keys or letters, which have no `get`.
         let levels = match from_canon_field(&row, "levels") {
@@ -1204,10 +1213,12 @@ fn show_bands(
                 Some(name) => str_of(name),
             };
             let label = format!("  {level} {name}");
-            say(&format!(
+            if !say(&format!(
                 "{}: {pay} USD a year (median total pay)",
                 label.trim_end()
-            ));
+            )) {
+                break 'rows;
+            }
         }
     }
     Some(match failed {

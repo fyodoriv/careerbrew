@@ -130,18 +130,46 @@ pub(super) fn read_bands(
 /// character, from `STAND_IN` for U+D800.
 const STAND_IN: u32 = 0x10F000;
 
-/// A pay-band file that Python reads and `json_read` refuses: each lone
-/// surrogate becomes its stand-in and each number too large becomes the
-/// infinity Python reads. None for a file that is still not held, or that
-/// also has a character the stand-ins would sort differently from.
-fn python_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
+/// A pay-band file with a lone surrogate, which Python reads and `json_read`
+/// refuses, with each one as its stand-in. None for every other file, for one
+/// that also has a character from U+E000 up (a real stand-in character, or one
+/// that would sort differently), and for a surrogate inside a list or a map,
+/// which Python prints with `repr`.
+pub(super) fn python_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
     let text = vault
         .store()
         .read_text(&bands_path(ctx), None, false)
         .ok()??;
-    json_read(&held_text(&text)?).ok()
+    let bands = json_read(&held_text(&text)?).ok()?;
+    (!in_a_list_or_map(&bands)).then_some(bands)
 }
 
+/// True when the JSON of `value` holds a stand-in.
+fn holds_stand_in(value: &Canon) -> bool {
+    json_write(value).is_ok_and(|json| json.contains("\\udbfc") || json.contains("\\udbfd"))
+}
+
+/// True when a field that the text answer prints is a list or a map that
+/// holds a stand-in.
+fn in_a_list_or_map(bands: &Canon) -> bool {
+    let fields = |value: &Canon| match value {
+        Canon::Map(fields) => fields.clone(),
+        _ => vec![],
+    };
+    let nested =
+        |value: &Canon| matches!(value, Canon::List(_) | Canon::Map(_)) && holds_stand_in(value);
+    fields(bands).iter().any(|(_, row)| {
+        fields(row).iter().any(|(name, value)| match value {
+            Canon::List(levels) if matches!(name, Canon::Str(name) if name == "levels") => levels
+                .iter()
+                .any(|level| fields(level).iter().any(|(_, value)| nested(value))),
+            _ => nested(value),
+        })
+    })
+}
+
+/// `text` with each lone surrogate escape as its stand-in. None when there is
+/// none, or when the text also has a character from U+E000 up.
 fn held_text(text: &str) -> Option<String> {
     let unit = |rest: &str| {
         let hex = rest.strip_prefix("\\u")?.get(..4)?;
@@ -173,24 +201,13 @@ fn held_text(text: &str) -> Option<String> {
                     held.push_str(rest.get(..taken)?);
                 }
             }
-        } else if !quoted && (next == '-' || next.is_ascii_digit()) {
-            taken = rest
-                .find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.' | 'e' | 'E'))
-                .unwrap_or(rest.len());
-            let number = rest.get(..taken)?;
-            match number.parse::<f64>() {
-                Ok(value) if value.is_infinite() && number.contains(['.', 'e', 'E']) => {
-                    held.push_str(if value > 0.0 { "Infinity" } else { "-Infinity" });
-                }
-                _ => held.push_str(number),
-            }
         } else {
             quoted ^= next == '"';
             held.push(next);
         }
         rest = rest.get(taken..)?;
     }
-    (!(stood_in && high)).then_some(held)
+    (stood_in && !high).then_some(held)
 }
 
 /// JSON written from held bands, with each stand-in back as Python's escape.
@@ -610,6 +627,7 @@ fn save(
     let dir = ctx.root.join("jobs");
     std::fs::create_dir_all(&dir).map_err(|_| NOT_SAVED)?;
     let path = dir.join("pay-bands.json");
+    let stood_in = python_bands(vault, ctx).is_some();
     let mut saved = read_bands(vault, ctx, &[])
         .and_then(Result::ok)
         .ok_or(NOT_SAVED)?;
@@ -655,10 +673,18 @@ fn save(
             }
         }
     }
-    let json = json_write(&saved).map_err(|_| NOT_SAVED)?;
+    let mut json = json_write(&saved).map_err(|_| NOT_SAVED)?;
+    // Only a file with lone surrogates holds stand-ins. A real character of
+    // their range in the reply would be taken for one, so nothing is saved.
+    if stood_in {
+        if holds_stand_in(reply) {
+            return Err(NOT_SAVED);
+        }
+        json = with_surrogates(json);
+    }
     vault
         .store()
-        .write_text_if_changed(&path, &with_surrogates(json))
+        .write_text_if_changed(&path, &json)
         .map_err(|_| NOT_SAVED)?;
     Ok(())
 }

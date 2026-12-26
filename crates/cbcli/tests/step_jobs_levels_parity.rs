@@ -100,7 +100,7 @@ fn a_missing_token_is_logged() {
 /// A lone surrogate and a number too large, which Python reads and keeps.
 #[test]
 fn a_saved_file_only_python_holds_is_shown_and_kept() {
-    let cases: [(&'static [(&str, &str)], &str); 5] = [
+    let cases: [(&'static [(&str, &str)], &str); 7] = [
         (
             &[PLAIN, ("jobs/pay-bands.json", r#"{"a":"\ud800"}"#)],
             "a lone surrogate that is not shown",
@@ -144,6 +144,26 @@ fn a_saved_file_only_python_holds_is_shown_and_kept() {
                 ),
             ],
             "a surrogate pair beside a number too large",
+        ),
+        (
+            &[
+                PLAIN,
+                (
+                    "jobs/pay-bands.json",
+                    r#"{"a":{"location":"\udbc0","family":"y","levels":[]},"b":{"levels":5}}"#,
+                ),
+            ],
+            "a bad row after the line that cannot be printed",
+        ),
+        (
+            &[
+                PLAIN,
+                (
+                    "jobs/pay-bands.json",
+                    "{\"a\":{\"location\":\"\u{10f000}\",\"family\":\"y\",\"levels\":[]}}",
+                ),
+            ],
+            "a real character of the stand-in range",
         ),
     ];
     for (files, label) in cases {

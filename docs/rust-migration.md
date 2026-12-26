@@ -14330,9 +14330,10 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved pay-band file with a lone surrogate or a number too large is read, shown and rewritten as Python does it (#2127).
-A levels.fyi reply or a saved reply with one of these still goes to Python, before the token is read and before any request.
-So does a band file with an integer beyond 64 bits, or with a lone surrogate beside a character from U+E000 up.
+A saved pay-band file with a lone surrogate is read, shown and rewritten as Python does it (#2127).
+A number such as `1e400` or a very big integer was already read natively.
+A saved levels.fyi reply with a lone surrogate still goes to Python, before the token is read and before any request.
+So does a band file with a lone surrogate inside a list or a map, or beside a character from U+E000 up (#2562).
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
