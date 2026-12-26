@@ -294,11 +294,9 @@ fn proof_files_are_read_as_python_reads_them() {
     }
 }
 
-/// With a kept copy of a piped proof list, native may hand it to Python. The
-/// launcher side is in `tests/unit/test_rust25_component.py`: the recorder runs
-/// an older launcher.
+/// Buffered and direct pipes must use the same project validation.
 #[test]
-fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
+fn piped_proof_lists_validate_project_dates_natively() {
     use std::io::Write;
     use std::process::{Command, Stdio};
     strict("2026-11-20T09:00:00+00:00");
@@ -307,7 +305,7 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    let args = ["work", "proofs", "save", "--file", "-", "--verdict", "pass"];
+    let args = ["work", "proofs", "save", "--file", "-"];
     let piped = |mut command: Command, text: &str| {
         let mut child = command
             .stdin(Stdio::piped())
@@ -332,20 +330,39 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         }
         command
     };
-    // A date in a project field still needs the buffered reader.
+    // The CLI logs failed commands. No proof data may change.
     let tree = || {
         let mut files = Vec::new();
         walk(&h.data, &h.data, &mut files);
         files.sort();
-        (files, fs::read(h.data.join("logs/events.jsonl")).ok())
+        files
     };
     let before = tree();
-    let unsupported = "- claim: kept\n  project: 2026-11-03\n";
-    let result = piped(native(true), unsupported);
-    assert_eq!(result.status.code(), Some(64));
-    assert!(result.stdout.is_empty() && result.stderr.is_empty());
+    let dated_project = "- claim: kept\n  project: 2026-11-03\n";
+    for kept in [true, false] {
+        let result = piped(native(kept), dated_project);
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(
+            result.stdout,
+            b"error: proof 1: project is text (breaks US-129)\n"
+        );
+        assert!(result.stderr.is_empty());
+        assert_eq!(tree(), before);
+    }
+    let native = |kept| {
+        let mut command = native(kept);
+        command.args(["--verdict", "pass"]);
+        command
+    };
+    let result = piped(native(true), dated_project);
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(result.stdout, b"error: proof 1: a proof with verdict pass needs a status, a role and a date or window (breaks US-129)\n");
     assert_eq!(tree(), before);
-    assert_eq!(piped(native(false), unsupported).status.code(), Some(2));
+    let quoted = "- claim: quoted\n  project: '2026-11-03'\n  date: 2026-11-03\n  status: merged\n  role: led\n";
+    assert_eq!(piped(native(true), quoted).status.code(), Some(0));
+    let saved = fs::read_to_string(h.data.join("work/proofs/records.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["project"], "2026-11-03");
 
     // An unused note cannot change a saved proof.
     let noted =
