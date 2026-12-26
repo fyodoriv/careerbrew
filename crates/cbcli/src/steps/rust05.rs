@@ -581,9 +581,11 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
                 // Python reports the missing comma or closing bracket at EOF.
                 // Only translate a list that one closing bracket repairs.
                 let message = if key == "work_steps"
-                    && raw.trim_start().starts_with('[')
-                    && serde_json::from_str::<Vec<serde_json::Value>>(&format!("{raw}]"))
-                        .is_ok_and(|items| !items.is_empty())
+                    && raw
+                        .trim_start()
+                        .strip_prefix('[')
+                        .is_some_and(|tail| !tail.trim().is_empty())
+                    && careerbrew_vault::json_yaml::is_python_json(&format!("{raw}]"))
                 {
                     let line = raw.matches('\n').count() + 1;
                     let column = raw.rsplit('\n').next()?.chars().count() + 1;

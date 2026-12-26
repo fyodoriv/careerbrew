@@ -1169,7 +1169,11 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     if let Err(message) = prepared.apply_checked(ctx) {
-        return Some(super::recovery(message));
+        if message == INSTALL_FAILED {
+            return Some(super::recovery(message));
+        }
+        // Sync already ran. Use the prepared terms without reopening the plugin.
+        return Some(ctx.error_with_terms("plugin.add", "pluginerror", message, &terms));
     }
     super::unowned::ok(text, 0)
 }
