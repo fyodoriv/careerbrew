@@ -1,0 +1,5 @@
+id: behavioral
+criteria:
+  - id: compare-options
+    text: Compared two synthetic options.
+    cues: [option]

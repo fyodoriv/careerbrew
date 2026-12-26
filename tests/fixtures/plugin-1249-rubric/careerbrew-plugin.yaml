@@ -1,0 +1,6 @@
+name: demo-drill-rubric
+version: 1.0.0
+requires: ">=0.1.0"
+description: Synthetic override for native drill parity.
+provides:
+  rubrics: rubric.yaml

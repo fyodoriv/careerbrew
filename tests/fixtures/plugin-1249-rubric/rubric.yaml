@@ -1,0 +1,5 @@
+id: behavioral
+criteria:
+  - id: measured-result
+    text: Named a measurable outcome.
+    cues: [outcome]

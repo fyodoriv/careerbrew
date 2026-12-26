@@ -1,0 +1,122 @@
+{
+  "data": {
+    "search": {
+      "nodes": [
+        {
+          "number": 1,
+          "repository": {
+            "nameWithOwner": "example/alpha"
+          },
+          "state": "OPEN",
+          "viewerDidAuthor": false,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 2,
+          "repository": {
+            "nameWithOwner": "example/alpha"
+          },
+          "state": "MERGED",
+          "viewerDidAuthor": true,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 3,
+          "repository": {
+            "nameWithOwner": "example/foreign"
+          },
+          "state": "OPEN",
+          "viewerDidAuthor": true,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 4,
+          "repository": {
+            "nameWithOwner": "example/alpha"
+          },
+          "state": "OPEN",
+          "viewerDidAuthor": true,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 5,
+          "repository": {
+            "nameWithOwner": "example/alpha"
+          },
+          "state": "OPEN",
+          "viewerDidAuthor": true,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "PENDING"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 8,
+          "repository": {
+            "nameWithOwner": "example/alpha"
+          },
+          "state": "OPEN",
+          "viewerDidAuthor": true,
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

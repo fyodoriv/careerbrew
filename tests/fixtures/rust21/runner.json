@@ -1,0 +1,11 @@
+{
+  "outcomes": {
+    "pass": {"outcome": {"results": [{"i": 0, "ok": true}, {"i": 1, "ok": true}]}, "style": []},
+    "pass-slow": {"outcome": {"results": [{"i": 0, "ok": true}, {"i": 1, "ok": true}, {"i": 2, "ok": true}], "scale": [{"n": 100, "ms": 20}, {"n": 200, "ms": 80}, {"n": 400, "ms": 320}]}, "style": ["unused variable x"]},
+    "pass-plain": {"outcome": {"results": [{"i": 0, "ok": true}, {"i": 1, "ok": true}]}, "style": ["long line", "short name"]},
+    "fail-edge": {"outcome": {"results": [{"i": 0, "ok": true}, {"i": 1, "ok": false, "got": 1}]}, "style": []},
+    "fail-wrong": {"outcome": {"results": [{"i": 0, "ok": false, "got": 7}, {"i": 1, "ok": true}]}, "style": []},
+    "fail-error": {"outcome": {"error": "IndexError: list index out of range", "results": []}, "style": []},
+    "fail-timeout": {"outcome": {"timeout": true, "error": "time limit", "results": []}, "style": []}
+  }
+}

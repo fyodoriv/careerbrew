@@ -1,0 +1,5 @@
+# A synthetic stand-in for career-ops's public company list (US-131).
+tracked_companies:
+  - {name: Example Boards, provider: ashby, careers_url: https://jobs.example.com/ashby}
+  - {name: Broken Board, provider: ashby, careers_url: https://jobs.example.com/broken}
+  - {name: Turned Off, provider: ashby, careers_url: https://jobs.example.com/off, enabled: false}

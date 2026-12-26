@@ -1,0 +1,210 @@
+{
+  "upstream": "mcp-server-linkedin",
+  "version": "4.31.0",
+  "source": "each @mcp.tool decorator (name, title, annotations) in the 4.31.0 wheel from PyPI; record a new file when UPSTREAM_VERSION moves",
+  "tools": [
+    {
+      "name": "archive_conversation",
+      "title": "Archive Conversation",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "close_session",
+      "title": "Close Session",
+      "annotations": {
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "connect_with_person",
+      "title": "Connect With Person",
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "dismiss_job",
+      "title": "Dismiss Job",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_company_employees",
+      "title": "Get Company Employees",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_company_posts",
+      "title": "Get Company Posts",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_company_profile",
+      "title": "Get Company Profile",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_conversation",
+      "title": "Get Conversation",
+      "annotations": {
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_easy_apply_form",
+      "title": "Get Easy Apply Form",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_feed",
+      "title": "Get Feed",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_inbox",
+      "title": "Get Inbox",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_job_apply_url",
+      "title": "Get Job Apply URL",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_job_details",
+      "title": "Get Job Details",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_my_profile",
+      "title": "Get My Profile",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_person_profile",
+      "title": "Get Person Profile",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_saved_jobs",
+      "title": "Get Saved Jobs",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_session_status",
+      "title": "Get Session Status",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_sidebar_profiles",
+      "title": "Get Sidebar Profiles",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "reply_to_conversation",
+      "title": "Reply to Conversation",
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "search_companies",
+      "title": "Search Companies",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "search_conversations",
+      "title": "Search Conversations",
+      "annotations": {
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "search_jobs",
+      "title": "Search Jobs",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "search_people",
+      "title": "Search People",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "search_posts",
+      "title": "Search Posts",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "send_message",
+      "title": "Send Message",
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

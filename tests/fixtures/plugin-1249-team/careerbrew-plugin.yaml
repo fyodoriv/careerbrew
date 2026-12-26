@@ -1,0 +1,5 @@
+name: demo-team
+version: 1.0.0
+requires: ">=0.1.0"
+description: Synthetic team settings for native CLI parity.
+team_settings: teams.yaml
