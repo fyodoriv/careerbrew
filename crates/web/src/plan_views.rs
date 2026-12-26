@@ -371,7 +371,7 @@ pub(crate) fn load_at(
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
     // Python prints an older task's text that is no date and counts no due day.
-    day_plan.keeps_due = |due| crate::day_views::iso_day(due).is_none();
+    day_plan.keeps_due = crate::day_views::due_is_no_date;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {

@@ -1897,6 +1897,8 @@ fn build_task_plan(
     }
     // Standalone plans do not print project source freshness warnings.
     clock.next_step = false;
+    // Python prints an older task's text that is no date and counts no due day.
+    clock.keeps_due = careerbrew_web::day_views::due_is_no_date;
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
