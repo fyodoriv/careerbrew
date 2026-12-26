@@ -1219,11 +1219,16 @@ impl Api {
     }
 
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
+        // `urllib` drops the fragment before it sends.
+        let url = url.split_once('#').map_or(url, |(sent, _)| sent);
         self.transport
             .within(std::time::Duration::from_secs(30))
             .get_json(
                 url,
-                &[("Authorization", self.auth.clone())],
+                &[
+                    ("Content-Type", "application/json".to_owned()),
+                    ("Authorization", self.auth.clone()),
+                ],
                 self.allowed.as_deref(),
             )
             .map_err(|error| read_error(kind, &error))
@@ -1566,7 +1571,7 @@ fn source_target(
 impl NetworkTarget {
     /// None when the answer has a shape only Python reads.
     pub(super) fn read(&self, stamp: Option<&str>) -> Option<Result<ProjectReading, String>> {
-        use careerbrew_sources::connectors::urlencode;
+        use careerbrew_sources::connectors::quote;
         let (kind, reference) = (self.kind.as_str(), self.reference.as_str());
         macro_rules! fetch {
             ($url:expr) => {
@@ -1610,7 +1615,7 @@ impl NetworkTarget {
                 };
                 let data = fetch!(format!(
                     "{base}/rest/api/3/search/jql?jql={}&fields=summary,status,updated&maxResults=50",
-                    urlencode(&jql)
+                    quote(&jql)
                 ));
                 let mut count = 0;
                 // An answer without its list is empty, as in Python.
@@ -1648,7 +1653,7 @@ impl NetworkTarget {
                 };
                 let data = fetch!(format!(
                     "https://slack.com/api/search.messages?query={}&count=50&sort=timestamp",
-                    urlencode(&query)
+                    quote(&query)
                 ));
                 if data["ok"].as_bool() != Some(true) {
                     return Some(Err(format!(
@@ -1756,8 +1761,10 @@ fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
     Some(naive.and_utc() - chrono::Duration::seconds(ahead.into()))
 }
 
-fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
-    count_updated(repo_pulls(vault, reference)?, stamp)
+/// `since <first 16 characters of the stamp> UTC`, as the CLI prints it.
+fn since_text(stamp: &str) -> String {
+    let start: String = stamp.chars().take(16).collect();
+    format!("since {} UTC", start.replace('T', " "))
 }
 
 /// The pull requests updated after `stamp`, or the reason of a failed read.
@@ -1780,48 +1787,86 @@ fn count_updated(
     Some(Ok(count))
 }
 
+/// A read with every pre-request decision made: it only sends.
+/// None: an answer with a shape only Python reads.
+type SinceRead = Box<dyn FnOnce() -> Option<Result<usize, String>>>;
+
+fn unread(reason: String) -> SinceRead {
+    Box::new(move || Some(Err(reason)))
+}
+
 /// `research.read` for a tracker, chat, doc or repo source saved as a link:
 /// Python puts the whole link where the key or name goes and reports what
-/// the service answers. None: a link whose path `ureq` rewrites.
-fn saved_url_since(
-    vault: &Context,
-    kind: &str,
-    reference: &str,
-    stamp: &str,
-) -> Option<Result<usize, String>> {
+/// the service answers. None: a link that only Python sends as it is.
+fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) -> Option<SinceRead> {
     // A chat link goes into an encoded query. Elsewhere it is part of the
-    // path, where `ureq` resolves dot segments and ends it at the first `#`,
-    // and Python at the last.
-    let lower = reference.to_ascii_lowercase();
-    let rewritten = kind != "chat"
-        && (lower.contains("/.")
-            || lower.contains("%2e")
-            || lower.contains('\\')
-            || lower.matches('#').count() > 1);
-    if rewritten {
+    // path, and `urllib` drops the fragment before it sends.
+    let sent = reference
+        .split_once('#')
+        .map_or(reference, |(sent, _)| sent);
+    let path = kind != "chat";
+    // A repository link with a fragment loses `/pulls`, and Python then
+    // fails on the answer.
+    if path
+        && (careerbrew_sources::http::rewritten(sent)
+            || reference.matches('#').count() > 1
+            || (kind == "repo" && sent != reference))
+    {
         return None;
     }
     // `http.client` refuses a space in a path before it sends.
-    let unsent = (kind != "chat" && reference.contains(' '))
-        .then(|| format!("{kind} could not be read (InvalidURL)"));
+    let unsent =
+        (path && sent.contains(' ')).then(|| format!("{kind} could not be read (InvalidURL)"));
     if kind == "repo" {
-        let target = match repo_source_target(vault, reference)? {
-            Ok(target) => target,
-            Err(reason) => return Some(Err(reason)),
-        };
-        return match unsent {
-            Some(reason) => Some(Err(reason)),
-            None => count_updated(target.send(), stamp),
-        };
+        return Some(match repo_source_target(vault, reference)? {
+            Ok(target) => repo_read(target, unsent, stamp),
+            Err(reason) => unread(reason),
+        });
     }
-    let target = match source_target(vault, kind, reference)? {
-        Ok(target) => target,
-        Err(reason) => return Some(Err(reason)),
-    };
-    if let Some(reason) = unsent {
-        return Some(Err(reason));
+    Some(match source_target(vault, kind, reference)? {
+        Ok(target) => match unsent {
+            Some(reason) => unread(reason),
+            None => item_read(target, stamp),
+        },
+        Err(reason) => unread(reason),
+    })
+}
+
+/// [`saved_url_since`] for a source saved as a key or an `owner/name`.
+fn saved_key_since(vault: &Context, kind: &str, reference: &str, stamp: &str) -> Option<SinceRead> {
+    Some(if kind == "repo" {
+        match repo_target(vault, reference)? {
+            Ok(target) => repo_read(target, None, stamp),
+            Err(reason) => unread(reason),
+        }
+    } else {
+        match network_target(vault, kind, reference)? {
+            Ok(target) => item_read(target, stamp),
+            Err(reason) => unread(reason),
+        }
+    })
+}
+
+fn repo_read(target: RepoTarget, unsent: Option<String>, stamp: &str) -> SinceRead {
+    let stamp = stamp.to_owned();
+    match unsent {
+        Some(reason) => unread(reason),
+        None => Box::new(move || count_updated(target.send(), &stamp)),
     }
-    Some(target.read(Some(stamp))?.map(|reading| reading.changed))
+}
+
+fn item_read(target: NetworkTarget, stamp: &str) -> SinceRead {
+    let stamp = stamp.to_owned();
+    Box::new(move || {
+        let read = target.read(Some(&stamp))?;
+        Some(read.map(|reading| reading.changed))
+    })
+}
+
+/// One source's line, before or after its read.
+enum Since {
+    Known(&'static str, String),
+    Read(String, SinceRead),
 }
 
 fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
@@ -1848,9 +1893,9 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         Ok(targets) => targets,
         Err(message) => return project_error(ctx, &message),
     };
-    let mut out =
-        format!("{name}: what changed since each source's last check (nothing stamped)\n");
-    let (mut todo, mut tracked, mut changed_count) = (0, 0, 0);
+    // Every source is decided before the first request, so a hand-over
+    // never sends a request twice.
+    let mut found = Vec::new();
     for index in targets {
         let row = plain_map(&sources[index])?;
         let Canon::Str(reference) = get(row, "ref")? else {
@@ -1869,8 +1914,8 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
             _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));
-        let (state, detail) = if !reason.is_empty() {
-            ("reference", format!("skipped: {reason}"))
+        let since = if !reason.is_empty() {
+            Since::Known("reference", format!("skipped: {reason}"))
         } else if let Some(checked) = checked {
             let Canon::Str(stamp) = checked else {
                 return None;
@@ -1879,19 +1924,19 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                 careerbrew_memory::research::file_change(&ctx.root, kind, reference, Some(stamp));
             if let Some(changed) = file_changed {
                 stamp_secs(stamp)?;
-                let when = format!("since {} UTC", stamp.get(..16)?.replace('T', " "));
+                let when = since_text(stamp);
                 if changed {
-                    ("changed", format!("1 change(s) {when}"))
+                    Since::Known("changed", format!("1 change(s) {when}"))
                 } else {
-                    ("unchanged", when)
+                    Since::Known("unchanged", when)
                 }
             } else if kind == "url" {
-                (
+                Since::Known(
                     "unknown",
                     "why: a url source has no change date: read it".to_owned(),
                 )
             } else if !show {
-                (
+                Since::Known(
                     "unknown",
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
@@ -1900,27 +1945,33 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
             {
                 // `research.read` refuses a sign-in link before any request,
                 // also one that the person chose to track.
-                ("unknown", format!("why: {why}"))
+                Since::Known("unknown", format!("why: {why}"))
             } else if reading.reader(kind, reference)? == "agent" {
-                ("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
+                Since::Known("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
-                let when = || Some(format!("since {} UTC", stamp.get(..16)?.replace('T', " ")));
-                let read = if reference.contains("://") {
+                let send = if reference.contains("://") {
                     saved_url_since(&vault, kind, reference, stamp)?
-                } else if kind == "repo" {
-                    repo_since(&vault, reference, stamp)?
                 } else {
-                    project_network_read(&vault, kind, reference, Some(stamp))?
-                        .map(|reading| reading.changed)
+                    saved_key_since(&vault, kind, reference, stamp)?
                 };
-                match read {
-                    Ok(0) => ("unchanged", when()?),
-                    Ok(count) => ("changed", format!("{count} change(s) {}", when()?)),
-                    Err(reason) => ("unknown", format!("why: {reason}")),
-                }
+                Since::Read(since_text(stamp), send)
             }
         } else {
-            ("never read", "never checked".to_owned())
+            Since::Known("never read", "never checked".to_owned())
+        };
+        found.push((kind.clone(), reference.clone(), since));
+    }
+    let mut out =
+        format!("{name}: what changed since each source's last check (nothing stamped)\n");
+    let (mut todo, mut tracked, mut changed_count) = (0, 0, 0);
+    for (kind, reference, since) in found {
+        let (state, detail) = match since {
+            Since::Known(state, detail) => (state, detail),
+            Since::Read(when, send) => match send()? {
+                Ok(0) => ("unchanged", when),
+                Ok(count) => ("changed", format!("{count} change(s) {when}")),
+                Err(reason) => ("unknown", format!("why: {reason}")),
+            },
         };
         tracked += usize::from(state != "reference");
         todo += usize::from(matches!(state, "changed" | "never read" | "unknown"));

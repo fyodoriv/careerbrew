@@ -290,4 +290,109 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     with_env(&mut spaced, "CB_SYNTHETIC_TOKEN", "synthetic");
     let (unsent, _) = compare_live(&spaced, &SINCE, true, "a link with a space");
     assert!(unsent.stdout.contains("(InvalidURL)"), "{unsent:?}");
+
+    // `urllib` drops the fragment before it looks for a space.
+    const FRAGMENT: &str = r#"projects:
+  alpha:
+    sources:
+      - {kind: doc, ref: 'https://example.com/shared/plan?tab=1#my part', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/document/u/0/synthetic#my part', checked_at: '2026-11-18'}
+"#;
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        [
+            &[PLAIN, ZONE, ("work/projects.yaml", FRAGMENT), CONNECTORS],
+            ANSWERS,
+        ]
+        .concat()
+        .into_boxed_slice(),
+    );
+    let mut fragment = home("h1835d-since-fragment", READING, files);
+    with_env(&mut fragment, "CB_SYNTHETIC_TOKEN", "synthetic");
+    let served = fragment.data.join("http");
+    with_env(
+        &mut fragment,
+        "CAREERBREW_HTTP_FIXTURES",
+        served.to_str().unwrap(),
+    );
+    let (read, _) = compare_live(&fragment, &SINCE, true, "a space after the fragment sign");
+    assert!(read.stdout.contains("1 change(s)"), "{read:?}");
+    assert!(!read.stdout.contains("InvalidURL"), "{read:?}");
+}
+
+/// `http.client` sends the path and query of the URL as they are, up to the
+/// `#`. Every link that native serves must leave `ureq` the same way.
+#[test]
+fn a_link_that_native_serves_goes_out_as_python_sends_it() {
+    use careerbrew_sources::connectors::quote;
+    use careerbrew_sources::http::rewritten;
+    use std::io::{Read, Write};
+
+    let send = |target: &str| {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (mut request, mut byte) = (Vec::new(), [0_u8]);
+            while !request.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        careerbrew_sources::transport::Transport::Network { deadline: None }
+            .get_json(
+                &format!("http://127.0.0.1:{port}{target}"),
+                &[
+                    ("Content-Type", "application/json".to_owned()),
+                    ("Authorization", "Bearer synthetic".to_owned()),
+                ],
+                None,
+            )
+            .unwrap();
+        server.join().unwrap()
+    };
+
+    // Every printable mark that is not handed over, in the path and the query.
+    let target =
+        "/issue/https://example.com//a'b!$&()*+,-:;=@[]_|~%20%zz?x=/y!$()*+,-:;=@[]_|~?&a=%2F";
+    assert!(!rewritten(target), "{target}");
+    let request = send(target);
+    assert!(
+        request.starts_with(&format!("GET {target} HTTP/1.1\r\n")),
+        "{request}"
+    );
+    for header in [
+        "Accept: application/json",
+        "Content-Type: application/json",
+        "Authorization: Bearer synthetic",
+    ] {
+        assert!(request.contains(header), "{header}: {request}");
+    }
+
+    // The handed-over marks are the ones that would go out changed.
+    for changed in [
+        "/a\"b",
+        "/a<b",
+        "/a>b",
+        "/a^b",
+        "/a{b",
+        "/a}b",
+        "/a`b",
+        "/a/./b",
+        "/a/%2e%2e/b",
+        "/a\\b",
+        "/a?x='b",
+    ] {
+        assert!(rewritten(changed), "{changed}");
+    }
+
+    let jql = format!("/search?jql={}", quote("parent = https://example.com/a%2F"));
+    assert_eq!(
+        jql,
+        "/search?jql=parent%20%3D%20https%3A//example.com/a%252F"
+    );
+    assert!(send(&jql).starts_with(&format!("GET {jql} HTTP/1.1\r\n")));
 }

@@ -14214,7 +14214,17 @@ These four no longer hand over to Python:
 - `work session ask` reads the saved quiet date: it refuses before that day and asks from that day on.
 - `work project check --since` reads a tracker, chat, doc or repo source saved as a link, as Python does: the whole link goes where the key or name goes, and the line says what the service answered.
 
-A link whose path holds `/.`, `%2e`, a backslash or two `#` still goes to Python, because `ureq` would send another path.
+These forms of a saved link still go to Python, before any request:
+
+- A tracker, doc or repo link whose sent part holds `/.`, `%2e`, a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
+- A tracker, doc or repo link with two `#`, and a repository link with one.
+- Any link with a character outside printable ASCII.
+
+Python drops the `#fragment` before it sends, and so does native.
+A space before the `#` is refused unsent, as Python does.
+Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
+Every source is decided before the first request, so a hand-over never sends a request twice.
+Known difference on the wire: the `User-Agent` is `careerbrew`, not the `urllib` one.
 
 - **Hypothesis**: these 4 inputs need no Python and get the same answers, files and events. Before this change each exits 64.
 - **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_1835d"`.
