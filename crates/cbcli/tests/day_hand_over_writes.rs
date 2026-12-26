@@ -60,7 +60,8 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
     let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 99999999999999999999}\n";
     let h = damaged("day-2262-calendar", "day/calendars.yaml", text);
     // `day log` exits 1 there, as Python does.
-    for (args, code) in [(&["day", "log"][..], 1), (&["day", "end"][..], 2)] {
-        assert_stopped_on_a_file(&h, args, code, "day/calendars.yaml", "calendar owner");
-    }
+    let rel = "day/calendars.yaml";
+    assert_stopped_on_a_file(&h, &["day", "log"], 1, rel, "calendar owner");
+    // Python's `day end` saves the sessions before it fails; native writes nothing.
+    assert_stopped_unwritten(&h, &["day", "end"], "calendar owner");
 }
