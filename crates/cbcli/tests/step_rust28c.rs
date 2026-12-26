@@ -1480,7 +1480,7 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
 /// A ref can hold a line break inside a private term, and inside the host of
 /// a sign-in link, which Python then reads as a reference.
 fn a_term_split_by_a_line_break_stays_hidden() {
-    let home = common::prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id: "focus-stale-split-term",
         cli: &[],
         files: &[
@@ -1495,7 +1495,7 @@ fn a_term_split_by_a_line_break_stays_hidden() {
         ],
     });
     for args in [&["day", "next"][..], &["work", "focus"][..]] {
-        let (want, _) = common::compare_live(&home, args, true, "a split term in a stale note");
+        let (want, _) = oracle::compare_live(&home, args, true, "a split term in a stale note");
         assert!(
             want.stdout.contains("stale: alpha memory"),
             "{}",

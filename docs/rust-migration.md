@@ -2668,6 +2668,9 @@ the draft timestamp is current and in UTC before masking it. The work and plugin
 receipts. The Outlook proxy case checks both HTTP operations against a Rust
 loopback TLS fixture.
 
+The train BO recordings include the stale-note redaction, missing team and
+plugin work-step label cases.
+
 ### rust-07: Port plugin, machine and account setup
 
 **Hypothesis.** Shared plugins can flag personal values for a second

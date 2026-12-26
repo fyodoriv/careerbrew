@@ -184,8 +184,9 @@ fn a_missing_selected_team_uses_pythons_defaults() {
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
     for args in READS {
         if matches!(args[1], "history" | "pm-grade" | "send") {
-            assert_same(&h, args, true, "saved team is missing");
+            oracle::assert_same(&h, args, true, "saved team is missing");
         } else {
+            oracle::require_refusal(&h, args, "saved team is missing");
             common::assert_refused_unwritten(&h, args, "saved team is missing");
         }
     }
@@ -367,7 +368,7 @@ fn a_plugin_work_step_is_labelled_as_python_does() {
         &[],
         &[("day/work-history.json", HISTORY)],
     );
-    assert_same(&h, &["day", "history"], true, "plugin work step");
+    oracle::assert_same(&h, &["day", "history"], true, "plugin work step");
 }
 
 /// `day next` and `day plan` read the plugin's Outlook source natively. The
