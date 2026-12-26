@@ -334,7 +334,7 @@ fn week_and_today_keep_an_older_task_with_an_invalid_due_date() {
 - {id: t003, title: Legacy day, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '2026-02-30'}
 - {id: t004, title: Legacy month, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '2026-12-8'}
 - {id: t005, title: Legacy year, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '0000-12-08'}
-- {id: t006, title: Due tomorrow, impact: 1, urgency: 1, estimate_h: 1, competencies: [], due: '2026-12-08'}
+- {id: t006, title: Due tomorrow, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '2026-12-08'}
 ";
     let home = home_with("old-due", &[("work/tasks.yaml", TASKS)]);
     let code = "import json; from careerbrew import server; week = server.week(7); today = server.today(); print(json.dumps({'week': week, 'plan': today['plan'], 'next': today['next']}))";
