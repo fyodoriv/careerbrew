@@ -1132,18 +1132,30 @@ fn tagged_claims_and_nonfinite_metadata_keep_the_real_proof() {
 #[test]
 fn cache_import_preserves_yaml_literals_and_json_snapshot_bytes() {
     let fx = open();
-    fx.file("cache/index.yaml", "- claim: literal \\ud800\n");
+    fx.file(
+        "cache/index.yaml",
+        r#"- claim: literal \ud800
+  note: "ignored \ud800"
+- claim: 'single \ud800'
+- claim: "escaped \\ud800"
+- claim: |-
+    block \ud800
+"#,
+    );
     fx.file("cache/rows.jsonl", r#"{"claim":"pair","url":"https://example.com/pair","snapshot":"\ud83d\ude00","note":"\ud800"}
 {"claim":"invalid","round":NaN}
 {"claim":"structured","url":"https://example.com/object","snapshot":{"nested":[Infinity,-Infinity,NaN]}}
 "#);
     let folder = fx.0.base.join("cache");
     let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
-    assert_eq!(got["added"], 3, "{got}");
+    assert_eq!(got["added"], 6, "{got}");
     assert_eq!(got["skipped"], 1, "{got}");
     let rows = fx.records();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 6);
     assert_eq!(rows[0]["claim"], r"literal \ud800");
+    assert_eq!(rows[1]["claim"], r"single \ud800");
+    assert_eq!(rows[2]["claim"], r"escaped \ud800");
+    assert_eq!(rows[3]["claim"], r"block \ud800");
     for (claim, text) in [
         ("pair", "😀"),
         ("structured", r#"{"nested": [Infinity, -Infinity, NaN]}"#),
