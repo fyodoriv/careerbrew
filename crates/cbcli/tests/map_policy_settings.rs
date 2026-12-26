@@ -532,6 +532,22 @@ fn goals_and_the_search_start_turn_the_study_session_on() {
 }
 
 #[test]
+fn a_corporate_machine_never_reads_a_damaged_job_search() {
+    for body in ["{", "not json"] {
+        let home = Home::new(&[QUIET, CORPORATE, ("jobs/search.json", body)]);
+        check(
+            &mode(&home, ""),
+            &["corporate-setup", "work-day"],
+            true,
+            body,
+        );
+        let update = ["day", "update", "/careerbrew", "--status", "running"];
+        home.ok(NOW, &update);
+        assert_eq!(home.read("jobs/search.json"), body);
+    }
+}
+
+#[test]
 fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
     let home = Home::new(&[QUIET]);
     home.write("jobs/search.json", "{\"started\": \"2026-11-30\"}");
