@@ -179,3 +179,48 @@ fn plugin_add_refuses_a_missing_base_like_python() {
     let folder = plant_plugin(&h, &format!("{MANIFEST}extends: other\n"));
     assert_same(&h, &["plugin", "add", &folder], true, "plugin.add");
 }
+
+/// #2453: compare the cause, exit and preserved files after each refusal.
+#[test]
+fn step_syntax_and_command_deployment_refusals() {
+    use std::fs;
+    strict(NOW);
+    let mut h = home("command-refusals", &[(".plaintext", "")]);
+    fake_tools(&mut h, &[("agentbrew", "echo SYNTH-PRIVATE-PAYLOAD; exit 7")]);
+    let legacy = h.home.join("legacy");
+    with_env(&mut h, "CAREERBREW_COMMANDS_DIR", legacy.to_str().unwrap());
+    let source = h._dir.path().join("snap/home/source");
+    fs::create_dir_all(source.join("commands")).unwrap();
+    fs::write(source.join("careerbrew-plugin.yaml"), "name: demo\nversion: '1'\nprovides: {commands: commands/}\n").unwrap();
+    let body = "# Synthetic checkup\n";
+    fs::write(source.join("commands/checkup.md"), body).unwrap();
+    let syntax = ["config", "set", "work_steps", r#"[{"step":"/x"}"#];
+    let folder = h.home.join("source");
+    let add = ["plugin", "add", folder.to_str().unwrap()];
+    let remove = ["plugin", "remove", "demo"];
+    let run = |side: &Side| {
+        restore(&h);
+        let check = |args: &[&str]| {
+            let got = observe_current(&h, args, side);
+            assert_eq!(got.code, Some(2), "{}", got.stdout);
+            assert!(!got.stdout.contains("SYNTH-PRIVATE-PAYLOAD"));
+            got.stdout
+        };
+        let steps = check(&syntax);
+        let sync = check(&add);
+        assert!(h.data.join("plugins.lock.json").is_file());
+        fs::create_dir_all(&legacy).unwrap();
+        let leaf = legacy.join("checkup.md");
+        fs::write(&leaf, body).unwrap();
+        let archive = h.data.join("command-archive/demo/46810527530562240c1737314ba215b739eb21516f6effb9e8cb8f0ebe0635de");
+        fs::create_dir_all(&archive).unwrap();
+        fs::write(archive.join("checkup.md"), "wrong").unwrap();
+        let verification = check(&remove);
+        assert_eq!(fs::read_to_string(leaf).unwrap(), body);
+        assert_eq!(fs::read_to_string(archive.join("checkup.md")).unwrap(), "wrong");
+        serde_json::json!([steps, sync, verification])
+    };
+    let inputs = serde_json::json!([oracle::start(&h, &syntax), oracle::portable_args(&h, &add), remove]);
+    let expected = oracle::answer(&oracle::next_case(), inputs, || run(&Side::Python));
+    assert_eq!(run(&Side::Native), expected);
+}

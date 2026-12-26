@@ -283,7 +283,7 @@ fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
     let add = ["plugin", "add", source.to_str().unwrap()];
     let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &add);
     assert_eq!(code, 2, "{out}{err}");
-    assert!(out.contains("could not finish installing"), "{out}{err}");
+    assert!(out.contains("common command sync failed"), "{out}{err}");
     assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
 }
 
