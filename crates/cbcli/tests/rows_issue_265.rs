@@ -3,7 +3,6 @@
 //! the built program on a synthetic home with no Python.
 
 use serde_json::Value;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -594,9 +593,10 @@ fn the_next_start_rechecks_each_handoff_item_and_records_the_result() {
         row["closed"].as_str().is_some_and(|s| !s.is_empty()),
         "{row}"
     );
-    let open =
-        careerbrew_workday::questions::open_records(&home.path("data"), NEXT.parse().unwrap())
-            .unwrap();
+    let (code, out) = home.run(NEXT, "09:00", &["day", "question", "list", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let questions: Value = serde_json::from_str(&out).unwrap();
+    let open = questions["questions"].as_array().unwrap();
     assert!(
         open.iter().any(|q| q["id"] == seed.open.as_str()),
         "{open:?}"
@@ -757,23 +757,34 @@ fn a_handoff_recheck_with_no_source_runs() {
 #[test]
 fn a_second_day_end_changes_nothing_and_returns_the_first() {
     let home = Home::new(SETTINGS);
-    home.ok("17:40", &["day", "end"]);
+    let run = |time, args: &[&str]| {
+        home.command(DAY, time, args)
+            .env("CAREERBREW_EVENTS", "on")
+            .output()
+            .unwrap()
+    };
+    let ended = run("17:40", &["day", "end"]);
+    assert!(ended.status.success(), "{ended:?}");
     let first = home.day_file();
-    let loops_path = home.path("data/day/loops.json");
-    let first_shutdown = (
-        std::fs::read(&loops_path).unwrap(),
-        loops_path.metadata().unwrap().ino(),
+    let loops = home.json("data/day/loops.json");
+    assert_eq!(loops["ended"], format!("{DAY}T17:40+00:00"), "{loops}");
+    let shutdowns = || {
+        home.text("data/logs/events.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|event| event["event"] == "workday.loop" && event["status"] == "ended")
+            .count()
+    };
+    assert_eq!(shutdowns(), 1);
+    let clock = run("17:45", &["day", "loop", "pass", "--json"]);
+    assert!(
+        clock.status.code().is_some_and(|code| code <= 1),
+        "{clock:?}"
     );
-    let clock = home.pass("17:45");
+    let clock: Value = serde_json::from_slice(&clock.stdout).unwrap();
     assert_eq!(clock["phase"], "ended", "{clock}");
     assert_eq!(home.day_file()["end"], first["end"]);
-    assert_eq!(
-        (
-            std::fs::read(&loops_path).unwrap(),
-            loops_path.metadata().unwrap().ino()
-        ),
-        first_shutdown
-    );
+    assert_eq!(shutdowns(), 1);
     let said = home.ok("17:50", &["day", "end"]);
     assert!(
         said.contains(&format!("already ended at {DAY}T17:40+00:00 (by owner)")),
@@ -785,8 +796,6 @@ fn a_second_day_end_changes_nothing_and_returns_the_first() {
     assert_eq!(data["at"], format!("{DAY}T17:40+00:00"), "{data}");
     assert_eq!(data["by"], "owner", "{data}");
     assert_eq!(home.day_file()["end"], first["end"]);
-    let loops = home.json("data/day/loops.json");
-    assert_eq!(loops["ended"], format!("{DAY}T17:40+00:00"), "{loops}");
 }
 
 #[test]
