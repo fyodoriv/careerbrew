@@ -1677,7 +1677,22 @@ fn deliver_with_browser(
     let Some(current) = current else {
         return Ok(false);
     };
-    let args = notifier_args(&current, &exe);
+    let mut args = notifier_args(&current, &exe);
+    if kind == "osascript" {
+        // The terms may have changed since the pop-up was saved. On an error
+        // show nothing, and give the reservation back.
+        if let Some(said) = args.last_mut() {
+            match plain_text(root, said) {
+                Ok(clean) => *said = clean,
+                Err(error) => {
+                    careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+                        rollback_launch(root, &popup_id, &claim)
+                    })??;
+                    return Err(error);
+                }
+            }
+        }
+    }
     let child = match Command::new(&exe)
         .args(&args)
         .stdout(Stdio::piped())
@@ -1799,6 +1814,11 @@ fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// The text of an `osascript` pop-up: redacted, at most 180 characters.
+fn plain_text(root: &Path, said: &str) -> Result<String> {
+    Ok(crate::redact(root, said)?.chars().take(180).collect())
 }
 
 fn notifier_args(popup: &Value, exe: &str) -> Vec<String> {
@@ -1935,10 +1955,7 @@ pub fn remind(
         } else if cfg!(target_os = "macos")
             && std::env::var("CAREERBREW_NOTIFY").map_or(true, |value| value != "off")
         {
-            let text: String = crate::redact(root, &format!("{subtitle}. {message}"))?
-                .chars()
-                .take(180)
-                .collect();
+            let text = plain_text(root, &format!("{subtitle}. {message}"))?;
             let popup = json!({ "subtitle": "", "message": "" });
             let mut script = notifier_args(&popup, "osascript");
             script.pop();

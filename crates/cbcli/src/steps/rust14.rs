@@ -1672,18 +1672,6 @@ fn cycle_rows(root: &Path) -> Check {
 
 /// A `pull` that the source identity can hold as Python writes it: plain
 /// values, whole numbers of any size and finite decimal numbers.
-fn encodable(value: &Canon) -> bool {
-    match value {
-        Canon::Int(_) => true,
-        Canon::Float(number) => number.is_finite(),
-        Canon::List(items) => items.iter().all(encodable),
-        Canon::Map(pairs) => pairs
-            .iter()
-            .all(|(key, value)| matches!(key, Canon::Str(_)) && encodable(value)),
-        _ => plain(value),
-    }
-}
-
 /// Python's source identity is `json.dumps` of the source, which stops on a
 /// date.
 fn holds_date(value: &Canon) -> bool {
@@ -1752,9 +1740,8 @@ fn status_sources(config: &Canon) -> Option<Result<(), String>> {
                     if mixed_keys(pull) {
                         return Some(Err("a pull in work/live-sources.yaml mixes kinds of key (fix: write every key as text)".into()));
                     }
-                    if !encodable(pull) {
-                        return None;
-                    }
+                    // `read_sources` let only a mapping or an empty value by.
+                    careerbrew_live::live::python_json(pull)?;
                 }
                 fields.retain(|(key, _)| !is_pull(key));
             }
@@ -1890,6 +1877,14 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let tools = unread_tools(root)?;
     if tools || !no_live_sources(root) {
+        // Python writes each pull into the source identity, with no saved
+        // direct cycle too: a date stops it there.
+        if !no_live_sources(root) {
+            let config = read_yaml(root, "work/live-sources.yaml")?;
+            if let Some(Err(sentence)) = status_sources(&config) {
+                return Some(cli_error(ctx, "work.live", "liveerror", &sentence));
+            }
+        }
         let state = read_json(root, "work/live/state.json")?;
         // The JSON holds the time of the read.
         if args.flag("json") || !plain(&state) || get(&state, "last").is_some() {
@@ -1900,7 +1895,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
         } else {
-            source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+            status_sources(&read_yaml(root, "work/live-sources.yaml")?)?.ok()?;
             if !matches!(state, Canon::Map(_))
                 || !absent(root, "work/feed/direct-cycle.json")
                 || !absent(root, "work/standup.json")

@@ -1206,10 +1206,7 @@ impl Api {
     /// None when only Python can send to this address.
     fn new(address: &str, auth: String) -> Option<Self> {
         let transport = careerbrew_sources::transport::Transport::from_env();
-        let parsed = careerbrew_sources::http::parse_url(address).ok()?;
-        if !sendable(&transport, &parsed.scheme, address) {
-            return None;
-        }
+        requested(address)?;
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         Some(Self {
             transport,
@@ -1235,22 +1232,14 @@ impl Api {
     }
 }
 
-/// False for an address only Python can send to: a proxy this client cannot
-/// use, a user name in the address, or a text `urllib` sends another way.
-fn sendable(
-    transport: &careerbrew_sources::transport::Transport,
-    scheme: &str,
-    address: &str,
-) -> bool {
-    let authority = address.split('/').nth(2).unwrap_or("");
-    let query = address.split_once('?').map_or("", |(_, query)| query);
-    address.is_ascii()
-        && !authority.contains(['@', '?', '#'])
-        && query
-            .bytes()
-            // What both clients send as it is.
-            .all(|b| b.is_ascii_alphanumeric() || b"._~-=&%/?+,:;!$()*@".contains(&b))
-        && !transport.urllib_refuses(scheme, &authority.to_ascii_lowercase())
+/// The parts of the address `urllib` requests for this text. None when this
+/// client cannot read it as Python does.
+fn requested(address: &str) -> Option<careerbrew_sources::http::Url> {
+    if careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address) {
+        return None;
+    }
+    let sent = careerbrew_sources::transport::urllib_url(address);
+    careerbrew_sources::http::parse_url(&sent.clean).ok()
 }
 
 /// `connectors.http_get` of a saved web page, ready to send.
@@ -1264,12 +1253,10 @@ pub(super) struct PageTarget {
 /// can read it.
 pub(super) fn page_target(reference: &str) -> Option<Result<PageTarget, String>> {
     let transport = careerbrew_sources::transport::Transport::from_env();
-    let parsed = careerbrew_sources::http::parse_url(reference).ok()?;
-    if !sendable(&transport, &parsed.scheme, reference) {
-        return None;
-    }
+    requested(reference)?;
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    if let Err(error) = careerbrew_sources::http::check_host(reference, allowed.as_deref()) {
+    let sent = careerbrew_sources::transport::urllib_url(reference);
+    if let Err(error) = careerbrew_sources::http::check_host(&sent.clean, allowed.as_deref()) {
         return Some(Err(read_error("url", &error)));
     }
     Some(Ok(PageTarget {
@@ -1354,9 +1341,6 @@ fn repo_source_target(vault: &Context, reference: &str) -> Option<Result<RepoTar
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains('#') {
-        return None;
-    }
     let api = api.trim_end_matches('/');
     let token = match source_token("repo", config.get("token")?.as_str()?) {
         Ok(token) => token,
@@ -1418,14 +1402,12 @@ pub(super) fn github_item_target(
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains('#') {
-        return None;
-    }
     let api = api.trim_end_matches('/');
-    let target = careerbrew_sources::http::parse_url(api).ok()?;
-    let original = careerbrew_sources::http::parse_url(reference).ok()?;
+    let target = requested(api)?;
+    let original = requested(reference)?;
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    careerbrew_sources::http::check_host(reference, allowed.as_deref()).ok()?;
+    let sent = careerbrew_sources::transport::urllib_url(reference);
+    careerbrew_sources::http::check_host(&sent.clean, allowed.as_deref()).ok()?;
     if target.host != original.host
         && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com")
     {
@@ -1615,9 +1597,6 @@ fn source_target(
     };
     let base = if kind == "tracker" {
         let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
-        if base.contains('#') {
-            return None;
-        }
         base.to_owned()
     } else {
         String::new()
@@ -4046,10 +4025,7 @@ fn cards_repo() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .ok(),
+        Err(_) => careerbrew_vault::checkout::program().canonicalize().ok(),
     }
 }
 
@@ -5292,18 +5268,6 @@ fn proven_item(row: &Canon) -> bool {
         }
 }
 
-fn universal_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// Python also splits lines at these, so its line digests and rewrites would
-/// differ. Inside the data root `\r` is one too: the file is read as it is.
-fn plain_line_breaks(text: &str) -> bool {
-    !text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
-}
-
 /// What [`sync_ready`] found.
 pub(super) struct SyncReady {
     enabled: bool,
@@ -5375,7 +5339,7 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
             if !file.is_file() {
                 return None;
             }
-            let text = if file
+            if file
                 .canonicalize()
                 .ok()?
                 .starts_with(ctx.root.canonicalize().ok()?)
@@ -5383,13 +5347,10 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
                 if !seal_is_certain(&ctx.root, &file) {
                     return None;
                 }
-                store.read_text_nofollow(&file, false).ok()?
+                store.read_text_nofollow(&file, false).ok()?;
             } else {
-                // Python reads it in text mode, as the engine does.
-                universal_newlines(&std::fs::read_to_string(&file).ok()?)
-            };
-            if !plain_line_breaks(&text) {
-                return blame("unusual line breaks");
+                // Python reads it with `errors="replace"`, as the engine does.
+                std::fs::read(&file).ok()?;
             }
             has_memory = true;
         }
@@ -7170,9 +7131,10 @@ fn send_of(
             Some(why) => return stop(why),
             None => return fail("OSError"),
         }
-        let posted = transport
-            .within(wait)
-            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        let posted =
+            transport
+                .within(wait)
+                .post_collector(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
             return fail(if error.status.is_some() {
                 "HTTPError"

@@ -65,6 +65,7 @@ pub(in crate::steps) use refresh::evidence_source;
 #[path = "watch_loop.rs"]
 mod watch_loop;
 pub use watch_loop::run_watcher;
+pub use watch_loop::suggestion_popup;
 pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
@@ -96,7 +97,7 @@ impl Item {
 
 /// The example files `cmd_init` copies, as (relative path, text).
 fn examples() -> Option<Vec<(String, String)>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profile/examples");
+    let dir = careerbrew_vault::checkout::program().join("profile/examples");
     let mut rels = Vec::new();
     walk(&dir, &dir, &mut rels)?;
     rels.sort();

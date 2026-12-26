@@ -1037,24 +1037,36 @@ fn popup_text(message: &str, terms: &[String], ties: bool) -> String {
 }
 
 /// `watch.notify(text)`: `osascript` shows one pop-up (10 s at most). Every
-/// pop-up of this module's callers is redacted here. With a term list that
-/// cannot be read, none is shown.
+/// pop-up is redacted here. With a term list that cannot be read, none is shown.
 pub(super) fn pop_up(root: &Path, message: &str) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
     let (terms, ties) = crate::all_terms(root)?;
-    let message = popup_text(message, &terms, ties);
+    show(&pop_up_args(&popup_text(message, &terms, ties)))
+}
+
+/// The message stays one argument: it is never part of the script.
+pub(super) fn pop_up_args(message: &str) -> Vec<String> {
+    [
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 1 of argv) with title \"careerbrew\"",
+        "-e",
+        "end run",
+        message,
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+fn show(args: &[String]) -> Option<()> {
+    if !pops_up() {
+        return Some(());
+    }
     let mut child = std::process::Command::new(which("osascript")?)
-        .args([
-            "-e",
-            "on run argv",
-            "-e",
-            "display notification (item 1 of argv) with title \"careerbrew\"",
-            "-e",
-            "end run",
-            &message,
-        ])
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
