@@ -115,6 +115,16 @@ fn feed_checks_every_line_before_ingest() {
         refuses(root,&args,"input.jsonl, line 1: key at is not an ISO time (fix: write at as 2026-10-21T14:03:00Z)");
     }
     put(root, "input.jsonl", row);
+    let projects = "work/projects.yaml";
+    for broken in ["*missing", "[unclosed"] {
+        put(
+            root,
+            projects,
+            &format!("# synthetic\nprojects: {broken}\n"),
+        );
+        refuses(root, &args, "work/projects.yaml, line 2: key projects is not readable YAML (fix: restore it from a backup)");
+    }
+    put(root, projects, "defaults: &empty {}\nprojects: *empty\n");
     repaired(root, &args);
 }
 

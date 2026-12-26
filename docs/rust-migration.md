@@ -14411,7 +14411,7 @@ With `--since`, it names a damaged line or saved feed file.
 
 Where Python stops with a traceback, the command says so in one sentence:
 
-- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines (other broken YAML still goes to Python);
+- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines;
 - a mapped reply holds a list or mapping as the `type` of a block;
 - the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
@@ -14426,6 +14426,7 @@ For a project file, distinguish a syntax error from a valid form the feed reader
 
 | Form | Example |
 |---|---|
+| Invalid project YAML during feed import | `projects: *missing` |
 | A card id that is a list or mapping holding a date | `id: [2026-01-01]` |
 | Broken YAML or JSON nested too deep | an undefined alias |
 | `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a mapped reply | `{"n": NaN}` |
