@@ -403,6 +403,11 @@ fn morning_rechecks_and_removes_three_closed_handoff_items() {
         closed,
         std::collections::BTreeSet::from([seed.gone.as_str(), other.as_str(), merged.as_str()])
     );
+    let remaining = home.handoff();
+    assert!(
+        ids(&remaining).iter().all(|id| !closed.contains(id)),
+        "{remaining:?}"
+    );
 }
 
 #[test]

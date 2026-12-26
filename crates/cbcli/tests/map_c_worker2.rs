@@ -245,6 +245,10 @@ fn the_exact_saved_fragment_can_be_unmarked_without_changing_the_url() {
     let path = "work/projects.yaml";
     let prior = home.read(path).replace(item, &saved_ref);
     home.write(path, &prior);
+    let before: Value = careerbrew_setup::value::yaml_read(&prior).unwrap();
+    let before = &before["projects"]["billing"]["sources"][0];
+    assert_eq!(before["ref"], saved_ref);
+    assert_eq!(before["reference"], true);
     home.ok(
         NOW,
         &[
