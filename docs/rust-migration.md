@@ -14250,3 +14250,14 @@ An empty token is not saved (Python saves it).
 A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
 When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
 Input typed or pasted after the token line is dropped.
+
+## One reader for saved YAML (#2381)
+
+`careerbrew_vault::pyyaml_read::read` gives the value `yaml.load` with a safe loader gives.
+It reads merge keys, explicit tags, anchors and aliases, and compares keys as Python does.
+It returns `Error` where PyYAML raises.
+It returns `Refused` where PyYAML might answer differently, or where a value has no native form (a set, an ordered map, bytes, a value that holds itself).
+The plugin team file, the two machine role checks and `ladder import` use it or the strict reader's merge rule.
+
+**Measurement.** `crates/cbcli/tests/step_yaml_reader.rs` holds made-up texts and the pinned PyYAML's answer for each, from both loaders.
+Add a text to the table, then record it with `part=record-steps` and `suites=step_yaml_reader`.
