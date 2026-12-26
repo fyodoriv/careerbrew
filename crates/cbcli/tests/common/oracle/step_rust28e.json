@@ -1,0 +1,271 @@
+{
+  "cases": {
+    "metrics_field_adds_run_times_as_python_does#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 268 0d54cc811bf0e912",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "field <machine>: 4 run(s) since 2026-11-17, 100.0% ok, 0 min saved; wrote <root>/live/data/out/field.json\n"
+      },
+      "start": "397b9c3a91f8b3a4ba441d15c7ea33a510bcb8ce606412b5513a414285558a4c"
+    },
+    "metrics_field_adds_run_times_as_python_does#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 268 0d54cc811bf0e912",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "{\n \"action_runs\": 0,\n \"baselines\": 8,\n \"machine\": \"<machine>\",\n \"mean_seconds\": 0.2,\n \"measured_baselines\": 1,\n \"minutes_saved\": 0,\n \"minutes_saved_by_week\": {},\n \"runs\": 4,\n \"runs_failed\": 0,\n \"runs_ok\": 4,\n \"since\": \"2026-11-17\",\n \"success_rate\": 100.0\n}\n"
+      },
+      "start": "c64b8e322b7e16162d8954e4fb935abbafa3f8576dcf7923bf379be6290d37b6"
+    },
+    "metrics_field_matches_python#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 260 a37c8631eacdd124",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "field <machine>: 0 run(s) since now, no runs yet, 0 min saved; wrote <root>/live/data/out/field.json\n"
+      },
+      "start": "a6c69d21aaa776eb2dcb8418b1c29c108e59a1d1fa1040cd29d5b04138d56a41"
+    },
+    "metrics_field_matches_python#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 260 a37c8631eacdd124",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "{\n \"action_runs\": 0,\n \"baselines\": 8,\n \"machine\": \"<machine>\",\n \"mean_seconds\": null,\n \"measured_baselines\": 1,\n \"minutes_saved\": 0,\n \"minutes_saved_by_week\": {},\n \"runs\": 0,\n \"runs_failed\": 0,\n \"runs_ok\": 0,\n \"since\": null,\n \"success_rate\": null\n}\n"
+      },
+      "start": "971a11174209dc02e27a9c2d5521afba6f9f0a1a8afa8cb85ca6b3fe569d5c62"
+    },
+    "metrics_field_matches_python#2": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";",
+          "event\": \"cli.error\";command\": \"day\";error\": \"valueerror\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 316 bcc25fb723f6e966",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "field <machine>: 4 run(s) since 2026-11-10, 50.0% ok, 29.8 min saved; wrote <root>/live/data/out/field.json\n"
+      },
+      "start": "db882aacf7dad381bb04d38d243020eaa7278155187be3c323518063016fb728"
+    },
+    "metrics_field_matches_python#3": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";",
+          "event\": \"cli.error\";command\": \"day\";error\": \"valueerror\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 316 bcc25fb723f6e966",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "{\n \"action_runs\": 3,\n \"baselines\": 8,\n \"machine\": \"<machine>\",\n \"mean_seconds\": 40.5,\n \"measured_baselines\": 1,\n \"minutes_saved\": 29.8,\n \"minutes_saved_by_week\": {\n  \"2026-W46\": 9.5,\n  \"2026-W47\": 20.3\n },\n \"runs\": 4,\n \"runs_failed\": 2,\n \"runs_ok\": 2,\n \"since\": \"2026-11-10\",\n \"success_rate\": 50.0\n}\n"
+      },
+      "start": "2a0ab77c39ab42084c5bc96f4e26b7761e89f7e3c20dbb9ed1b5dbf27725c46e"
+    },
+    "metrics_field_matches_python#4": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";",
+          "event\": \"cli.error\";command\": \"day\";error\": \"valueerror\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 316 bcc25fb723f6e966",
+          "profile.yaml 26 6b74183bfcc3bb28",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "[REDACTED] <machine>: 4 run(s) since 2026-11-10, 50.0% ok, 29.8 min saved; [REDACTED] <root>/live/data/out/[REDACTED].json\n"
+      },
+      "start": "eea28f4758678f1b9b54c50cd8c43b42ed43c394b7c4c8fda06da79ae19504cc"
+    },
+    "metrics_field_matches_python#5": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";",
+          "event\": \"cli.error\";command\": \"day\";error\": \"valueerror\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 316 bcc25fb723f6e966",
+          "profile.yaml 26 6b74183bfcc3bb28",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "{\n \"action_runs\": 3,\n \"baselines\": 8,\n \"machine\": \"<machine>\",\n \"mean_seconds\": 40.5,\n \"measured_baselines\": 1,\n \"minutes_saved\": 29.8,\n \"minutes_saved_by_week\": {\n  \"2026-W46\": 9.5,\n  \"2026-W47\": 20.3\n },\n \"runs\": 4,\n \"runs_failed\": 2,\n \"runs_ok\": 2,\n \"since\": \"2026-11-10\",\n \"success_rate\": 50.0\n}\n"
+      },
+      "start": "51320e3af283eb6ce21e5c649dd5868a248241153bc536d1f63ca1f0a23fbc9f"
+    },
+    "metrics_field_matches_python#6": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"day_log\";",
+          "event\": \"api.read\";route\": \"today\";",
+          "event\": \"cli.run\";status\": \"ok\";saves\": \"pm_update\";",
+          "event\": \"cli.run\";status\": \"fail\";",
+          "event\": \"cli.error\";command\": \"day\";error\": \"valueerror\";",
+          "event\": \"cli.run\";status\": \"ok\";",
+          "event\": \"web.timing\";saves\": \"standup\";step\": \"copy\";seconds\": 15;",
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 316 bcc25fb723f6e966",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "field <machine>: 4 run(s) since 2026-11-10, 50.0% ok, 29.8 min saved; wrote <root>/live/data/out/field.json\n"
+      },
+      "start": "57ffcb54beb696943cbfd4d9102d86298b400b7e958a8f8c272ddc93da131beb"
+    },
+    "metrics_field_with_a_plugin#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 260 a37c8631eacdd124",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 19 afc0b204a6105661",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "[REDACTED] <machine>: 0 run(s) since now, no runs yet, 0 min saved; wrote <root>/live/data/out/[REDACTED].json\n"
+      },
+      "start": "4981ce7eef77cc5970ab243c536edd1e232f9eadbf792eceb6703888400c2d55"
+    },
+    "metrics_field_with_a_plugin#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 260 a37c8631eacdd124",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "profile.yaml 19 afc0b204a6105661",
+          "settings.yaml 46 55e11c7fa8daa8cb"
+        ],
+        "stdout": "{\n \"action_runs\": 0,\n \"baselines\": 8,\n \"machine\": \"<machine>\",\n \"mean_seconds\": null,\n \"measured_baselines\": 1,\n \"minutes_saved\": 0,\n \"minutes_saved_by_week\": {},\n \"runs\": 0,\n \"runs_failed\": 0,\n \"runs_ok\": 0,\n \"since\": null,\n \"success_rate\": null\n}\n"
+      },
+      "start": "d76c58bfee087a0f554880f05d496d25502945ff623d561c63457be1b73d3052"
+    },
+    "metrics_field_with_team_settings#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"metrics.field\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "field-salt 33 302913e9dc81ee6d",
+          "out/field.json 260 30e1e9093a6e61a5",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 137 554059b61e879f1c",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "settings.yaml 40 0e85f7835635d08c"
+        ],
+        "stdout": "field <machine>: 0 run(s) since now, no runs yet, 0 min saved; wrote <root>/live/data/out/field.json\n"
+      },
+      "start": "cb9afd7cc4f222863d8aa1b7679be126392d6beb1341cc377f531e1c1d9ecee0"
+    },
+    "plugin/field-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "ad3950878038e8477f618624dc2dccf5963345a9f9069c62c4c9520ec5aaae7f"
+    },
+    "plugin/field-team": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "0622b0b684917bd432669457ae9260755abeef101ae58b3a0a21901cb3ded27d"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

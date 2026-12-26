@@ -2,8 +2,14 @@
 //! for "telemetry.users", "indie.dashboard", "career.gain.add",
 //! "career.gain.judge" and "career.gains".
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
 
 const NOW: &str = "2026-12-01T10:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -26,27 +32,58 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 }
 
 fn same(home: &Home, args: &[&str], label: &str) {
-    assert_same(home, args, true, label);
+    if let Some((_, path)) = home
+        .env
+        .iter()
+        .find(|(key, _)| key == "CAREERBREW_HTTP_FIXTURES")
+    {
+        let fixture =
+            std::path::Path::new(path).join("eu.posthog.com/api_projects_current_query.json");
+        let inputs = serde_json::json!([
+            oracle::start(home, args),
+            std::fs::read_to_string(fixture).ok(),
+            label
+        ]);
+        let key = format!("http/{}", oracle::next_case());
+        let expected = oracle::answer(&key, inputs, || {
+            let (got, _) = common::compare_live(home, args, true, label);
+            oracle::result(&got)
+        });
+        assert_eq!(
+            oracle::result(&observe(home, args, &Side::Native)),
+            expected,
+            "{label}"
+        );
+    } else {
+        assert_same(home, args, true, label);
+    }
+}
+
+fn http_fixtures(home: &mut Home, path: &std::path::Path) {
+    home.aliases
+        .push((path.display().to_string(), "<http-fixtures>"));
+    with_env(home, "CAREERBREW_HTTP_FIXTURES", path.to_str().unwrap());
 }
 
 #[test]
 fn telemetry_users_matches_python() {
     strict(NOW);
-    let h = home("rust28g-users", &[ZONE, PLAIN]);
-    std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", "");
+    let mut h = home("rust28g-users", &[ZONE, PLAIN]);
+    with_env(&mut h, "CAREERBREW_POSTHOG_PERSONAL_KEY", "");
     same(&h, &["telemetry", "users"], "users no key");
-    let plugin = prepare_setup(&Setup {
+    let mut plugin = prepare_setup(&Setup {
         id: "rust28g-users-plugin",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, PLAIN],
     });
+    with_env(&mut plugin, "CAREERBREW_POSTHOG_PERSONAL_KEY", "");
     same(
         &plugin,
         &["telemetry", "users"],
         "users no key with a plugin",
     );
 
-    let profiled = home(
+    let mut profiled = home(
         "rust28g-users-profile",
         &[
             ZONE,
@@ -55,17 +92,22 @@ fn telemetry_users_matches_python() {
         ],
     );
     let args = ["telemetry", "users"];
+    with_env(&mut profiled, "CAREERBREW_POSTHOG_PERSONAL_KEY", "");
     same(&profiled, &args, "telemetry users with matching terms");
-    let want = python(&profiled, &args)
-        .env("CAREERBREW_NATIVE", "off")
-        .output()
-        .unwrap();
+    let want = oracle::answer("users/stderr", oracle::start(&profiled, &args), || {
+        let output = python(&profiled, &args)
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        serde_json::json!(output.stderr)
+    });
     let mut direct = std::process::Command::new(BIN);
     direct.args(args);
     base(&mut direct, &profiled);
     let native = direct.output().unwrap();
     assert_eq!(
-        native.stderr, want.stderr,
+        serde_json::json!(native.stderr),
+        want,
         "telemetry stderr uses plain print"
     );
     same(
@@ -89,11 +131,10 @@ fn telemetry_users_matches_python() {
         &["telemetry", "users", "--days", "x"],
         "users days text",
     );
-    std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", "not-a-key");
+    with_env(&mut h, "CAREERBREW_POSTHOG_PERSONAL_KEY", "not-a-key");
     same(&h, &["telemetry", "users"], "users odd key");
     // A made-up value of the key shape, built at run time (no key literal).
     let shaped = ["phx", "fake"].join("_");
-    std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", shaped);
     // Recorded answers stand for PostHog, so no run here uses the network.
     let answers = tempfile::tempdir().unwrap();
     let recorded = answers
@@ -101,10 +142,8 @@ fn telemetry_users_matches_python() {
         .join("eu.posthog.com/api_projects_current_query.json");
     std::fs::create_dir_all(recorded.parent().unwrap()).unwrap();
     let mut read = home("rust28g-users-read", &[ZONE, PLAIN]);
-    read.env.push((
-        "CAREERBREW_HTTP_FIXTURES".into(),
-        answers.path().to_str().unwrap().into(),
-    ));
+    http_fixtures(&mut read, answers.path());
+    with_env(&mut read, "CAREERBREW_POSTHOG_PERSONAL_KEY", &shaped);
     same(&read, &["telemetry", "users"], "users no recorded answer");
     for (body, label) in [
         (r#"{"results": [[42]]}"#, "users count"),
@@ -119,8 +158,6 @@ fn telemetry_users_matches_python() {
         std::fs::write(&recorded, body).unwrap();
         same(&read, &["telemetry", "users"], label);
     }
-    std::env::remove_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY");
-    // In one test function: the variable above would reach these homes too.
     users_keychain(answers.path(), &recorded);
     users_roles(answers.path(), &recorded);
     users_request();
@@ -142,11 +179,7 @@ fn users_allowed(answers: &std::path::Path, recorded: &std::path::Path) {
         "CAREERBREW_POSTHOG_PERSONAL_KEY",
         &shaped_key(),
     );
-    with_env(
-        &mut personal,
-        "CAREERBREW_HTTP_FIXTURES",
-        answers.to_str().unwrap(),
-    );
+    http_fixtures(&mut personal, answers);
     same(&personal, &args, "users with the personal role");
 
     let corporate: &'static [(&'static str, &'static str)] =
@@ -173,8 +206,7 @@ fn users_allowed(answers: &std::path::Path, recorded: &std::path::Path) {
             "name: test-sink\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic sink.\npolicy:\n  allowed_hosts: [127.0.0.1]\n",
         )
         .unwrap();
-        let done = python(h, &["plugin", "add", plugin.to_str().unwrap()])
-            .env("CAREERBREW_NATIVE", "off")
+        let done = oracle::setup_command(h, &["plugin", "add", plugin.to_str().unwrap()])
             .output()
             .unwrap();
         assert!(done.status.success(), "{done:?}");
@@ -221,17 +253,17 @@ fn users_keychain(answers: &std::path::Path, recorded: &std::path::Path) {
         let body = format!("echo \"$*\" >> '{}'\n{answer}", log.display());
         let mut h = home(id, &[ZONE, PLAIN]);
         fake_tools(&mut h, &[("security", &body)]);
-        with_env(
-            &mut h,
-            "CAREERBREW_HTTP_FIXTURES",
-            answers.to_str().unwrap(),
-        );
+        http_fixtures(&mut h, answers);
         same(&h, &["telemetry", "users"], label);
         // Python, the binary and the console script: three fake lookups,
         // all with the same arguments.
         let asked = std::fs::read_to_string(&log).unwrap();
         let lines: Vec<&str> = asked.lines().collect();
-        assert_eq!(lines.len(), 3, "{label}: {asked}");
+        assert_eq!(
+            lines.len(),
+            if oracle::recording() { 4 } else { 1 },
+            "{label}: {asked}"
+        );
         assert!(
             lines.iter().all(|line| *line == lines[0]
                 && line.starts_with("find-generic-password -s posthog_personal_key -a ")),
@@ -287,11 +319,7 @@ fn users_roles(answers: &std::path::Path, recorded: &std::path::Path) {
         };
         // The default address, with a recorded answer that must not be read.
         let mut h = make();
-        with_env(
-            &mut h,
-            "CAREERBREW_HTTP_FIXTURES",
-            answers.to_str().unwrap(),
-        );
+        http_fixtures(&mut h, answers);
         same(&h, &["telemetry", "users"], id);
         // A local server that would answer any request.
         let mut h = make();
@@ -318,10 +346,12 @@ fn users_request() {
         h
     };
     let mut h = make("rust28g-users-local");
+    h.aliases.push((address.clone(), "<posthog>"));
     with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", &address);
     same(&h, &["telemetry", "users"], "users local server");
     let requests = seen.lock().unwrap().clone();
-    assert_eq!(requests.len(), 3, "{requests:?}");
+    let runs = if oracle::recording() { 3 } else { 1 };
+    assert_eq!(requests.len(), runs, "{requests:?}");
     let sent = |request: &str| {
         let lines: Vec<String> = request
             .lines()
@@ -341,8 +371,10 @@ fn users_request() {
         lines
     };
     // The first is Python, the second the binary.
-    let native = sent(&requests[1]);
-    assert_eq!(native, sent(&requests[0]));
+    let native = sent(&requests[runs / 2]);
+    for request in &requests {
+        assert_eq!(native, sent(request));
+    }
     assert_eq!(native.len(), 3, "{native:?}");
     assert_eq!(native[0], "POST /api/projects/@current/query/ HTTP/1.1");
     assert_eq!(native[1], format!("authorization: Bearer {key}"));
@@ -358,6 +390,7 @@ fn users_request() {
         "CAREERBREW_POSTHOG_API_URL",
         "http://127.0.0.1:9",
     );
+    proxied.aliases.push((address.clone(), "<posthog>"));
     with_env(&mut proxied, "http_proxy", &address);
     same(&proxied, &["telemetry", "users"], "users behind a proxy");
     let mut unusable = make("rust28g-users-all-proxy");
@@ -374,7 +407,7 @@ fn users_request() {
         users_stopped(&h, "CAREERBREW_POSTHOG_API_URL", id);
     }
     // Three from the local server case and three through the proxy.
-    assert_eq!(seen.lock().unwrap().len(), 6, "a stopped run sent");
+    assert_eq!(seen.lock().unwrap().len(), runs * 2, "a stopped run sent");
     let mut h = home("rust28g-users-line", &[ZONE, PLAIN]);
     with_env(
         &mut h,
@@ -494,7 +527,7 @@ fn indie_dashboard_reads_a_checkout() {
         cli: &[],
         files: &[ZONE, PLAIN],
     };
-    let h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+    let mut h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
         let repo = h.home.join("work");
         std::fs::create_dir_all(&repo).unwrap();
         for (name, text) in [
@@ -528,25 +561,36 @@ fn indie_dashboard_reads_a_checkout() {
         std::fs::write(
             h.data.join("indie/bets.yaml"),
             format!(
-                "bets:\n  sample-live:\n    path: {}\n    state: active\n    users_command: echo 12\n",
+                "bets:\n  sample-live:\n    path: {}\n    state: active\n    users_command: /bin/echo 12\n",
                 repo.display()
             ),
         )
         .unwrap();
     });
+    with_env(&mut h, "TZ", "UTC");
     let args = ["indie", "dashboard", "--refresh"];
-    let want = python(&h, &args)
-        .env("CAREERBREW_NATIVE", "off")
-        .output()
-        .unwrap();
+    let want = oracle::answer("dashboard/checkout", oracle::start(&h, &args), || {
+        let output = python(&h, &args)
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::json!(portable(
+            String::from_utf8(output.stdout).unwrap(),
+            &[(h._dir.path().display().to_string(), "<root>")]
+        ))
+    });
     let mut direct = std::process::Command::new(BIN);
     direct.args(args);
     base(&mut direct, &h);
     let got = direct.output().unwrap();
     assert_eq!(got.status.code(), Some(0), "{got:?}");
     assert_eq!(
-        String::from_utf8_lossy(&got.stdout),
-        String::from_utf8_lossy(&want.stdout)
+        portable(
+            String::from_utf8(got.stdout).unwrap(),
+            &[(h._dir.path().display().to_string(), "<root>")]
+        ),
+        want.as_str().unwrap()
     );
 }
 
@@ -559,7 +603,7 @@ fn indie_dashboard_with_a_proxy() {
     let address = format!("http://{}", tunnel.local_addr().unwrap());
     tunnel.set_nonblocking(true).unwrap();
     const RED: &str = "timezone: Etc/UTC\nindie_red_first: true\n";
-    const USERS: &str = "users_command: echo 12";
+    const USERS: &str = "users_command: /bin/echo 12";
     const UNUSABLE: &str = "socks5://127.0.0.1:9";
     for (id, settings, bet, proxy, code, said) in [
         (
