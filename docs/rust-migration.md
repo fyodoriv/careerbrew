@@ -15170,10 +15170,11 @@ Other forms that the new reader refuses still go to Python.
 `start` handed over for each edit of the example settings, such as `notify_events` or own work hours.
 It now takes the settings that a watcher turn takes.
 It also reads a linked `changes` or `prep` folder when its refresh replans a promotion: it writes into the linked folder, and the link stays.
+The linked `prep` test proves only that the link stays during a ladder refresh.
 The other commands that share this folder walk read such a link too.
 
-A linked `changes` folder that takes no new file works as in Python: the start records `PermissionError` for that source and finishes.
-The daily job scan accepts a career-ops folder that ends with a slash, as Python does.
+A snapshot write that fails works as in Python: the start records the error's Python class for that source and finishes.
+The daily job scan accepts a career-ops folder that ends with a slash or starts with `~/`, as Python does.
 
 The old general `start` row is closed, and one row with a narrower text replaces it.
 It covers unsupported settings or source configuration, run-page redaction, unsupported machine or team records, and a ladder in the data folder.

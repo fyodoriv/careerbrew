@@ -939,7 +939,15 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
             .join(format!("{tag}-{short}"))
     };
     // As Python's `Path`: no doubled or final slash and no `.` part.
-    let home: PathBuf = home.components().collect();
+    let mut home: PathBuf = home.components().collect();
+    // As `expanduser`: a quoted `~/checkout` names a folder in the home.
+    let expanded = home.to_str().filter(|_| set).and_then(|text| {
+        let user = env::var("HOME").ok().filter(|h| h.starts_with('/'));
+        crate::events::expand_user(text, user)
+    });
+    if let Some(expanded) = expanded {
+        home = expanded.into();
+    }
     match home.is_absolute() {
         true => Some(home),
         false if set => blame("is not a plain absolute path"),
@@ -1523,11 +1531,8 @@ mod tests {
                 .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
                 .env("NOTICE_TEST_HOME", home.path())
                 .env("CAREERBREW_HOME", at("records"))
-                // A final slash names the same checkout, as in Python.
-                .env(
-                    "CAREERBREW_CAREER_OPS_DIR",
-                    format!("{}/", at("checkout").display()),
-                )
+                // Python expands `~` and drops the final slash.
+                .env("CAREERBREW_CAREER_OPS_DIR", "~/checkout/")
                 .status()
                 .unwrap();
             assert!(status.success());

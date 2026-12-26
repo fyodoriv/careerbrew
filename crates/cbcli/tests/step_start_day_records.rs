@@ -237,8 +237,9 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         keep(&h);
         same(&h, START, false, id);
         assert!(std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target)));
-        // The replan writes the snapshot. No start writes `prep/stale.json`:
-        // only a changed page does, and a start reads no page.
+        // This is a ladder refresh. It writes the snapshot, and the `prep` case
+        // proves only that the link stays. A company or page pivot can write
+        // `prep/stale.json`, and this case has none.
         if folder == "changes" {
             assert!(kept.join("snapshot.json").is_file(), "{id}");
         }

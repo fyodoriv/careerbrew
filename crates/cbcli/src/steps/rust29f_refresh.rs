@@ -29,6 +29,7 @@
 use super::{get_pair, key, read_state, update_state, update_state_with, Item};
 use crate::steps::unowned::{canon_int, emit_fields};
 use crate::steps::Ctx;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
@@ -1307,27 +1308,20 @@ impl Refresh {
                 "changes" => {
                     if let Some(snapshot) = &self.snapshot {
                         std::fs::create_dir_all(root.join("changes")).map_err(|_| "refresh")?;
-                        use std::os::unix::fs::PermissionsExt as _;
-                        // A folder that takes no new file fails Python's
-                        // first write, and the cycle keeps the error.
-                        let locked = std::fs::metadata(root.join("changes"))
-                            .is_ok_and(|meta| meta.permissions().mode() & 0o200 == 0);
-                        let denied = || "PermissionError".to_owned();
                         if let Some(pivots) = &self.pivots {
-                            match self.record(ctx, pivots, snapshot) {
-                                Some(Ok(rows)) => added += rows,
-                                Some(Err(class)) => failed = Some(class),
-                                None if locked => failed = Some(denied()),
-                                None => return Err("refresh"),
+                            match self.record(ctx, pivots, snapshot).ok_or("refresh")? {
+                                Ok(rows) => added += rows,
+                                Err(class) => failed = Some(class),
                             }
-                        } else if store
-                            .write_text(&root.join("changes/snapshot.json"), snapshot)
-                            .is_err()
+                        } else if let Err(error) =
+                            store.write_text(&root.join("changes/snapshot.json"), snapshot)
                         {
-                            if !locked {
+                            // A failed write of the snapshot is Python's error
+                            // for this source, and the cycle keeps it.
+                            let StoreError::Io(error) = error else {
                                 return Err("refresh");
-                            }
-                            failed = Some(denied());
+                            };
+                            failed = Some(crate::steps::unowned::os_error_name(&error).to_owned());
                         }
                     }
                 }

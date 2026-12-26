@@ -514,6 +514,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let mut no_web_pages = false;
     let new_token = if want_web {
+        // Decided (#1835): the ping stays before later hand-overs. It is a local read.
         match web_ready(&vault, ctx, port) {
             Some(first) => Some(first),
             // The rest of the start still runs.
