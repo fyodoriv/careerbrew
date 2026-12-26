@@ -853,3 +853,81 @@ fn a_capped_notification_stays_in_the_list_and_never_pops_later() {
     assert_eq!(calls.len(), 2);
     assert_eq!(arg(&calls[1], "-subtitle"), DM);
 }
+
+/// `test_the_watcher_cycle_checks_notifications`: a watcher turn runs the
+/// check, and a check that fails does not stop the turn.
+#[test]
+fn a_watcher_turn_checks_notifications_and_survives_a_failed_check() {
+    let desk = Desk::new("notify_backend: terminal-notifier\n");
+    // The turn's own count pop-up must not reach the real `osascript`.
+    desk.tool("osascript");
+    let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let turn = || {
+        let envs = [("CAREERBREW_NATIVE_REPO", repo)];
+        let (code, out, err) = desk.run(NOW, &envs, &["day", "watch", "once"]);
+        assert_eq!(code, 0, "{out}{err}");
+    };
+    let pop_ups = || {
+        let calls = desk.calls();
+        calls.iter().filter(|c| c[0] == "terminal-notifier").count()
+    };
+    // A start with `notify_events` set is still Python's, so set it after it.
+    let settings = desk.home.read("settings.yaml");
+    std::fs::remove_file(desk.home.data.join("settings.yaml")).unwrap();
+    // The start takes the plain environment: no offset in the clock, no pop-ups.
+    let envs = [
+        ("CAREERBREW_NATIVE_REPO", repo),
+        ("CAREERBREW_NOTIFY", "off"),
+    ];
+    let args = ["start", "--no-watch", "--no-web"];
+    let (code, out, err) = desk.home.run_with("2026-10-21T10:00:00", &envs, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    desk.home.write("settings.yaml", &settings);
+    let mut state: Value = serde_json::from_str(&desk.home.read("day/watch.json")).unwrap();
+    state["state"] = "on".into();
+    desk.home.write("day/watch.json", &state.to_string());
+
+    // The `notify.check` events of one turn, the fresh ones only.
+    let checks = || {
+        let events = desk.home.read("logs/events.jsonl");
+        let rows = events.lines().filter(|line| line.contains("notify.check"));
+        rows.map(str::to_owned).collect::<Vec<_>>()
+    };
+    let one_check = || {
+        let before = checks().len();
+        turn();
+        let fresh = checks().split_off(before);
+        assert_eq!(fresh.len(), 1, "{fresh:?}");
+        fresh[0].clone()
+    };
+
+    desk.feed(NOW, &[dm("slack:1", FRESH)]);
+    one_check();
+    assert_eq!(desk.items().len(), 1);
+    assert_eq!(pop_ups(), 1, "{}", desk.log());
+
+    // Notifications at their default, off: one check, and a new ask shows nothing.
+    let off = settings.replace("notify_events: true\n", "");
+    assert_ne!(off, settings);
+    desk.home.write("settings.yaml", &off);
+    desk.feed(NOW, &[dm("slack:3", FRESH)]);
+    assert!(one_check().contains("\"off\""));
+    assert_eq!(pop_ups(), 1, "{}", desk.log());
+    assert_eq!(desk.items().len(), 1);
+    desk.home.write("settings.yaml", &settings);
+
+    // A folder where the lock file belongs makes the check fail.
+    let lock = desk.home.data.join("day/notifications.lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    desk.feed(NOW, &[dm("slack:2", FRESH)]);
+    turn();
+    let events = desk.home.read("logs/events.jsonl");
+    assert!(
+        events
+            .lines()
+            .any(|line| line.contains("day.source.error") && line.contains("\"notify\"")),
+        "{events}"
+    );
+    assert_eq!(desk.items().len(), 1, "the failed check saved nothing");
+}
