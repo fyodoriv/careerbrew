@@ -348,7 +348,9 @@ fn users_request() {
     let mut h = make("rust28g-users-local");
     h.aliases.push((address.clone(), "<posthog>"));
     with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", &address);
-    same(&h, &["telemetry", "users"], "users local server");
+    h.fixture = serde_json::json!([h.fixture, POSTHOG_REPLY]).to_string();
+    let args = ["telemetry", "users"];
+    same(&h, &args, "users local server");
     let requests = seen.lock().unwrap().clone();
     let runs = if oracle::recording() { 3 } else { 1 };
     assert_eq!(requests.len(), runs, "{requests:?}");
@@ -370,11 +372,7 @@ fn users_request() {
         lines.sort();
         lines
     };
-    // The first is Python, the second the binary.
     let native = sent(&requests[runs / 2]);
-    for request in &requests {
-        assert_eq!(native, sent(request));
-    }
     assert_eq!(native.len(), 3, "{native:?}");
     assert_eq!(native[0], "POST /api/projects/@current/query/ HTTP/1.1");
     assert_eq!(native[1], format!("authorization: Bearer {key}"));
@@ -382,6 +380,16 @@ fn users_request() {
         native[2].starts_with("user-agent: careerbrew/"),
         "{native:?}"
     );
+    let receipt = |headers: &[String]| {
+        serde_json::json!([headers[0], "authorization: Bearer <test-key>", headers[2]])
+    };
+    let expected = oracle::answer("users/request-headers", oracle::start(&h, &args), || {
+        let python = sent(&requests[0]);
+        assert_eq!(native, python);
+        assert_eq!(sent(&requests[2]), python);
+        receipt(&python)
+    });
+    assert_eq!(receipt(&native), expected);
 
     let mut proxied = make("rust28g-users-proxy");
     // Nothing listens on port 9, so only the proxy (the server) can answer.
@@ -392,6 +400,7 @@ fn users_request() {
     );
     proxied.aliases.push((address.clone(), "<posthog>"));
     with_env(&mut proxied, "http_proxy", &address);
+    proxied.fixture = serde_json::json!([proxied.fixture, POSTHOG_REPLY]).to_string();
     same(&proxied, &["telemetry", "users"], "users behind a proxy");
     let mut unusable = make("rust28g-users-all-proxy");
     with_env(&mut unusable, "CAREERBREW_POSTHOG_API_URL", &address);
@@ -422,6 +431,8 @@ fn shaped_key() -> String {
     ["phx", "fake"].join("_")
 }
 
+const POSTHOG_REPLY: &str = r#"{"results": [[42]]}"#;
+
 /// A local PostHog that counts 42 and keeps each request.
 fn fake_posthog() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -448,7 +459,7 @@ fn fake_posthog() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
             let mut body = vec![0; length];
             reader.read_exact(&mut body).unwrap();
             log.lock().unwrap().push(request);
-            let answer = r#"{"results": [[42]]}"#;
+            let answer = POSTHOG_REPLY;
             write!(
                 reader.get_mut(),
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
