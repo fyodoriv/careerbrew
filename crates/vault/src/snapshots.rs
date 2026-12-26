@@ -462,7 +462,6 @@ impl Backups<'_> {
             let left = prepared
                 .leftovers
                 .iter()
-                .filter_map(|path| path.strip_prefix(&dest).ok())
                 .map(|path| typed.join(path))
                 .collect::<Vec<_>>();
             let count = prepared

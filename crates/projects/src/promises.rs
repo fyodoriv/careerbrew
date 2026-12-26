@@ -1,6 +1,7 @@
 //! Promise detection, stable identities, lifecycle and closure.
 
 use crate::{chars, field, now, projects, text, today, ProjectError, Result};
+use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -224,6 +225,38 @@ pub struct Tracked {
 
 /// `track_in_zone` with the save given, so a test can make one save fail.
 /// One bad item never drops the rest.
+/// The `work.promise` rows of one tracking pass, as `promises.track_safely`
+/// logs them: `ok` with the saved count, then `error` with the failed count.
+pub fn log_rows(result: std::result::Result<&Tracked, &str>) -> Vec<Vec<(&'static str, Canon)>> {
+    let row = |status: &str, count: Option<usize>, class: Option<&str>| {
+        let mut fields = vec![
+            ("action", Canon::Str("track".into())),
+            ("status", Canon::Str(status.into())),
+        ];
+        if let Some(count) = count {
+            fields.push(("count", Canon::Int(count.into())));
+        }
+        if let Some(class) = class {
+            fields.push(("error", Canon::Str(class.into())));
+            fields.push(("story", Canon::Str("us-99".into())));
+        }
+        fields
+    };
+    match result {
+        Err(class) => vec![row("error", None, Some(class))],
+        Ok(tracked) => {
+            let mut rows = Vec::new();
+            if !tracked.made.is_empty() {
+                rows.push(row("ok", Some(tracked.made.len()), None));
+            }
+            if tracked.failed > 0 {
+                rows.push(row("error", Some(tracked.failed), Some("ProjectError")));
+            }
+            rows
+        }
+    }
+}
+
 pub fn track_with(
     root: &Path,
     rows: &[Value],

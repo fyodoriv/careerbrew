@@ -976,6 +976,64 @@ fn a_restore_takes_a_long_file_name_and_names_what_a_stopped_one_left() {
     assert_eq!(text(&left), "half\n");
 }
 
+/// Only the device and inode comparison sees a bind mount: its text names
+/// another folder. A mount needs root, which the hosted runner gives.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restore_refuses_a_bind_mount_of_the_data_folder() {
+    struct Mounted(PathBuf);
+    impl Drop for Mounted {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("sudo")
+                .args(["-n", "umount"])
+                .arg(&self.0)
+                .status();
+        }
+    }
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    from.write("work/note.md", "live\n");
+    let bound = from.base.join("bound");
+    std::fs::create_dir_all(&bound).unwrap();
+    let mounted = std::process::Command::new("sudo")
+        .args(["-n", "mount", "--bind"])
+        .arg(&from.data)
+        .arg(&bound)
+        .status()
+        .is_ok_and(|status| status.success());
+    if !mounted {
+        assert!(
+            std::env::var_os("GITHUB_ACTIONS").is_none(),
+            "the runner must allow the bind mount"
+        );
+        return;
+    }
+    let _mounted = Mounted(bound.clone());
+    for folder in [bound.clone(), bound.join("work")] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &folder);
+        assert!(
+            code != 0 && out.contains("outside the active vault"),
+            "{folder:?}: {code} {out}"
+        );
+        assert_eq!(from.read("work/note.md"), "live\n");
+    }
+}
+
+/// A Mac reads another letter case as the same folder; the notice still shows.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_leftover_is_named_under_another_letter_case() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    std::fs::create_dir_all(from.base.join("used/work")).unwrap();
+    std::fs::write(
+        from.base.join("used/work/.restore.123.0a1b2c3d.tmp"),
+        "half\n",
+    )
+    .unwrap();
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &from.base.join("USED"));
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("left by a stopped restore"), "{out}");
+}
+
 #[test]
 fn a_personal_machine_may_back_up_to_a_cloud_folder() {
     use std::os::unix::fs::PermissionsExt;

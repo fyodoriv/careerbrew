@@ -432,7 +432,7 @@ pub(crate) fn prepare_legacy(
 pub(crate) struct Prepared {
     files: Vec<(Staged, PathBuf)>,
     folders: Vec<PathBuf>,
-    /// Temp files of a restore that was killed, inside the destination.
+    /// Temp files of a restore that was killed, relative to the destination.
     pub(crate) leftovers: Vec<PathBuf>,
 }
 
@@ -590,7 +590,14 @@ fn stopped_restores(destination: &Path, selected: &[&Member]) -> Vec<PathBuf> {
             let name = name.to_string_lossy();
             name.starts_with(&prefix) && is_tmp_name(&name)
         })
-        .map(|entry| entry.path())
+        // Relative here: the caller's spelling of the folder may differ.
+        .filter_map(|entry| {
+            entry
+                .path()
+                .strip_prefix(destination)
+                .ok()
+                .map(Path::to_path_buf)
+        })
         .collect::<Vec<_>>();
     found.sort();
     found
