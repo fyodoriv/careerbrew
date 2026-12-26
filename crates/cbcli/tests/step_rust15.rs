@@ -1,53 +1,10 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
 mod common;
-#[path = "common/oracle.rs"]
-mod oracle;
-#[path = "common/terminal.rs"]
-mod terminal;
 #[path = "python_need/used.rs"]
 mod used;
 
 use common::*;
-use oracle::{assert_same, compare_live, control};
-use terminal::{assert_same_tty, observe_tty};
-
-/// The recorder's Python runs from the pinned tree. Name both checkouts
-/// `<repo>`, and give the console the built one.
-fn prepare_setup(setup: &Setup) -> Home {
-    let mut home = oracle::prepare_setup(setup);
-    home.aliases.push((repo().display().to_string(), "<repo>"));
-    native_checkout(&mut home);
-    // A recorded plugin install keeps `<repo>` for the checkout. Name it
-    // again, so the commands after it can read the plugin's source.
-    let lock = home.data.join("plugins.lock.json");
-    if let Ok(text) = std::fs::read_to_string(&lock) {
-        if text.contains("<repo>") {
-            let checkout = repo().display().to_string();
-            std::fs::write(&lock, text.replace("<repo>", &checkout)).unwrap();
-            keep(&home);
-        }
-    }
-    home
-}
-
-/// `used::fill` also writes files outside the data folder: sign them.
-fn fill_used(home: &mut Home) {
-    used::fill(home);
-    for name in ["sample", "sample.ics"] {
-        let text = std::fs::read_to_string(home.home.join(name)).unwrap();
-        home.fixture.push_str(&text);
-    }
-    let tree = std::process::Command::new("/usr/bin/git")
-        .arg("-C")
-        .arg(home.home.join("sample-repo"))
-        .args(["rev-parse", "HEAD^{tree}"])
-        .output()
-        .unwrap();
-    assert!(tree.status.success(), "{tree:?}");
-    home.fixture
-        .push_str(&String::from_utf8(tree.stdout).unwrap());
-}
 
 const HANDOFF: &str = "work.session.handoff";
 
@@ -284,7 +241,7 @@ fn the_comparison_detects_a_planted_difference() {
         &["work", "session", "handoff", "sess-1", "ok"],
         &Side::Native,
     );
-    let long = control(
+    let long = observe(
         &home,
         &[
             "work",
@@ -293,6 +250,7 @@ fn the_comparison_detects_a_planted_difference() {
             "sess-1",
             "a much longer status line; next: something else",
         ],
+        &Side::Python,
     );
     assert_eq!(short.code, Some(0));
     assert_eq!(short.stdout, long.stdout);
@@ -879,8 +837,8 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
         "--recheck",
         "https://example.com/decision",
     ];
-    let python = control(&home, argv);
-    let fresh = control(
+    let python = observe(&home, argv, &Side::Python);
+    let fresh = observe(
         &home,
         &[
             "work",
@@ -893,6 +851,7 @@ fn the_repeat_ask_comparison_detects_a_wrong_home_day() {
             "--recheck",
             "https://example.com/decision",
         ],
+        &Side::Python,
     );
     assert_eq!(python.code, Some(0));
     assert_eq!(fresh.code, Some(0));
@@ -997,7 +956,7 @@ fn the_ask_comparison_detects_a_planted_difference() {
         ],
         &Side::Native,
     );
-    let two = control(
+    let two = observe(
         &home,
         &[
             "work",
@@ -1008,6 +967,7 @@ fn the_ask_comparison_detects_a_planted_difference() {
             "--recheck",
             "https://example.com/questions/second",
         ],
+        &Side::Python,
     );
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
@@ -1551,7 +1511,11 @@ fn the_work_day_comparison_detects_a_planted_difference() {
         &["day", "update", "/careerbrew", "--status", "running"],
         &Side::Native,
     );
-    let two = control(&home, &["day", "update", "/careerbrew", "--status", "done"]);
+    let two = observe(
+        &home,
+        &["day", "update", "/careerbrew", "--status", "done"],
+        &Side::Python,
+    );
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
@@ -1909,7 +1873,7 @@ fn the_ended_day_comparison_detects_a_planted_difference() {
         files: ENDED_BY_CLOCK,
     });
     let one = observe(&owner, &["day", "end"], &Side::Native);
-    let two = control(&clock, &["day", "end"]);
+    let two = observe(&clock, &["day", "end"], &Side::Python);
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
     assert_ne!(one.stdout, two.stdout);
@@ -2002,7 +1966,7 @@ fn route302_day_active() {
         &[(DAY, r#"{"start":{"at":"2026-11-19T23:00:00+00:00"}}"#)],
     ];
     for files in CASES {
-        let home = oracle::prepare_setup(&Setup {
+        let home = prepare_setup(&Setup {
             id: "active",
             cli: &[],
             files,
@@ -2454,7 +2418,6 @@ fn live_question_checks_match_python_with_a_signin_probe_and_github_connector() 
     let pull = api.join("repos_sample_widget_pulls_7.json");
     let stem = r#"{"number":7,"html_url":"https://example.com/sample/widget/pull/7","merged":false,"state":"open","user":{"login":"author"},"requested_reviewers":[],"requested_teams":[]}"#;
     std::fs::write(&pull, stem).unwrap();
-    home.fixture.push_str(stem);
     let reviews = api.join("repos_sample_widget_pulls_7_reviews.json");
     std::fs::write(&reviews, "[]").unwrap();
     with_env(
@@ -2554,7 +2517,6 @@ fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\nDTSTART:20261120T140000Z\r\nDTEND:20261120T150000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
     )
     .unwrap();
-    home.fixture.push_str("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nBEGIN:VEVENT\r\nUID:synthetic\r\nDTSTART:20261120T140000Z\r\nDTEND:20261120T150000Z\r\nSUMMARY:Synthetic review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
     plant(
         &home,
         "day/calendars.yaml",
@@ -2648,10 +2610,13 @@ fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery(
     let args = ["day", "end"];
     let python = observe_tty(&home, &args, &Side::Python);
     let native = observe_tty(&home, &args, &Side::Native);
+    let console = observe_tty(&home, &args, &Side::Console);
     assert_eq!(native.code, Some(0));
     assert!(python.stdout.contains("Personal update 2026-11-20"));
     assert_eq!(native.stdout, python.stdout);
+    assert_eq!(console.stdout, python.stdout);
     assert_eq!(native.events, python.events);
+    assert_eq!(console.events, python.events);
 }
 
 #[test]
@@ -2805,7 +2770,6 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
         r#"{"value":[{"id":"synthetic-meeting","subject":"Synthetic review","start":{"dateTime":"2026-11-20T14:30:00.0000000"},"end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"}]}"#,
     )
     .unwrap();
-    home.fixture.push_str(r#"{"value":[{"id":"synthetic-meeting","subject":"Synthetic review","start":{"dateTime":"2026-11-20T14:30:00.0000000"},"end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"}]}"#);
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -3210,12 +3174,12 @@ fn a_business_grant_serves_day_and_session_commands_like_python() {
 #[test]
 fn the_work_day_serves_the_used_home() {
     strict("2026-12-03T10:00:00+00:00");
-    let mut home = prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id: "used",
         cli: &[&["init"]],
         files: &[],
     });
-    fill_used(&mut home);
+    used::fill(&home);
     keep(&home);
     for args in [
         &["day", "check"][..],
@@ -3253,12 +3217,12 @@ fn the_work_day_serves_the_used_home() {
 fn the_plan_log_and_end_serve_the_used_home() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    let mut home = prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id: "used-plan-end",
         cli: &[&["init"]],
         files: &[],
     });
-    fill_used(&mut home);
+    used::fill(&home);
     keep(&home);
     for args in [
         &["day", "next"][..],
@@ -3280,31 +3244,18 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
     for used_home in [false, true] {
-        let mut home = prepare_setup(&Setup {
+        let home = prepare_setup(&Setup {
             id: "unknown-level",
             cli: &[&["init"]],
             files: &[],
         });
         if used_home {
-            fill_used(&mut home);
+            used::fill(&home);
         }
-        {
-            let keys = |create| {
-                careerbrew_vault::synthetic::key_for_data(
-                    &home.data,
-                    std::path::Path::new(&home.key),
-                    create,
-                )
-            };
-            let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
-            let path = home.data.join("settings.yaml");
-            let mut text = store
-                .read_text(&path, None, false)
-                .unwrap()
-                .unwrap_or_default();
-            text.push_str("target_level: nope\n");
-            store.write_text(&path, &text).unwrap();
-        }
+        let set = python(&home, &["config", "set", "target_level", "nope"])
+            .status()
+            .unwrap();
+        assert!(set.success());
         // A hand-over must add no event, so drop the rows of the setup.
         let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
         keep(&home);
@@ -3348,12 +3299,12 @@ fn the_day_log_reads_the_level_that_the_team_names() {
 #[test]
 fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
     strict("2026-12-03T10:00:00");
-    let mut home = prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id: "closed-lock",
         cli: &[&["init"]],
         files: &[],
     });
-    fill_used(&mut home);
+    used::fill(&home);
     let lock = home.data.join("work/.sessions.json.lock");
     let _ = std::fs::remove_file(&lock);
     std::fs::create_dir_all(&lock).unwrap();
@@ -3367,12 +3318,12 @@ fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
 fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    let mut home = prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id: "folder-plan",
         cli: &[&["init"]],
         files: &[],
     });
-    fill_used(&mut home);
+    used::fill(&home);
     let plan = home.data.join("day/plan-2026-12-03.json");
     std::fs::remove_file(&plan).unwrap();
     std::fs::create_dir(&plan).unwrap();

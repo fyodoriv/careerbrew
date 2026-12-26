@@ -82,6 +82,23 @@ synthetic plugin as installed files, so no Python command installs it.
 
 **Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Record five more live suites (#2247)
+
+`step_rust07`, `step_agent_grant_parity`, `step_day_run_tty`, `step_feed_add`
+and `step_feed_cycle` replay recorded answers. The `step_rust07` release tests
+compare signed data with placeholders for values that each run makes new.
+
+**Hypothesis.** The recorder keeps the same proof for these five suites.
+
+**Measurement.** `part=record-steps` for the five suites, then the hosted
+`native-cli-replay` job.
+
+**Success.** 5 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in

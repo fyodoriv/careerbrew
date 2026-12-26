@@ -1,11 +1,17 @@
 //! `day run` on the owner's terminal: the text form with each row's summary
-//! and the unredacted `--json`, compared live with the Python CLI under a
-//! pseudo-terminal, directly and through the console script.
+//! and the unredacted `--json`, compared with recorded Python answers under a
+//! pseudo-terminal.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "common/day_home.rs"]
 mod day_home;
 
 use common::*;
+use oracle::{prepare_setup};
+use terminal::{assert_same_tty};
 
 const FORMS: [&[&str]; 2] = [&["day", "run", "--json"], &["day", "run"]];
 
