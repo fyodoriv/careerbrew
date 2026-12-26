@@ -707,7 +707,16 @@ fn saved(h: &Home, rel: &str) -> String {
 
 /// A real install: `checkup` hands over a lock that has no file hash.
 const READS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
-const ODD_HOSTS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-2089-odd-hosts"]];
+/// An installed plugin with marks in its allowed hosts. It is written as an
+/// install leaves it: the recording tree has no new fixture folder.
+const ODD_HOSTS_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"demo-odd-hosts":{"name":"demo-odd-hosts","version":"1.0.0","origin":"plugin:demo-odd-hosts","tree_sha256":"e8c18470c63f295d68e1fdc28142e7ffef03ac394a3776d12aa3d23b0f27b91a"}}}"#,
+);
+const ODD_HOSTS: (&str, &str) = (
+    "plugins/demo-odd-hosts/careerbrew-plugin.yaml",
+    "name: demo-odd-hosts\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic allowed hosts with marks outside host names.\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: ['a~b.example', 'café.example', jira.example.com]\n",
+);
 
 /// Refs a source reader did not take: a space, a control character, text
 /// outside ASCII and other marks, in a tracker, repo and doc ref.
@@ -840,12 +849,13 @@ fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
 #[test]
 fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
     strict(NOW);
-    let mut h = home_cli(
+    let mut h = home(
         "rust28a-checkup-odd-hosts",
-        ODD_HOSTS,
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
+            ODD_HOSTS_LOCK,
+            ODD_HOSTS,
             (
                 "work/sources.yaml",
                 "sources:\n\

@@ -1,7 +1,0 @@
-name: demo-odd-hosts
-version: 1.0.0
-requires: ">=0.1.0"
-description: Synthetic allowed hosts with marks outside host names.
-policy:
-  agent_may_read_business: true
-  allowed_hosts: ['a~b.example', 'café.example', jira.example.com]
