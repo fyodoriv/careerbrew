@@ -79,9 +79,11 @@ fn an_invalid_plugin_step_stops_day_check_and_update_by_name() {
             ])),
         });
         for args in [CHECK, UPDATE] {
-            common::assert_stopped_unwritten(&h, args, id);
+            // A named stop logs its error event and writes nothing else.
+            common::assert_refused_unwritten(&h, args, id);
             let got = observe_current(&h, args, &Side::Native);
             assert!(common::named_refusal(&got), "{id}: {got:?}");
+            assert_eq!(got.code, Some(2), "{id}: {got:?}");
         }
     }
 }
